@@ -1,6 +1,7 @@
 import { EntityKind, isUnit } from '@shared/sim/state'
 import { ResourceKind } from '@shared/types'
 import { Sprites } from '../render/sprites'
+import { spriteUrl } from '../render/spriteUrl'
 import { recolor } from '../render/teamColor'
 import { image } from './dom'
 import { KIND_TEXT } from './names'
@@ -52,7 +53,7 @@ export class Icons {
 
   /** Surovina z balíku ikon. Když obrázek chybí, zastoupí ho kreslený. */
   resource(kind: ResourceKind | 'pop'): HTMLImageElement {
-    const i = image(`sprites/icons/${kind}.webp`)
+    const i = image(spriteUrl(`icons/${kind}.webp`))
     i.onerror = () => {
       i.onerror = null
       if (DRAWN[kind]) i.src = DRAWN[kind]

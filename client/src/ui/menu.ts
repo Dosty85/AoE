@@ -6,6 +6,7 @@ export interface MenuCallbacks {
   isPaused(): boolean
   pause(): void
   resign(): void
+  leave(): void
 }
 
 type SliderKey = 'cameraSpeed' | 'volumeMaster' | 'volumeEffects' | 'volumeAmbient' | 'volumeMusic'
@@ -34,7 +35,7 @@ function checkbox(key: keyof Settings & 'wasd', label: string): HTMLElement {
   input.type = 'checkbox'
   input.checked = settings.get()[key]
   input.onchange = () => settings.set(key, input.checked)
-  return el('label', 'check', input, label)
+  return el('label', 'toggle', input, label)
 }
 
 /** Okna přes hru: nabídka, nastavení a potvrzení. Otevřené je nejvýš jedno. */
@@ -70,6 +71,7 @@ export class Menu {
     items.push(
       button('Nastavení', () => this.showSettings()),
       button('Vzdát se', () => this.confirm('Opravdu se vzdát? Zápas tím prohraješ.', 'Vzdát se', () => this.cb.resign()), 'plate danger'),
+      button('Odejít ze hry', () => this.confirm('Opravdu odejít? Zápas se už nedá vrátit.', 'Odejít', () => this.cb.leave()), 'plate danger'),
     )
     this.show('Nabídka', ...items)
   }

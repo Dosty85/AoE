@@ -1,12 +1,12 @@
 import { chromium } from 'playwright'
+import { startSingle } from './test_start.mjs'
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--ignore-gpu-blocklist'] })
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
 const page = await ctx.newPage()
 page.on('pageerror', (e) => console.log('[pageerror]', e.message))
 page.on('console', (m) => { if (m.type() === 'error') console.log('[err]', m.text()) })
 await page.goto('http://localhost:5180/?t=' + Math.floor(Math.random() * 1e9), { waitUntil: 'networkidle' })
-await page.getByText('Hra na tomto PC').click()
-await page.waitForFunction(() => window.__aoe && window.__aoe.state.entities.length > 0, { timeout: 6000 })
+await startSingle(page)
 await page.waitForTimeout(800)
 
 const snap = () => page.evaluate(() => {
@@ -25,15 +25,17 @@ const snap = () => page.evaluate(() => {
 
 const a = await snap()
 console.log('start:', JSON.stringify(a))
-// přitáhni nepřátelského vojáka k mému → vynutí střet bez ohledu na vzdálenost základen
+// vesničané proti Town Center: věž střílí, šípy letí a zraňují
 await page.evaluate(() => {
-  const s = window.__aoe.state
-  const mine = s.entities.find((e) => e.owner === 0 && e.kind === 'soldier')
-  const foe = s.entities.find((e) => e.owner === 1 && e.kind === 'soldier')
-  foe.x = mine.x + 1; foe.y = mine.y; foe.path = []
-  foe.target = mine.id; foe.aggro = true
-  mine.target = foe.id; mine.aggro = true
+  const { entities } = window.__aoe.state
+  const tc = entities.find((e) => e.owner === 1 && e.kind === 'townCenter')
+  const mine = entities.filter((e) => e.owner === 0 && e.kind === 'villager')
+  mine.forEach((e, i) => { e.x = tc.x + 3; e.y = tc.y + i - 1; e.path = [] })
+  window.__aoe.cmd({ type: 'attack', ids: mine.map((e) => e.id), targetId: tc.id })
 })
+await page.evaluate(() => window.__aoe.centerOn(...((e) => [e.x, e.y])(window.__aoe.state.entities.find((e) => e.owner === 1 && e.kind === 'townCenter'))))
+await page.waitForFunction(() => window.__aoe.state.shots.length > 0, null, { timeout: 5000 })
+await page.screenshot({ path: 'shot_arrow.png' })
 await page.waitForTimeout(7000)
 const b = await snap()
 console.log('po 16s:', JSON.stringify(b))

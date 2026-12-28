@@ -33,7 +33,7 @@ export class CardPanel {
       const button = el('button', 'plate', img, key)
       button.hidden = true
       button.onclick = (e) => run(i, e.shiftKey)
-      const slot = el('div', 'slot', button)
+      const slot = el('div', 'key', button)
       slot.onpointerenter = () => this.hover(i)
       slot.onpointerleave = () => this.hover(-1)
       this.slots.push({ button, img, key })
@@ -61,7 +61,7 @@ export class CardPanel {
       setText(key, this.keyOf(i))
       button.setAttribute('aria-label', item.label)
       button.setAttribute('aria-disabled', String(item.blocked !== null))
-      button.classList.toggle('on', item.id === active)
+      button.classList.toggle('active', item.id === active)
     })
     this.showTip()
   }

@@ -73,13 +73,13 @@ button.plate:active { filter: brightness(0.9); }
 .many .more { align-self: center; text-align: center; }
 
 .card { position: relative; display: grid; grid-template: repeat(3, 3.65em) / repeat(5, 3.65em); gap: 0.27em; }
-.slot { position: relative; border: 1px solid rgba(0, 0, 0, 0.45); border-radius: 0.35em; background: rgba(0, 0, 0, 0.22); }
-.slot button { position: absolute; inset: -1px; padding: 0.15em; }
-.slot button img { width: 100%; height: 100%; }
-.slot button kbd { position: absolute; left: 0.25em; bottom: 0; font: 600 0.85em Georgia, serif; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
-.slot button[aria-disabled='true'] { cursor: not-allowed; }
-.slot button[aria-disabled='true'] img { filter: grayscale(0.85) brightness(0.6); }
-.slot button.on { outline: 2px solid #ffd24a; }
+.key { position: relative; border: 1px solid rgba(0, 0, 0, 0.45); border-radius: 0.35em; background: rgba(0, 0, 0, 0.22); }
+.key button { position: absolute; inset: -1px; padding: 0.15em; }
+.key button img { width: 100%; height: 100%; }
+.key button kbd { position: absolute; left: 0.25em; bottom: 0; font: 600 0.85em Georgia, serif; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
+.key button[aria-disabled='true'] { cursor: not-allowed; }
+.key button[aria-disabled='true'] img { filter: grayscale(0.85) brightness(0.6); }
+.key button.active { outline: 2px solid #ffd24a; }
 
 .tip { position: absolute; left: 0; bottom: calc(100% + 1.1em); width: 20em; padding: 0.6em 0.8em; border: 2px solid #1d1209; border-radius: 0.5em; pointer-events: none; box-sizing: border-box; }
 .tip h4 { margin: 0; font-size: 1.1em; }
@@ -109,7 +109,7 @@ button.plate:active { filter: brightness(0.9); }
 .window > button { padding: 0.55em; font-size: 1.05em; }
 .window .danger { background: linear-gradient(#a8452f, #6a2114); box-shadow: inset 0 1px 0 #e08a6a, 0 2px 4px rgba(0, 0, 0, 0.5); }
 .window label { display: grid; grid-template-columns: 9.5em 1fr 3em; align-items: center; gap: 0.5em; }
-.window label.check { grid-template-columns: auto 1fr; }
+.window label.toggle { grid-template-columns: auto 1fr; }
 .window input { accent-color: #d79a1e; margin: 0; min-width: 0; }
 .window output { text-align: right; }
 .window small { color: #d9c08a; }

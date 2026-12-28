@@ -3,8 +3,8 @@ import { defaultSettings, MatchSettings } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
 import { createState, GameState } from '@shared/sim/state'
 import { applyCommand, Command, step } from '@shared/sim/step'
-import { ServerMsg } from '@shared/protocol'
-import { SnapshotDecoder } from '@shared/snapshot'
+import { ClientMsg, ServerMsg } from '@shared/protocol'
+import { SnapMsg, SnapshotDecoder } from '@shared/snapshot'
 import { createMatch, matchMap } from '@shared/sim/setup'
 
 const MAX_CATCH_UP = 0.25 // s; po delším záseku se hra nedohání skokem
@@ -58,42 +58,32 @@ function clearDepleted(map: GameState['map'], depleted: number[]): void {
 }
 
 export class NetDriver implements SimDriver {
+  readonly settings: MatchSettings
   readonly state: GameState
   readonly me: number
-  private ws: WebSocket
   private snapshots = new SnapshotDecoder()
 
-  private constructor(ws: WebSocket, readonly settings: MatchSettings, state: GameState, me: number) {
-    this.ws = ws
-    this.state = state
-    this.me = me
-    ws.onmessage = (ev) => this.onMessage(ev.data as string)
+  constructor(
+    { settings, you, depleted }: Extract<ServerMsg, { t: 'init' }>,
+    private send: (msg: ClientMsg) => void,
+  ) {
+    this.settings = settings
+    this.state = createState(matchMap(settings))
+    this.me = you
+    this.resume(depleted)
   }
 
-  static connect(url: string): Promise<NetDriver> {
-    return new Promise((resolve, reject) => {
-      const ws = new WebSocket(url)
-      ws.onerror = () => reject(new Error('WebSocket chyba — běží server? (npm run server)'))
-      ws.onmessage = (ev) => {
-        const msg: ServerMsg = JSON.parse(ev.data as string)
-        if (msg.t === 'init') {
-          const map = matchMap(msg.settings)
-          clearDepleted(map, msg.depleted)
-          resolve(new NetDriver(ws, msg.settings, createState(map), msg.you))
-        } else if (msg.t === 'full') {
-          reject(new Error('Hra je plná, zkus to později.'))
-        }
-      }
-    })
+  /** Po návratu ze ztraceného spojení dožene, co se mezitím vytěžilo. Zbytek přinese první úplná zpráva. */
+  resume(depleted: number[]): void {
+    clearDepleted(this.state.map, depleted)
   }
 
-  private onMessage(data: string): void {
-    const msg: ServerMsg = JSON.parse(data)
-    if (msg.t === 'snap') this.snapshots.apply(this.state, msg)
+  snap(msg: SnapMsg): void {
+    this.snapshots.apply(this.state, msg)
   }
 
-  command(c: Command): void {
-    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'cmd', cmd: c }))
+  command(cmd: Command): void {
+    this.send({ t: 'cmd', cmd })
   }
 
   tick(): void {

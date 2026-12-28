@@ -16,7 +16,7 @@ npm run dev      # klient na http://localhost:5180 (HMR)
 npm run server   # herní WebSocket server na :8080 (tsx watch)
 ```
 V dev režimu se klient připojuje na `ws://<host>:8080` (viz `import.meta.env.DEV` v `client/src/main.ts`).
-Pro single‑player („Hra na tomto PC") server netřeba.
+Pro hru proti počítači server netřeba.
 
 > Pozn.: dev port je **5180** (5173 bývá obsazený jiným projektem) — `vite.config.ts` má `strictPort`.
 
@@ -34,7 +34,7 @@ PORT=8080 STATIC_DIR=dist node dist-server/server.cjs
 | `dev` | Vite dev server (klient) |
 | `server` | herní server (tsx watch) |
 | `build` | `tsc --noEmit` + `vite build` → `dist/` |
-| `build:server` | esbuild bundl serveru → `dist-server/server.cjs` (vč. `ws`) |
+| `build:server` | esbuild balík serveru (`tools/build-server.mjs`) → `dist-server/server.cjs` (vč. `ws`) |
 | `build:all` | `build` + `build:server` |
 | `check` | typecheck (`tsc --noEmit`) |
 | `test` | vitest (jednotkové testy sim) |
@@ -44,7 +44,7 @@ PORT=8080 STATIC_DIR=dist node dist-server/server.cjs
 ## Testy
 - **Jednotkové:** `npm test` (vitest) — testy v `tests/` ověřují simulaci, server a vstup bez prohlížeče.
   Známé chyby jsou v `tests/known-bugs.test.ts` jako `it.fails`; po opravě se přepnou na `it`.
-- **CI:** každý pull request projde `npm test` a `npm run build:all` (`.github/workflows/ci.yml`).
+- **CI:** každý pull request projde `npm test`, `npm run build:all` a nasazením nanečisto (`.github/workflows/ci.yml`).
 - **Interakční/E2E (Playwright):** skripty `test_*.mjs` v rootu ovládají hru přes headless Chromium
   a ověřují chování (pohyb, ekonomika, boj, vítězství, server, multiplayer, produkční běh, live server).
   Vyžadují běžící klient/server podle testu. Playwright je instalovaný mimo `package.json`
@@ -55,6 +55,7 @@ PORT=8080 STATIC_DIR=dist node dist-server/server.cjs
   | `test_move` | výběr + A\* pohyb |
   | `test_econ` | těžba, výcvik, stavba |
   | `test_combat` | boj, poškození, úmrtí |
+  | `test_lobby` | celá cesta dvou hráčů: místnost, rozhovor, výpadek, návrat, odveta (`node test_lobby.mjs <adresa>`) |
   | `test_win` | vítězná podmínka |
   | `test_server` / `test_mp` | autoritativní server / multiplayer (2 klienti) |
   | `test_prod` / `test_remote` | produkční jeden‑proces / živý server |

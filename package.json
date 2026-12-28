@@ -10,7 +10,7 @@
     "dev": "vite",
     "server": "tsx watch server/src/index.ts",
     "build": "tsc --noEmit && vite build",
-    "build:server": "esbuild server/src/index.ts --bundle --platform=node --target=node18 --outfile=dist-server/server.cjs --tsconfig=tsconfig.json",
+    "build:server": "node tools/build-server.mjs",
     "build:all": "npm run build && npm run build:server",
     "preview": "vite preview",
     "check": "tsc --noEmit",

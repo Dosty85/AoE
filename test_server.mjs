@@ -1,5 +1,6 @@
 import { WebSocket } from 'ws'
 
+// Ověření holého protokolu proti vývojovému serveru (npm run server), tam je verze 'dev'.
 const ws = new WebSocket('ws://localhost:8080')
 let me = -1
 let snaps = 0
@@ -8,10 +9,15 @@ let startPos = null
 let sentMove = false
 let lastPos = null
 
-ws.on('open', () => console.log('připojeno'))
+const send = (msg) => ws.send(JSON.stringify(msg))
+ws.on('open', () => send({ t: 'hello', v: 'dev' }))
 ws.on('message', (data) => {
   const msg = JSON.parse(data.toString())
-  if (msg.t === 'init') {
+  if (msg.t === 'hello') {
+    send({ t: 'create', name: 'Test' })
+    send({ t: 'slot', index: 1, type: 'bot' })
+    send({ t: 'start' })
+  } else if (msg.t === 'init') {
     me = msg.you
     console.log('init: jsem hráč', me, JSON.stringify(msg.settings))
   } else if (msg.t === 'snap') {
@@ -22,7 +28,7 @@ ws.on('message', (data) => {
       myVillager = mine.find((e) => e.kind === 'villager')
       startPos = { x: myVillager.x, y: myVillager.y }
       // pošli pohyb daleko
-      ws.send(JSON.stringify({ t: 'cmd', cmd: { type: 'move', ids: [myVillager.id], tx: Math.round(myVillager.x) + 8, ty: Math.round(myVillager.y) + 4 } }))
+      send({ t: 'cmd', cmd: { type: 'move', ids: [myVillager.id], tx: Math.round(myVillager.x) + 8, ty: Math.round(myVillager.y) + 4 } })
       sentMove = true
       console.log('poslán move pro vesničana', myVillager.id, 'z', JSON.stringify(startPos))
     }

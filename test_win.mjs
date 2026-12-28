@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { startSingle } from './test_start.mjs'
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--ignore-gpu-blocklist'] })
 const ctx = await browser.newContext({ viewport: { width: 1100, height: 720 }, serviceWorkers: 'block' })
 const page = await ctx.newPage()
@@ -6,8 +7,7 @@ page.on('pageerror', (e) => console.log('[pageerror]', e.message))
 page.on('console', (m) => { if (m.type() === 'error') console.log('[err]', m.text()) })
 await page.goto('http://localhost:5180/?t=' + Math.floor(Math.random() * 1e9), { waitUntil: 'networkidle' })
 
-await page.getByText('Hra na tomto PC').click()
-await page.waitForFunction(() => window.__aoe && window.__aoe.state.entities.length > 0, { timeout: 6000 })
+await startSingle(page)
 
 const before = await page.evaluate(() => {
   const s = window.__aoe.state
@@ -25,8 +25,8 @@ await page.evaluate(() => {
 await page.waitForTimeout(1200)
 
 const after = await page.evaluate(() => ({ over: window.__aoe.state.over, winner: window.__aoe.state.winner, me: window.__aoe.me }))
-const overlay = await page.locator('text=VÍTĚZSTVÍ').count()
-console.log('po sražení TC:', JSON.stringify(after), '| overlay VÍTĚZSTVÍ:', overlay)
+const overlay = await page.locator('text=Vítězství').count()
+console.log('po sražení TC:', JSON.stringify(after), '| overlay Vítězství:', overlay)
 
 await page.screenshot({ path: 'shot_win.png' })
 const ok = after.over && after.winner === after.me && overlay === 1

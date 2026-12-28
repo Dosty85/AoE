@@ -3,6 +3,7 @@ import { Biome } from '@shared/match'
 import { EntityKind, isUnit } from '@shared/sim/state'
 import { HitMask, maskFromAlpha } from '../input/picking'
 import { Atlas, atlasesFor, Manifest, teamFrame, unitFrame } from './frames'
+import { spriteUrl } from './spriteUrl'
 import { installTeamBatcher, TeamTexture } from './teamBatcher'
 
 // Sadu vyrábí `npm run art` (tools/art), hra ji jen načte.
@@ -18,7 +19,7 @@ export interface Piece {
 }
 
 async function loadImage(file: string): Promise<ImageBitmap> {
-  const res = await fetch(`sprites/${file}`)
+  const res = await fetch(spriteUrl(file))
   if (!res.ok) throw new Error(`Chybí grafika ${file}`)
   return createImageBitmap(await res.blob())
 }
@@ -33,6 +34,7 @@ const source = (resource: ImageBitmap, repeat = false): ImageSource =>
   })
 
 export class Sprites {
+  colors: number[] = []
   private pieces = new Map<string, Piece>()
   private masks = new Map<string, HitMask>()
   private frames = new Map<string, { atlas: Atlas; source: ImageSource }>()
@@ -40,12 +42,11 @@ export class Sprites {
   private constructor(
     readonly units: Manifest['units'],
     readonly grounds: Record<string, ImageSource>,
-    readonly colors: number[], // barvy hráčů v pořadí, jak jsou ve hře
   ) {}
 
-  /** `colors` = barvy hráčů v pořadí, jak jsou ve hře. Z krajin se stáhne jen ta, ve které se hraje. */
-  static async load(colors: number[], biome: Biome): Promise<Sprites> {
-    const res = await fetch('sprites/manifest.json')
+  /** Z krajin se stáhne jen ta, ve které se hraje. */
+  static async load(biome: Biome): Promise<Sprites> {
+    const res = await fetch(spriteUrl('manifest.json'))
     if (!res.ok) throw new Error('Chybí grafika, spusť npm run art')
     const m: Manifest = await res.json()
     const atlases = atlasesFor(m, biome)
@@ -53,9 +54,20 @@ export class Sprites {
       Promise.all(atlases.map((a) => loadImage(a.file))),
       Promise.all(Object.entries(m.grounds[biome]).map(async ([k, f]) => [k, source(await loadImage(f), true)] as const)),
     ])
-    const out = new Sprites(m.units, Object.fromEntries(grounds), colors)
+    const out = new Sprites(m.units, Object.fromEntries(grounds))
     atlases.forEach((a, i) => out.addAtlas(sheets[i], a))
     return out
+  }
+
+  /** Barvy hráčů v pořadí, jak jsou ve hře. */
+  paint(colors: number[]): void {
+    this.colors = colors
+    for (const [name, p] of this.pieces) if (p.texture instanceof TeamTexture) this.pieces.delete(name)
+  }
+
+  /** Uvolní obrázky, když se příště hraje v jiné krajině. */
+  destroy(): void {
+    for (const s of new Set([...this.frames.values()].map((f) => f.source).concat(Object.values(this.grounds)))) s.destroy()
   }
 
   private addAtlas(image: ImageBitmap, atlas: Atlas): void {

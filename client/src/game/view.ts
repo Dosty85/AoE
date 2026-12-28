@@ -14,7 +14,6 @@ import { Sprites } from '../render/sprites'
 import { Undergrowth } from '../render/undergrowth'
 import { settings } from '../settings'
 import { cursorCss, cursorFor } from '../ui/cursor'
-import { gameOverScreen } from '../ui/gameOver'
 import { Hud } from '../ui/hud'
 import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
@@ -55,7 +54,6 @@ export class GameView {
   private time = 0
   private paused = false
   private centered = false
-  private overShown = false
   private hudAge = Infinity
   private hudKey = ''
   private cursor = ''
@@ -64,6 +62,7 @@ export class GameView {
     private scene: Scene,
     art: Sprites,
     private driver: SimDriver,
+    leave: () => void,
   ) {
     const { state, me, settings: match } = driver
     this.me = me
@@ -118,6 +117,7 @@ export class GameView {
       isPaused: () => this.paused,
       pause: () => this.togglePause(),
       resign: () => driver.command({ type: 'resign', player: me }),
+      leave,
     })
     this.minimap = new Minimap(state.map, (owner) => playerColor(match, owner), {
       jump: centerOn,
@@ -192,7 +192,6 @@ export class GameView {
     this.minimap.update(this.state.entities, { x: w.x, y: w.y, scale: w.scale.x }, this.scene.app.screen, dt)
     this.updateHud(frame)
     this.updateCursor()
-    if (this.state.over && !this.overShown) this.showGameOver()
   }
 
   /** Kus světa, který je právě vidět. */
@@ -212,11 +211,6 @@ export class GameView {
         this.minimap.ping(a.x, a.y)
       }
     }
-  }
-
-  private showGameOver(): void {
-    this.overShown = true
-    this.cleanup.mount(gameOverScreen(this.state.winner === this.me))
   }
 
   private tryCenter(): void {
