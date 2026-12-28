@@ -1,5 +1,5 @@
 import { MAX_POP } from '@shared/constants'
-import { BuildingKind, GameState, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { BuildingKind, GameState, isAnimal, isUnit, popCap, popUsed } from '@shared/sim/state'
 
 export type Alert =
   | { kind: 'attack'; x: number; y: number }
@@ -24,7 +24,7 @@ export class Alerts {
     const out: Alert[] = []
     const seen = new Map<number, { hp: number; building: boolean }>()
     for (const e of state.entities) {
-      if (e.owner !== this.me) continue
+      if (e.owner !== this.me || isAnimal(e.kind)) continue
       const was = this.seen.get(e.id)
       if (was && e.hp < was.hp && this.newAttack(e.x, e.y, time)) out.push({ kind: 'attack', x: e.x, y: e.y })
       if (was?.building && e.buildLeft <= 0 && !isUnit(e.kind)) out.push({ kind: 'built', x: e.x, y: e.y, building: e.kind })

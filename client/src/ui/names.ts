@@ -1,3 +1,4 @@
+import { ANIMAL_KINDS } from '@shared/data/animals'
 import { BUILDING_KINDS } from '@shared/data/buildings'
 import { TECHS, TechId } from '@shared/data/techs'
 import { UNIT_KINDS } from '@shared/data/units'
@@ -14,12 +15,15 @@ const OWN: Partial<Record<EntityKind, Text>> = {
   barracks: { name: 'Kasárna', hint: 'Cvičí pěchotu.' },
   lumberCamp: { name: 'Sklad dřeva', hint: 'Přijímá dřevo. Postav ho u lesa.' },
   miningCamp: { name: 'Důl', hint: 'Přijímá zlato a kámen. Postav ho u ložiska.' },
+  dock: { name: 'Přístav', hint: 'Staví se na břehu. Cvičí lodě a přijímá ryby.' },
+  fishingShip: { name: 'Rybářská loď', hint: 'Loví ryby a vozí je do přístavu.' },
+  transportShip: { name: 'Transportní loď', hint: 'Uveze dvacet jednotek. Klikni s nimi na loď, vyloží je klik na břeh.' },
   mill: { name: 'Mlýn', hint: 'Přijímá jídlo. Postav ho u keřů.' },
 }
 
 /** Jméno a krátké vysvětlení každé jednotky a budovy. */
 export const KIND_TEXT = Object.fromEntries(
-  [...UNIT_KINDS, ...BUILDING_KINDS].map((k) => [k, OWN[k] ?? { name: defOf(k).name, hint: '' }]),
+  [...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS].map((k) => [k, OWN[k] ?? { name: defOf(k).name, hint: '' }]),
 ) as Record<EntityKind, Text>
 
 /** Jméno položky ve frontě budovy. */

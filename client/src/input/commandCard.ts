@@ -11,8 +11,8 @@ export const CARD_SIZE = 15
 const OFFER = 10
 
 // jen to, co už má grafiku
-const BUILDABLE: readonly BuildingKind[] = ['house', 'barracks']
-const TRAINABLE: readonly UnitKind[] = ['villager', 'soldier']
+const BUILDABLE: readonly BuildingKind[] = ['house', 'barracks', 'dock']
+const TRAINABLE: readonly UnitKind[] = ['villager', 'soldier', 'fishingShip', 'transportShip', 'galley', 'fireGalley', 'demolitionRaft', 'cannonGalleon']
 
 export type CardAction =
   | { type: 'train'; unit: UnitKind }

@@ -181,6 +181,7 @@ export class GameView {
     this.ground.update(this.time)
     const view = this.viewRect()
     this.life.update(animDt, view)
+    this.decor.animate(this.time)
     this.fires.update(this.state.entities, animDt, view)
     this.entities.updateRemains(animDt)
     this.shots.update(this.state, simDt)

@@ -76,6 +76,7 @@ export class Overlays {
   drawHealth(state: GameState, selected: ReadonlySet<number>): void {
     this.hp.clear()
     for (const e of state.entities) {
+      if (e.hp <= 0) continue // zabité zvíře
       if (e.hp >= e.maxHp && !selected.has(e.id)) continue
       const w = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
       const bw = isUnit(e.kind) ? 30 : 60 + e.radius * 60

@@ -1,14 +1,15 @@
 import { Container, Sprite } from 'pixi.js'
 import { GameMap } from '@shared/types'
 import { depth, tileToWorld } from '../render/iso'
-import { resourceSprite, variant } from '../render/scatter'
+import { frameAt, unitFrame } from '../render/frames'
+import { FISH, resourceSprite, variant } from '../render/scatter'
 import { Sprites } from '../render/sprites'
-import { makeSprite } from './spriteKit'
+import { makeSprite, showSprite } from './spriteKit'
 
 /** Stromy, keře a ložiska na mapě. */
 export class DecorLayer {
   /** index dlaždice -> nakreslený zdroj */
-  readonly resources = new Map<number, { sprite: Sprite; name: string }>()
+  readonly resources = new Map<number, { sprite: Sprite; name: string; fish: boolean }>()
 
   constructor(
     private art: Sprites,
@@ -26,8 +27,20 @@ export class DecorLayer {
       sprite.tint = tint
       sprite.zIndex = depth(gx, gy) * 100 + 1 + y
       objects.addChild(sprite)
-      this.resources.set(idx, { sprite, name })
+      this.resources.set(idx, { sprite, name, fish: name === FISH })
+      if (name === FISH) art.need(['fish'])
     })
+  }
+
+  /** Hejna plavou, jakmile se jejich obrázky stáhnou. */
+  animate(t: number): void {
+    const anim = this.art.ready('fish') && this.art.units.fish?.idle
+    if (!anim) return
+    for (const [idx, r] of this.resources) {
+      if (!r.fish) continue
+      r.name = unitFrame('fish', -1, 'idle', idx % 8, frameAt(t + (idx % 7) * 0.4, anim.frames, anim.time, false))
+      showSprite(this.art, r.sprite, r.name)
+    }
   }
 
   /** Uklidí vytěžené zdroje. Vrací, jestli se něco změnilo. */

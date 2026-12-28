@@ -2,6 +2,7 @@ import { GameMap, tileAt } from '@shared/types'
 import { TRAINS } from '@shared/constants'
 import { Entity, GameState, footprintDist, isUnit } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
+import { natureOrder } from './natureOrders'
 
 export interface Tile {
   gx: number
@@ -30,6 +31,8 @@ const needsHelp = (b: Entity): boolean => !isUnit(b.kind) && (b.buildLeft > 0 ||
 export function resolveOrder(map: GameMap, selection: Entity[], hover: Hover): Order {
   const units = selection.filter((e) => isUnit(e.kind))
   if (!units.length) return rallyOrder(map, selection, hover)
+  const special = natureOrder(map, units, hover)
+  if (special) return special
   const ids = units.map((e) => e.id)
   if (hover.enemy) return { kind: 'attack', commands: [{ type: 'attack', ids, targetId: hover.enemy.id }] }
 

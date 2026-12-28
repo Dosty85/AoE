@@ -106,7 +106,7 @@ const INSTEAD: Record<string, string[]> = {
   fish: ['idle'],
   chop: ['fight'],
   mine: ['fight'],
-  forage: ['idle'],
+  forage: ['fish', 'idle'],
   heal: ['convert'],
   convert: ['heal'],
   relic: ['walk'],
