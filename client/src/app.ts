@@ -1,15 +1,18 @@
 import { afterMatch, applyAction, LobbyAction, LobbyState, matchSettings, newLobby, randomSeed, seat, startBlock } from '@shared/lobby'
 import { MAPS } from '@shared/match'
 import { ChatLine, ServerMsg } from '@shared/protocol'
+import { winningSide } from '@shared/sim/victory'
 import { LocalDriver, NetDriver, SimDriver } from './game/driver'
 import { GameSession, loadSprites } from './game/session'
 import { Connection, Status } from './net/connection'
 import { loadProfile, loadTicket, saveProfile, saveTicket } from './player'
-import { GameChat } from './ui/chat'
+import { GameChat, channelsFor } from './ui/chat'
 import { h } from './ui/elements'
 import { LobbyScreen } from './ui/lobby'
 import { Menu } from './ui/mainMenu'
+import { mutes } from './ui/mutes'
 import { Banner, dialog, Toast } from './ui/notices'
+import { summaryScreen } from './ui/summary'
 
 const POLL_MS = 3000 // jak často se v menu obnovuje seznam místností
 
@@ -146,15 +149,18 @@ export class App {
     this.closeGame()
     this.menu = this.lobbyUi = null
     this.screen.replaceChildren(h('div', 'cover loading', h('p', '', 'Připravuji mapu…')))
-    if (!this.local) {
-      this.gameChat = new GameChat((text) => this.conn.send({ t: 'chat', text }))
-      this.ui.prepend(this.gameChat.root)
-      this.conn.expectTraffic(true)
-    }
+    mutes.clear()
+    const chat = (this.gameChat = new GameChat({
+      send: this.local ? null : (text, channel) => this.conn.send({ t: 'chat', text, channel }),
+      channels: () => channelsFor(driver.state, driver.me),
+    }))
+    this.ui.prepend(chat.root)
+    this.conn.expectTraffic(!this.local)
     const game = (this.game = new GameSession(driver, this.mount, {
       over: () => this.showResult(),
       out: () => this.showOut(),
       leave: () => this.quit(),
+      news: (text) => chat.add({ from: null, text }),
     }))
     game.start().then(
       () => this.game === game && this.screen.replaceChildren(),
@@ -183,24 +189,25 @@ export class App {
   }
 
   private showOut(): void {
+    const { state, me } = this.game!.driver
     const actions = [
       { label: 'Dívat se dál', run: () => this.cover.replaceChildren() },
       { label: 'Odejít', run: () => this.quit() },
     ]
-    this.cover.replaceChildren(dialog('loss', 'Porážka', 'Tvoje město padlo, ostatní ještě hrají.', actions))
+    // v zamčeném týmu ještě není konec, spojenec může vyhrát za oba
+    const hope = state.diplomacy === 'locked' && winningSide(state, me).some((p) => !state.players[p].out)
+    const [title, text] = hope
+      ? ['Tvoje město padlo', 'Tvůj tým hraje dál. Když vyhraje, vyhráváš s ním.']
+      : ['Porážka', 'Tvoje město padlo, ostatní ještě hrají.']
+    this.cover.replaceChildren(dialog('loss', title, text, actions))
   }
 
   private showResult(): void {
-    const { state, me } = this.game!.driver
+    const { state, settings, me } = this.game!.driver
     if (this.local) afterMatch(this.room!, randomSeed())
     this.conn.expectTraffic(false)
-    const actions = [
-      { label: 'Odveta', run: () => this.rematch() },
-      { label: 'Zpět do místnosti', run: () => this.showLobby() },
-    ]
-    const win = state.winners.includes(me)
-    const [title, text] = win ? ['Vítězství', 'Soupeřovo město padlo.'] : ['Porážka', 'Tvoje město padlo.']
-    this.cover.replaceChildren(dialog(win ? 'win' : 'loss', title, text, actions))
+    const actions = { rematch: () => this.rematch(), room: () => this.showLobby() }
+    this.cover.replaceChildren(summaryScreen(state, settings, me, actions))
   }
 
   /** Odveta: zpátky v místnosti a rovnou připravený. Když už není na koho čekat, hra hned začne. */

@@ -22,6 +22,7 @@ export interface SessionEvents {
   over(): void
   out(): void // já už prohrál, ostatní hrají dál
   leave(): void
+  news(text: string): void // zpráva hry do rozhovoru
 }
 
 /** Jedna odehraná hra na obrazovce, od načtení po úklid. */
@@ -43,7 +44,7 @@ export class GameSession {
     if (this.ended) return scene.dispose()
     art.paint(settings.players.map((p) => PLAYER_COLORS[p.color]))
     this.scene = scene
-    this.view = new GameView(scene, art, this.driver, () => this.on.leave())
+    this.view = new GameView(scene, art, this.driver, this.on)
     const { ticker } = scene.app
     let out = false
     const watch = () => {

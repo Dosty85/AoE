@@ -1,6 +1,6 @@
 import { CIVS } from '@shared/civs'
-import { LobbyAction, LobbyState, matchSettings, nextColor, randomSeed, Slot, startBlock } from '@shared/lobby'
-import { Difficulty, MAP_SIZES, MapSize, MAPS, MapType, MAX_NAME } from '@shared/match'
+import { LobbyAction, LobbyState, matchSettings, nextColor, picksTeam, randomSeed, sidesNote, Slot, startBlock, teamOf } from '@shared/lobby'
+import { Difficulty, MAP_SIZES, MapSize, MAPS, MapType, MAX_NAME, Mode, MODES, TEAMS, Victory } from '@shared/match'
 import { Chat } from './chat'
 import { button, COLOR_NAMES, cssColor, h, options, setText } from './elements'
 import { drawMapPreview } from './mapPreview'
@@ -35,6 +35,7 @@ class SlotRow {
   private input = h('input', 'field')
   private civ = h('select', 'field')
   private seat = h('select', 'field')
+  private team = h('select', 'field slot-team')
   private note = h('span', 'slot-note')
   private lobby!: LobbyState
   private mine = false
@@ -45,7 +46,7 @@ class SlotRow {
     act: (a: LobbyAction) => void,
   ) {
     /** Změna patří mně, nebo počítači, kterého nastavuje zakladatel. */
-    const edit = (patch: { civ?: string; color?: number }) =>
+    const edit = (patch: { civ?: string; color?: number; team?: number | null }) =>
       act(this.mine ? { t: 'me', ...patch } : { t: 'slot', index, type: 'bot', ...patch })
     this.color = button('', 'swatch', () => edit({ color: nextColor(this.lobby, this.lobby.slots[index].color + 1, index) }))
     this.input.maxLength = MAX_NAME
@@ -58,6 +59,10 @@ class SlotRow {
     this.civ.setAttribute('aria-label', 'Národ')
     this.civ.onchange = () => edit({ civ: this.civ.value })
 
+    this.team.append(...options([['', 'Sám'], ...TEAMS.map((t): [string, string] => [String(t), `Tým ${t}`])]))
+    this.team.setAttribute('aria-label', 'Tým')
+    this.team.onchange = () => edit({ team: this.team.value ? Number(this.team.value) : null })
+
     const waiting = new Option('Čeká se na návrat', 'human')
     waiting.hidden = true
     const bots = Object.entries(LEVELS).map(([id, name]) => new Option(`Počítač, ${name}`, `bot-${id}`))
@@ -67,7 +72,7 @@ class SlotRow {
       const [type, level] = this.seat.value.split('-') as ['open' | 'closed' | 'bot', Difficulty | undefined]
       act({ t: 'slot', index, type, level })
     }
-    this.root.append(this.color, h('div', 'slot-who', this.name, this.input, this.seat), this.civ)
+    this.root.append(this.color, h('div', 'slot-who', this.name, this.input, this.seat), this.team, this.civ)
     if (!local) this.root.append(this.note)
   }
 
@@ -94,6 +99,12 @@ class SlotRow {
     this.seat.value = s.type === 'bot' ? `bot-${s.level}` : s.type
     this.name.hidden = this.mine || (canSeat && s.type !== 'human')
     setText(this.name, describeSeat(s))
+
+    this.team.hidden = lobby.mode === 'ffa'
+    this.team.style.visibility = playing ? '' : 'hidden' // sloupec ať zůstane
+    this.team.disabled = !editable || !picksTeam(lobby.mode)
+    this.team.value = String(teamOf(lobby, this.index) ?? '')
+    this.team.options[0].disabled = lobby.mode === 'duos'
 
     this.civ.hidden = !playing
     this.civ.disabled = !editable
@@ -138,6 +149,11 @@ export class LobbyScreen {
   readonly root = h('div', 'screen lobby')
   readonly chat: Chat
   private rows: SlotRow[]
+  private paper: HTMLElement
+  private mode = h('select', 'field')
+  private modeHint = h('p', 'note')
+  private victory = h('select', 'field')
+  private victoryBox = h('label', '', 'Vyhrává', this.victory)
   private listed = h('input')
   private civName = h('b')
   private civHint = h('span')
@@ -170,8 +186,14 @@ export class LobbyScreen {
     if (!local) head.append(this.inviteButton(code), this.listedBox())
     head.append(button(local ? 'Zpět' : 'Odejít', 'btn leave', on.leave))
 
-    const paper = h('div', 'paper', ...this.rows.map((r) => r.root))
-    const left = h('div', 'lobby-left', h('section', 'panel', h('h2', '', 'Hráči'), paper, h('p', 'civ-hint', this.civName, this.civHint)))
+    this.mode.append(...options(Object.entries(MODES).map(([id, m]) => [id, m.name])))
+    this.mode.setAttribute('aria-label', 'Kdo hraje s kým')
+    this.mode.onchange = () => on.act({ t: 'map', mode: this.mode.value as Mode })
+    this.victory.append(...options([['shared', 'celé spojenectví'], ['single', 'jen jeden hráč']]))
+    this.victory.onchange = () => on.act({ t: 'map', victory: this.victory.value as Victory })
+    this.paper = h('div', 'paper', ...this.rows.map((r) => r.root))
+    const top = h('div', 'mode-row', h('h2', '', 'Hráči'), this.victoryBox, this.mode)
+    const left = h('div', 'lobby-left', h('section', 'panel', top, this.modeHint, this.paper, h('p', 'civ-hint', this.civName, this.civHint)))
     if (!local) left.append(h('section', 'panel lobby-chat', h('h2', '', 'Rozhovor'), this.chat.log, this.chat.input))
 
     const maps = Object.entries(MAPS).map(([id, m]): [string, string] => [id, m.name])
@@ -236,6 +258,12 @@ export class LobbyScreen {
     const host = me === lobby.host
     const mine = lobby.slots[me]
     for (const r of this.rows) r.update(lobby, me)
+    this.paper.classList.toggle('with-teams', lobby.mode !== 'ffa')
+    this.mode.value = lobby.mode
+    this.victory.value = lobby.victory
+    this.victoryBox.hidden = lobby.mode !== 'free'
+    this.mode.disabled = this.victory.disabled = !host
+    setText(this.modeHint, MODES[lobby.mode].hint)
     this.listed.checked = lobby.listed
     this.listed.disabled = !host
     setText(this.civName, CIVS[mine.civ].name)
@@ -249,7 +277,7 @@ export class LobbyScreen {
     const block = startBlock(lobby)
     setText(this.go, host ? 'Začít hru' : mine.ready ? 'Ještě počkat' : 'Připraveno')
     this.go.disabled = host && block !== null
-    setText(this.reason, host ? (block ?? '') : mine.ready ? `Hru spustí ${lobby.slots[lobby.host].name}.` : '')
+    setText(this.reason, host ? (block ?? sidesNote(lobby)) : mine.ready ? `Hru spustí ${lobby.slots[lobby.host].name}.` : '')
     this.drawMap()
   }
 
@@ -259,7 +287,7 @@ export class LobbyScreen {
     // druhá základna je vidět, i když soupeř ještě nepřišel
     if (settings.players.length < 2) settings.players.push({ name: '', civ: 'britons', color: 6, bot: null })
     const { mapType, size, seed, players } = settings
-    const key = JSON.stringify([mapType, size, seed, players.map((p) => [p.color, p.civ])])
+    const key = JSON.stringify([mapType, size, seed, settings.teams, players.map((p) => [p.color, p.civ])])
     if (key === this.drawn) return
     this.drawn = key
     requestAnimationFrame(() => {

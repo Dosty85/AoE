@@ -113,3 +113,34 @@ button.plate:active { filter: brightness(0.9); }
 .window input { accent-color: #d79a1e; margin: 0; min-width: 0; }
 .window output { text-align: right; }
 .window small { color: #d9c08a; }
+
+/* diplomacie */
+.deal { padding: 0.25em 0.7em; }
+.deal:focus-visible, .dip-gift:focus-visible { outline: 2px solid #ffd24a; outline-offset: 1px; }
+.deal[aria-disabled='true'], .dip-gift[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
+.dot { display: inline-block; flex: none; width: 0.85em; height: 0.85em; margin-right: 0.4em; border: 1px solid #1d1209; vertical-align: -0.08em; }
+.dip-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.4em; }
+.dip-panel { position: absolute; right: 0.8em; bottom: 15.2em; width: 33em; max-height: calc(100vh - 19em); overflow: auto; box-sizing: border-box; padding: 0.7em 0.9em 0.9em; border: 2px solid #1d1209; border-radius: 0.6em; }
+.dip-title { display: flex; align-items: center; justify-content: space-between; }
+.dip-title h3 { margin: 0; font-size: 1.25em; color: #e8cf8a; }
+.dip-panel p { margin: 0.1em 0 0.5em; font-size: 0.92em; color: #e6d3a3; }
+.dip-row { padding: 0.45em 0; border-top: 1px solid rgba(255, 220, 150, 0.2); }
+.dip-row[data-relation='out'] { opacity: 0.6; }
+.dip-head { display: flex; align-items: center; }
+.dip-name { max-width: 13em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 1.08em; }
+.dip-status { margin-left: 0.7em; font-weight: 600; color: #e6d3a3; }
+[data-relation='war'] .dip-status, .dip-grid [data-relation='war'] { color: #ffab8f; }
+[data-relation='ally'] .dip-status, .dip-grid [data-relation='ally'] { color: #9fd3ff; }
+[data-relation='ending'] .dip-status, .dip-grid [data-relation='ending'] { color: #ffd24a; }
+.dip-score { margin-left: auto; }
+.dip-about { font-size: 0.92em; color: #d9c08a; }
+.dip-deals { display: flex; flex-direction: row-reverse; justify-content: flex-end; gap: 0.4em; margin-top: 0.3em; }
+.dip-gifts { display: flex; align-items: center; gap: 0.35em; margin-top: 0.35em; font-size: 0.92em; }
+.dip-gift { padding: 0.1em 0.45em; }
+.dip-gift img { width: 1.6em; height: 1.6em; }
+.dip-grid { width: 100%; margin-top: 0.4em; border-collapse: collapse; table-layout: fixed; font-size: 0.88em; }
+.dip-grid caption { padding: 0.3em 0; border-top: 1px solid rgba(255, 220, 150, 0.2); text-align: left; font-weight: 600; color: #e8cf8a; }
+.dip-grid :is(th, td) { padding: 0.15em 0.3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 400; }
+.dip-cards { position: absolute; top: 3.8em; right: 0.8em; display: flex; flex-direction: column; align-items: flex-end; gap: 0.4em; }
+.dip-card { display: flex; align-items: center; gap: 0.5em; max-width: 34em; padding: 0.5em 0.8em; border: 1px solid #a57b47; border-radius: 0.4em; background: rgba(38, 25, 13, 0.94); pointer-events: auto; }
+.dip-card.urgent { background: rgba(110, 24, 14, 0.94); border-color: #ff8a6a; }
