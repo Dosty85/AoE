@@ -59,6 +59,7 @@ const FIELDS: readonly Field[] = [
     (e, mine) => (mine && e.rally ? [e.rally.x, e.rally.y, e.rally.resource] : null),
     (e, v) => (e.rally = v && { x: v[0] as number, y: v[1] as number, resource: v[2] as Rally['resource'] }),
   ),
+  field<number>((e) => (e.chant > 0 ? 1 : 0), (e, v) => (e.chant = v)), // jen jestli mnich zpívá, kvůli zvuku
 ]
 
 function unpackQueue(v: readonly (string | number)[]): TrainItem[] {
