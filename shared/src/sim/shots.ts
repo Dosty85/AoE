@@ -6,7 +6,7 @@ import { roll } from './rng'
 import { Entity, GameState, Shot, Vec, defOf, entityById, footprintDist, isAnimal, isUnit } from './state'
 import { buildingDef, civOf, defFor, unitDef } from './stats'
 
-const SPEED: Record<ShotKind, number> = { arrow: 9, bolt: 11, axe: 8, stone: 6, ball: 14 } // dlaždic za sekundu
+const SPEED: Record<ShotKind, number> = { arrow: 18, bolt: 22, axe: 16, stone: 6, ball: 28 } // dlaždic za sekundu
 const HIT = 0.5 // jak blízko dopadu musí cíl být
 const STRAY = 0.4 // koho cizího trefí střela, která minula
 const EDGE = 0.5 // díl poškození na kraji plochy a pro další v řadě
