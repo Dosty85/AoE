@@ -13,6 +13,13 @@ describe('nastavení', () => {
     expect(createSettings(m).get()).toEqual({ ...DEFAULTS, volumeMaster: 0.3 })
   })
 
+  it('hudba je na začátku vypnutá a hlasitost si pamatuje', () => {
+    const m = memory()
+    expect(createSettings(m).get().volumeMusic).toBe(0)
+    createSettings(m).set('volumeMusic', 0.4)
+    expect(createSettings(m).get().volumeMusic).toBe(0.4)
+  })
+
   it('odběratel dostane změnu, po odhlášení už ne', () => {
     const s = createSettings(memory())
     const seen: boolean[] = []

@@ -78,7 +78,7 @@ export class GameView {
 
     const centerOn = (gx: number, gy: number): void => scene.centerOn(gx, gy)
     this.commander = new Commander(driver, {
-      notify: (text) => this.hud.notify(text),
+      refuse: (text) => this.refuse(text),
       confirm: (text, yes, onYes) => this.hud.menu.confirm(text, yes, onYes),
       centerOn,
     })
@@ -148,6 +148,12 @@ export class GameView {
       centerOn: (gx: number, gy: number) => this.scene.centerOn(gx, gy),
       dispose: () => this.dispose(),
     }
+  }
+
+  /** Jediná odezva na to, že akce nejde: nedostatek surovin, obsazené místo, není koho vybrat. */
+  private refuse(why: string): void {
+    this.hud.notify(why)
+    audio.play('denied')
   }
 
   private togglePause(): void {

@@ -11,13 +11,15 @@ const MANY = 5 // kusů na jeden klik se Shiftem
 
 /** Co hráč od rozhraní potřebuje, když rozkazuje. */
 export interface CommanderUi {
-  notify(text: string): void
+  /** Akce teď nejde. */
+  refuse(text: string): void
   confirm(text: string, yes: string, onYes: () => void): void
   centerOn(gx: number, gy: number): void
 }
 
 /** Výběr hráče a příkazy, které z něj vzniknou. Neví nic o myši ani o kreslení. */
 export class Commander {
+  /** Jeden objekt po celou hru, mění se jen obsah. */
   readonly selected = new Set<number>()
   readonly placement = new Placement()
   /** Další levý klik do mapy zadá útok za pochodu. */
@@ -71,7 +73,7 @@ export class Commander {
   runSlot(index: number, many: boolean): void {
     const item = this.card()[index]
     if (!item) return
-    if (item.blocked) return this.ui.notify(item.blocked)
+    if (item.blocked) return this.ui.refuse(item.blocked)
     this.run(item.action, many)
   }
 
@@ -124,7 +126,7 @@ export class Commander {
   selectIdle(who: IdleWho): void {
     const id = nextIdle(idleIds(this.state, this.driver.me, who), this.lastIdle[who])
     const e = id === null ? undefined : entityById(this.state, id)
-    if (!e) return this.ui.notify(who === 'villager' ? 'Všichni vesničané pracují' : 'Žádný voják nestojí')
+    if (!e) return this.ui.refuse(who === 'villager' ? 'Všichni vesničané pracují' : 'Žádný voják nestojí')
     this.lastIdle[who] = e.id
     this.select([e.id])
     this.ui.centerOn(e.x, e.y)
@@ -178,6 +180,7 @@ export class Commander {
   place(gx: number, gy: number, keep: boolean): void {
     const cmd = this.placement.confirm(this.state, this.driver.me, gx, gy, keep, this.builders())
     if (cmd) this.driver.command(cmd)
+    else this.ui.refuse('Tady stavět nejde')
   }
 
   private builders(): number[] {

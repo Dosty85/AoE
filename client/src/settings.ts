@@ -15,10 +15,16 @@ export const DEFAULTS: Readonly<Settings> = {
   volumeMaster: 0.8,
   volumeEffects: 0.8,
   volumeAmbient: 0.5,
-  volumeMusic: 0, // hudbu zatím nikdo neposlouchal, hráč si ji zapne sám
+  volumeMusic: 0,
 }
 
-const RANGE = { cameraSpeed: [0.4, 2.5], volumeMaster: [0, 1], volumeEffects: [0, 1], volumeAmbient: [0, 1], volumeMusic: [0, 1] } as const
+const RANGE = {
+  cameraSpeed: [0.4, 2.5],
+  volumeMaster: [0, 1],
+  volumeEffects: [0, 1],
+  volumeAmbient: [0, 1],
+  volumeMusic: [0, 1],
+} as const
 const KEY = 'aoe.settings'
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>
