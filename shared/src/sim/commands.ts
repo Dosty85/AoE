@@ -1,10 +1,11 @@
 import { GameMap, tileAt } from '../types'
 import { BUILDING_RADIUS, Cost } from '../constants'
 import { BUILDINGS } from '../data/buildings'
-import { BuildingKind, Entity, GameState, Player, TrainItem, buildProgress, clearOrders, defOf, entityById, isGate, isGatherer, isUnit, isWorker, spawn } from './state'
+import { BuildingKind, Entity, GameState, Player, TrainItem, buildProgress, clearOrders, defOf, entityById, isAnimal, isGate, isGatherer, isUnit, isWorker, spawn } from './state'
 import { buildBlock, researchBlock, trainBlock } from './availability'
 import { needsWork, startBuilding } from './build'
 import { startGathering } from './economy'
+import { startHunting } from './hunt'
 import { gatherAt } from './farm'
 import { letOut, startHiding } from './garrison'
 import { trade } from './market'
@@ -46,7 +47,7 @@ const ownWall = (state: GameState, player: number, gx: number, gy: number): Enti
 export function siteFree(state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean {
   const radius = BUILDING_RADIUS[kind]
   if (BUILDINGS[kind].gate && ownWall(state, player, gx, gy)) return true
-  return canPlace(state.map, gx, gy, radius, onShore(kind)) && !state.entities.some((e) => e.owner !== player && standsOn(e, gx, gy, radius))
+  return canPlace(state.map, gx, gy, radius, onShore(kind)) && !state.entities.some((e) => e.owner !== player && !isAnimal(e.kind) && standsOn(e, gx, gy, radius))
 }
 
 const units = (state: GameState, ids: number[]): Entity[] =>
@@ -156,7 +157,12 @@ export function applyCommand(state: GameState, cmd: Command): void {
       const foe = entityById(state, cmd.targetId)
       if (!foe) break
       for (const e of units(state, cmd.ids)) {
-        if (e.id === foe.id || e.owner === foe.owner) continue
+        if (isAnimal(foe.kind) && isWorker(e)) {
+          clearOrders(e)
+          startHunting(state, e, foe)
+          continue
+        }
+        if (e.id === foe.id || e.owner === foe.owner || foe.hp <= 0) continue
         if (isMonk(e) ? !monkTarget(e, foe) : !defOf(e.kind).attack) continue
         clearOrders(e)
         e.target = foe.id

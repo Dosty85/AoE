@@ -4,6 +4,7 @@ import { payCost } from './purse'
 import { Entity, GameState, GatherTarget, entityById, footprintDist } from './state'
 import { buildingDef, economyOf } from './stats'
 import { afloat } from './water'
+import { natureOf } from './wildlife'
 
 export const FARM_RANGE = 0.1 // sedlák stojí přímo na poli
 const SHIP_LOAD = 15 // kolik uveze rybářská loď
@@ -34,6 +35,9 @@ export function freeFarms(state: GameState, e: Entity, want: GatherTarget): Enti
 export const farmOf = (state: GameState, tgt: GatherTarget): Entity | undefined =>
   tgt.farm === undefined ? undefined : entityById(state, tgt.farm)
 
+export const preyOf = (state: GameState, tgt: GatherTarget): Entity | undefined =>
+  tgt.animal === undefined ? undefined : entityById(state, tgt.animal)
+
 /** Kolik vesničan při téhle práci unese. */
 export function loadOf(state: GameState, e: Entity): number {
   if (afloat(e.kind)) return SHIP_LOAD
@@ -61,6 +65,8 @@ export const isFish = (t: MapTile | undefined): boolean => t?.resource === 'food
 export function sourceOf(state: GameState, e: Entity, tgt: GatherTarget): Source {
   if (tgt.farm !== undefined) return 'farm'
   if (tgt.kind !== 'food') return tgt.kind
+  const prey = preyOf(state, tgt)
+  if (prey) return natureOf(prey) === 'tame' ? 'sheep' : 'hunt'
   if (!isFish(tileAt(state.map, tgt.gx, tgt.gy))) return 'berries'
   return afloat(e.kind) ? 'shipFish' : 'shoreFish'
 }

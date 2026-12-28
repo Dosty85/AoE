@@ -4,6 +4,7 @@ import type { Age } from '../data/ages'
 import { BUILDINGS, BuildingKind } from '../data/buildings'
 import { Cost, EntityDef, ShotKind } from '../data/defs'
 import type { TechId } from '../data/techs'
+import { ANIMALS, AnimalKind } from '../data/animals'
 import { UNITS, UnitKind } from '../data/units'
 import type { CivId } from '../match'
 import type { Activity } from './activity'
@@ -16,6 +17,7 @@ export type EntityKind = UnitKind | BuildingKind
 export const isUnit = (k: EntityKind | TechId): k is UnitKind => k in UNITS
 export const defOf = (k: EntityKind): EntityDef => (isUnit(k) ? UNITS[k] : BUILDINGS[k])
 export const isGate = (e: Entity): boolean => !isUnit(e.kind) && BUILDINGS[e.kind].gate
+export const isAnimal = (k: EntityKind | TechId): k is AnimalKind => k in ANIMALS
 /** Umí těžit: vesničan, nebo rybářská loď. */
 export const isGatherer = (e: Entity): boolean => isUnit(e.kind) && (UNITS[e.kind].worker || !!UNITS[e.kind].fisher)
 export const isWorker = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].worker
@@ -29,7 +31,7 @@ export interface Vec {
  * Trvalý úkol jednotky. Boj na obranu ho jen přeruší (viz `target`), pak se k němu jednotka vrátí.
  * Obyčejný přesun je 'idle' s cestou.
  */
-export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'garrison' | 'unload'
+export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'garrison' | 'unload' | 'follow'
 
 /** Trebuchet jezdí jen složený a střílí jen rozložený. */
 export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
@@ -40,6 +42,8 @@ export interface GatherTarget {
   gy: number
   kind: ResourceKind
   farm?: number // id pole, gx a gy jsou jeho střed
+  animal?: number // id zvířete, gx a gy jsou tam, kde naposled bylo
+  beast?: AnimalKind // jeho druh, ať lovec pokračuje stejným
 }
 
 /** Položka fronty v budově: jednotka, nebo výzkum. */
@@ -69,7 +73,7 @@ export interface Entity {
   gather: GatherTarget | null
   carry: number
   carryKind: ResourceKind | null
-  site: number | null // id budovy, kterou staví nebo opravuje, nebo kam se jde schovat
+  site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, nebo za kým jde ovce
   dest: Vec | null // kam jde útok za pochodu, nebo kde má loď vyložit
   // --- boj ---
   target: number | null // id zaměřeného nepřítele
@@ -89,7 +93,7 @@ export interface Entity {
   rally: Rally | null
   buildLeft: number // zbývající sekundy stavby jedním vesničanem, 0 = hotovo
   radius: number // půdorys (poloměr v dlaždicích)
-  food: number // zbývající jídlo na poli
+  food: number // zbývající jídlo na poli nebo maso zvířete
   chant: number // jak dlouho mnich přetahuje, sekundy
   stun: number // zbývající sekundy ochromení
   ejectAt: number // tick, od kdy smí znovu někoho vyhodit z budovy
@@ -201,7 +205,7 @@ export const isDropoff = (k: EntityKind, r: ResourceKind): boolean => !isUnit(k)
 export function popUsed(state: GameState, owner: number): number {
   let n = 0
   for (const e of state.entities) {
-    if (e.owner !== owner) continue
+    if (e.owner !== owner || isAnimal(e.kind)) continue
     n += e.garrison.length
     if (isUnit(e.kind)) n++
     else for (const q of e.queue) if (isUnit(q.kind)) n++
@@ -293,6 +297,7 @@ const SITE_HP = 0.1 // zdraví staveniště bez práce
 export function spawn(state: GameState, owner: number, kind: EntityKind, x: number, y: number, buildLeft = 0): Entity {
   const e = createEntity(state.nextId++, owner, kind, x, y)
   e.hp = e.maxHp = defFor(state, e).hp
+  if (isAnimal(kind)) e.food = ANIMALS[kind].meat
   if (!isUnit(kind)) {
     e.buildLeft = buildLeft
     if (buildLeft > 0) e.hp = Math.ceil(e.maxHp * SITE_HP)

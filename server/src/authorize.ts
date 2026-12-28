@@ -1,4 +1,4 @@
-import { entityById, GameState, isUnit } from '@shared/sim/state'
+import { entityById, GameState, isAnimal, isUnit } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 
 /** Omezí příkaz na to, co hráči patří. Null = nemá na něj právo. */
@@ -24,7 +24,7 @@ export function authorize(state: GameState, cmd: Command, player: number): Comma
     default: {
       const ids = ownUnits(cmd.ids)
       if (!ids.length) return null
-      if (cmd.type === 'attack' && own(cmd.targetId)) return null
+      if (cmd.type === 'attack' && own(cmd.targetId) && !isAnimal(entityById(state, cmd.targetId)!.kind)) return null
       if (cmd.type === 'garrison' && !own(cmd.targetId)) return null
       if (cmd.type === 'assist' && !own(cmd.buildingId)) return null
       return { ...cmd, ids }

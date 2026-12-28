@@ -1,7 +1,7 @@
 import { ClassTag } from '../data/defs'
 import { doorOf, exitOf } from './exits'
 import { spotFinder } from './spots'
-import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, isUnit } from './state'
+import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, isAnimal, isUnit } from './state'
 import { defFor } from './stats'
 import { fetchCrew } from './transport'
 import { afloat, onShore } from './water'
@@ -15,7 +15,7 @@ const MOUNTED: readonly ClassTag[] = ['cavalry', 'camel', 'mountedArcher']
 
 /** Smí jednotka tohohle druhu dovnitř? Stroje jen na loď, do vozu jen pěší, loď jen do přístavu. */
 export function canHide(e: Entity, host: Entity): boolean {
-  if (e === host || !isUnit(e.kind) || !defOf(host.kind).garrison) return false
+  if (e === host || !isUnit(e.kind) || isAnimal(e.kind) || !defOf(host.kind).garrison) return false
   const { classes } = defOf(e.kind)
   if (afloat(e.kind)) return onShore(host.kind)
   if (afloat(host.kind)) return !e.garrison.length

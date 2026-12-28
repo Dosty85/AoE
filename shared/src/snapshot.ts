@@ -1,15 +1,16 @@
 import { BUILDING_KINDS } from './data/buildings'
+import { ANIMAL_KINDS } from './data/animals'
 import { ShotKind } from './data/defs'
 import { AGES } from './data/ages'
 import { TechId } from './data/techs'
 import { UNIT_KINDS } from './data/units'
 import { CivId } from './match'
-import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, setBuildingBlocked } from './sim/state'
+import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, isAnimal, setBuildingBlocked } from './sim/state'
 
 // Server drží pro každého klienta, co mu naposledy poslal, a posílá jen rozdíly. Spojení zachovává pořadí,
 // takže potvrzování není potřeba.
 
-const KINDS: readonly EntityKind[] = [...UNIT_KINDS, ...BUILDING_KINDS]
+const KINDS: readonly EntityKind[] = [...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS]
 
 type Value = number | string | null | readonly (number | string | null)[]
 
@@ -46,7 +47,7 @@ const FIELDS: readonly Field[] = [
     (e, mine) => (mine ? e.queue.flatMap((q) => [q.kind, round(q.left, 10), q.total]) : []),
     (e, v) => (e.queue = unpackQueue(v)),
   ),
-  field<number>((e, mine) => (mine ? Math.ceil(e.food / 10) * 10 : 0), (e, v) => (e.food = v)), // po desítkách, ať se neposílá pořád
+  field<number>((e, mine) => (mine || isAnimal(e.kind) ? Math.ceil(e.food / 10) * 10 : 0), (e, v) => (e.food = v)), // po desítkách, ať se neposílá pořád
   field<number[]>(
     (e, mine) => (mine ? e.garrison.flatMap((g) => [g.id, KINDS.indexOf(g.kind)]) : []),
     (e, v) => (e.garrison = v.flatMap((id, i) => (i % 2 ? [] : [createEntity(id, e.owner, KINDS[v[i + 1]], e.x, e.y)]))),

@@ -32,7 +32,7 @@ export type Stat =
   | 'startFood'
   | 'garrison'
 /** Z čeho vesničan těží, `shipFish` je rybářská loď. */
-export type Source = 'wood' | 'gold' | 'stone' | 'berries' | 'farm' | 'shoreFish' | 'shipFish'
+export type Source = 'wood' | 'gold' | 'stone' | 'berries' | 'farm' | 'sheep' | 'hunt' | 'shoreFish' | 'shipFish'
 
 /** Účinek technologie nebo národa. Cíle se sčítají, u linie platí pro všechny stupně. */
 export interface Effect {

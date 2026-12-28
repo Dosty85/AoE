@@ -46,7 +46,7 @@ function surveyOf(state: GameState): Survey {
   let s = surveys.get(state)
   if (s?.tick === state.tick) return s
   s = { tick: state.tick, regions: new Map(), gates: state.entities.some(isGate), taken: new Uint8Array(4 * state.map.size ** 2), held: new Map() }
-  for (const e of state.entities) if (isUnit(e.kind)) hold(s, e.id, spotsOf(state.map, e))
+  for (const e of state.entities) if (isUnit(e.kind) && e.hp > 0) hold(s, e.id, spotsOf(state.map, e))
   surveys.set(state, s)
   return s
 }

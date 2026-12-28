@@ -16,7 +16,6 @@ export interface CivDef {
   rival?: { civ: string; attack: number }
 }
 
-// Lov a ovce ve hře nejsou, jejich bonusy (Britoni, Mongolové) platí na bobule.
 export const CIV_DEFS: Record<string, CivDef> = {
   britons: {
     architecture: 'westernEuropean',
@@ -24,7 +23,7 @@ export const CIV_DEFS: Record<string, CivDef> = {
     disabledTechs: ['bloodlines', 'cropRotation', 'stoneShaftMining', 'bombardTowerTech'],
     disabledBuildings: ['bombardTower'],
     effects: [
-      { stat: 'gatherRate', op: 'mul', value: 1.25, resource: 'berries' },
+      { stat: 'gatherRate', op: 'mul', value: 1.25, resource: 'sheep' },
       { stat: 'cost.wood', op: 'mul', value: 0.5, buildings: ['townCenter'], fromAge: 'castle' },
       { stat: 'range', op: 'add', groups: ['footArcher'], byAge: { castle: 1, imperial: 2 } },
     ],
@@ -81,7 +80,7 @@ export const CIV_DEFS: Record<string, CivDef> = {
     disabledTechs: ['cropRotation', 'twoManSaw', 'plateBardingArmor', 'ringArcherArmor', 'architecture', 'keepTech', 'bombardTowerTech'],
     disabledBuildings: ['keep', 'bombardTower'],
     effects: [
-      { stat: 'gatherRate', op: 'mul', value: 1.4, resource: 'berries' },
+      { stat: 'gatherRate', op: 'mul', value: 1.4, resource: 'hunt' },
       { stat: 'attackSpeed', op: 'mul', value: 1.25, groups: ['mountedArcher'] },
       { stat: 'hp', op: 'mul', groups: ['scoutLine'], byAge: { castle: 1.2, imperial: 1.3 } },
     ],

@@ -71,7 +71,7 @@ const AWAY: readonly Vec[] = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], 
  */
 function spread(state: GameState): void {
   const { map } = state
-  const units = state.entities.filter((e) => isUnit(e.kind))
+  const units = state.entities.filter((e) => isUnit(e.kind) && e.hp > 0)
   const byTile = new Map<number, number[]>()
   units.forEach((e, i) => {
     const key = Math.round(e.y) * map.size + Math.round(e.x)
@@ -209,7 +209,7 @@ export function halt(state: GameState, e: Entity): void {
 export function rerouteAround(state: GameState, cx: number, cy: number, radius: number): void {
   const hit = (p: Vec): boolean => Math.max(Math.abs(p.x - cx), Math.abs(p.y - cy)) < radius + 1.5
   for (const e of state.entities) {
-    if (!isUnit(e.kind)) continue
+    if (!isUnit(e.kind) || e.hp <= 0) continue
     if (!e.path.some(hit)) {
       if (!onFreeTile(state, e)) halt(state, e)
       continue

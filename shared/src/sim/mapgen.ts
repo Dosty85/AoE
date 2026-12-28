@@ -58,6 +58,18 @@ function noise(rng: RNG, cell: number): (x: number, y?: number) => number {
   }
 }
 
+type Image = (x: number, y: number) => Spot
+
+/** Souměrnost mapy: kam se místo zobrazí u ostatních. Pobřeží je zrcadlo, jinak čtvrtotáčky. */
+export function imagesOf(type: MapType, size: number, players: number): Image[] {
+  const s = size - 1
+  if (type === 'coast') return [(x, y) => [x, y], (x, y) => [x, s - y]]
+  return (players === 2 ? [0, 2] : [0, 1, 2, 3]).map((k) => (x, y) => {
+    const [dx, dy] = rotate([x - s / 2, y - s / 2], k)
+    return [dx + s / 2, dy + s / 2]
+  })
+}
+
 class Painter {
   readonly map: GameMap
   readonly rng: RNG
@@ -67,7 +79,7 @@ class Painter {
   /** Dlaždice zlata, kamene a keřů po ložiscích, ať se na závěr ověří přístup. */
   private deposits: Spot[][] = []
   /** Souměrnost mapy: co dostane jeden roh, dostanou i ostatní. */
-  private images: ((x: number, y: number) => Spot)[]
+  private images: Image[]
 
   constructor(
     seed: number,
@@ -85,13 +97,7 @@ class Painter {
       blocked: false,
     }))
     this.map = { size, biome: MAPS[type].biome, tiles, starts: startSpots(type, size, players) }
-    const s = size - 1
-    const quarter = (k: number) => (x: number, y: number): Spot => {
-      const [dx, dy] = rotate([x - s / 2, y - s / 2], k)
-      return [dx + s / 2, dy + s / 2]
-    }
-    if (type === 'coast') this.images = [(x, y) => [x, y], (x, y) => [x, s - y]]
-    else this.images = (players === 2 ? [0, 2] : [0, 1, 2, 3]).map(quarter)
+    this.images = imagesOf(type, size, players)
   }
 
   // ---- jednotlivé dlaždice ----

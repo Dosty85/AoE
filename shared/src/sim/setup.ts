@@ -1,5 +1,6 @@
 import { CivId, MatchSettings } from '../match'
 import { GameMap } from '../types'
+import { populate } from './herds'
 import { generateMap, rotate } from './mapgen'
 import { EntityKind, GameState, addPlayer, createState, spawn } from './state'
 import { economyOf } from './stats'
@@ -15,6 +16,7 @@ export function createMatch(s: MatchSettings): GameState {
     state,
     s.players.map((p) => p.civ),
   )
+  populate(state, s.seed, s.mapType)
   return state
 }
 

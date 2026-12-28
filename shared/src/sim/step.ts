@@ -8,6 +8,7 @@ import { garrisonSystem } from './garrison'
 import { customsSystem } from './customs'
 import { monkSystem } from './monk'
 import { transportSystem } from './transport'
+import { wildlifeSystem } from './wildlife'
 import { wonderSystem } from './wonder'
 import { moveSystem } from './movement'
 
@@ -18,7 +19,7 @@ export type Command =
   | { type: 'gather'; ids: number[]; gx: number; gy: number }
   | { type: 'train'; buildingId: number; unit: UnitKind }
   | { type: 'build'; player: number; ids: number[]; kind: BuildingKind; gx: number; gy: number } // ids = stavitelé
-  | { type: 'attack'; ids: number[]; targetId: number }
+  | { type: 'attack'; ids: number[]; targetId: number } // vesničan zvíře i zpracuje, i vlastní ovci
   | { type: 'attackMove'; ids: number[]; tx: number; ty: number }
   | { type: 'stop'; ids: number[] }
   | { type: 'assist'; ids: number[]; buildingId: number } // pomoz stavět, oprav, mnich vyléčí
@@ -43,6 +44,7 @@ export function step(state: GameState, dt: number): void {
   garrisonSystem(state)
   transportSystem(state)
   customsSystem(state)
+  wildlifeSystem(state, dt)
   combatSystem(state, dt)
   monkSystem(state, dt)
   attackMoveSystem(state)

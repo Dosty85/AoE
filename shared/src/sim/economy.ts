@@ -4,7 +4,8 @@ import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprint
 import { TECHS } from '../data/techs'
 import { tell, welcomeMigrants, zeal } from './customs'
 import { exitOf } from './exits'
-import { FARM_RANGE, farmOf, fieldTarget, freeFarms, gatherAt, isFish, loadOf, ripe, sourceOf } from './farm'
+import { FARM_RANGE, farmOf, fieldTarget, freeFarms, gatherAt, isFish, loadOf, preyOf, ripe, sourceOf } from './farm'
+import { attackPrey, keepHunting } from './hunt'
 import { pathWithin } from './pathfinding'
 import { groupMove } from './movement'
 import { onFreeTile, spotFinder } from './spots'
@@ -52,6 +53,7 @@ function startFarming(state: GameState, e: Entity, want: GatherTarget): void {
  */
 export function startGathering(state: GameState, e: Entity, want: GatherTarget): void {
   if (want.farm !== undefined) return startFarming(state, e, want)
+  if (want.animal !== undefined) return keepHunting(state, e, want)
   const { map } = state
   // keře a ryby se nestřídají, loď umí jen ryby
   const fish = tileAt(map, want.gx, want.gy)?.terrain === 'water'
@@ -80,8 +82,9 @@ export function startGathering(state: GameState, e: Entity, want: GatherTarget):
 function villagerGather(state: GameState, e: Entity, dt: number): void {
   const tgt = e.gather!
   const farm = farmOf(state, tgt)
-  const tile = tileAt(state.map, tgt.gx, tgt.gy)
-  const gone = tgt.farm !== undefined ? !farm : !tile || tile.resource !== tgt.kind || tile.amount <= 0
+  const prey = preyOf(state, tgt)
+  const tile = tgt.animal === undefined ? tileAt(state.map, tgt.gx, tgt.gy) : undefined
+  const gone = tgt.animal !== undefined ? !prey : tgt.farm !== undefined ? !farm : !tile || tile.resource !== tgt.kind || tile.amount <= 0
   const load = loadOf(state, e)
 
   // plný náklad nebo zdroj došel a něco nesu → odnést do dropoffu
@@ -105,6 +108,7 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
     return
   }
 
+  if (prey && prey.hp > 0) return attackPrey(e, prey)
   if (e.path.length) return // ke zdroji dojde až na své místo
   const near = farm ? footprintDist(farm, e.x, e.y) <= FARM_RANGE : Math.hypot(e.x - tgt.gx, e.y - tgt.gy) <= GATHER_RANGE
   if (!near || !onFreeTile(state, e)) {
@@ -117,11 +121,12 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
   }
   if (farm && !ripe(state, farm)) return // čeká na dřevo na nové osetí
   const { gather, amount } = economyOf(state.players[e.owner])
-  const stock = farm ? farm.food : tile!.amount
+  const body = farm ?? prey // pole i zvíře mají jídlo v sobě
+  const stock = body ? body.food : tile!.amount
   const gained = Math.min(gather[sourceOf(state, e, tgt)] * zeal(state, state.players[e.owner]) * dt, load - e.carry, stock * amount)
   e.carry += gained
   const left = stock - gained / amount
-  if (farm) farm.food = left
+  if (body) body.food = left
   else {
     tile!.amount = left
     if (left <= 0) Object.assign(tile!, { resource: null, amount: 0, blocked: tile!.terrain === 'water' })

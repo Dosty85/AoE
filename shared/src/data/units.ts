@@ -1,4 +1,5 @@
 import type { Age } from './ages'
+import { ANIMAL_UNITS, AnimalKind } from './animals'
 import type { BuildingKind } from './buildings'
 import { Armour, Attack, ByClass, ClassTag, Cost, EntityDef, ShotKind } from './defs'
 import { TEMPO, hundredths, seconds } from './tempo'
@@ -142,7 +143,8 @@ const rows = {
   cannonGalleon: { name: 'Dělová galeona', building: 'dock', age: 'imperial', cost: { wood: 200, gold: 150 }, hp: 120, attack: 50, type: 'melee', armour: [0, 5], range: 13, minRange: 3, reload: 10, speed: 1.05, time: 46, sight: 15, classes: ['gunpowder', 'longRangeShip', 'ship'], bonus: { building: 200, siege: 25 }, blast: 0.25, shot: 'ball', requiresTech: 'chemistry' },
 } satisfies Record<string, Row>
 
-export type UnitKind = keyof typeof rows
+type RowKind = keyof typeof rows
+export type UnitKind = RowKind | AnimalKind
 
 const REACH = 1.3 // dosah boje zblízka
 const MIN_SIGHT = 7 // v původních datech je dohled jen pro mlhu, u nás podle něj vojáci sami útočí
@@ -221,5 +223,6 @@ function convert(r: Row): UnitDef {
   }
 }
 
-export const UNIT_KINDS = Object.keys(rows) as UnitKind[]
-export const UNITS = Object.fromEntries(UNIT_KINDS.map((k) => [k, convert(rows[k])])) as Record<UnitKind, UnitDef>
+/** Co se dá cvičit. Zvířata v seznamu nejsou, ale v UNITS ano. */
+export const UNIT_KINDS = Object.keys(rows) as RowKind[]
+export const UNITS = { ...Object.fromEntries(UNIT_KINDS.map((k) => [k, convert(rows[k])])), ...ANIMAL_UNITS } as Record<UnitKind, UnitDef>
