@@ -205,7 +205,7 @@ export function blacksmith(team, s) {
   k.add('cyl', 1.15, 0.3, 0.1, 0.25, 0.01, 0.25, 0x3f6f86, { vary: 0 })
   for (let i = 0; i < 90; i++) {
     const [a, q] = [r(6.28), Math.sqrt(r()) * 0.26]
-    k.add('stone', -1.1 + Math.cos(a) * q, 0.03 + (0.26 - q) * r(0.6), 0.35 + Math.sin(a) * q, 0.08, 0.06, 0.07, 0x26242a, { rot: [r(3), r(3), 0], vary: 0.08 })
+    k.add('stone', -1.1 + Math.cos(a) * q, 0.03 + (0.26 - q) * r(0.6), 0.35 + Math.sin(a) * q, 0.08, 0.06, 0.07, 0x26272a, { rot: [r(3), r(3), 0], vary: 0.08 })
   }
   weaponRack(k, -0.35, 0.72, 0.1)
   for (const [x, y] of [[-0.55, 0.18], [-0.2, 0.18]]) k.at(x, 0.05, 1.12, [-0.35, 0, 0], () => k.shield(0, y))

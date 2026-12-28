@@ -12,15 +12,16 @@ import * as town from './town.js'
 export { STYLES } from './styles.js'
 export { DIRS, wallPieces } from './pieces.js'
 
-/** Snímky číslované od nuly, `opts` podle pořadí. */
-const count = (n, opts) => Object.fromEntries(Array.from({ length: n }, (_, i) => [i, opts(i)]))
+/** Pojmenované nebo číslované snímky, `opts` podle pořadí. */
+const named = (names, opts) => Object.fromEntries(names.map((name, i) => [name, opts(i)]))
+const count = (n, opts) => named(Array.from({ length: n }, (_, i) => i), opts)
 const walls = Object.fromEntries(['post', ...Object.keys(DIRS)].map((piece) => [piece, { piece }]))
 const gates = Object.fromEntries(['x', 'y'].flatMap((axis) => [false, true].map((open) => [`${axis}_${open ? 'open' : 'closed'}`, { axis, open }])))
 
 /**
  * radius   poloměr půdorysu jako v simulaci (0 = 1×1, 1 = 3×3, 2 = 5×5) nebo [šířka, hloubka] v dlaždicích
- * frames   víc podob: přípona snímku → opts pro build; bez ní je snímek jeden
- * shared   vypadá ve všech stylech stejně, stačí vyrenderovat jednou
+ * frames   víc podob: přípona snímku → opts pro build, prázdná přípona je základní podoba
+ * shared   vypadá u všech národů stejně, stačí vyrenderovat jednou
  * civs     staví ji jen tyto národy
  * overlay  kreslí se přes základní snímek, bez stínu na zemi
  * fires    kde hoří poškozená budova, [x, z] v dlaždicích od středu; výšku dopočítá `spots`
@@ -28,13 +29,13 @@ const gates = Object.fromEntries(['x', 'y'].flatMap((axis) => [false, true].map(
  */
 const TABLE = {
   townCenter: { radius: 1, model: town.townCenter, fires: [[-0.3, 0.1], [-0.9, -0.2], [0.75, -0.2], [0.2, -0.55]] },
-  house: { radius: 0, model: town.house, frames: { 0: { turned: false }, 1: { turned: true } }, fires: [[0.05, 0.08], [-0.2, 0.0]] },
+  house: { radius: 0, model: town.house, frames: { '': {}, turned: { turned: true } }, fires: [[0.05, 0.08], [-0.2, 0.0]] },
   lumberCamp: { radius: 0, model: economy.lumberCamp, fires: [[-0.05, 0.02], [0.15, -0.15]] },
   miningCamp: { radius: 0, model: economy.miningCamp, fires: [[-0.12, -0.05], [0.1, -0.2]] },
   mill: { radius: 1, model: economy.mill, fires: [[-0.2, -0.15], [0.8, -0.45], [0.02, -0.4]] },
   mill_sails: { radius: 1, model: economy.millSails, overlay: true, frames: count(8, (i) => ({ spin: i / 8 })) },
-  farm: { radius: 1, model: economy.farm, shared: true, frames: count(5, (stage) => ({ stage })), fires: [[-0.6, 0.4], [0.5, -0.3], [0.4, 0.8]] },
-  dock: { radius: 1, model: economy.dock, frames: count(4, (turn) => ({ turn })), fires: [[-0.3, -0.2], [0.3, 0.3], [0, 0]] },
+  farm: { radius: 1, model: economy.farm, shared: true, frames: named(['plowed', 'sprout', 'green', 'ripe', 'spent'], (stage) => ({ stage })), fires: [[-0.6, 0.4], [0.5, -0.3], [0.4, 0.8]] },
+  dock: { radius: 1, model: economy.dock, frames: named(['s', 'e', 'n', 'w'], (turn) => ({ turn })), fires: [[-0.5, -0.85], [-0.8, -0.75], [0.62, 0.9]] },
   barracks: { radius: 1, model: military.barracks, fires: [[0.3, -0.55], [-0.95, -0.5], [0.9, -0.6]] },
   archeryRange: { radius: 1, model: military.archeryRange, fires: [[-1.05, 0.5], [-0.8, -0.8], [-1.1, 1.0]] },
   stable: { radius: 1, model: military.stable, fires: [[-0.6, -0.65], [0.3, -0.65], [1.0, -0.7]] },
@@ -43,7 +44,7 @@ const TABLE = {
   market: { radius: 1, model: town.market, fires: [[-0.7, -1.0], [0.7, -1.0], [-1.0, 0.4]] },
   monastery: { radius: 1, model: town.monastery, fires: [[0.4, -0.55], [0.9, -0.6], [-0.2, -0.55]] },
   university: { radius: 1, model: town.university, fires: [[0.5, -0.8], [-0.85, 0.4], [1.0, -0.85]] },
-  castle: { radius: 2, model: fortress.castle, fires: [[0.95, -0.4], [-1.9, 1.9], [1.9, 1.9], [0.0, 0.2], [1.9, -1.9]] },
+  castle: { radius: 2, model: fortress.castle, fires: [[0.95, -0.4], [-1.7, 2.0], [2.0, 1.7], [0.0, 0.2], [2.0, -1.7]] },
   watchTower: { radius: 0, model: fortress.watchTower, fires: [[0.2, 0.2], [0.24, -0.1]] },
   guardTower: { radius: 0, model: fortress.guardTower, fires: [[0.25, 0.25], [0.28, -0.1]] },
   keep: { radius: 0, model: fortress.keep, fires: [[0.2, 0.3], [0.32, -0.05]] },
@@ -58,8 +59,8 @@ const TABLE = {
   orlojPraha: { radius: 0, model: landmarks.orlojPraha, civs: ['prazaci'], fires: [[0.2, 0.2]] },
 }
 for (const [radius, size] of [1, 3, 5].entries()) {
-  TABLE[`site_${size}`] = { radius, shared: true, model: (_, s, { stage } = {}) => sites.site(s, size, stage), frames: count(3, (stage) => ({ stage })) }
-  TABLE[`rubble_${size}`] = { radius, shared: true, model: (_, s) => sites.rubble(s, size) }
+  TABLE[`site_${radius}`] = { radius, shared: true, model: (_, s, { stage } = {}) => sites.site(s, size, stage), frames: count(3, (stage) => ({ stage })) }
+  TABLE[`rubble_${radius}`] = { radius, shared: true, model: (_, s) => sites.rubble(s, size) }
 }
 
 function styleOf(civ) {
@@ -73,7 +74,13 @@ export const BUILDINGS = Object.fromEntries(
 )
 
 /** Snímky jedné budovy: [jméno, opts]. */
-export const framesOf = (id) => (BUILDINGS[id].frames ? Object.entries(BUILDINGS[id].frames).map(([n, opts]) => [`${id}_${n}`, opts]) : [[id, {}]])
+export const framesOf = (id) => Object.entries(BUILDINGS[id].frames ?? { '': {} }).map(([n, opts]) => [n ? `${id}_${n}` : id, opts])
+
+/** Budovy, které patří do atlasu národa, bez národa ty společné. */
+export const buildingsOf = (civ) => Object.keys(BUILDINGS).filter((id) => (civ ? !BUILDINGS[id].shared && (BUILDINGS[id].civs ?? [civ]).includes(civ) : BUILDINGS[id].shared))
+
+/** Jméno snímku v atlasu: `house_franks`, `stoneWall_ne_franks`, společné bez národa. */
+export const frameName = (name, civ) => (civ ? `${name}_${civ}` : name)
 
 /** Projde kvádry kolem všech dílů modelu. */
 function eachPart(group, fn) {
@@ -119,14 +126,34 @@ export function frameBox(group, { ground = true } = {}) {
   }
 }
 
-/** Místa z `fires` nebo `smoke` na povrchu modelu, v px při zoomu 1 vůči kotvě. */
-export function spots(group, places) {
-  const tops = places.map(() => 0)
-  eachPart(group, (b) => {
-    if (b.max.x - b.min.x > 1.2 && b.max.y > 0.4) return // dlouhé trámy a výplně by místo zvedly nad střechu
-    places.forEach(([x, z], i) => {
-      if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z) tops[i] = Math.max(tops[i], b.max.y)
-    })
+const down = new THREE.Vector3(0, -1, 0)
+
+/** Výška povrchu modelu nad místem [x, z]. Žerdě a vlajky se nepočítají, oheň by visel ve vzduchu. */
+function heightAt(group, x, z) {
+  const m = new THREE.Matrix4()
+  const box = new THREE.Box3()
+  const ray = new THREE.Ray()
+  const hit = new THREE.Vector3()
+  let top = 0
+  for (const mesh of group.children) {
+    mesh.geometry.computeBoundingBox()
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m)
+      box.copy(mesh.geometry.boundingBox).applyMatrix4(m)
+      if (Math.max(box.max.x - box.min.x, box.max.z - box.min.z) < 0.07) continue
+      ray.set(hit.set(x, 20, z), down).applyMatrix4(m.clone().invert())
+      if (ray.intersectBox(mesh.geometry.boundingBox, hit)) top = Math.max(top, hit.applyMatrix4(m).y)
+    }
+  }
+  return top
+}
+
+/** Místa z `fires` nebo `smoke` na povrchu modelu, v px při zoomu 1 vůči kotvě. Otočená podoba je má otočená taky. */
+export function spots(group, places, { turn, axis } = {}) {
+  const quarter = turn ?? (axis === 'y' ? 1 : 0)
+  return places.map(([px, pz]) => {
+    let [x, z] = [px, pz]
+    for (let i = 0; i < quarter; i++) [x, z] = [z, -x]
+    return project(x, heightAt(group, x, z), z).map(Math.round)
   })
-  return places.map(([x, z], i) => project(x, tops[i], z).map(Math.round))
 }

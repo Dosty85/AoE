@@ -36,7 +36,7 @@ export function miningCamp(team, s) {
       if (!k.seen()) return k.add('box', 0, h / 2, 0, len, h, 0.03, s.wood, { vary: 0 })
       k.planks(len, h, { color: s.wall === 'adobe' || s.wall === 'carved' ? s.plaster : 0x8a6236, pw: 0.06 })
       if (name !== 'front') return
-      k.add('box', 0, 0.28, 0.02, 0.3, 0.56, 0.03, 0x161416, { vary: 0 })
+      k.add('box', 0, 0.28, 0.02, 0.3, 0.56, 0.03, 0x161514, { vary: 0 })
       for (const e of [-1, 1]) k.beam(e * 0.17, 0, 0.04, e * 0.15, 0.6, 0.04, 0.055, s.wood)
       k.beam(-0.22, 0.61, 0.04, 0.22, 0.61, 0.04, 0.06, s.wood)
     })

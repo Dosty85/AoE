@@ -207,7 +207,7 @@ export class Kit {
 
   window(w, h, shutters = true) {
     this.add('box', 0, 0, 0.0, w + 0.035, h + 0.035, 0.03, 0x4a3120, { vary: 0.05 })
-    this.add('box', 0, 0, 0.012, w, h, 0.02, 0x1c1a1c, { vary: 0 })
+    this.add('box', 0, 0, 0.012, w, h, 0.02, 0x1c1b1a, { vary: 0 })
     this.add('box', 0, 0, 0.026, 0.012, h, 0.01, 0x4a3120)
     this.add('box', 0, 0, 0.026, w, 0.012, 0.01, 0x4a3120)
     if (shutters)
@@ -262,7 +262,7 @@ export class Kit {
           const [a, b] = span(v)
           for (let x = a - (row % 2) * tw * 0.5; x < b; x += tw) {
             const cx = Math.min(Math.max(x + tw / 2, a + tw * 0.3), b - tw * 0.3)
-            const moss = r() < 0.05
+            const moss = r() < 0.03
             this.add(kind === 'tile' ? 'cyl' : 'box', cx, v + rowH * 0.3, 0.014, tw * 0.98, rowH * 1.45, kind === 'tile' ? 0.034 : 0.016, moss ? (kind === 'tile' ? 0x77743c : 0x5e6242) : color, {
               rot: [0.13 + r.around(0.03), 0, r.around(0.035)],
               vary: 0.12,

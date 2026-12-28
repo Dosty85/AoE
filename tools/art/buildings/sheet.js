@@ -12,12 +12,13 @@ window.frameNames = (ids) => ids.flatMap((id) => (BUILDINGS[id] ? framesOf(id).m
 
 window.shot = (name, civ, { passes, res }) => {
   const id = idOf(name)
-  const { overlay, fires } = BUILDINGS[id]
+  const { overlay, fires, smoke } = BUILDINGS[id]
   const start = performance.now()
-  const g = BUILDINGS[id].build(TEAM, civ, framesOf(id).find(([n]) => n === name)[1])
+  const [, opts] = framesOf(id).find(([n]) => n === name)
+  const g = BUILDINGS[id].build(TEAM, civ, opts)
   const { box, reach } = frameBox(g, { ground: !overlay })
   const parts = g.children.reduce((n, m) => n + m.count, 0)
-  const marks = spots(g, fires)
+  const marks = spots(g, [...fires, ...smoke], opts)
   const s = trim(shoot(g, box, { passes, res, reach, ground: !overlay }))
   free(g)
   return { url: s.canvas.toDataURL('image/png'), w: s.canvas.width, h: s.canvas.height, ax: s.anchorX, ay: s.anchorY, marks, note: `${name} ${civ} ${parts} dílů ${Math.round(performance.now() - start)} ms` }

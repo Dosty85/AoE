@@ -28,7 +28,7 @@ export function dummy(k, x, z, rot) {
     k.add('cyl', 0, 0.35, 0, 0.17, 0.26, 0.14, 0xc3a25a, { vary: 0.05 })
     k.add('ball', 0, 0.58, 0, 0.13, 0.14, 0.13, 0xb08e49)
     for (const y of [0.27, 0.42]) k.add('cyl', 0, y, 0, 0.178, 0.014, 0.148, 0x5f4526)
-    k.add('cyl', 0, 0.355, 0.075, 0.1, 0.012, 0.1, 0xb3392c, { rot: [HP, 0, 0], vary: 0 })
+    k.add('cyl', 0, 0.355, 0.075, 0.1, 0.012, 0.1, 0xb33c1e, { rot: [HP, 0, 0], vary: 0 })
   })
 }
 
@@ -39,7 +39,7 @@ export function target(k, x, z, rot, s = 0.46) {
     k.beam(0, 0, -0.26, 0, s * 1.4, -0.04, 0.035, 0x5b3d24)
     k.at(0, s * 0.92, 0.02, [HP - 0.14, 0, 0], () => {
       k.add('cyl', 0, 0, 0, s, 0.09, s, 0xc9a85e, { vary: 0.03 })
-      ;[[0.86, 0xefe6cf], [0.64, 0x2f5f9a], [0.44, 0xb3392c], [0.2, 0xe8c040]].forEach(([q, c], i) => k.add('cyl', 0, 0.045 + i * 0.004, 0, s * q, 0.01, s * q, c, { vary: 0.02 }))
+      ;[[0.86, 0xefe6cf], [0.64, 0x2f5f9a], [0.44, 0xb33c1e], [0.2, 0xe8c040]].forEach(([q, c], i) => k.add('cyl', 0, 0.045 + i * 0.004, 0, s * q, 0.01, s * q, c, { vary: 0.02 }))
       for (const [ax, az] of [[0.05, 0.02], [-0.07, 0.08], [0.02, -0.12]]) {
         k.beam(ax, 0.04, az, ax + 0.02, 0.24, az + 0.02, 0.01, 0x8a6a42)
         k.add('box', ax + 0.02, 0.23, az + 0.02, 0.03, 0.05, 0.006, 0xe8e4da)
@@ -189,7 +189,7 @@ export function cannon(k, x, y, z, rot, s = 1) {
   k.at(x, y, z, rot, () => {
     k.beam(0, 0.1 * s, -0.16 * s, 0, 0.16 * s, 0.3 * s, 0.13 * s, 0x8f6a34, { geo: 'cyl', vary: 0.03 })
     for (const t of [0, 0.5, 0.97]) k.add('cyl', 0, (0.1 + 0.06 * t) * s, (-0.16 + 0.46 * t) * s, 0.16 * s, 0.035 * s, 0.16 * s, 0xa9803f, { rot: [HP - 0.13, 0, 0], vary: 0.03 })
-    k.add('cyl', 0, 0.161 * s, 0.302 * s, 0.075 * s, 0.01, 0.075 * s, 0x141214, { rot: [HP - 0.13, 0, 0], vary: 0 })
+    k.add('cyl', 0, 0.161 * s, 0.302 * s, 0.075 * s, 0.01, 0.075 * s, 0x141413, { rot: [HP - 0.13, 0, 0], vary: 0 })
     for (const e of [-1, 1]) k.beam(e * 0.09 * s, 0.03 * s, -0.2 * s, e * 0.09 * s, 0.1 * s, 0.12 * s, 0.05 * s, 0x5b3d24)
   })
 }

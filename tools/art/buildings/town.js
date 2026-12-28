@@ -71,8 +71,8 @@ export function townCenter(team, s) {
     if (s.crooked) portal(k)
   })
   const back = { back: !!s.yurt }
-  k.at(-0.3, 0, 0.39, 0, () => k.shed(s.crooked ? 0.62 : 1.75, 0.82, 0.92, 0.72, back))
-  if (s.crooked) k.at(-1.05, 0, 0.39, 0, () => k.shed(0.5, 0.82, 0.92, 0.72, back))
+  const front = s.crooked ? 1.25 : 1.75 // vedle portálu
+  k.at(-1.175 + front / 2, 0, 0.39, 0, () => k.shed(front, 0.82, 0.92, 0.72, back))
   k.at(0.48, 0, -0.3, HP, () => k.shed(1.5, 0.8, 0.92, 0.72, back))
   // zboží a zásoby
   k.crate(0.98, 0.95, 0.22, 0.2)
@@ -98,8 +98,8 @@ function portal(k) {
   k.at(0.33, 0, 0.68, 0, () => {
     k.at(0, 0, 0.12, 0, () => {
       k.stoneWall(0.62, 0.95, { course: 0.07, color: s.trim })
-      k.add('box', 0, 0.3, 0.02, 0.36, 0.6, 0.03, 0x1c1a1c, { vary: 0 })
-      k.add('cyl', 0, 0.6, 0.02, 0.36, 0.03, 0.36, 0x1c1a1c, { rot: [HP, 0, 0], vary: 0 })
+      k.add('box', 0, 0.3, 0.02, 0.36, 0.6, 0.03, 0x1c1b1a, { vary: 0 })
+      k.add('cyl', 0, 0.6, 0.02, 0.36, 0.03, 0.36, 0x1c1b1a, { rot: [HP, 0, 0], vary: 0 })
       // drak
       for (let i = 0; i < 9; i++) k.add('ball', -0.17 + i * 0.043, 0.6 + Math.sin(i * 0.9) * 0.012, 0.07, 0.075, 0.06 + 0.035 * Math.sin((i / 8) * Math.PI), 0.07, 0x55743a, { vary: 0.08 })
       for (const x of [-0.09, 0.09]) k.beam(x, 0.62, 0.07, x, 0.8, 0.05, 0.01, 0x3d3a38)
@@ -117,7 +117,7 @@ function portal(k) {
       k.add('ball', px, py + 0.02, 0.06, 0.06, 0.06, 0.06, s.metal, { vary: 0.02 })
     }
     pinnacle(-0.25, 0.5, 0)
-    pinnacle(0, 0.78, 1.9)
+    pinnacle(-0.06, 0.82, 0.95)
     pinnacle(0.25, 0.5, 0)
   })
 }
@@ -146,7 +146,7 @@ export function market(team, s) {
         }
       })
     })
-  const [apple, green, bread, spice] = [[0xc4302c, 0xd8542f], [0x6f9a3a, 0x8fb04a], [0xc9964a, 0xb98238], [0xe0a52c, 0xb5482a]]
+  const [apple, green, bread, spice] = [[0xc43f1c, 0xd8542f], [0x6f9a3a, 0x8fb04a], [0xc9964a, 0xb98238], [0xe0a52c, 0xb5482a]]
   k.at(-0.9, 0, -0.95, 0, () => k.hall(0.86, 0.76, 0.98, { faces: { front: (put) => put(0.05, 0, () => k.entry(0.24, 0.5)), right: (put) => put(0, 0.6, () => k.pane(0.12, 0.15)) } }))
   stall(0.12, -1.38, 0, 0.84, [apple, green, bread])
   stall(1.0, -1.38, 0, 0.8, [spice, bread, green])
@@ -196,7 +196,7 @@ export function monastery(team, s) {
     })
     if (s.dome && s.cap !== 'onion') k.at(0.05, h + 0.18, 0, 0, () => {
       k.round([[0.44, 0], [0.44, 0.24]], { color: s.fort, w: 0.1, row: 0.08 })
-      for (let i = 0; i < 10; i++) k.add('box', Math.sin(i * 0.628) * 0.445, 0.14, Math.cos(i * 0.628) * 0.445, 0.06, 0.13, 0.02, 0x1c1a1c, { rot: [0, i * 0.628, 0], vary: 0 })
+      for (let i = 0; i < 10; i++) k.add('box', Math.sin(i * 0.628) * 0.445, 0.14, Math.cos(i * 0.628) * 0.445, 0.06, 0.13, 0.02, 0x1c1b1a, { rot: [0, i * 0.628, 0], vary: 0 })
       k.at(0, 0.24, 0, 0, () => k.dome(0.47, 0.9))
       k.emblem(0, 0.24 + 0.44, 0, 0.32)
     })
@@ -249,7 +249,7 @@ function rose(k, q) {
   k.add('cyl', 0, 0, 0.014, q * 0.82, 0.026, q * 0.82, 0x1f3450, { rot: [HP, 0, 0], vary: 0 })
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2
-    k.add('cyl', Math.cos(a) * q * 0.27, Math.sin(a) * q * 0.27, 0.022, q * 0.16, 0.024, q * 0.16, i % 2 ? 0xc79a3c : 0x9a3a34, { rot: [HP, 0, 0], vary: 0 })
+    k.add('cyl', Math.cos(a) * q * 0.27, Math.sin(a) * q * 0.27, 0.022, q * 0.16, 0.024, q * 0.16, i % 2 ? 0xc79a3c : 0x9a3a24, { rot: [HP, 0, 0], vary: 0 })
   }
   k.add('cyl', 0, 0, 0.024, q * 0.22, 0.026, q * 0.22, 0xe2c06a, { rot: [HP, 0, 0], vary: 0 })
 }

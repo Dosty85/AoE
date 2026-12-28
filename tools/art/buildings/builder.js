@@ -3,7 +3,7 @@ import { Kit } from '../kit.js'
 
 export const HP = Math.PI / 2
 const TAU = Math.PI * 2
-const DARK = 0x1c1a1c
+const DARK = 0x1c1b1a
 
 /** Stavebnice, která zná styl národa a barvu hráče. Kreslí celé zdi, střechy a věže. */
 export class Builder extends Kit {
