@@ -1,4 +1,5 @@
 import { Entity, GameState } from './sim/state'
+import { MatchSettings } from './match'
 import { Command } from './sim/step'
 
 /** Kompaktní stav entity posílaný klientům (jen co je potřeba pro render). */
@@ -20,10 +21,11 @@ export interface PlayerSnap {
   wood: number
   food: number
   gold: number
+  stone: number
 }
 
 export type ServerMsg =
-  | { t: 'init'; seed: number; size: number; you: number; players: number; depleted: number[] }
+  | { t: 'init'; settings: MatchSettings; you: number; depleted: number[] }
   | { t: 'snap'; tick: number; players: PlayerSnap[]; ents: EntitySnap[]; depleted: number[]; over: boolean; winner: number | null }
   | { t: 'full' } // hra už má oba hráče, server spojení zavře
 
@@ -49,7 +51,7 @@ export function makeSnapshot(state: GameState, depleted: number[]): ServerMsg {
   return {
     t: 'snap',
     tick: state.tick,
-    players: state.players.map((p) => ({ wood: Math.floor(p.wood), food: Math.floor(p.food), gold: Math.floor(p.gold) })),
+    players: state.players.map((p) => ({ wood: Math.floor(p.wood), food: Math.floor(p.food), gold: Math.floor(p.gold), stone: Math.floor(p.stone) })),
     ents: state.entities.map(snapEntity),
     depleted,
     over: state.over,

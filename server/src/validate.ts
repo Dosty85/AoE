@@ -29,9 +29,25 @@ export function parseCommand(c: unknown): Command | null {
       return isId(c.buildingId) && oneOf(UNITS, c.unit) ? { type: 'train', buildingId: c.buildingId, unit: c.unit } : null
     case 'build':
       // hráče doplní místnost podle spojení
-      return oneOf(BUILDINGS, c.kind) && isCoord(c.gx) && isCoord(c.gy)
-        ? { type: 'build', player: -1, kind: c.kind, gx: c.gx, gy: c.gy }
+      return isIds(c.ids) && oneOf(BUILDINGS, c.kind) && isCoord(c.gx) && isCoord(c.gy)
+        ? { type: 'build', player: -1, ids: c.ids, kind: c.kind, gx: c.gx, gy: c.gy }
         : null
+    case 'attackMove':
+      return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'attackMove', ids: c.ids, tx: c.tx, ty: c.ty } : null
+    case 'stop':
+      return isIds(c.ids) ? { type: 'stop', ids: c.ids } : null
+    case 'assist':
+      return isIds(c.ids) && isId(c.buildingId) ? { type: 'assist', ids: c.ids, buildingId: c.buildingId } : null
+    case 'cancelTrain':
+      return isId(c.buildingId) && isId(c.index) ? { type: 'cancelTrain', buildingId: c.buildingId, index: c.index } : null
+    case 'rally':
+      return isId(c.buildingId) && isCoord(c.gx) && isCoord(c.gy)
+        ? { type: 'rally', buildingId: c.buildingId, gx: c.gx, gy: c.gy }
+        : null
+    case 'demolish':
+      return isId(c.id) ? { type: 'demolish', id: c.id } : null
+    case 'resign':
+      return { type: 'resign', player: -1 }
     default:
       return null
   }

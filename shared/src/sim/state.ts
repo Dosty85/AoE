@@ -55,6 +55,7 @@ export interface Entity {
   face: number // směr pohledu 0–7, viz facing()
   // --- budovy ---
   queue: TrainItem[]
+  rally: { x: number; y: number } | null // kam jdou vycvičené jednotky
   buildLeft: number // >0 = ve výstavbě, 0 = hotovo
   radius: number // půdorys (poloměr v dlaždicích)
 }
@@ -64,6 +65,7 @@ export interface Player {
   wood: number
   food: number
   gold: number
+  stone: number
 }
 
 export interface GameState {
@@ -93,8 +95,8 @@ export function checkVictory(state: GameState): void {
   }
 }
 
-export function addPlayer(state: GameState, wood = 200, food = 200, gold = 100): Player {
-  const p: Player = { id: state.players.length, wood, food, gold }
+export function addPlayer(state: GameState, wood = 200, food = 200, gold = 100, stone = 200): Player {
+  const p: Player = { id: state.players.length, wood, food, gold, stone }
   state.players.push(p)
   return p
 }
@@ -184,6 +186,7 @@ export function spawn(
     act: 'idle',
     face: (id * 3) % 8, // ať skupina nestojí v pozoru
     queue: [],
+    rally: null,
     buildLeft: isUnit(kind) ? 0 : buildLeft,
     radius: s.radius,
   }

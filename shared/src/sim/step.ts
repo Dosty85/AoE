@@ -29,17 +29,25 @@ export type Command =
   | { type: 'move'; ids: number[]; tx: number; ty: number }
   | { type: 'gather'; ids: number[]; gx: number; gy: number }
   | { type: 'train'; buildingId: number; unit: UnitKind }
-  | { type: 'build'; player: number; kind: BuildingKind; gx: number; gy: number }
+  | { type: 'build'; player: number; ids: number[]; kind: BuildingKind; gx: number; gy: number } // ids = stavitelé
   | { type: 'attack'; ids: number[]; targetId: number }
+  | { type: 'attackMove'; ids: number[]; tx: number; ty: number }
+  | { type: 'stop'; ids: number[] }
+  | { type: 'assist'; ids: number[]; buildingId: number } // pomoz stavět nebo oprav
+  | { type: 'cancelTrain'; buildingId: number; index: number }
+  | { type: 'rally'; buildingId: number; gx: number; gy: number }
+  | { type: 'demolish'; id: number } // vlastní jednotka nebo budova
+  | { type: 'resign'; player: number }
 
 // ---- suroviny ----
 export function canAfford(p: Player, c: Cost): boolean {
-  return (p.wood >= (c.wood ?? 0)) && p.food >= (c.food ?? 0) && p.gold >= (c.gold ?? 0)
+  return (p.wood >= (c.wood ?? 0)) && p.food >= (c.food ?? 0) && p.gold >= (c.gold ?? 0) && p.stone >= (c.stone ?? 0)
 }
 function pay(p: Player, c: Cost): void {
   p.wood -= c.wood ?? 0
   p.food -= c.food ?? 0
   p.gold -= c.gold ?? 0
+  p.stone -= c.stone ?? 0
 }
 
 /** Lze na (cx,cy) s daným poloměrem postavit budovu? */

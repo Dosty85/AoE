@@ -9,7 +9,7 @@ import { emptyGame, run } from './helpers'
 describe('známé chyby', () => {
   it.fails('A14: budova se bez vesničana nepostaví', () => {
     const s = emptyGame()
-    applyCommand(s, { type: 'build', player: 0, kind: 'house', gx: 5, gy: 5 })
+    applyCommand(s, { type: 'build', ids: [], player: 0, kind: 'house', gx: 5, gy: 5 })
     run(s, 30)
     expect(s.entities.some((e) => e.kind === 'house' && e.buildLeft <= 0)).toBe(false)
   })

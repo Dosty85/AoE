@@ -1,11 +1,18 @@
-import { MAP_SIZE, SIM_DT } from '@shared/constants'
-import { generateMap } from '@shared/sim/mapgen'
+import { SIM_DT } from '@shared/constants'
+import { defaultSettings, MatchSettings } from '@shared/match'
+import { runBots } from '@shared/sim/ai'
 import { createState, Entity, GameState } from '@shared/sim/state'
 import { applyCommand, Command, step } from '@shared/sim/step'
 import { EntitySnap, ServerMsg } from '@shared/protocol'
-import { clearBaseAreas, initMatch } from '@shared/sim/setup'
+import { createMatch } from '@shared/sim/setup'
 
 const MAX_CATCH_UP = 0.25 // s; po delším záseku se hra nedohání skokem
+
+function singlePlayer(): MatchSettings {
+  const s = defaultSettings()
+  s.players[1] = { ...s.players[1], name: 'Počítač', bot: 'medium' }
+  return s
+}
 
 /** Abstrakce nad zdrojem simulace — lokální (single-player) nebo síťový (server). */
 export interface SimDriver {
@@ -19,17 +26,10 @@ export interface SimDriver {
 export class LocalDriver implements SimDriver {
   readonly state: GameState
   readonly me = 0
-  private readonly enemy = 1
   private pending = 0 // čas, který simulace ještě neodehrála
 
-  constructor(map = generateMap(12345, MAP_SIZE)) {
-    this.state = createState(map)
-    initMatch(this.state, 2, [[9, map.size - 10], [map.size - 10, 9]], 2)
-    // AI: nepřátelští vojáci vyrazí na můj Town Center
-    const myTc = this.state.entities.find((e) => e.owner === this.me && e.kind === 'townCenter')!
-    for (const s of this.state.entities) {
-      if (s.owner === this.enemy && s.kind === 'soldier') s.target = myTc.id
-    }
+  constructor(readonly settings: MatchSettings = singlePlayer()) {
+    this.state = createMatch(settings)
   }
 
   command(c: Command): void {
@@ -40,6 +40,7 @@ export class LocalDriver implements SimDriver {
   tick(dt: number): void {
     this.pending = Math.min(this.pending + dt, MAX_CATCH_UP)
     while (this.pending >= SIM_DT - 1e-9) {
+      runBots(this.state, this.settings)
       step(this.state, SIM_DT)
       this.pending -= SIM_DT
     }
@@ -68,6 +69,7 @@ function fromSnap(es: EntitySnap): Entity {
     pathCd: 0,
     aggro: false,
     queue: [],
+    rally: null,
     buildLeft: es.buildLeft,
     radius: es.radius,
     act: es.act,
@@ -101,8 +103,7 @@ export class NetDriver implements SimDriver {
       ws.onmessage = (ev) => {
         const msg: ServerMsg = JSON.parse(ev.data as string)
         if (msg.t === 'init') {
-          const map = generateMap(msg.seed, msg.size)
-          clearBaseAreas(map, msg.players) // sjednoť terén základen se serverem
+          const { map } = createMatch(msg.settings)
           clearDepleted(map, msg.depleted)
           resolve(new NetDriver(ws, createState(map), msg.you))
         } else if (msg.t === 'full') {
@@ -117,7 +118,7 @@ export class NetDriver implements SimDriver {
     if (msg.t !== 'snap') return
     this.state.tick = msg.tick
     this.state.entities = msg.ents.map(fromSnap)
-    this.state.players = msg.players.map((p, i) => ({ id: i, wood: p.wood, food: p.food, gold: p.gold }))
+    this.state.players = msg.players.map((p, i) => ({ id: i, wood: p.wood, food: p.food, gold: p.gold, stone: p.stone }))
     this.state.over = msg.over
     this.state.winner = msg.winner
     clearDepleted(this.state.map, msg.depleted)

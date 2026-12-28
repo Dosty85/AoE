@@ -1,10 +1,12 @@
 import type { WebSocket } from 'ws'
-import { MAP_SIZE, SIM_DT, SIM_HZ } from '@shared/constants'
-import { generateMap } from '@shared/sim/mapgen'
-import { createState, entityById, GameState, isUnit } from '@shared/sim/state'
+import { SIM_DT, SIM_HZ } from '@shared/constants'
+import { defaultSettings, MatchSettings } from '@shared/match'
+import { runBots } from '@shared/sim/ai'
+import { GameState } from '@shared/sim/state'
 import { applyCommand, Command, step } from '@shared/sim/step'
-import { clearBaseAreas, initMatch } from '@shared/sim/setup'
+import { createMatch } from '@shared/sim/setup'
 import { makeSnapshot, ServerMsg } from '@shared/protocol'
+import { authorize } from './authorize'
 import { parseCommand } from './validate'
 
 const ABANDON_TICKS = 60 * SIM_HZ
@@ -24,15 +26,16 @@ export class Room {
   private emptyTicks = 0
   readonly maxPlayers = 2
 
-  constructor(readonly seed = 12345) {
+  readonly settings: MatchSettings
+
+  constructor(seed = 12345) {
+    this.settings = defaultSettings({ seed })
     this.reset()
   }
 
   private reset(): void {
-    this.state = createState(generateMap(this.seed, MAP_SIZE))
-    initMatch(this.state, this.maxPlayers)
-    this.referenceMap = generateMap(this.seed, MAP_SIZE) // baseline pro detekci vytěžených dlaždic
-    clearBaseAreas(this.referenceMap, this.maxPlayers)
+    this.state = createMatch(this.settings)
+    this.referenceMap = createMatch(this.settings).map // baseline pro detekci vytěžených dlaždic
     this.depleted.clear()
     this.queue.length = 0
     this.emptyTicks = 0
@@ -58,10 +61,8 @@ export class Room {
     this.emptyTicks = 0
     this.send(ws, {
       t: 'init',
-      seed: this.seed,
-      size: MAP_SIZE,
+      settings: this.settings,
       you: player,
-      players: this.maxPlayers,
       depleted: [...this.depleted],
     })
     return player
@@ -84,37 +85,8 @@ export class Room {
     const client = this.clients.find((c) => c.ws === ws)
     const cmd = parseCommand(raw)
     if (!client || !cmd) return
-    const safe = this.sanitize(cmd, client.player)
+    const safe = authorize(this.state, cmd, client.player)
     if (safe) this.queue.push(safe)
-  }
-
-  private ownsAll(ids: number[], player: number): number[] {
-    return ids.filter((id) => {
-      const e = entityById(this.state, id)
-      return e && e.owner === player && isUnit(e.kind)
-    })
-  }
-
-  private sanitize(cmd: Command, player: number): Command | null {
-    switch (cmd.type) {
-      case 'move':
-      case 'gather':
-      case 'attack': {
-        const ids = this.ownsAll(cmd.ids, player)
-        if (!ids.length) return null
-        if (cmd.type === 'attack' && entityById(this.state, cmd.targetId)?.owner === player) return null
-        return { ...cmd, ids }
-      }
-      case 'train': {
-        const b = entityById(this.state, cmd.buildingId)
-        if (!b || b.owner !== player) return null
-        return cmd
-      }
-      case 'build':
-        return { ...cmd, player } // vynuť odesílatele
-      default:
-        return null
-    }
   }
 
   private tick(): void {
@@ -125,6 +97,7 @@ export class Room {
     }
     for (const cmd of this.queue) applyCommand(this.state, cmd)
     this.queue.length = 0
+    runBots(this.state, this.settings)
     step(this.state, SIM_DT)
     this.broadcast()
   }

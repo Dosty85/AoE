@@ -17,7 +17,7 @@ describe('umisťování', () => {
   it('klik vydá příkaz a skončí', () => {
     const p = new Placement()
     p.start('house')
-    expect(p.confirm(emptyGame(), 0, 4, 5, false)).toEqual({ type: 'build', player: 0, kind: 'house', gx: 4, gy: 5 })
+    expect(p.confirm(emptyGame(), 0, 4, 5, false)).toEqual({ type: 'build', ids: [], player: 0, kind: 'house', gx: 4, gy: 5 })
     expect(p.kind).toBe(null)
   })
 

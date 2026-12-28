@@ -38,7 +38,7 @@ describe('místnost', () => {
     const a = join(room)
     const b = join(room)
     expect([a.player, b.player]).toEqual([0, 1])
-    expect(a.sock.sent[0]).toMatchObject({ t: 'init', seed: 1, you: 0 })
+    expect(a.sock.sent[0]).toMatchObject({ t: 'init', settings: { seed: 1 }, you: 0 })
   })
 
   it('hráč pohne svou jednotkou, cizí ne', () => {

@@ -13,7 +13,7 @@ ws.on('message', (data) => {
   const msg = JSON.parse(data.toString())
   if (msg.t === 'init') {
     me = msg.you
-    console.log('init: jsem hráč', me, 'seed', msg.seed, 'size', msg.size, 'hráčů', msg.players)
+    console.log('init: jsem hráč', me, JSON.stringify(msg.settings))
   } else if (msg.t === 'snap') {
     snaps++
     const mine = msg.ents.filter((e) => e.owner === me)

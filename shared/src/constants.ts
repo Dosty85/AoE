@@ -18,7 +18,7 @@ export const BASE_POP = 5
 export const POP_PER_HOUSE = 5
 export const MAX_POP = 200
 
-export type Cost = { wood?: number; food?: number; gold?: number }
+export type Cost = { wood?: number; food?: number; gold?: number; stone?: number }
 
 export const UNIT_COST: Record<'villager' | 'soldier', Cost> = {
   villager: { food: 50 },

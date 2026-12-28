@@ -91,7 +91,7 @@ describe('ekonomika', () => {
     const s = emptyGame()
     const cap = popCap(s, 0)
     const wood = s.players[0].wood
-    applyCommand(s, { type: 'build', player: 0, kind: 'house', gx: 4, gy: 4 })
+    applyCommand(s, { type: 'build', ids: [], player: 0, kind: 'house', gx: 4, gy: 4 })
     expect(s.players[0].wood).toBe(wood - BUILDING_COST.house.wood!)
     expect(canPlace(s.map, 4, 4, 0)).toBe(false)
     expect(popCap(s, 0)).toBe(cap)

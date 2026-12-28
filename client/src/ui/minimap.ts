@@ -50,6 +50,8 @@ export class Minimap {
             ? '#2f6b2a'
             : t.resource === 'gold'
               ? '#e0c020'
+              : t.resource === 'stone'
+              ? '#9aa0a6'
               : t.resource === 'food'
                 ? '#c0392b'
                 : TERRAIN_COLOR[t.terrain] ?? '#444'

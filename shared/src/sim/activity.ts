@@ -5,7 +5,7 @@ import { Entity, GameState, entityById, footprintDist, isUnit } from './state'
 /** Co jednotka právě dělá, podle toho se vybírá animace. */
 export type Activity = 'idle' | 'walk' | 'chop' | 'mine' | 'forage' | 'fight'
 
-const WORK: Record<ResourceKind, Activity> = { wood: 'chop', gold: 'mine', food: 'forage' }
+const WORK: Record<ResourceKind, Activity> = { wood: 'chop', gold: 'mine', stone: 'mine', food: 'forage' }
 
 /** Směr 0–7: 0 = dolů po obrazovce, dál po směru hodinových ručiček. */
 export function facing(dx: number, dy: number): number {

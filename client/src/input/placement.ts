@@ -30,6 +30,6 @@ export class Placement {
     const kind = this.kind
     if (!kind || !canBuildAt(state, kind, gx, gy)) return null
     if (!keep || !canAfford(state.players[me], twice(BUILDING_COST[kind]))) this.cancel()
-    return { type: 'build', player: me, kind, gx, gy }
+    return { type: 'build', ids: [], player: me, kind, gx, gy }
   }
 }

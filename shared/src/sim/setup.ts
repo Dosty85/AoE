@@ -1,5 +1,14 @@
 import { GameMap } from '../types'
-import { GameState, addPlayer, spawn } from './state'
+import { MatchSettings } from '../match'
+import { generateMap } from './mapgen'
+import { GameState, addPlayer, createState, spawn } from './state'
+
+/** Založí zápas. Jediné místo, kde vzniká stav hry, ať server i klient mají totéž. */
+export function createMatch(s: MatchSettings): GameState {
+  const state = createState(generateMap(s.seed, s.size, s.mapType))
+  initMatch(state, s.players.length)
+  return state
+}
 
 type Spot = [number, number]
 

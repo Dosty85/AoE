@@ -13,7 +13,7 @@ export function emptyGame(size = 20): GameState {
     amount: 0,
     blocked: false,
   }))
-  const state = createState({ size, tiles })
+  const state = createState({ size, biome: 'temperate', tiles })
   addPlayer(state)
   addPlayer(state)
   return state

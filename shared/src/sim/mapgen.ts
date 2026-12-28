@@ -1,4 +1,5 @@
 import { GameMap, MapTile, TerrainKind } from '../types'
+import { MAPS, MapType } from '../match'
 import { RNG } from './rng'
 
 function blank(terrain: TerrainKind): MapTile {
@@ -27,13 +28,13 @@ function stamp(
   }
 }
 
-export function generateMap(seed: number, size: number): GameMap {
+export function generateMap(seed: number, size: number, type: MapType = 'arabia'): GameMap {
   const rng = new RNG(seed)
   const tiles: MapTile[] = []
   for (let i = 0; i < size * size; i++) {
     tiles.push(blank(rng.chance(0.18) ? 'grass_dark' : 'grass'))
   }
-  const map: GameMap = { size, tiles }
+  const map: GameMap = { size, biome: MAPS[type].biome, tiles }
   const at = (gx: number, gy: number) => tiles[gy * size + gx]
 
   // jezera (voda — neprůchodná)

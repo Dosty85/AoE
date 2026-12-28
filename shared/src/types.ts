@@ -1,7 +1,9 @@
+import { Biome } from './match'
+
 export type TerrainKind = 'grass' | 'grass_dark' | 'dirt' | 'water' | 'sand'
 
 // Co stojí "na" dlaždici (zdroje / dekorace). Budovy a jednotky jsou entity, ne tile.
-export type ResourceKind = 'wood' | 'food' | 'gold'
+export type ResourceKind = 'wood' | 'food' | 'gold' | 'stone'
 
 export interface MapTile {
   terrain: TerrainKind
@@ -15,6 +17,7 @@ export interface MapTile {
 
 export interface GameMap {
   size: number
+  biome: Biome // podle něj klient vybírá stromy a barvu země
   /** Řádkově (index = gy * size + gx). */
   tiles: MapTile[]
 }
