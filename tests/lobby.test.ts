@@ -127,6 +127,22 @@ describe('text od hráče', () => {
   })
 })
 
+describe('mlha války', () => {
+  it('výchozí je neznámá mapa a do nastavení se píše jen jiná volba', () => {
+    const l = room('Eva', 'Petr')
+    expect([l.fog, matchSettings(l)]).toEqual(['hidden', expect.not.objectContaining({ fog: expect.anything() })])
+    l.slots[1].ready = true
+    applyAction(l, 0, { t: 'map', fog: 'revealed' })
+    expect([matchSettings(l).fog, l.slots[1].ready]).toEqual(['revealed', false])
+  })
+
+  it('host ji nezmění', () => {
+    const l = room('Eva', 'Petr')
+    applyAction(l, 1, { t: 'map', fog: 'revealed' })
+    expect(l.fog).toBe('hidden')
+  })
+})
+
 describe('kdo s kým', () => {
   const four = (): LobbyState => {
     const l = room('Eva', 'Petr', 'Jana', 'Ota')

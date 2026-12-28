@@ -69,6 +69,7 @@ export class Picker {
     const w = this.toWorld(p)
     const targets: PickTarget[] = []
     for (const [idx, { sprite: s, name }] of this.decor.resources) {
+      if (!s.visible) continue // neprozkoumané
       targets.push({ id: idx, x: s.x, y: s.y, order: s.zIndex, unit: false, radius: 0, mask: this.art.mask(name) })
     }
     const idx = pickTarget(targets, w.x, w.y, 0)

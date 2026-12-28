@@ -1,5 +1,6 @@
 import { Container, Sprite } from 'pixi.js'
 import { GameMap } from '@shared/types'
+import { FogLevels, multiply, tintOf } from '../render/fogLevels'
 import { depth, tileToWorld } from '../render/iso'
 import { resourceSprite, variant } from '../render/scatter'
 import { Sprites } from '../render/sprites'
@@ -8,7 +9,7 @@ import { makeSprite } from './spriteKit'
 /** Stromy, keře a ložiska na mapě. */
 export class DecorLayer {
   /** index dlaždice -> nakreslený zdroj */
-  readonly resources = new Map<number, { sprite: Sprite; name: string }>()
+  readonly resources = new Map<number, { sprite: Sprite; name: string; tint: number }>()
 
   constructor(
     private art: Sprites,
@@ -26,8 +27,20 @@ export class DecorLayer {
       sprite.tint = tint
       sprite.zIndex = depth(gx, gy) * 100 + 1 + y
       objects.addChild(sprite)
-      this.resources.set(idx, { sprite, name })
+      this.resources.set(idx, { sprite, name, tint })
     })
+  }
+
+  /** Zdroje v mlze ztmaví, neprozkoumané schová. Volat, jen když se mlha hýbe. */
+  shade(fog: FogLevels): void {
+    const { size } = this.map
+    for (const [idx, { sprite, tint }] of this.resources) {
+      const [gx, gy] = [idx % size, Math.floor(idx / size)]
+      const known = fog.known(gx, gy)
+      sprite.visible = known > 0
+      sprite.alpha = known
+      sprite.tint = multiply(tint, tintOf(fog.light(gx, gy)))
+    }
   }
 
   /** Uklidí vytěžené zdroje. Vrací, jestli se něco změnilo. */

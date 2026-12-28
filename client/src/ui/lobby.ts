@@ -1,6 +1,6 @@
 import { CIVS } from '@shared/civs'
 import { LobbyAction, LobbyState, matchSettings, nextColor, picksTeam, randomSeed, sidesNote, Slot, startBlock, teamOf } from '@shared/lobby'
-import { Difficulty, MAP_SIZES, MapSize, MAPS, MapType, MAX_NAME, Mode, MODES, TEAMS, Victory } from '@shared/match'
+import { Difficulty, FogMode, FOGS, MAP_SIZES, MapSize, MAPS, MapType, MAX_NAME, Mode, MODES, TEAMS, Victory } from '@shared/match'
 import { teamColorName } from '../palette'
 import { Chat } from './chat'
 import { button, cssColor, h, options, setText } from './elements'
@@ -15,6 +15,7 @@ export interface LobbyActions {
   chat(text: string): void
 }
 
+const EXAMPLE_SEED = 7 // krajina na ukázku, když je mapa neznámá
 const LEVELS: Record<Difficulty, string> = { easy: 'lehký', medium: 'střední', hard: 'těžký' }
 
 function describeSeat(s: Slot): string {
@@ -157,6 +158,8 @@ export class LobbyScreen {
   private modeHint = h('p', 'note')
   private victory = h('select', 'field')
   private victoryBox = h('label', '', 'Vyhrává', this.victory)
+  private fog = h('select', 'field')
+  private fogHint = h('p', 'note')
   private listed = h('input')
   private civName = h('b')
   private civHint = h('span')
@@ -196,6 +199,8 @@ export class LobbyScreen {
     this.mode.onchange = () => on.act({ t: 'map', mode: this.mode.value as Mode })
     this.victory.append(...options([['shared', 'celé spojenectví'], ['single', 'jen jeden hráč']]))
     this.victory.onchange = () => on.act({ t: 'map', victory: this.victory.value as Victory })
+    this.fog.append(...options(Object.entries(FOGS).map(([id, f]) => [id, f.name])))
+    this.fog.onchange = () => on.act({ t: 'map', fog: this.fog.value as FogMode })
     this.paper = h('div', 'paper', ...this.rows.map((r) => r.root))
     const top = h('div', 'mode-row', h('h2', '', 'Hráči'), this.victoryBox, this.mode, civs)
     const left = h('div', 'lobby-left', h('section', 'panel', top, this.modeHint, this.paper, h('p', 'civ-hint', this.civName, this.civHint)))
@@ -213,7 +218,7 @@ export class LobbyScreen {
     this.canvas.setAttribute('aria-label', 'Náhled mapy')
     this.go = button('', 'btn primary wide', () => this.pressGo())
     const right = h('section', 'panel lobby-map', this.canvas, h('div', 'row seed-row', this.seed, this.shuffle))
-    right.append(this.types.root, this.hint, this.sizes.root, this.reason, this.go)
+    right.append(this.types.root, this.hint, this.sizes.root, h('label', 'fog-row', 'Mapa na začátku', this.fog), this.fogHint, this.reason, this.go)
     this.root.append(head, h('div', 'lobby-columns', left, right))
     this.update(lobby, me)
   }
@@ -272,7 +277,9 @@ export class LobbyScreen {
     this.mode.value = lobby.mode
     this.victory.value = lobby.victory
     this.victoryBox.hidden = lobby.mode !== 'free'
-    this.mode.disabled = this.victory.disabled = !host
+    this.fog.value = lobby.fog
+    this.mode.disabled = this.victory.disabled = this.fog.disabled = !host
+    setText(this.fogHint, FOGS[lobby.fog].hint)
     setText(this.modeHint, MODES[lobby.mode].hint)
     this.listed.checked = lobby.listed
     this.listed.disabled = !host
@@ -280,8 +287,10 @@ export class LobbyScreen {
     setText(this.civHint, CIVS[mine.civ].hint)
     this.types.update(lobby.mapType, host)
     this.sizes.update(String(lobby.size), host)
-    this.shuffle.hidden = !host
-    setText(this.seed, `Mapa ${lobby.seed}, ${lobby.size} × ${lobby.size} polí`)
+    // skutečná mapa by prozradila, co má krýt mlha
+    const secret = lobby.fog === 'hidden'
+    this.shuffle.hidden = !host || secret
+    setText(this.seed, secret ? 'Ukázka krajiny, hrát se bude na jiné' : `Mapa ${lobby.seed}, ${lobby.size} × ${lobby.size} polí`)
     setText(this.hint, MAPS[lobby.mapType].hint)
 
     const block = startBlock(lobby)
@@ -294,6 +303,7 @@ export class LobbyScreen {
   /** Mapa se počítá znovu jen při změně, která je na ní vidět. */
   private drawMap(): void {
     const settings = matchSettings(this.lobby)
+    if (this.lobby.fog === 'hidden') settings.seed = EXAMPLE_SEED
     // druhá základna je vidět, i když soupeř ještě nepřišel
     if (settings.players.length < 2) settings.players.push({ name: '', civ: 'britons', color: 6, bot: null })
     const { mapType, size, seed, players } = settings
