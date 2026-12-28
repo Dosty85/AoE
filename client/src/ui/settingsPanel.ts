@@ -80,6 +80,8 @@ function sections(inGame: boolean): HTMLElement[] {
       choice('uiSize', 'Velikost panelů', [[0.85, 'Malá'], [1, 'Běžná'], [1.15, 'Větší'], [1.3, 'Velká']]),
       choice('healthBars', 'Pruhy zdraví', [['always', 'Vždy'], ['damaged', 'Zraněným'], ['selected', 'Vybraným']]),
       choice('palette', 'Barvy hráčů', [['normal', 'Běžné'], ['safe', 'Pro barvoslepé']], !inGame),
+      toggle('lightArt', 'Úsporná grafika, pro slabší počítače'),
+      note('Obrázky budou hrubší, ale zaberou čtvrtinu paměti. Platí od dalšího zápasu.'),
       ...(inGame ? [note('Barvy hráčů jde změnit v menu nebo v místnosti.')] : []),
     ),
     section('Příkazy', toggle('confirmDemolish', 'Ptát se před zbořením a rozpuštěním skupiny')),
