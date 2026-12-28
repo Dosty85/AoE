@@ -1,9 +1,9 @@
 import { Container } from 'pixi.js'
 import { GameState, isUnit, popCap, popUsed } from '@shared/sim/state'
-import { siteFree } from '@shared/sim/step'
 import { audio } from '../audio/audio'
-import { Hover, Order, hoverOnTile } from '../input/orders'
+import { Hover, Order, hoverOnTile, markOf } from '../input/orders'
 import { Point } from '../input/picking'
+import { SitePlan, isLine } from '../input/placement'
 import { clickSelection, idleIds } from '../input/selection'
 import { Rect } from '../render/fauna'
 import { Ground } from '../render/ground'
@@ -15,9 +15,9 @@ import { Undergrowth } from '../render/undergrowth'
 import { settings } from '../settings'
 import { cursorCss, cursorFor } from '../ui/cursor'
 import { Hud } from '../ui/hud'
-import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
-import { KIND_TEXT } from '../ui/names'
+import { KIND_TEXT, RESOURCE_OF, TECH_TEXT } from '../ui/names'
+import { ageState, newsText, wonderText } from '../ui/newsText'
 import { playerColor } from '../ui/players'
 import { Alerts } from './alerts'
 import { Cleanup } from './cleanup'
@@ -25,11 +25,13 @@ import { Commander } from './commander'
 import { Controls } from './controls'
 import { DecorLayer } from './decor'
 import { LocalDriver, SimDriver } from './driver'
+import { Entering } from './entering'
 import { EntityLayer } from './entities'
 import { Ghost } from './ghost'
-import { Overlays } from './overlays'
+import { Overlays, footprint } from './overlays'
 import { Picker } from './picker'
 import { ShotLayer } from './shots'
+import { SafeIcons, standIn } from './standIn'
 
 const HUD_STEP = 0.1 // s mezi překresleními panelů, změna výběru je překreslí hned
 
@@ -47,6 +49,10 @@ export class GameView {
   private commander: Commander
   private controls: Controls
   private alerts: Alerts
+  private entering: Entering
+  private litter = new Container() // pařezy, trosky
+  /** Co by teď postavil klik. */
+  private site: SitePlan | null = null
   private hud: Hud
   private minimap: Minimap
 
@@ -60,15 +66,16 @@ export class GameView {
 
   constructor(
     private scene: Scene,
-    art: Sprites,
+    drawn: Sprites,
     private driver: SimDriver,
     leave: () => void,
   ) {
     const { state, me, settings: match } = driver
+    const art = standIn(drawn)
     this.me = me
     scene.mapSize = state.map.size
 
-    const litter = new Container() // pařezy, trosky
+    const { litter } = this
     this.ground = new Ground(state.map, art)
     const undergrowth = new Undergrowth(state.map, art)
     this.life = new Life(state.map, art)
@@ -80,6 +87,7 @@ export class GameView {
     this.picker = new Picker(scene, art, state, me, this.entities, this.decor)
     this.ghost = new Ghost(art, scene.objects, me)
     this.alerts = new Alerts(me)
+    this.entering = new Entering(me)
 
     const centerOn = (gx: number, gy: number): void => scene.centerOn(gx, gy)
     this.commander = new Commander(driver, {
@@ -105,12 +113,19 @@ export class GameView {
       },
       this.cleanup,
     )
-    this.hud = new Hud(new Icons(art, me), match, {
+    this.hud = new Hud(new SafeIcons(drawn, me), match, {
       card: (index, many) => this.commander.runSlot(index, many),
       idle: () => this.commander.selectIdle('villager'),
       pick: (id, shift) => {
         const e = state.entities.find((x) => x.id === id) ?? null
         this.commander.select(clickSelection(state, this.commander.selected, e, shift))
+      },
+      pickMany: (ids) => this.commander.select(ids),
+      letOut: () => this.commander.letOut(),
+      age: () => {
+        const at = ageState(state, me).next?.at
+        if (at === undefined) this.commander.runKey({ type: 'townCenter' })
+        else this.commander.select([at])
       },
       cancelTrain: (buildingId, index) => driver.command({ type: 'cancelTrain', buildingId, index }),
       canPause: driver instanceof LocalDriver,
@@ -125,7 +140,7 @@ export class GameView {
         const hover = hoverOnTile(state, me, { gx, gy })
         this.markOrder(this.commander.issue(hover), hover, tileToWorld(gx, gy))
       },
-      wantsTarget: () => this.commander.attackMoving,
+      wantsTarget: () => this.commander.aim !== null,
     })
     this.hud.root.append(this.minimap.root)
     this.cleanup.mount(this.hud.root)
@@ -169,7 +184,7 @@ export class GameView {
   private update(frame: number): void {
     const simDt = this.paused ? 0 : frame
     if (!this.paused) this.driver.tick(frame)
-    this.entities.update(this.state.entities, simDt)
+    this.updateEntities(simDt)
     this.commander.prune()
     const dt = Math.min(frame, 0.05) // kamera a animace po záseku neskočí
     const animDt = Math.min(simDt, dt)
@@ -184,6 +199,7 @@ export class GameView {
     this.showAlerts()
 
     this.overlays.drawSelection(this.commander.selection())
+    this.drawMarbles()
     this.updateGhost()
     this.overlays.drawOrders(dt)
     this.overlays.drawHealth(this.state, this.commander.selected)
@@ -192,6 +208,25 @@ export class GameView {
     this.minimap.update(this.state.entities, { x: w.x, y: w.y, scale: w.scale.x }, this.scene.app.screen, dt)
     this.updateHud(frame)
     this.updateCursor()
+  }
+
+  /** Kdo vešel do budovy, po tom na zemi nic nezůstane. */
+  private updateEntities(dt: number): void {
+    const doors = this.entering.observe(this.state).flatMap((e) => {
+      const s = this.entities.spriteOf(e.id)
+      return s ? [{ x: s.x, y: s.y }] : []
+    })
+    this.entities.update(this.state.entities, dt)
+    for (const { x, y } of doors) for (const c of this.litter.children) if (c.x === x && c.y === y) c.visible = false
+  }
+
+  private drawMarbles(): void {
+    for (const { x, y } of this.state.items) {
+      const w = tileToWorld(x, y)
+      this.overlays.ground.ellipse(w.x, w.y, 24, 12).stroke({ width: 2, color: 0xffd24a, alpha: 0.5 + 0.4 * Math.sin(this.time * 5) })
+      this.overlays.ground.circle(w.x, w.y - 8, 9).fill(0x9fe3ff).stroke({ width: 2, color: 0x1d1209 })
+      this.overlays.ground.circle(w.x - 3, w.y - 11, 3).fill(0xffffff)
+    }
   }
 
   /** Kus světa, který je právě vidět. */
@@ -206,7 +241,13 @@ export class GameView {
     for (const a of this.alerts.observe(this.state, this.time)) {
       if (a.kind === 'popFull') this.hud.notify('Plná populace, postav dům')
       else if (a.kind === 'built') this.hud.notify(`Hotovo: ${KIND_TEXT[a.building].name}`, false)
-      else {
+      else if (a.kind === 'tech') this.hud.notify(`Vyzkoumáno: ${TECH_TEXT[a.tech].name}`, false)
+      else if (a.kind === 'news') {
+        const told = newsText(a.news, this.state, this.me, this.driver.settings)
+        if (told.big) this.hud.announce(told.title, told.text, told.bad)
+        else this.hud.notify(`${told.title} ${told.text}`.trim(), told.bad)
+        if (a.news.x !== undefined && a.news.y !== undefined) this.minimap.ping(a.news.x, a.news.y)
+      } else {
         this.hud.notify('Útočí na tebe! Mezerník tě tam přenese.')
         this.minimap.ping(a.x, a.y)
       }
@@ -224,7 +265,7 @@ export class GameView {
     const { commander, state, me } = this
     const player = state.players[me]
     if (!player) return
-    const active = commander.attackMoving ? 'attackMove' : commander.placement.kind && `build:${commander.placement.kind}`
+    const active = commander.aim ?? (commander.placement.kind && `build:${commander.placement.kind}`)
     // stisk musí být vidět hned, zbytek stačí desetkrát za sekundu
     const key = `${[...commander.selected]}|${active}|${this.paused}`
     this.hudAge += dt
@@ -232,7 +273,10 @@ export class GameView {
     this.hudKey = key
     this.hudAge = 0
     this.hud.update({
+      state,
       player,
+      age: ageState(state, me),
+      wonder: wonderText(state, me, this.driver.settings),
       pop: popUsed(state, me),
       cap: popCap(state, me),
       idle: idleIds(state, me, 'villager').length,
@@ -245,23 +289,41 @@ export class GameView {
   }
 
   private hint(): string {
-    const { attackMoving, placement } = this.commander
-    if (attackMoving) return 'Klikni, kam mají jít bojovat. Pravý klik nebo Esc zruší.'
+    const { aim, placement } = this.commander
+    if (aim === 'attackMove') return 'Klikni, kam mají jít bojovat. Pravý klik nebo Esc zruší.'
+    if (aim === 'garrison') return 'Klikni na budovu, beranidlo nebo šalinu, kam se mají schovat. Pravý klik nebo Esc zruší.'
+    if (placement.kind && isLine(placement.kind)) return this.wallHint(KIND_TEXT[placement.kind].name)
     if (placement.kind) return `${KIND_TEXT[placement.kind].name}: klik postaví, se Shiftem další. Pravý klik nebo Esc zruší.`
     return ''
   }
 
-  private updateGhost(): void {
-    const { kind } = this.commander.placement
-    this.ghost.show(kind)
-    if (!kind || !this.controls.pointer) return
-    const tile = this.picker.tileAt(this.controls.pointer)
-    this.ghost.update(kind, tile, siteFree(this.state, this.me, kind, tile.gx, tile.gy), this.overlays.ground)
+  private wallHint(name: string): string {
+    if (!this.commander.placement.from || !this.site) return `${name}: táhni myší odkud kam, se Shiftem další. Pravý klik nebo Esc zruší.`
+    const { count, short, cost } = this.site
+    const price = (Object.entries(cost) as [keyof typeof RESOURCE_OF, number][]).map(([k, n]) => `${n} ${RESOURCE_OF[k]}`).join(', ')
+    return `${name}, dílků: ${count}, cena ${price || 'nic'}${short ? `. Na dalších ${short} nejsou suroviny` : ''}`
   }
 
-  private markOrder({ kind, commands: [first] }: Order, { enemy, own }: Hover, click: Point): void {
+  private updateGhost(): void {
+    const { placement } = this.commander
+    const { kind } = placement
+    this.ghost.show(kind)
+    this.site = null
+    if (!kind || !this.controls.pointer) return
+    const at = this.picker.tileAt(this.controls.pointer)
+    this.site = placement.plan(this.state, this.me, at)
+    const last = this.site.tiles.at(-1) ?? { ...at, ok: false }
+    for (const t of this.site.tiles) {
+      if (t === last) continue
+      footprint(this.overlays.ground, t.gx, t.gy, 0).fill({ color: t.ok ? 0x4cff5a : 0xff3322, alpha: 0.35 })
+    }
+    this.ghost.update(kind, last, last.ok, this.overlays.ground)
+  }
+
+  private markOrder({ kind: deed, commands: [first] }: Order, { enemy, own }: Hover, click: Point): void {
     if (!first) return
-    const target = kind === 'attack' ? enemy : kind === 'assist' ? own : null
+    const kind = markOf(deed)
+    const target = kind === 'attack' ? enemy : first.type === 'assist' || first.type === 'garrison' ? own : null
     if (target) {
       const rx = isUnit(target.kind) ? 30 : 50 + target.radius * 60
       this.overlays.marks.add({ ...tileToWorld(target.x, target.y), rx, kind })
@@ -277,10 +339,9 @@ export class GameView {
     const p = this.controls.overMap
     if (!p) return
     const { kind } = this.commander.placement
-    const tile = this.picker.tileAt(p)
-    const placing = kind && (siteFree(this.state, this.me, kind, tile.gx, tile.gy) ? 'ok' : 'blocked')
+    const placing = kind && (this.site?.count ? 'ok' : 'blocked')
     const canOrder = !placing && this.commander.selection().some((e) => isUnit(e.kind))
-    const order = placing || !this.commander.selected.size ? 'none' : this.commander.orderFor(this.picker.hoverAt(p)).kind
+    const order = placing || !this.commander.selected.size ? 'none' : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide).kind
     const css = cursorCss(
       cursorFor({
         placing,
