@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] })
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--ignore-gpu-blocklist'] })
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, serviceWorkers: 'block' })
 const page = await ctx.newPage()
 page.on('pageerror', (e) => console.log('[pageerror]', e.message))
@@ -14,8 +14,8 @@ const snap = () => page.evaluate(() => {
   const s = window.__aoe.state
   return {
     wood: s.players[0].wood, food: s.players[0].food, gold: s.players[0].gold,
-    units: s.entities.filter((e) => e.kind === 'villager' || e.kind === 'soldier').length,
-    houses: s.entities.filter((e) => e.kind === 'house').length,
+    villagers: s.entities.filter((e) => e.owner === 0 && e.kind === 'villager').length,
+    houses: s.entities.filter((e) => e.owner === 0 && e.kind === 'house').length,
     entities: s.entities.length,
   }
 })
@@ -43,7 +43,7 @@ const gVil = await page.evaluate(() => {
 // --- VÝCVIK: trénuj vesničana z TC ---
 await page.evaluate(() => {
   const s = window.__aoe.state
-  const tc = s.entities.find((e) => e.kind === 'townCenter')
+  const tc = s.entities.find((e) => e.owner === 0 && e.kind === 'townCenter')
   window.__aoe.cmd({ type: 'train', buildingId: tc.id, unit: 'villager' })
 })
 const afterTrain = await snap()
@@ -52,7 +52,7 @@ console.log('po zadání výcviku (food -50):', afterTrain.food)
 // --- STAVBA: postav dům poblíž ---
 await page.evaluate(() => {
   const s = window.__aoe.state
-  const tc = s.entities.find((e) => e.kind === 'townCenter')
+  const tc = s.entities.find((e) => e.owner === 0 && e.kind === 'townCenter')
   window.__aoe.cmd({ type: 'build', player: 0, kind: 'house', gx: Math.round(tc.x) + 5, gy: Math.round(tc.y) })
 })
 const afterBuild = await snap()
@@ -68,7 +68,7 @@ const carry = await page.evaluate((id) => {
   return v ? v.carry : -1
 }, gVil)
 const woodGained = b.wood > afterBuild.wood || carry > 0 // těžba: buď odložil, nebo právě nese dřevo
-const unitTrained = b.units > a.units
+const unitTrained = b.villagers > a.villagers
 const houseBuilt = b.houses > a.houses
 console.log('dřevo natěženo:', woodGained, '| vycvičen vesničan:', unitTrained, '| dům postaven:', houseBuilt)
 console.log(woodGained && unitTrained && houseBuilt ? 'PASS' : 'FAIL')
