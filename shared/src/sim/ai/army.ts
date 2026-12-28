@@ -3,14 +3,14 @@ import { ResourceKind } from '../../types'
 import { trainBlock } from '../availability'
 import { findPath } from '../pathfinding'
 import { canSee, knownById } from '../sight'
-import { Entity, Vec, entityById, footprintDist, isUnit, isWorker } from '../state'
-import { buildingDef, defFor, hasUnit } from '../stats'
+import { Entity, Vec, createEntity, entityById, footprintDist, isUnit, isWorker } from '../state'
+import { buildingDef, currentKind, defFor, hasUnit, unitDef } from '../stats'
 import { nowDef, trainable } from './choice'
 import { afloat } from '../water'
 import { forecast } from './forecast'
 import { Wave, memoryOf } from './memory'
 import { reachable, terrain } from './ground'
-import { statsOf } from './recall'
+import { statsOf, usualArmy } from './recall'
 import { FIGHTERS, RESOURCES, WORKERS, isCenter, isFighter, isRam, isWall } from './roles'
 import { lair, unchecked } from './scout'
 import { supply } from './sources'
@@ -112,6 +112,15 @@ function canRaise(v: View, n: number): boolean {
   })
 }
 
+/** Vojáci, které opatrný soupeř ještě neviděl, ale počítá s nimi. */
+function unseen(v: View, foe: number, met: number): Entity[] {
+  if (!v.profile.careful) return []
+  const kind = currentKind(v.player, FIGHTERS[0])
+  const { hp } = unitDef(v.player, kind)
+  const missing = Math.max(0, usualArmy(v.state) - met)
+  return Array.from({ length: missing }, () => Object.assign(createEntity(-1, foe, kind, 0, 0), { hp, maxHp: hp }))
+}
+
 /** Na koho teď jít: nejslabší obrana, při podobné síle ten bližší. */
 function pickFoe(v: View, force: Entity[]): { foe: number; odds: number } | null {
   let best: { foe: number; odds: number; score: number } | null = null
@@ -121,7 +130,9 @@ function pickFoe(v: View, force: Entity[]): { foe: number; odds: number } | null
     const theirs = [...v.foes, ...v.recalled].filter((f) => f.owner === foe)
     const goal = mainTarget(v, foe)
     if (!goal) continue
-    const odds = forecast(v.state, force, theirs.filter((f) => isFighter(f.kind) || (!isUnit(f.kind) && statsOf(v.state, f).attack && f.buildLeft <= 0)))
+    const guns = theirs.filter((f) => !isUnit(f.kind) && statsOf(v.state, f).attack && f.buildLeft <= 0)
+    const men = theirs.filter((f) => isFighter(f.kind))
+    const odds = forecast(v.state, force, [...men, ...unseen(v, foe, men.length), ...guns])
     const score = odds - dist(v.home, goal) / v.state.map.size + (joint.has(foe) ? TOGETHER : 0)
     if (!best || score > best.score) best = { foe, odds, score }
   }

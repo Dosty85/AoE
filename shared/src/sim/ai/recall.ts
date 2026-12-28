@@ -34,6 +34,14 @@ export function lastSeen(state: GameState, me: number, mem: BotMemory, foes: rea
   return out
 }
 
+const FIRST = 150 // s, kdy soupeři obvykle začínají cvičit vojsko
+const PACE = 8 // s na jednoho vojáka
+const MOST = 25 // víc neviděných vojáků nepředpokládá
+
+/** Kolik vojáků asi soupeř má, když do jeho základny není vidět. Bez mlhy se nehádá. */
+export const usualArmy = (state: GameState): number =>
+  !state.fog || state.fog.mode === 'revealed' ? 0 : Math.max(0, Math.min(MOST, Math.floor((state.tick / SIM_HZ - FIRST) / PACE)))
+
 const OPEN: MapTile = { terrain: 'grass', resource: null, amount: 0, blocked: false }
 
 /** Mapa, jak ji hráč zná: neprozkoumané místo je volná tráva a o cizí stavbě, kterou neviděl, neví. */

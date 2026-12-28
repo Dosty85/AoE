@@ -9,6 +9,7 @@ import { stranded } from './army'
 import { countLine, fighterOf, nowDef, trainable } from './choice'
 import { unsafe } from './ground'
 import { armyAt, workerGoal } from './plan'
+import { usualArmy } from './recall'
 import { RAMS, RESOURCES, WORKERS, isFighter } from './roles'
 import { View, queued, workerCount } from './view'
 import { Wish, crew } from './wish'
@@ -43,8 +44,10 @@ export function spend(v: View, plan: readonly Wish[], threatened: boolean): void
     for (const w of list) if (!covers(purse, w.cost) || w.run()) take(purse, w.cost)
   }
   // opatrný soupeř nenechá cizí vojsko přerůst to své, výzkum zatím počká
-  const rival = v.profile.careful ? strongest(v) : 0
-  const pressed = threatened || fighters < rival * BEHIND
+  const met = v.profile.careful ? strongest(v) : 0
+  const pressed = threatened || fighters < met * BEHIND
+  // koho nevidí, u toho počítá s obvyklým vojskem
+  const rival = v.profile.careful ? Math.max(met, usualArmy(v.state)) : 0
   const ready = plan.filter((w) => !pressed || !w.calm)
   settle(ready.filter((w) => !w.late))
   const n = workerCount(v)
