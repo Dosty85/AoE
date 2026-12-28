@@ -1,24 +1,9 @@
-import { GameMap, ResourceKind, tileAt } from '../types'
+import { tileAt } from '../types'
 import { CARRY_CAP, GATHER_RATE, GATHER_RANGE, DROP_RANGE } from '../constants'
-import { Entity, GameState, GatherTarget, isDropoff, isUnit, spawn } from './state'
-import { findPath, nearestWalkable } from './pathfinding'
+import { Entity, GameState, GatherTarget, footprintDist, isDropoff, isUnit, spawn } from './state'
+import { explore, nearestWalkable, pathWithin } from './pathfinding'
 
-function dist(e: Entity, gx: number, gy: number): number {
-  return Math.hypot(e.x - gx, e.y - gy)
-}
-
-/** Vzdálenost entity k nejbližší dlaždici půdorysu budovy. */
-function distToBuilding(e: Entity, b: Entity): number {
-  const cx = Math.round(b.x)
-  const cy = Math.round(b.y)
-  let m = Infinity
-  for (let dy = -b.radius; dy <= b.radius; dy++) {
-    for (let dx = -b.radius; dx <= b.radius; dx++) {
-      m = Math.min(m, Math.hypot(e.x - (cx + dx), e.y - (cy + dy)))
-    }
-  }
-  return m
-}
+const SEARCH_RADIUS = 12 // jak daleko od původního zdroje hledat náhradu
 
 function nearestDropoff(state: GameState, owner: number, x: number, y: number): Entity | null {
   let best: Entity | null = null
@@ -34,23 +19,43 @@ function nearestDropoff(state: GameState, owner: number, x: number, y: number): 
   return best
 }
 
-/** Spirálové hledání nejbližší dlaždice s daným zdrojem. */
-export function findNearestResource(map: GameMap, kind: ResourceKind, gx: number, gy: number): GatherTarget | null {
-  for (let r = 0; r < 12; r++) {
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
-        const t = tileAt(map, gx + dx, gy + dy)
-        if (t && t.resource === kind && t.amount > 0) return { gx: gx + dx, gy: gy + dy, kind }
+/**
+ * Pošle vesničana těžit. Když se ke zdroji nedá dojít nebo už došel, vezme nejbližší
+ * dostupný stejného druhu. Bez náhrady zůstane volný.
+ */
+export function startGathering(state: GameState, e: Entity, want: GatherTarget): void {
+  const { map } = state
+  const wanted = tileAt(map, want.gx, want.gy)
+  if (wanted?.resource === want.kind && wanted.amount > 0) {
+    const path = pathWithin(map, e.x, e.y, GATHER_RANGE, (x, y) => Math.hypot(x - want.gx, y - want.gy))
+    if (path) {
+      Object.assign(e, { task: 'gather', gather: want, path })
+      return
+    }
+  }
+
+  const reach = explore(map, e.x, e.y)
+  let best: { target: GatherTarget; stand: number; away: number; cost: number } | null = null
+  for (let gy = want.gy - SEARCH_RADIUS; gy <= want.gy + SEARCH_RADIUS; gy++) {
+    for (let gx = want.gx - SEARCH_RADIUS; gx <= want.gx + SEARCH_RADIUS; gx++) {
+      const t = tileAt(map, gx, gy)
+      if (t?.resource !== want.kind || t.amount <= 0) continue
+      const away = Math.hypot(gx - want.gx, gy - want.gy)
+      for (let sy = gy - 1; sy <= gy + 1; sy++) {
+        for (let sx = gx - 1; sx <= gx + 1; sx++) {
+          if (!tileAt(map, sx, sy)) continue
+          const stand = sy * map.size + sx
+          const cost = reach.cost[stand]
+          if (cost === Infinity) continue
+          if (!best || away < best.away || (away === best.away && cost < best.cost)) {
+            best = { target: { gx, gy, kind: want.kind }, stand, away, cost }
+          }
+        }
       }
     }
   }
-  return null
-}
-
-function pathToStandNear(state: GameState, e: Entity, gx: number, gy: number): void {
-  const stand = nearestWalkable(state.map, gx, gy)
-  if (stand) e.path = findPath(state.map, e.x, e.y, stand.x, stand.y)
+  if (best) Object.assign(e, { task: 'gather', gather: best.target, path: reach.pathTo(best.stand) })
+  else Object.assign(e, { task: 'idle', gather: null, path: [] })
 }
 
 function villagerGather(state: GameState, e: Entity, dt: number): void {
@@ -69,54 +74,40 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
       e.task = 'idle'
       return
     }
-    if (distToBuilding(e, drop) <= DROP_RANGE) {
+    if (footprintDist(drop, e.x, e.y) <= DROP_RANGE) {
       const pl = state.players[e.owner]
       if (pl && e.carryKind) pl[e.carryKind] += Math.floor(e.carry)
       e.carry = 0
-      if (depleted) {
-        const next = findNearestResource(state.map, tgt.kind, tgt.gx, tgt.gy)
-        if (next) {
-          e.gather = next
-          pathToStandNear(state, e, next.gx, next.gy)
-        } else {
-          e.task = 'idle'
-        }
-      } else {
-        pathToStandNear(state, e, tgt.gx, tgt.gy)
-      }
+      startGathering(state, e, tgt)
     } else if (!e.path.length) {
-      const stand = nearestWalkable(state.map, Math.round(drop.x), Math.round(drop.y))
-      if (stand) e.path = findPath(state.map, e.x, e.y, stand.x, stand.y)
+      const path = pathWithin(state.map, e.x, e.y, DROP_RANGE, (x, y) => footprintDist(drop, x, y))
+      if (path) e.path = path
       else e.task = 'idle'
     }
     return
   }
 
-  // zdroj došel a nic nenesu → najdi nový stejného druhu
   if (depleted) {
-    const next = findNearestResource(state.map, tgt.kind, tgt.gx, tgt.gy)
-    if (next) {
-      e.gather = next
-      pathToStandNear(state, e, next.gx, next.gy)
-    } else {
-      e.task = 'idle'
-    }
+    startGathering(state, e, tgt)
     return
   }
 
   // u zdroje → těž; jinak jdi k němu
-  if (dist(e, tgt.gx, tgt.gy) <= GATHER_RANGE) {
+  if (Math.hypot(e.x - tgt.gx, e.y - tgt.gy) <= GATHER_RANGE) {
     e.path = []
-    e.carryKind = tgt.kind
-    const gained = Math.min(GATHER_RATE * dt, CARRY_CAP - e.carry, tile!.amount)
+    if (e.carryKind !== tgt.kind) {
+      e.carryKind = tgt.kind
+      e.carry = 0 // jiná surovina: starý náklad se zahodí
+    }
+    const gained = Math.min(GATHER_RATE * dt, CARRY_CAP - e.carry, tile.amount)
     e.carry += gained
-    tile!.amount -= gained
-    if (tile!.amount <= 0) {
-      tile!.resource = null
-      tile!.blocked = false
+    tile.amount -= gained
+    if (tile.amount <= 0) {
+      tile.resource = null
+      tile.blocked = false
     }
   } else if (!e.path.length) {
-    pathToStandNear(state, e, tgt.gx, tgt.gy)
+    startGathering(state, e, tgt)
   }
 }
 

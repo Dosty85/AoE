@@ -21,7 +21,7 @@ import {
 import { buildBlock, trainBlock } from './availability'
 import { spawn } from './state'
 import { findPath, nearestWalkable } from './pathfinding'
-import { constructionSystem, findNearestResource, gatherSystem, trainSystem } from './economy'
+import { constructionSystem, gatherSystem, startGathering, trainSystem } from './economy'
 import { combatSystem, removeDead } from './combat'
 
 export type Command =
@@ -103,24 +103,18 @@ export function applyCommand(state: GameState, cmd: Command): void {
         e.aggro = true
         e.target = cmd.targetId
         e.path = []
+        e.pathCd = 0
       }
       break
     }
     case 'gather': {
       const tile = tileAt(state.map, cmd.gx, cmd.gy)
-      const target =
-        tile && tile.resource && tile.amount > 0
-          ? { gx: cmd.gx, gy: cmd.gy, kind: tile.resource }
-          : null
+      if (!tile?.resource || tile.amount <= 0) break
       for (const id of cmd.ids) {
         const e = entityById(state, id)
         if (!e || e.kind !== 'villager') continue
-        const t = target ?? (tile?.resource ? findNearestResource(state.map, tile.resource, cmd.gx, cmd.gy) : null)
-        if (!t) continue
-        e.task = 'gather'
-        e.gather = t
-        const stand = nearestWalkable(state.map, t.gx, t.gy)
-        if (stand) e.path = findPath(state.map, e.x, e.y, stand.x, stand.y)
+        e.target = null
+        startGathering(state, e, { gx: cmd.gx, gy: cmd.gy, kind: tile.resource })
       }
       break
     }

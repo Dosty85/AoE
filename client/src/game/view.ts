@@ -4,6 +4,7 @@ import { Entity, EntityKind, BuildingKind, entityById, isUnit, popCap, popUsed }
 import { buildBlock, trainBlock } from '@shared/sim/availability'
 import { ArtPiece, ArtSet } from '../render/art'
 import { panDirection } from '../render/camera'
+import { Motion } from '../render/motion'
 import { OrderMarks } from '../render/orderMarks'
 import { Scene } from '../render/scene'
 import { tileToWorld, worldToTile, depth } from '../render/iso'
@@ -26,6 +27,7 @@ export class GameView {
   private decor = new Map<number, Sprite>() // tileIndex -> dekorace zdroje
   private animState = new Map<number, { sp: AnimatedSprite; anims: Record<string, Texture[]>; current: string; moveTimer: number }>()
   private prevWorld = new Map<number, { x: number; y: number }>()
+  private motion = new Map<number, Motion>()
   private time = 0 // herní čas pro procedurální animace (sekání)
   private selected = new Set<number>()
   private artByKind: Record<EntityKind, ArtPiece>
@@ -191,11 +193,13 @@ export class GameView {
     return s
   }
 
-  private syncSprite(e: Entity, s: Sprite): void {
+  private syncSprite(e: Entity, s: Sprite, dt: number): void {
     const w = this.worldOf(e)
-    // plynulý lerp (kvůli 20Hz snapshotům v síťovém režimu)
-    s.position.x += (w.x - s.position.x) * 0.35
-    s.position.y += (w.y - s.position.y) * 0.35
+    let motion = this.motion.get(e.id)
+    if (!motion) this.motion.set(e.id, (motion = new Motion(w.x, w.y)))
+    motion.to(w.x, w.y)
+    const at = motion.advance(dt)
+    s.position.set(at.x, at.y)
     s.zIndex = depth(e.x, e.y) * 100 + (isUnit(e.kind) ? 10 : 5)
     s.alpha = !isUnit(e.kind) && e.buildLeft > 0 ? 0.5 : 1
     s.tint = e.owner === this.me ? 0xffffff : 0xff8a8a
@@ -226,12 +230,12 @@ export class GameView {
     this.prevWorld.set(e.id, { x: w.x, y: w.y })
   }
 
-  private reconcile(): void {
+  private reconcile(dt: number): void {
     const alive = new Set<number>()
     for (const e of this.driver.state.entities) {
       alive.add(e.id)
       const s = this.sprites.get(e.id) ?? this.add(e)
-      this.syncSprite(e, s)
+      this.syncSprite(e, s, dt)
     }
     for (const [id, s] of this.sprites) {
       if (!alive.has(id)) {
@@ -240,16 +244,17 @@ export class GameView {
         this.selected.delete(id)
         this.animState.delete(id)
         this.prevWorld.delete(id)
+        this.motion.delete(id)
       }
     }
   }
 
   // ---------- smyčka ----------
   private update(dt: number): void {
-    dt = Math.min(dt, 0.05)
-    this.time += dt
     this.driver.tick(dt)
-    this.reconcile()
+    this.reconcile(dt)
+    dt = Math.min(dt, 0.05) // kamera a animace po záseku neskočí
+    this.time += dt
     if (this.removeDepletedDecor()) this.minimap.drawTerrain(this.map)
     this.minimap.update(this.driver.state.entities, this.me, this.camTile())
     if (!this.centered) this.tryCenter()

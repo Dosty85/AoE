@@ -1,9 +1,11 @@
-import { MAP_SIZE } from '@shared/constants'
+import { MAP_SIZE, SIM_DT } from '@shared/constants'
 import { generateMap } from '@shared/sim/mapgen'
 import { createState, spawn, Entity, GameState } from '@shared/sim/state'
 import { applyCommand, Command, step } from '@shared/sim/step'
 import { EntitySnap, ServerMsg } from '@shared/protocol'
 import { clearBaseAreas } from '@shared/sim/setup'
+
+const MAX_CATCH_UP = 0.25 // s; po delším záseku se hra nedohání skokem
 
 /** Abstrakce nad zdrojem simulace — lokální (single-player) nebo síťový (server). */
 export interface SimDriver {
@@ -18,6 +20,7 @@ export class LocalDriver implements SimDriver {
   readonly state: GameState
   readonly me = 0
   private readonly enemy = 1
+  private pending = 0 // čas, který simulace ještě neodehrála
 
   constructor(map = generateMap(12345, MAP_SIZE)) {
     this.state = createState(map)
@@ -66,8 +69,13 @@ export class LocalDriver implements SimDriver {
     applyCommand(this.state, c)
   }
 
+  /** Simulace běží po pevných krocích, aby výsledek nezávisel na FPS. */
   tick(dt: number): void {
-    step(this.state, dt)
+    this.pending = Math.min(this.pending + dt, MAX_CATCH_UP)
+    while (this.pending >= SIM_DT - 1e-9) {
+      step(this.state, SIM_DT)
+      this.pending -= SIM_DT
+    }
   }
 }
 
@@ -90,6 +98,7 @@ function fromSnap(es: EntitySnap): Entity {
     harvestT: 0,
     target: null,
     atkCd: 0,
+    pathCd: 0,
     aggro: false,
     queue: [],
     buildLeft: es.buildLeft,

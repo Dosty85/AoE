@@ -1,5 +1,5 @@
 import { GameMap, ResourceKind, tileAt } from '../types'
-import { BASE_POP } from '../constants'
+import { BASE_POP, MAX_POP, POP_PER_HOUSE } from '../constants'
 
 export type UnitKind = 'villager' | 'soldier'
 export type BuildingKind = 'townCenter' | 'house' | 'barracks'
@@ -46,6 +46,7 @@ export interface Entity {
   // --- boj ---
   target: number | null // id zaměřeného nepřítele
   atkCd: number // zbývající cooldown útoku
+  pathCd: number // za jak dlouho znovu hledat cestu k nedostupnému cíli
   aggro: boolean // sám zaměřuje nepřátele v dosahu (vojáci ano)
   // --- budovy ---
   queue: TrainItem[]
@@ -114,9 +115,9 @@ export function popUsed(state: GameState, owner: number): number {
 export function popCap(state: GameState, owner: number): number {
   let cap = BASE_POP
   for (const e of state.entities) {
-    if (e.owner === owner && e.kind === 'house' && e.buildLeft <= 0) cap += 5
+    if (e.owner === owner && e.kind === 'house' && e.buildLeft <= 0) cap += POP_PER_HOUSE
   }
-  return cap
+  return Math.min(cap, MAX_POP)
 }
 
 const STATS: Record<EntityKind, { hp: number; speed: number; radius: number }> = {
@@ -125,6 +126,13 @@ const STATS: Record<EntityKind, { hp: number; speed: number; radius: number }> =
   townCenter: { hp: 1000, speed: 0, radius: 1 },
   house: { hp: 250, speed: 0, radius: 0 },
   barracks: { hp: 500, speed: 0, radius: 0 },
+}
+
+/** Vzdálenost bodu od nejbližší dlaždice půdorysu (u jednotky od jejího středu). */
+export function footprintDist(e: Entity, x: number, y: number): number {
+  const dx = Math.max(0, Math.abs(x - e.x) - e.radius)
+  const dy = Math.max(0, Math.abs(y - e.y) - e.radius)
+  return Math.hypot(dx, dy)
 }
 
 /** Nastaví/zruší blokaci půdorysu budovy. */
@@ -165,6 +173,7 @@ export function spawn(
     harvestT: 0,
     target: null,
     atkCd: 0,
+    pathCd: 0,
     aggro: kind === 'soldier',
     queue: [],
     buildLeft: isUnit(kind) ? 0 : buildLeft,

@@ -24,6 +24,12 @@ export const UNIT_COST: Record<'villager' | 'soldier', Cost> = {
   villager: { food: 50 },
   soldier: { food: 60, gold: 20 },
 }
+// co která budova cvičí
+export const TRAINS: Record<'townCenter' | 'house' | 'barracks', readonly ('villager' | 'soldier')[]> = {
+  townCenter: ['villager'],
+  house: [],
+  barracks: ['soldier'],
+}
 export const TRAIN_TIME: Record<'villager' | 'soldier', number> = {
   villager: 6,
   soldier: 8,

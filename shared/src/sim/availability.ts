@@ -1,12 +1,13 @@
-import { BUILDING_COST, Cost, UNIT_COST } from '../constants'
+import { BUILDING_COST, Cost, TRAINS, UNIT_COST } from '../constants'
 import { ResourceKind } from '../types'
-import { BuildingKind, Entity, GameState, Player, UnitKind, popCap, popUsed } from './state'
+import { BuildingKind, Entity, GameState, Player, UnitKind, isUnit, popCap, popUsed } from './state'
 
 /** Proč akce teď nejde. Stejné pravidlo používá simulace i rozhraní, aby se nerozešly. */
 export type Block =
   | { why: 'resources'; missing: Cost }
   | { why: 'population' }
   | { why: 'unfinished' }
+  | { why: 'wrongBuilding' }
 
 const KINDS: ResourceKind[] = ['wood', 'food', 'gold']
 
@@ -21,6 +22,7 @@ function costBlock(p: Player, cost: Cost): Block | null {
 }
 
 export function trainBlock(state: GameState, building: Entity, unit: UnitKind): Block | null {
+  if (isUnit(building.kind) || !TRAINS[building.kind].includes(unit)) return { why: 'wrongBuilding' }
   if (building.buildLeft > 0) return { why: 'unfinished' }
   const cost = costBlock(state.players[building.owner], UNIT_COST[unit])
   if (cost) return cost
