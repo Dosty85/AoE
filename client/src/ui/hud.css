@@ -101,7 +101,7 @@ button.plate:active { filter: brightness(0.9); }
 
 .key button .word { padding-bottom: 0.9em; box-sizing: border-box; }
 .key button[aria-disabled='true'] .word { opacity: 0.5; }
-.tag { position: absolute; right: 0.2em; top: 0; font-size: 0.72em; font-weight: 600; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
+.tag { position: absolute; right: 0.2em; top: 0; white-space: nowrap; font-size: 0.68em; font-weight: 600; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
 
 .tip { position: absolute; left: 0; bottom: calc(100% + 1.1em); width: 20em; padding: 0.6em 0.8em; border: 2px solid #1d1209; border-radius: 0.5em; pointer-events: none; box-sizing: border-box; }
 .tip h4 { margin: 0; font-size: 1.1em; }
@@ -125,7 +125,7 @@ button.plate:active { filter: brightness(0.9); }
 .news .bad { background: rgba(110, 24, 14, 0.94); border-color: #ff8a6a; }
 @keyframes news { from { opacity: 0; transform: translateY(-0.5em); } }
 .wonder { position: absolute; top: 3.6em; right: 0.8em; padding: 0.4em 1em; border: 1px solid #ffd24a; border-radius: 0.4em; background: rgba(38, 25, 13, 0.92); font-weight: 600; }
-.big { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); width: 34em; max-width: 80%; padding: 0.8em 1.2em 1em; box-sizing: border-box; text-align: center; background: radial-gradient(closest-side, rgba(38, 25, 13, 0.92) 60%, transparent); animation: news 0.4s ease-out; }
+.big { position: absolute; top: 14.5em; left: 50%; transform: translateX(-50%); width: 34em; max-width: 80%; padding: 0.8em 1.2em 1em; box-sizing: border-box; text-align: center; background: radial-gradient(closest-side, rgba(38, 25, 13, 0.92) 60%, transparent); animation: news 0.4s ease-out; }
 .big h2 { margin: 0; font-size: 2.6em; color: #ffd24a; }
 .big.bad h2 { color: #ff8a6a; }
 .big p { margin: 0.2em 0 0; font-size: 1.1em; }
