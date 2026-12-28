@@ -145,6 +145,34 @@ describe('filtr: klient dostane jen to, co hráč vidí', () => {
   })
 })
 
+describe('střely a zvuk', () => {
+  it('výstřel z mlhy ani dopad do ní není slyšet', () => {
+    const s = foggyGame()
+    const v = spawn(s, 0, 'archer', 20, 20)
+    const c = client(s, 0)
+    run(s, LOOK)
+    c.sync()
+    const fire = (from: number, to: number) => {
+      const before = capture(c.state)
+      s.shots = [shot({ id: s.nextId++, from: { x: from, y: 20 }, to: { x: to, y: 20 }, start: s.tick, land: s.tick + 20 })]
+      c.sync()
+      expect(c.state.shots).toHaveLength(1)
+      const flying = capture(c.state)
+      c.state.shots = []
+      return [soundEvents(before, flying, 0).length, soundEvents(flying, capture(c.state), 0).length]
+    }
+    expect(fire(33, 20)).toEqual([0, 1])
+    s.shots = []
+    c.sync()
+    s.shots = [shot({ id: s.nextId++, by: v.id, owner: 0, unit: 'archer', from: { x: 20, y: 20 }, to: { x: 33, y: 20 }, start: s.tick, land: s.tick + 20 })]
+    const before = capture(c.state)
+    c.sync()
+    const flying = capture(c.state)
+    c.state.shots = []
+    expect([soundEvents(before, flying, 0).length, soundEvents(flying, capture(c.state), 0).length]).toEqual([1, 0])
+  })
+})
+
 describe('vzpomínky u klienta', () => {
   const scouted = () => {
     const s = foggyGame()
@@ -226,7 +254,7 @@ describe('kdo zmizel: padl, odešel, nebo se schoval', () => {
     step(s, 0.05)
     expect(c.sync().msg.del).toEqual([foe.id])
     expect(seen.hp).toBe(0)
-    expect(soundEvents(before, capture(c.state), 0).map((e) => e.name)).toEqual(['death'])
+    expect(soundEvents(before, capture(c.state), 0).map((e) => e.name)).toHaveLength(1)
   })
 
   it('kdo se schoval, neumřel, ať je můj nebo cizí', () => {

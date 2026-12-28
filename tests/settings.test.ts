@@ -13,9 +13,11 @@ describe('nastavení', () => {
     expect(createSettings(m).get()).toEqual({ ...DEFAULTS, volumeMaster: 0.3 })
   })
 
-  it('hudba je na začátku vypnutá a hlasitost si pamatuje', () => {
+  it('hudba hraje na začátku potichu, pod efekty, a hlasitost si pamatuje', () => {
     const m = memory()
-    expect(createSettings(m).get().volumeMusic).toBe(0)
+    const { volumeMusic, volumeEffects } = createSettings(m).get()
+    expect(volumeMusic).toBeGreaterThan(0)
+    expect(volumeMusic).toBeLessThan(volumeEffects / 2)
     createSettings(m).set('volumeMusic', 0.4)
     expect(createSettings(m).get().volumeMusic).toBe(0.4)
   })
@@ -60,7 +62,8 @@ describe('nastavení', () => {
   })
 
   it('tlačítko hudby ji vždycky opravdu zapne', () => {
-    const on = { ...DEFAULTS, ...toggleMusic(DEFAULTS) }
+    const silent = { ...DEFAULTS, volumeMusic: 0 }
+    const on = { ...silent, ...toggleMusic(silent) }
     expect(volumes(on).music).toBeGreaterThan(0)
     const off = { ...on, ...toggleMusic(on) }
     expect(volumes(off).music).toBe(0)

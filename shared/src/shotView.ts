@@ -1,6 +1,8 @@
 import { canSee, seesTile } from './sim/sight'
 import { GameState, Shot, Vec, entityById } from './sim/state'
 
+/** Cíl střely, která hráči zmizí v mlze dřív, než dopadne. */
+export const LEFT = -1
 const STEP = 0.5 // dlaždic mezi body, na kterých se zkouší, jestli je let vidět
 
 /** Střela očima hráče: jen ten kus letu, na který vidí, a bez střelce a cíle, které nevidí. Null = neví o ní. */
@@ -20,6 +22,7 @@ export function shotFor(state: GameState, player: number, s: Shot): Shot | null 
     return !!e && canSee(state, player, e)
   }
   const part: Shot = { ...s, from: first ? at(first) : s.from, to: last < n ? at(last) : s.to, start: when(first), land: when(last) }
-  if (!known(s.target)) part.target = 0
+  if (last < n) part.target = LEFT
+  else if (!known(s.target)) part.target = 0
   return known(s.by) ? part : { ...part, by: 0, owner: -1, unit: 'villager', damage: 0 }
 }

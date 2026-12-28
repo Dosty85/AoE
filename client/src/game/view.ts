@@ -289,7 +289,7 @@ export class GameView {
     }
   }
 
-  /** Každá zpráva jde do rozhovoru, důležité i nahoru. */
+  /** Každá zpráva jde do rozhovoru, důležité i nahoru. Ozve se sama, viz audio/news.ts. */
   private tell(news: News): void {
     const told = newsText(news, this.state, this.me, this.driver.settings)
     if (!told) return
@@ -298,8 +298,6 @@ export class GameView {
     if (this.driver instanceof LocalDriver || (news.kind !== 'derby' && news.kind !== 'resigned')) this.on.news(text)
     if (told.big) this.hud.announce(told.title, told.text, told.bad)
     else if (told.bad || !told.quiet) this.hud.notify(text, told.bad)
-    if (told.bad) audio.play('horn')
-    else if (news.kind === 'offer' && news.other === this.me) audio.play('chat')
   }
 
   private tryCenter(): void {

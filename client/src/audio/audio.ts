@@ -1,5 +1,6 @@
-import type { Entity } from '@shared/sim/state'
+import { CIV_DEFS } from '@shared/data/civs'
 import { isExplored } from '@shared/sim/sight'
+import type { Entity, GameState } from '@shared/sim/state'
 import type { Command } from '@shared/sim/step'
 import type { SimDriver } from '../game/driver'
 import type { Manifest } from '../render/frames'
@@ -7,16 +8,17 @@ import { tileToWorld, worldToTile } from '../render/iso'
 import { settings, volumes } from '../settings'
 import { Ambience } from './ambience'
 import type { SoundName } from './bank'
+import { Mood, styleOf } from './compose'
 import { Moment, SoundEvent, capture, soundEvents } from './events'
-import { MIX } from './mix'
+import { Library, Playing, lengthOf, tapeOf } from './library'
+import { MIX, isAlert, steady } from './mix'
+import { Mixer } from './mixer'
+import { MoodMeter } from './mood'
 import { Music } from './music'
 import { orderSound, selectSound } from './orders'
 import { Rhythm } from './rhythm'
-import { Ear, hear, waterNear } from './spatial'
-import { Tape } from './tape'
+import { Ear, Place, hear, waterNear } from './spatial'
 import { Voices } from './voices'
-
-const LEVEL = 2.5 // nahrávky mají rezervu pro souběh, tady se dorovná celková hlasitost
 
 /** Co zvuk potřebuje vědět o hře. */
 export interface Listened {
@@ -29,11 +31,10 @@ export interface Listened {
   selected: ReadonlySet<number>
 }
 
-type Bus = 'effects' | 'alert' | 'ambient' | 'music'
-const UI: ReadonlySet<SoundName> = new Set(['click', 'denied', 'chat', 'victory', 'defeat', 'horn'])
-
-/** Upozornění mají vlastní hlasitost. */
-const ALERTS: ReadonlySet<SoundName> = new Set(['horn', 'chat'])
+const PATIENCE = { news: 3, world: 0.4 } // s, jak dlouho smí zvuk čekat na stažení svého pásu
+const DIN = { from: 6, full: 30 } // kolik slyšitelných bojujících začne a naplní vřavu
+const LISTEN = 0.25 // s, jak často se přepočítá nálada a vřava
+const HERE: Place = { gain: 1, pan: 0, dull: 0 }
 
 /**
  * Zvuk hry. Použití:
@@ -41,27 +42,26 @@ const ALERTS: ReadonlySet<SoundName> = new Set(['horn', 'chat'])
  *   Jména jsou v bank.ts, hlasitosti a limity v mix.ts. Před prvním kliknutím hráče se nic nepřehraje.
  * - `audio.attach({ driver, scene, units, selected })` napojí zápas: události, práci, boj, výběr, rozkazy i krajinu
  *   si pak zvuk hlídá sám. Vrací funkci pro odpojení, další attach předchozí zápas odpojí.
+ * - Zprávy ze `state.news` se ozvou samy podle tabulky v news.ts, včetně diplomacie.
  * - Kliknutí na jakýkoli <button> cvakne samo, s aria-disabled="true" zazní odmítnutí.
  * - Hlasitost řídí settings.ts, změna platí hned.
  */
 class GameAudio {
   private ctx: AudioContext | null = null
-  private tape: Tape | null = null
-  private buses: Record<Bus, GainNode> | null = null
+  private mixer: Mixer | null = null
+  private library = new Library()
   private music: Music | null = null
   private ambience: Ambience | null = null
   private voices = new Voices()
-  private playing = new Map<number, { source: AudioBufferSourceNode; gain: GainNode; from: number }>()
+  private playing = new Map<number, Playing & { from: number }>()
+  private log: SoundName[] = []
   private game: Listened | null = null
   private detach: (() => void) | null = null
+  private mood: Mood = 'calm'
+  private battle = 0
 
   constructor() {
-    Tape.load()
-      .then((t) => {
-        this.tape = t
-        this.begin()
-      })
-      .catch((e) => console.warn('Hra poběží bez zvuku:', e))
+    void this.library.load('zaklad').catch(() => {})
     for (const ev of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(ev, this.wake, true)
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) void this.ctx?.suspend()
@@ -75,17 +75,20 @@ class GameAudio {
       },
       true,
     )
-    settings.subscribe(() => this.applyVolumes())
+    settings.subscribe((s) => this.mixer?.apply(s))
   }
 
   play(name: SoundName, at?: { x: number; y: number }): void {
-    if (!this.tape || !this.buses || this.ctx?.state !== 'running') return
-    let place = { gain: 1, pan: 0 }
-    if (at && this.game) {
-      const w = tileToWorld(at.x, at.y)
-      place = hear(this.ear(this.game), w.x, w.y)
+    if (!this.mixer || this.ctx?.state !== 'running') return
+    const place = this.placeOf(at)
+    if (this.library.has(name)) return this.start(name, place)
+    // vzácný zvuk se stáhne teď, a když to netrvá dlouho, ještě zazní
+    const asked = this.ctx.currentTime
+    const patience = MIX[name].group === 'alert' ? PATIENCE.news : PATIENCE.world
+    const late = (): void => {
+      if (this.ctx?.state === 'running' && this.ctx.currentTime - asked < patience) this.start(name, place)
     }
-    this.start(name, ALERTS.has(name) ? this.buses.alert : this.buses.effects, place.gain, place.pan)
+    this.library.load(tapeOf(name)).then(late, () => {})
   }
 
   attach(game: Listened): () => void {
@@ -93,9 +96,10 @@ class GameAudio {
     this.game = game
     const { driver, scene } = game
     const rhythm = new Rhythm(game.units)
+    const meter = new MoodMeter()
     const send = driver.command
     driver.command = (c: Command) => {
-      const name = orderSound(c)
+      const name = orderSound(c, driver.state.entities)
       if (name) this.play(name)
       send.call(driver, c)
     }
@@ -103,6 +107,7 @@ class GameAudio {
     let prev: Moment | null = null
     let tick = -1
     let last = performance.now()
+    let since = 0
     let chosen = new Set<number>()
     const update = (): void => {
       const now = performance.now()
@@ -119,30 +124,42 @@ class GameAudio {
         prev = next
         tick = state.tick
       }
+      since += dt
+      if (since >= LISTEN) {
+        this.mood = meter.update(state, me, since)
+        this.battle = this.uproar(state)
+        since = 0
+      }
       if (this.ctx?.state !== 'running') return
       if (fresh) {
         const s = selectSound(state.entities.filter((e: Entity) => chosen.has(e.id)))
         if (s) this.play(s)
       }
-      for (const e of heard) this.play(e.name, e.x === undefined || e.y === undefined ? undefined : { x: e.x, y: e.y })
+      this.playAll(heard)
       this.air(game)
     }
     scene.app.ticker.add(update)
+    // zvuky boje a krajiny se stáhnou na pozadí, na začátku zápasu ještě nejsou potřeba
+    void this.library.load('krajina').then(() => this.begin(), () => {})
+    void this.library.load('boj').catch(() => {})
     this.begin()
 
     const detach = (): void => {
       scene.app.ticker.remove(update)
       driver.command = send
       this.ambience?.stop()
-      this.ambience = this.game = this.detach = null
+      this.music?.stop()
+      this.ambience = this.music = this.game = this.detach = null
+      this.mood = 'calm'
+      this.battle = 0
     }
     this.detach = detach
     return detach
   }
 
-  /** Stav pro ladění a testy v prohlížeči. */
-  debug(): { state: string; voices: number; ready: boolean } {
-    return { state: this.ctx?.state ?? 'none', voices: this.playing.size, ready: this.tape !== null }
+  /** Stav pro ladění a testy v prohlížeči. `log` = co naposledy zaznělo. */
+  debug(): { state: string; voices: number; ready: boolean; mood: Mood; battle: number; log: readonly SoundName[] } {
+    return { state: this.ctx?.state ?? 'none', voices: this.playing.size, ready: this.library.has('click'), mood: this.mood, battle: this.battle, log: this.log }
   }
 
   /** Prohlížeč pustí zvuk až po prvním kliknutí nebo klávese. */
@@ -150,39 +167,19 @@ class GameAudio {
     if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return
     if (!this.ctx) {
       this.ctx = new AudioContext()
-      const limiter = this.ctx.createDynamicsCompressor()
-      limiter.threshold.value = -12
-      limiter.ratio.value = 8
-      limiter.attack.value = 0.003
-      limiter.release.value = 0.2
-      limiter.connect(this.ctx.destination)
-      const bus = (): GainNode => {
-        const g = this.ctx!.createGain()
-        g.connect(limiter)
-        return g
-      }
-      this.buses = { effects: bus(), alert: bus(), ambient: bus(), music: bus() }
-      this.applyVolumes()
+      this.mixer = new Mixer(this.ctx)
+      this.mixer.apply(settings.get())
       this.begin()
     }
     // iOS umí zvuk uspat i později, proto posluchače zůstávají
     if (this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume()
   }
 
-  /** Krajina a hudba začnou, jakmile je pás, zvukový výstup i zápas. */
+  /** Krajina začne, jakmile je pás, zvukový výstup i zápas. */
   private begin(): void {
-    if (!this.tape || !this.buses) return
-    this.music ??= new Music(this.tape, this.buses.music)
-    if (this.game && !this.ambience) this.ambience = new Ambience(this.tape, this.buses.ambient, this.game.driver.state.map.biome)
-  }
-
-  private applyVolumes(): void {
-    if (!this.buses || !this.ctx) return
-    const now = volumes(settings.get())
-    const master = LEVEL * now.master ** 2 // ucho slyší hlasitost zhruba kvadraticky
-    for (const k of Object.keys(this.buses) as Bus[]) {
-      this.buses[k].gain.setTargetAtTime(master * now[k] ** 2, this.ctx.currentTime, 0.03)
-    }
+    if (!this.mixer || !this.game || this.ambience || !this.library.has('wind')) return
+    const { ambient, effects } = this.mixer.buses
+    this.ambience = new Ambience(this.library, ambient, effects, this.game.driver.state.map.biome)
   }
 
   private ear({ scene }: Listened): Ear {
@@ -192,22 +189,51 @@ class GameAudio {
     return { x: halfW - scene.world.x / zoom, y: halfH - scene.world.y / zoom, halfW, halfH, zoom }
   }
 
+  private placeOf(at?: { x?: number; y?: number }): Place {
+    if (at?.x === undefined || at.y === undefined || !this.game) return HERE
+    const w = tileToWorld(at.x, at.y)
+    return hear(this.ear(this.game), w.x, w.y)
+  }
+
+  /** Co je důležité a blízko, si vezme hlas jako první. */
+  private playAll(events: SoundEvent[]): void {
+    const weight = (e: SoundEvent): number => MIX[e.name].prio + this.placeOf(e).gain
+    const sorted = events.length > 1 ? events.map((e) => ({ e, w: weight(e) })).sort((a, b) => b.w - a.w).map(({ e }) => e) : events
+    for (const e of sorted) this.play(e.name, e.x === undefined || e.y === undefined ? undefined : { x: e.x, y: e.y })
+  }
+
+  /** Jak velká bitva je u kamery slyšet, 0–1. */
+  private uproar(s: GameState): number {
+    let near = 0
+    for (const e of s.entities) if (e.act === 'fight') near += this.placeOf(e).gain
+    return Math.max(0, Math.min(1, (near - DIN.from) / (DIN.full - DIN.from)))
+  }
+
   private air(game: Listened): void {
-    this.music?.update(volumes(settings.get()).music > 0)
-    if (!this.ambience || !this.buses) return
+    this.score(game)
+    if (!this.ambience || !this.mixer) return
     const ear = this.ear(game)
     const t = worldToTile(ear.x, ear.y)
     const { state, me } = game.driver
     // moře pod černou mapou neprozradí ani šumění
-    const bird = this.ambience.update(isExplored(state, me, t.gx, t.gy) ? waterNear(state.map, t.gx, t.gy) : 0)
-    if (bird) this.start(bird, this.buses.ambient, 0.4 + Math.random() * 0.6, Math.random() * 1.6 - 0.8)
+    const bird = this.ambience.update(isExplored(state, me, t.gx, t.gy) ? waterNear(state.map, t.gx, t.gy) : 0, this.battle)
+    if (bird) this.start(bird, { gain: 0.4 + Math.random() * 0.6, pan: Math.random() * 1.6 - 0.8, dull: 0 }, this.mixer.buses.ambient)
   }
 
-  private start(name: SoundName, out: AudioNode, gain: number, pan: number): void {
-    const { tape, ctx } = this
-    if (!tape || !ctx) return
-    const rate = UI.has(name) ? 1 : 0.95 + Math.random() * 0.1
-    const voice = this.voices.admit(name, gain, tape.length(name) / rate, ctx.currentTime)
+  /** Hudba si pás stáhne, až když je zapnutá. Po konci zápasu mlčí. */
+  private score({ driver: { state, me } }: Listened): void {
+    const on = volumes(settings.get()).music > 0 && !state.over
+    if (on && !this.library.has('brass')) return void this.library.load('hudba').catch(() => {})
+    if (on && this.mixer) this.music ??= new Music(this.library, this.mixer.buses.music, styleOf(CIV_DEFS[state.players[me]?.civ]?.architecture ?? ''))
+    this.music?.update(on, this.mood)
+  }
+
+  private start(name: SoundName, { gain, pan, dull }: Place, to?: AudioNode): void {
+    const { ctx, mixer, library } = this
+    if (!ctx || !mixer) return
+    const loose = !steady(name)
+    const rate = loose ? 0.93 + Math.random() * 0.14 : 1
+    const voice = this.voices.admit(name, gain, lengthOf(name) / rate, ctx.currentTime)
     if (!voice) return
     const old = voice.evict === undefined ? undefined : this.playing.get(voice.evict)
     if (old) {
@@ -215,8 +241,11 @@ class GameAudio {
       old.source.stop(ctx.currentTime + (old.from >= ctx.currentTime ? 0 : 0.025))
     }
     const from = ctx.currentTime + voice.wait
-    const v = tape.play(name, out, { when: from, gain: gain * MIX[name].vol, pan, rate })
+    const loud = gain * MIX[name].vol * (loose ? voice.soft * (0.85 + Math.random() * 0.3) : 1)
+    const v = library.play(name, to ?? (isAlert(name) ? mixer.buses.alert : mixer.buses.effects), { when: from, gain: loud, pan, rate, dull })
+    if (MIX[name].group === 'alert') mixer.duck(lengthOf(name))
     this.playing.set(voice.id, { ...v, from })
+    this.log = [...this.log.slice(-199), name]
     v.source.onended = () => this.playing.delete(voice.id)
   }
 }

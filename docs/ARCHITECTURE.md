@@ -155,10 +155,19 @@ client/
   public/sprites/             # 3D-renderované PNG + manifest.json (commitnuté)
 server/src/{index,gateway,room,match,messages,validate,authorize,limit,static}.ts
 tools/art/   # vlastní 3D modely → sprity (npm run art)
-tools/sound/ # vlastní syntéza zvuků → jeden MP3 pás a client/src/audio/bank.ts (npm run sound)
+tools/sound/ # vlastní syntéza zvuků → pět MP3 pásů a client/src/audio/bank.ts (npm run sound)
 deploy/{aoe.service, deploy.sh, activate.sh, test-deploy.sh}
 vite.config.ts, tsconfig.json, package.json           # v rootu
 ```
 
 Viz též [GAMEPLAY.md](GAMEPLAY.md), [GRAPHICS.md](GRAPHICS.md), [DEVELOPMENT.md](DEVELOPMENT.md),
 [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Zvuk
+
+- **Kategorie, ne jednotky.** `audio/kinds.ts` odvodí z tabulek (třídy, druh střely, cena), jak druh zní. Nová jednotka nebo budova se ozve sama, jmenovitě jsou tam jen žerty a řemesla budov.
+- **Události z rozdílu stavů.** `events.ts` porovná dva otisky stavu, takže zvuk funguje stejně místně i po síti. `rhythm.ts` přidává údery, kroky a práci v rytmu animací.
+- **Zprávy a diplomacie.** Co přijde do `state.news`, ozve se podle tabulky `NEWS` v `news.ts`: druh zprávy → zvuk a kdo ho slyší (`all`, `mine` = `player`, `other` = druhý z dvojice). Nová zpráva potřebuje jen řádek tam. Z `game/view.ts` se ke zprávám nic nepřehrává, znělo by to dvakrát. Nový věk hlásí `players[].age`.
+- **Pásy.** `zaklad` se stáhne hned, `boj` a `krajina` se začátkem zápasu, `vzacne` a `hudba` až při prvním použití. Dohromady musí mít pod 3 MB (hlídá test).
+- **Směs.** `mix.ts` drží hlasitost, přednost, strop a odstup každého zvuku, `voices.ts` rozhodne, co zazní (28 hlasů, strop na skupinu, opakování slábne). `mixer.ts` má sběrnice podle nastavení, pod poplachem ztlumí hudbu a na konci drží strop.
+- **Hudba.** `compose.ts` skládá takt po taktu, `mood.ts` určuje náladu (klid, napětí, bitva). Nálada jen přidává vrstvy, tempo a harmonie běží dál. Stupnice a nástroj melodie jsou podle slohu národa.
