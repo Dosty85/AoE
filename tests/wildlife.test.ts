@@ -237,3 +237,16 @@ it('zvířata se nedají cvičit a mají vlastní seznam', () => {
     expect(s.entities[0].queue).toEqual([])
   }
 })
+
+describe('ovce u základny', () => {
+  it('patří hráči hned od začátku, na každé mapě a oběma stejně', () => {
+    for (const mapType of Object.keys(MAPS) as MapType[])
+      for (const seed of [1, 2, 5]) {
+        const s = createMatch({ ...defaultSettings(), mapType, seed })
+        run(s, 1)
+        const flock = [0, 1].map((o) => s.entities.filter((e) => e.owner === o && isAnimal(e.kind)).length)
+        expect(flock[0], `${mapType} ${seed}`).toBeGreaterThanOrEqual(4)
+        expect(flock[1]).toBe(flock[0])
+      }
+  })
+})

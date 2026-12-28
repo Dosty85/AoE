@@ -9,6 +9,7 @@ import { groundFor } from './water'
 
 const LOOK = 10 // kroků mezi rozhlédnutími, každé zvíře jindy
 const FIND = 5 // na jakou dálku si ovce všimne člověka
+const YARD = 9 // co se pase u Town Center, patří k němu
 const HEEL = 2 // jak blízko za ním chodí
 const HOME = 6 // u Town Center zůstane stát
 const SCARE = 3.5 // z jaké blízkosti srna uteče před vojákem
@@ -73,6 +74,10 @@ function herd(state: GameState, e: Entity): void {
       clearOrders(e)
       Object.assign(e, { owner: near.owner, task: 'follow', site: near.id })
     }
+  }
+  if (e.owner < 0) {
+    const hall = state.entities.find((b) => b.kind === 'townCenter' && b.buildLeft <= 0 && b.hp > 0 && dist(b, e) <= YARD)
+    if (hall) e.owner = hall.owner
   }
   if (e.task !== 'follow') return
   const lead = entityById(state, e.site!)
