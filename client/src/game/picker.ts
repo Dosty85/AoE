@@ -57,7 +57,7 @@ export class Picker {
   hoverAt(p: Point): Hover {
     return {
       own: this.ownAt(p),
-      enemy: this.entityAt(p, (e) => e.owner >= 0 && hostile(this.state, this.me, e.owner)),
+      enemy: this.entityAt(p, (e) => hostile(this.state, this.me, e.owner)),
       ally: this.entityAt(p, (e) => isAlly(this.state, this.me, e)),
       resource: this.resourceAt(p),
       ground: this.tileAt(p),

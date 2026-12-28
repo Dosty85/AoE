@@ -52,7 +52,7 @@ describe.each(cases)('mapa %s o velikosti %i', (type, size) => {
   })
 
   if (type !== 'islands') {
-    it('ke každému zlatu, kameni i keřům vede cesta', () => {
+    it('ke každému zlatu, kameni i keřům vede cesta po souši', () => {
       each((map) => {
         const label = labelRegions(map)
         const home = label[map.starts[0].y * size + map.starts[0].x]
@@ -63,7 +63,7 @@ describe.each(cases)('mapa %s o velikosti %i', (type, size) => {
         }
         // vnitřek ložiska se odkryje těžbou okraje
         const open = new Set<number>()
-        const ore = map.tiles.flatMap((t, i) => (t.resource && t.resource !== 'wood' ? [i] : []))
+        const ore = map.tiles.flatMap((t, i) => (t.resource && t.resource !== 'wood' && t.terrain !== 'water' ? [i] : []))
         for (let grew = true; grew; ) {
           grew = false
           for (const i of ore) {

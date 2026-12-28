@@ -1,8 +1,9 @@
 import { SIM_HZ } from '../constants'
 import { Attack, EntityDef, ShotKind } from '../data/defs'
+import type { UnitDef } from '../data/units'
 import { hostile } from './diplomacy'
 import { roll } from './rng'
-import { Entity, GameState, Shot, Vec, defOf, entityById, footprintDist, isUnit } from './state'
+import { Entity, GameState, Shot, Vec, defOf, entityById, footprintDist, isAnimal, isUnit } from './state'
 import { buildingDef, civOf, defFor, unitDef } from './stats'
 
 const SPEED: Record<ShotKind, number> = { arrow: 9, bolt: 11, axe: 8, stone: 6, ball: 14 } // dlaždic za sekundu
@@ -43,7 +44,7 @@ export type Hurt = (state: GameState, target: Entity, damage: number, owner: num
 
 /** Kde cíl bude za danou dobu, když půjde dál svou cestou. */
 function ahead(state: GameState, e: Entity, seconds: number): Vec {
-  let left = unitDef(state.players[e.owner], e.kind as Parameters<typeof unitDef>[1]).speed * seconds
+  let left = (defFor(state, e) as UnitDef).speed * seconds
   let at: Vec = { x: e.x, y: e.y }
   for (const p of e.path) {
     const d = dist(at, p)
@@ -65,7 +66,7 @@ export function launch(state: GameState, e: Entity, target: Entity, attack: Atta
   const flight = Math.max(1, Math.round((dist(e, target) / SPEED[attack.shot!]) * SIM_HZ))
   let to: Vec = { x: target.x, y: target.y }
   if (isUnit(target.kind)) {
-    if (attack.lead && target.owner >= 0) to = ahead(state, target, flight / SIM_HZ)
+    if (attack.lead) to = ahead(state, target, flight / SIM_HZ)
     if (attack.accuracy !== undefined && roll(state) >= attack.accuracy) to = beside(state, to)
   }
   state.shots.push({
@@ -84,13 +85,13 @@ export function launch(state: GameState, e: Entity, target: Entity, attack: Atta
 }
 
 const foesOf = (state: GameState, owner: number): Entity[] =>
-  state.entities.filter((o) => hostile(state, owner, o.owner) && o.owner >= 0 && o.hp > 0)
+  state.entities.filter((o) => hostile(state, owner, o.owner) && o.hp > 0)
 
 /** Plošný zásah: uprostřed naplno, ke kraji slábne na polovinu. Kámen zraní i vlastní a spojence. */
 export function blast(state: GameState, at: Vec, owner: number, attack: Attack, hurt: Hurt, by: Entity | undefined, skip?: Entity): void {
   const radius = attack.blast!
   for (const o of [...state.entities]) {
-    if (o === skip || o === by || o.owner < 0 || o.hp <= 0) continue
+    if (o === skip || o === by || o.hp <= 0) continue
     if (!hostile(state, owner, o.owner) && (!attack.friendlyFire || !isUnit(o.kind))) continue
     const d = footprintDist(o, at.x, at.y)
     if (d > radius) continue
@@ -103,7 +104,7 @@ export function hurtsOwnMore(state: GameState, e: Entity, target: Entity, attack
   let own = 0
   let foes = 0
   for (const o of state.entities) {
-    if (!isUnit(o.kind) && o !== target) continue
+    if ((!isUnit(o.kind) || isAnimal(o.kind)) && o !== target) continue
     if (footprintDist(o, target.x, target.y) > attack.blast!) continue
     if (!hostile(state, e.owner, o.owner)) own++
     else foes++

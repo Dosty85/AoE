@@ -1,5 +1,6 @@
 import { CivId, MatchSettings } from '../match'
 import { GameMap, tileAt } from '../types'
+import { populate } from './herds'
 import { generateMap, rotate } from './mapgen'
 import { EntityKind, GameState, addPlayer, createState, spawn } from './state'
 import { joinTeams } from './diplomacy'
@@ -33,6 +34,7 @@ export function createMatch(s: MatchSettings): GameState {
     s.players.map((p) => p.civ),
   )
   if (s.mapType === 'arena') wallIn(state)
+  populate(state, s.seed, s.mapType)
   state.teams = [...(s.teams ?? [])]
   state.diplomacy = s.diplomacy ?? 'locked'
   state.victory = s.victory ?? 'shared'

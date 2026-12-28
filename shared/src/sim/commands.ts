@@ -1,11 +1,12 @@
 import { GameMap, tileAt } from '../types'
 import { BUILDING_RADIUS, Cost } from '../constants'
 import { BUILDINGS } from '../data/buildings'
-import { BuildingKind, Entity, GameState, Player, TrainItem, buildProgress, clearOrders, defOf, entityById, isGate, isUnit, isWorker, spawn } from './state'
+import { BuildingKind, Entity, GameState, Player, TrainItem, buildProgress, clearOrders, defOf, entityById, isAnimal, isGate, isGatherer, isUnit, isWorker, spawn } from './state'
 import { buildBlock, researchBlock, trainBlock } from './availability'
 import { mayWorkOn, needsWork, startBuilding } from './build'
 import { allied, hostile, negotiate } from './diplomacy'
 import { startGathering } from './economy'
+import { startHunting } from './hunt'
 import { gatherAt } from './farm'
 import { letOut, startHiding } from './garrison'
 import { give, trade } from './market'
@@ -15,7 +16,9 @@ import { settle } from './purse'
 import { forgetSurvey } from './spots'
 import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
+import { startUnloading } from './transport'
 import { drop } from './victory'
+import { afloat, onShore, shoreFree } from './water'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
 const AUTO_CREW = 3
@@ -23,8 +26,9 @@ const MAX_LINE = 60 // dílků zdi na jeden příkaz
 
 export { canAfford } from './purse'
 
-/** Lze na (cx,cy) s daným poloměrem postavit budovu? Jednotky neřeší, viz siteFree. */
-export function canPlace(map: GameMap, cx: number, cy: number, radius: number): boolean {
+/** Lze na (cx,cy) s daným poloměrem postavit budovu? Přístav (`shore`) jen na břeh. Jednotky neřeší, viz siteFree. */
+export function canPlace(map: GameMap, cx: number, cy: number, radius: number, shore = false): boolean {
+  if (shore) return shoreFree(map, cx, cy, radius)
   for (let dy = -radius; dy <= radius; dy++) {
     for (let dx = -radius; dx <= radius; dx++) {
       const t = tileAt(map, cx + dx, cy + dy)
@@ -45,7 +49,7 @@ const ownWall = (state: GameState, player: number, gx: number, gy: number): Enti
 export function siteFree(state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean {
   const radius = BUILDING_RADIUS[kind]
   if (BUILDINGS[kind].gate && ownWall(state, player, gx, gy)) return true
-  return canPlace(state.map, gx, gy, radius) && !state.entities.some((e) => e.owner !== player && standsOn(e, gx, gy, radius))
+  return canPlace(state.map, gx, gy, radius, onShore(kind)) && !state.entities.some((e) => e.owner !== player && !isAnimal(e.kind) && standsOn(e, gx, gy, radius))
 }
 
 const units = (state: GameState, ids: number[]): Entity[] =>
@@ -155,8 +159,14 @@ export function applyCommand(state: GameState, cmd: Command): void {
       const foe = entityById(state, cmd.targetId)
       if (!foe) break
       for (const e of units(state, cmd.ids)) {
-        if (e.id === foe.id || !hostile(state, e.owner, foe.owner)) continue
-        if (isMonk(e) && !monkTarget(state, e, foe)) continue
+        const mine = foe.owner === e.owner
+        if (isAnimal(foe.kind) && isWorker(e) && (mine || hostile(state, e.owner, foe.owner))) {
+          clearOrders(e)
+          startHunting(state, e, foe)
+          continue
+        }
+        if (e.id === foe.id || foe.hp <= 0 || !hostile(state, e.owner, foe.owner)) continue
+        if (isMonk(e) ? !monkTarget(state, e, foe) : !defOf(e.kind).attack) continue
         clearOrders(e)
         e.target = foe.id
       }
@@ -169,7 +179,7 @@ export function applyCommand(state: GameState, cmd: Command): void {
       }
       break
     case 'gather': {
-      for (const e of workers(state, cmd.ids)) {
+      for (const e of units(state, cmd.ids).filter(isGatherer)) {
         const want = gatherAt(state, e.owner, cmd.gx, cmd.gy)
         if (!want) continue
         clearOrders(e)
@@ -232,6 +242,9 @@ export function applyCommand(state: GameState, cmd: Command): void {
       if (host) letOut(state, host)
       break
     }
+    case 'unload':
+      for (const e of units(state, cmd.ids)) if (afloat(e.kind) && e.garrison.length) startUnloading(state, e, { x: cmd.tx, y: cmd.ty })
+      break
     case 'trade':
       trade(state, cmd.player, cmd.goods, cmd.buy)
       break

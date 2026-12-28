@@ -30,8 +30,9 @@ export type Stat =
   | 'resourceAmount'
   | 'startVillagers'
   | 'startFood'
-/** Z čeho vesničan těží. */
-export type Source = 'wood' | 'gold' | 'stone' | 'berries' | 'farm'
+  | 'garrison'
+/** Z čeho vesničan těží, `shipFish` je rybářská loď. */
+export type Source = 'wood' | 'gold' | 'stone' | 'berries' | 'farm' | 'sheep' | 'hunt' | 'shoreFish' | 'shipFish'
 
 /** Účinek technologie nebo národa. Cíle se sčítají, u linie platí pro všechny stupně. */
 export interface Effect {
@@ -89,9 +90,13 @@ export const GROUPS: Record<string, readonly Kind[]> = {
   rangedArmor: ['archer', 'longbowman', 'plumedArcher', 'skirmisher', 'cavalryArcher', 'mangudai', 'handCannoneer'],
   mounted: ['scoutCavalry', 'knight', 'camelRider', 'cataphract', 'mameluke', 'cavalryArcher', 'mangudai', 'salina'],
   siege: ['batteringRam', 'mangonel', 'scorpion', 'bombardCannon', 'trebuchet'],
-  rangedSiege: ['mangonel', 'scorpion', 'bombardCannon', 'trebuchet'],
+  rangedSiege: ['mangonel', 'scorpion', 'bombardCannon', 'trebuchet', 'cannonGalleon'],
   siegeWorkshopUnits: ['batteringRam', 'mangonel', 'scorpion', 'bombardCannon'],
-  gunpowder: ['handCannoneer', 'bombardCannon', 'hussiteWagon'],
+  gunpowder: ['handCannoneer', 'bombardCannon', 'hussiteWagon', 'cannonGalleon'],
+  galleyLine: ['galley'],
+  fireLine: ['fireGalley'],
+  demolitionLine: ['demolitionRaft'],
+  warship: ['galley', 'fireGalley', 'demolitionRaft', 'cannonGalleon'],
   tower: ['watchTower'],
   defense: ['watchTower', 'castle'],
 }

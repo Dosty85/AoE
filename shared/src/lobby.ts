@@ -211,7 +211,6 @@ export function startBlock(l: LobbyState): string | null {
   if (playerSlots(l).length < 2) return 'Chybí soupeř. Přidej počítač nebo někoho pozvi.'
   const sides = sidesBlock(l)
   if (sides) return sides
-  if (l.mapType === 'islands') return 'Ostrovy zatím hrát nejdou, chybějí lodě.'
   if (l.size < minSize(l.mapType, playerSlots(l).length)) return `Pro tolik hráčů je na mapě ${MAPS[l.mapType].name} potřeba větší mapa.`
   return null
 }

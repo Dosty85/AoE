@@ -1,5 +1,5 @@
 import { lineFrom } from '../data/effects'
-import { TECHS, TechId } from '../data/techs'
+import { TECHS, TechId, raisesOf } from '../data/techs'
 import { Entity, GameState, Player } from './state'
 import { currentKind, defFor } from './stats'
 
@@ -15,9 +15,9 @@ export function refresh(state: GameState, e: Entity): void {
 export function gainTech(state: GameState, p: Player, id: TechId): void {
   if (p.techs.includes(id)) return
   p.techs.push(id)
-  const { advances, replaces } = TECHS[id]
+  const { advances } = TECHS[id]
   if (advances) p.age = advances
-  const lower = replaces ? lineFrom(replaces[0] as Entity['kind']) : []
+  const lower = raisesOf(TECHS[id]).flatMap(([from]) => lineFrom(from as Entity['kind']))
   const raise = <K extends Entity['kind']>(kind: K): K => (lower.includes(kind) ? currentKind(p, kind) : kind)
   for (const e of state.entities.flatMap((o) => (o.garrison.length ? [o, ...o.garrison] : [o]))) {
     if (e.owner !== p.id) continue

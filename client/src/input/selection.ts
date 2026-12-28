@@ -1,9 +1,10 @@
-import { Entity, EntityKind, GameState, defOf, entityById, isUnit } from '@shared/sim/state'
+import { UNITS } from '@shared/data/units'
+import { Entity, EntityKind, GameState, defOf, entityById, isAnimal, isUnit } from '@shared/sim/state'
 import { KIND_TEXT } from '../ui/names'
 
 const DOUBLE_CLICK = 400 // ms
 
-export const isMilitary = (k: EntityKind): boolean => isUnit(k) && k !== 'villager'
+export const isMilitary = (k: EntityKind): boolean => isUnit(k) && k !== 'villager' && !isAnimal(k) && !UNITS[k].fisher
 
 /** Voják, který umí zaútočit. Mnich ne. */
 export const isFighter = (k: EntityKind): boolean => isMilitary(k) && defOf(k).attack !== null
@@ -35,6 +36,7 @@ export function clickSelection(state: GameState, current: ReadonlySet<number>, h
 export function boxSelection(state: GameState, current: ReadonlySet<number>, inBox: Entity[], shift: boolean): number[] {
   const tiers = [
     inBox.filter((e) => isMilitary(e.kind)),
+    inBox.filter((e) => isUnit(e.kind) && !isAnimal(e.kind)),
     inBox.filter((e) => isUnit(e.kind)),
     inBox,
   ]

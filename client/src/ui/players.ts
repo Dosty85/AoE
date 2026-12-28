@@ -8,4 +8,4 @@ export function playerColor(settings: MatchSettings | null, owner: number): stri
 }
 
 export const playerName = (settings: MatchSettings | null, owner: number): string =>
-  settings?.players[owner]?.name ?? `Hráč ${owner + 1}`
+  owner < 0 ? 'Příroda' : settings?.players[owner]?.name ?? `Hráč ${owner + 1}`

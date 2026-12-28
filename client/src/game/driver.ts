@@ -55,7 +55,7 @@ export class LocalDriver implements SimDriver {
 function clearDepleted(map: GameState['map'], depleted: number[]): void {
   for (const idx of depleted) {
     const t = map.tiles[idx]
-    if (t) Object.assign(t, { resource: null, amount: 0, blocked: false })
+    if (t) Object.assign(t, { resource: null, amount: 0, blocked: t.terrain === 'water' })
   }
 }
 

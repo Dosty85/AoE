@@ -12,7 +12,7 @@ const ROW = 5
 
 export const BUILD_PAGES: readonly { name: string; short: string; slots: readonly BuildingKind[] }[] = [
   { name: 'Hospodářské stavby', short: 'práce', slots: ['house', 'lumberCamp', 'mill', 'farm', 'miningCamp', 'townCenter', 'market', 'monastery', 'university', 'orloj'] },
-  { name: 'Vojenské stavby', short: 'vojsko', slots: ['barracks', 'archeryRange', 'stable', 'blacksmith', 'siegeWorkshop', 'castle', 'watchTower', 'bombardTower', 'wonder'] },
+  { name: 'Vojenské stavby', short: 'vojsko', slots: ['barracks', 'archeryRange', 'stable', 'blacksmith', 'siegeWorkshop', 'castle', 'watchTower', 'bombardTower', 'wonder', 'dock'] },
   { name: 'Hradby a brány', short: 'hradby', slots: ['palisadeWall', 'palisadeGate', 'stoneWall', 'gate'] },
 ]
 
@@ -50,11 +50,11 @@ function layout(building: BuildingKind, civ: CivId): BuildingSlots {
   const all = TECH_IDS.filter((t) => TECHS[t].building === building && mine(civ, TECHS[t].civ)).sort((a, b) => +isAge(b) - +isAge(a))
   // vylepšení jednotky sedí pod jednotkou, zbytek vyplní volná místa
   const first = units.size ? ROW : 0
-  const taken = new Set<number>()
+  const taken = new Set(units.values()) // přístav má jednotek víc než na řadu
   const place = new Map<TechId, number>()
   for (const t of all) {
     const column = t === rootOf(t) && t.startsWith('up:') ? units.get(TECHS[t].replaces![0] as UnitKind) : undefined
-    if (column === undefined) continue
+    if (column === undefined || taken.has(first + column) || first + column >= OFFER) continue
     place.set(t, first + column)
     taken.add(first + column)
   }
