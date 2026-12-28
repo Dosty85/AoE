@@ -79,7 +79,7 @@ const seconds = (n: number): void => {
 const host = (name = 'Eva', ip?: string): Player => player(ip).say({ t: 'create', name })
 const guest = (h: Player, name = 'Petr'): Player => player().say({ t: 'join', code: h.room.code, name })
 const running = (): [Player, Player] => {
-  const h = host()
+  const h = host().say({ t: 'map', seed: 1 }) // pevná mapa, ať test nezávisí na náhodě
   const g = guest(h).say({ t: 'me', ready: true })
   h.say({ t: 'start' })
   return [h, g]
@@ -232,7 +232,7 @@ describe('zápas', () => {
     h.say({ t: 'cmd', cmd: { type: 'move', ids: [mine.id, foreign.id], tx: 24, ty: 24 } })
     seconds(1)
     const now = (id: number) => h.last('snap').ents.find((e) => e.id === id)!
-    expect(now(mine.id).x).not.toBe(mine.x)
+    expect([now(mine.id).x, now(mine.id).y]).not.toEqual([mine.x, mine.y])
     expect([now(foreign.id).x, now(foreign.id).y]).toEqual([foreign.x, foreign.y])
   })
 
