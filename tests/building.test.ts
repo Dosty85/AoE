@@ -139,11 +139,13 @@ describe('N-05: stavba a jednotky', () => {
   })
 
   it('kdo má cestu přes novou budovu, obejde ji', () => {
-    const s = emptyGame()
+    const s = emptyGame(30)
+    spawn(s, 0, 'townCenter', 26, 26) // bez něj by hráč 0 hned prohrál a nestavěl
     const v = spawn(s, 1, 'villager', 2, 10)
     applyCommand(s, { type: 'move', ids: [v.id], tx: 17, ty: 10 })
     run(s, 0.5)
     applyCommand(s, { type: 'build', ids: [], player: 0, kind: 'barracks', gx: 10, gy: 10 })
+    expect(s.entities.some((e) => e.kind === 'barracks')).toBe(true)
     for (let i = 0; i < 200; i++) {
       step(s, 0.05)
       expect(tileAt(s.map, Math.round(v.x), Math.round(v.y))!.blocked).toBe(false)
@@ -163,6 +165,7 @@ describe('N-05: stavba a jednotky', () => {
       run(s, 1)
     }
     run(s, 3)
+    expect(s.entities.filter((e) => !isUnit(e.kind)).length).toBeGreaterThan(10)
     const inside = s.entities.filter((e) => isUnit(e.kind) && tileAt(s.map, Math.round(e.x), Math.round(e.y))!.blocked)
     expect(inside.map((e) => [e.x, e.y])).toEqual([])
   })
