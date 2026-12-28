@@ -7,6 +7,7 @@ import { choice } from '@shared/sim/ai/choice'
 import { split } from '@shared/sim/ai/economy'
 import { forecast } from '@shared/sim/ai/forecast'
 import { keepsWay } from '@shared/sim/ai/ground'
+import { wishes } from '@shared/sim/ai/plan'
 import { isFighter } from '@shared/sim/ai/roles'
 import { benefit } from '@shared/sim/ai/progress'
 import { temperOf } from '@shared/sim/ai/profile'
@@ -14,6 +15,7 @@ import { look } from '@shared/sim/ai/view'
 import { createMatch } from '@shared/sim/setup'
 import { allied, joinTeams } from '@shared/sim/diplomacy'
 import { GameState, addPlayer, entityById, isWorker, spawn } from '@shared/sim/state'
+import { buildingDef } from '@shared/sim/stats'
 import { Command, applyCommand, step } from '@shared/sim/step'
 import { authorize } from '../server/src/authorize'
 import { emptyGame, putResource } from './helpers'
@@ -325,6 +327,30 @@ describe('rozhodnutí v konkrétní situaci', () => {
     const plan = choice(look(s, 0, 'hard', () => {}))
     expect(plan?.main).toBe('spearman')
     expect(plan?.second).not.toBe('spearman')
+  })
+
+  /** Základna na mapě, kde už neroste žádný strom. */
+  function bare(): GameState {
+    const s = base()
+    for (const t of s.map.tiles) if (t.resource === 'wood' || t.resource === 'food') Object.assign(t, { resource: null, amount: 0, blocked: false })
+    spawn(s, 0, 'barracks', 14, 8)
+    s.players[0].age = 'feudal'
+    return s
+  }
+
+  it('když na lepšího vojáka už nikdy nebude, vezme toho, na kterého zbylo', () => {
+    const s = bare()
+    Object.assign(s.players[0], { food: 40, wood: 40, gold: 3000 })
+    expect(choice(look(s, 0, 'hard', () => {}))?.main).toBe('spearman')
+    s.players[0].food = 5
+    expect(choice(look(s, 0, 'hard', () => {}))).toBeNull()
+  })
+
+  it('než dojde dřevo, postaví tržiště', () => {
+    const s = bare()
+    Object.assign(s.players[0], { wood: 300, gold: 3000 })
+    for (let i = 0; i < 8; i++) spawn(s, 0, 'soldier', 14 + i, 16)
+    expect(wishes(look(s, 0, 'hard', () => {})).some((w) => w.cost.wood === buildingDef(s.players[0], 'market').cost.wood)).toBe(true)
   })
 
   it('vylepšuje jen to, co má vojsko k užitku', () => {

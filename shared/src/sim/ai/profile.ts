@@ -37,7 +37,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     armyShare: 0.5,
     firstAttack: 480,
     waveGap: 120,
-    wave: { first: 6, growth: 4, max: 18 },
+    wave: { first: 6, growth: 5, max: 18 },
     army: 18,
     ages: { feudal: { workers: 12, from: 260 }, castle: { workers: 14, from: 590 } },
     kinds: 1,

@@ -127,14 +127,14 @@ function single(v: View, kind: BuildingKind): Wish | null {
   return raise(v, kind, 3, near(v, kind), { calm: true, late: true })
 }
 
-/** Kovárna k vylepšením, dílna na beranidla, tržiště bez zlata a hrad kvůli zvláštní jednotce. */
+/** Kovárna k vylepšením, dílna na beranidla, tržiště, než dojde zlato nebo dřevo, a hrad kvůli zvláštní jednotce. */
 function extras(v: View): (Wish | null)[] {
   if (v.army.length < TROOP) return []
   const { profile } = v
   return [
     profile.upgrades ? single(v, 'blacksmith') : null,
     profile.rams ? single(v, UNITS[RAMS[0]].trainedAt) : null,
-    profile.kinds > 1 && scarce(v, 'gold') ? single(v, 'market') : null,
+    profile.kinds > 1 && (scarce(v, 'gold') || scarce(v, 'wood')) ? single(v, 'market') : null,
     profile.castle ? single(v, 'castle') : null,
   ]
 }

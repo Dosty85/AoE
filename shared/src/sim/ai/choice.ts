@@ -10,7 +10,7 @@ import { buildingDef, currentKind, defFor, hasUnit, unitDef } from '../stats'
 import { hit } from './forecast'
 import { Choice } from './memory'
 import { FIGHTERS, RESOURCES, isFighter, total } from './roles'
-import { scarce } from './sources'
+import { scarce, supply } from './sources'
 import { View, once } from './view'
 import { allowed } from './wish'
 
@@ -66,6 +66,17 @@ export const rate = (v: View, k: UnitKind): number =>
     return Math.sqrt((def.hp * dealt) / Math.max(taken, 0.1)) / (price(v, def.cost) + home)
   })
 
+/** Dá se na něj ještě vůbec sehnat, i s budovou, když chybí? Jídlo a dřevo se s tržištěm dají koupit. */
+function payable(v: View, k: UnitKind): boolean {
+  const { cost, trainedAt } = nowDef(v, k)
+  const has = (kind: string): boolean => v.built.some((b) => b.kind === kind)
+  const home: Cost = has(trainedAt) ? {} : buildingDef(v.player, trainedAt).cost
+  return RESOURCES.every((r) => {
+    const need = (cost[r] ?? 0) + (home[r] ?? 0)
+    return !need || (r !== 'gold' && r !== 'stone' && has('market')) || supply(v, r) >= need
+  })
+}
+
 /** Koho by šlo cvičit, třeba až po stavbě budovy. */
 const options = (v: View): UnitKind[] =>
   once(v, 'options', () =>
@@ -73,6 +84,7 @@ const options = (v: View): UnitKind[] =>
       const { age, requiresTech, trainedAt } = unitDef(v.player, k)
       if (!hasUnit(v.player, k) || !reached(v.player.age, age)) return false
       if (requiresTech && !v.player.techs.includes(requiresTech as never)) return false
+      if (!payable(v, k)) return false
       const home = v.built.find((b) => b.kind === trainedAt)
       return home ? trainable(v, home, [k]).length > 0 : allowed(v, trainedAt)
     }),
