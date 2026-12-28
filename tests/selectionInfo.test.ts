@@ -15,6 +15,7 @@ describe('panel výběru', () => {
     const info = unitInfo(v)
     expect(info).toMatchObject({ name: 'Vesničan', hp: 13, maxHp: 40, load: { kind: 'wood', amount: 6 } })
     expect(info.stats.map((s) => s.label)).toEqual(['Útok', 'Dosah'])
+    expect(unitInfo(spawn(emptyGame(), 0, 'townCenter', 5, 5)).stats[0]).toEqual({ label: 'Útok', value: '12' })
   })
 
   it('zdraví živé jednotky nikdy neukáže nulu', () => {
@@ -25,7 +26,7 @@ describe('panel výběru', () => {
 
   it('u rozestavěné budovy řekne, že se staví', () => {
     const s = emptyGame()
-    expect(unitInfo(spawn(s, 0, 'house', 2, 2, 5)).note).toBe('Ve výstavbě')
+    expect(unitInfo(spawn(s, 0, 'house', 2, 2, 6)).note).toBe('Staví se: 25 %')
     expect(unitInfo(spawn(s, 0, 'house', 6, 2)).note).toBe('Populace +5')
   })
 })

@@ -1,4 +1,4 @@
-import { UNIT_KINDS, EntityKind } from '@shared/sim/state'
+import { EntityKind, isUnit } from '@shared/sim/state'
 import { ResourceKind } from '@shared/types'
 import { Sprites } from '../render/sprites'
 import { recolor } from '../render/teamColor'
@@ -77,10 +77,10 @@ export class Icons {
     const px = (v: number): number => v / scale // world px -> px atlasu
     const w = px(b.x1 - b.x0)
     // u postavy stačí horní část těla, budova se vejde celá
-    const h = px(b.y1 - b.y0) * (UNIT_KINDS.has(kind) ? 0.62 : 1)
+    const h = px(b.y1 - b.y0) * (isUnit(kind) ? 0.62 : 1)
     const side = Math.max(w, h) * 1.04
     const x = f.x + anchorX * f.width + px(b.x0) + (w - side) / 2
-    const y = f.y + anchorY * f.height + px(b.y0) + (UNIT_KINDS.has(kind) ? 0 : (h - side) / 2)
+    const y = f.y + anchorY * f.height + px(b.y0) + (isUnit(kind) ? 0 : (h - side) / 2)
     const c = document.createElement('canvas')
     c.width = c.height = 128
     const ctx = c.getContext('2d')!

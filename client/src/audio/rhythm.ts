@@ -45,9 +45,9 @@ export class Rhythm {
 
   private sound(s: GameState, e: Entity): SoundName {
     const act: string = e.act
+    if (e.task === 'build') return 'hammer'
     if (act === 'chop') return 'chop'
     if (act === 'forage') return 'berries'
-    if (act === 'build') return 'hammer'
     if (act === 'fight') return 'sword'
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) if (tileAt(s.map, Math.round(e.x) + dx, Math.round(e.y) + dy)?.resource === 'gold') return 'mine_gold'
@@ -65,6 +65,6 @@ export class Rhythm {
     b.since += dt
     if (b.since < HAMMER_EVERY) return false
     b.since -= HAMMER_EVERY
-    return !s.entities.some((v) => (v.act as string) === 'build' && Math.hypot(v.x - e.x, v.y - e.y) < e.radius + 3)
+    return !s.entities.some((v) => v.task === 'build' && Math.hypot(v.x - e.x, v.y - e.y) < e.radius + 3)
   }
 }

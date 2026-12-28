@@ -1,0 +1,197 @@
+import { UNITS } from '../data/units'
+import { GameMap } from '../types'
+import { Entity, GameState, UnitKind, Vec, isUnit } from './state'
+import { explore, findPath, nearestWalkable, straightPath, walkable } from './pathfinding'
+import { onFreeTile } from './spots'
+
+const speedOf = (e: Entity): number => UNITS[e.kind as UnitKind].speed
+const bodyOf = (e: Entity): number => UNITS[e.kind as UnitKind].body
+
+function moveAlong(e: Entity, dt: number): void {
+  let remaining = speedOf(e) * dt
+  while (remaining > 0 && e.path.length) {
+    const wp = e.path[0]
+    // průchozí dlaždice stačí dosáhnout, na střed se jde až v cíli; sousední volné dlaždice tvoří
+    // konvexní plochu, takže se tím roh neprořízne
+    if (e.path.length > 1 && Math.round(e.x) === wp.x && Math.round(e.y) === wp.y) {
+      e.path.shift()
+      continue
+    }
+    const dx = wp.x - e.x
+    const dy = wp.y - e.y
+    const d = Math.sqrt(dx * dx + dy * dy)
+    if (d <= remaining) {
+      e.x = wp.x
+      e.y = wp.y
+      e.path.shift()
+      remaining -= d
+    } else {
+      e.x += (dx / d) * remaining
+      e.y += (dy / d) * remaining
+      remaining = 0
+    }
+  }
+}
+
+export function moveSystem(state: GameState, dt: number): void {
+  for (const e of state.entities) if (e.path.length) moveAlong(e, dt)
+  spread(state)
+}
+
+// ---- rozestupy ----
+const MAX_PUSH = 0.05 // dlaždic za krok, méně než ujde nejpomalejší jednotka
+const TOLERANCE = 0.02 // menší překryv se neřeší, ať skupina v klidu opravdu stojí
+const AWAY: readonly Vec[] = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]].map(
+  ([x, y]) => ({ x, y }),
+)
+
+/**
+ * Jemně od sebe odtlačí jednotky, které se překrývají. Stojící ustupují jen stojícím a chodící chodícím,
+ * takže kolemjdoucí nikoho nevystrčí z práce.
+ */
+function spread(state: GameState): void {
+  const { map } = state
+  const units = state.entities.filter((e) => isUnit(e.kind))
+  const byTile = new Map<number, number[]>()
+  units.forEach((e, i) => {
+    const key = Math.round(e.y) * map.size + Math.round(e.x)
+    const cell = byTile.get(key)
+    if (cell) cell.push(i)
+    else byTile.set(key, [i])
+  })
+  const px = new Float64Array(units.length)
+  const py = new Float64Array(units.length)
+  units.forEach((a, i) => {
+    const key = Math.round(a.y) * map.size + Math.round(a.x)
+    for (let row = -map.size; row <= map.size; row += map.size) {
+      for (let k = key + row - 1; k <= key + row + 1; k++) {
+        const cell = byTile.get(k)
+        if (!cell) continue
+        for (const j of cell) {
+          if (j <= i) continue
+          const b = units[j]
+          if (!a.path.length !== !b.path.length) continue
+          const want = bodyOf(a) + bodyOf(b)
+          let dx = a.x - b.x
+          let dy = a.y - b.y
+          let d = Math.sqrt(dx * dx + dy * dy)
+          if (d >= want - TOLERANCE) continue
+          const push = (want - d) / 2
+          if (d < 1e-6) {
+            // přesně na sobě: směr určí čísla jednotek, ať je výsledek všude stejný
+            ;({ x: dx, y: dy } = AWAY[(a.id * 3 + b.id * 5) % 8])
+            d = 1
+          }
+          px[i] += (dx / d) * push
+          py[i] += (dy / d) * push
+          px[j] -= (dx / d) * push
+          py[j] -= (dy / d) * push
+        }
+      }
+    }
+  })
+  units.forEach((e, i) => {
+    const len = Math.sqrt(px[i] * px[i] + py[i] * py[i])
+    if (len === 0) return
+    const k = Math.min(1, MAX_PUSH / len)
+    nudge(state, e, px[i] * k, py[i] * k)
+  })
+}
+
+/** Posune jednotku, ale ne do překážky. Chodící zůstane ve své dlaždici, aby jí dál platila cesta. */
+function nudge(state: GameState, e: Entity, dx: number, dy: number): void {
+  const [tx, ty] = [Math.round(e.x), Math.round(e.y)]
+  const ok = (x: number, y: number): boolean => {
+    const [nx, ny] = [Math.round(x), Math.round(y)]
+    return (nx === tx && ny === ty) || (!e.path.length && walkable(state.map, nx, ny))
+  }
+  if (ok(e.x + dx, e.y)) e.x += dx
+  if (ok(e.x, e.y + dy)) e.y += dy
+}
+
+// ---- rozkazy k přesunu ----
+/**
+ * Pošle skupinu k cíli, každého na vlastní dlaždici. Mapa se prohledá jednou od cíle a cesta je společná,
+ * jen poslední kousek má každý svůj. Kdo se k cíli nedostane, dojde co nejblíž.
+ */
+export function groupMove(state: GameState, units: Entity[], tx: number, ty: number): void {
+  const { map } = state
+  const clamp = (v: number): number => Math.max(0, Math.min(map.size - 1, Math.round(v)))
+  tx = clamp(tx)
+  ty = clamp(ty)
+  let goal = nearestWalkable(map, tx, ty)
+  let rest = units
+  while (rest.length && goal) {
+    const starts = new Map(rest.map((e) => [e, tileOf(state, e)]))
+    const waiting = new Set(starts.values())
+    const free: number[] = [] // dlaždice kolem cíle od nejbližší
+    const field = explore(map, goal.x, goal.y, (gx, gy) => {
+      const i = gy * map.size + gx
+      free.push(i)
+      waiting.delete(i)
+      return !waiting.size && free.length >= rest.length
+    })
+    const cost = (e: Entity): number => field.cost[starts.get(e)!]
+    const reached = rest.filter((e) => cost(e) < Infinity).sort((a, b) => cost(a) - cost(b) || a.id - b.id)
+    const near = Math.ceil(Math.sqrt(reached.length)) + 1
+    reached.forEach((e, i) => {
+      const spot = free[Math.min(i, free.length - 1)]
+      const from = starts.get(e)!
+      e.path = branch(map, [at(map.size, from), ...field.pathBack(from)], [at(map.size, spot), ...field.pathBack(spot)], near)
+      // kdo vychází ze staveniště, projde nejdřív jeho okrajem
+      if (!onFreeTile(state, e)) e.path.unshift(at(map.size, from))
+    })
+    rest = rest.filter((e) => cost(e) === Infinity)
+    if (rest.length) {
+      const path = findPath(map, rest[0].x, rest[0].y, tx, ty)
+      goal = path[path.length - 1] ?? at(map.size, tileOf(state, rest[0]))
+    }
+  }
+}
+
+/**
+ * Z cesty jednotky k cíli odbočí na její vlastní místo: rovně, jakmile je na dohled,
+ * nejpozději tam, kde se cesta potká s cestou od toho místa. Obě cesty končí v cíli.
+ */
+function branch(map: GameMap, route: Vec[], fromSpot: Vec[], near: number): Vec[] {
+  const spot = fromSpot[0]
+  const joins = new Map(fromSpot.map((p, i) => [p.y * map.size + p.x, i]))
+  for (let i = 0; i < route.length; i++) {
+    const p = route[i]
+    const seen = Math.max(Math.abs(p.x - spot.x), Math.abs(p.y - spot.y)) <= near ? straightPath(map, p, spot) : null
+    if (seen) return [...route.slice(1, i + 1), ...seen]
+    const join = joins.get(p.y * map.size + p.x)
+    if (join !== undefined) return [...route.slice(1, i + 1), ...fromSpot.slice(0, join).reverse()]
+  }
+  return route.slice(1)
+}
+
+const at = (size: number, i: number): Vec => ({ x: i % size, y: Math.floor(i / size) })
+
+/** Dlaždice, ze které jednotka vychází. */
+function tileOf({ map }: GameState, e: Entity): number {
+  const from = nearestWalkable(map, Math.round(e.x), Math.round(e.y))!
+  return from.y * map.size + from.x
+}
+
+/** Zastaví jednotku. Uvnitř staveniště ji nejdřív vyvede ven. */
+export function halt(state: GameState, e: Entity): void {
+  const out = onFreeTile(state, e) ? null : nearestWalkable(state.map, Math.round(e.x), Math.round(e.y))
+  e.path = out ? [out] : []
+}
+
+/** Po postavení překážky na dlaždicích (cx±radius, cy±radius) najde novou cestu všem, komu vede přes ni. */
+export function rerouteAround(state: GameState, cx: number, cy: number, radius: number): void {
+  const hit = (p: Vec): boolean => Math.max(Math.abs(p.x - cx), Math.abs(p.y - cy)) < radius + 1.5
+  for (const e of state.entities) {
+    if (!isUnit(e.kind)) continue
+    if (!e.path.some(hit)) {
+      if (!onFreeTile(state, e)) halt(state, e)
+      continue
+    }
+    const end = e.path[e.path.length - 1]
+    // pracující a bojující si cestu najdou samy, ví, kam potřebují
+    if (e.target !== null || e.task === 'gather' || e.task === 'build') halt(state, e)
+    else e.path = findPath(state.map, e.x, e.y, end.x, end.y)
+  }
+}

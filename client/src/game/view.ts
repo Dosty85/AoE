@@ -1,9 +1,9 @@
 import { Container } from 'pixi.js'
 import { GameState, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { siteFree } from '@shared/sim/step'
 import { audio } from '../audio/audio'
 import { Hover, Order, hoverOnTile } from '../input/orders'
 import { Point } from '../input/picking'
-import { canBuildAt } from '../input/placement'
 import { clickSelection, idleIds } from '../input/selection'
 import { Rect } from '../render/fauna'
 import { Ground } from '../render/ground'
@@ -30,6 +30,7 @@ import { EntityLayer } from './entities'
 import { Ghost } from './ghost'
 import { Overlays } from './overlays'
 import { Picker } from './picker'
+import { ShotLayer } from './shots'
 
 const HUD_STEP = 0.1 // s mezi překresleními panelů, změna výběru je překreslí hned
 
@@ -38,6 +39,7 @@ export class GameView {
   private cleanup = new Cleanup()
   private ground: Ground
   private life: Life
+  private shots = new ShotLayer()
   private decor: DecorLayer
   private entities: EntityLayer
   private overlays: Overlays
@@ -72,7 +74,7 @@ export class GameView {
     const undergrowth = new Undergrowth(state.map, art)
     this.life = new Life(state.map, art)
     scene.ground.addChild(this.ground.mesh, undergrowth.view, this.life.low, litter)
-    scene.overlay.addChild(this.life.high)
+    scene.overlay.addChild(this.shots.view, this.life.high)
     this.entities = new EntityLayer(art, this.ground, scene.objects, litter, undergrowth)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
     this.overlays = new Overlays(scene, art, this.entities, me, playerColor(match, me))
@@ -175,6 +177,7 @@ export class GameView {
     this.ground.update(this.time)
     this.life.update(animDt, this.viewRect())
     this.entities.updateRemains(animDt)
+    this.shots.update(this.state, simDt)
     if (this.decor.removeDepleted()) this.minimap.drawTerrain()
     if (!this.centered) this.tryCenter()
     this.controls.moveCamera(dt)
@@ -259,7 +262,7 @@ export class GameView {
     this.ghost.show(kind)
     if (!kind || !this.controls.pointer) return
     const tile = this.picker.tileAt(this.controls.pointer)
-    this.ghost.update(kind, tile, canBuildAt(this.state, kind, tile.gx, tile.gy), this.overlays.ground)
+    this.ghost.update(kind, tile, siteFree(this.state, this.me, kind, tile.gx, tile.gy), this.overlays.ground)
   }
 
   private markOrder({ kind, commands: [first] }: Order, { enemy, own }: Hover, click: Point): void {
@@ -281,7 +284,7 @@ export class GameView {
     if (!p) return
     const { kind } = this.commander.placement
     const tile = this.picker.tileAt(p)
-    const placing = kind && (canBuildAt(this.state, kind, tile.gx, tile.gy) ? 'ok' : 'blocked')
+    const placing = kind && (siteFree(this.state, this.me, kind, tile.gx, tile.gy) ? 'ok' : 'blocked')
     const canOrder = !placing && this.commander.selection().some((e) => isUnit(e.kind))
     const order = placing || !this.commander.selected.size ? 'none' : this.commander.orderFor(this.picker.hoverAt(p)).kind
     const css = cursorCss(

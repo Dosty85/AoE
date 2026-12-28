@@ -22,6 +22,11 @@ export const MAPS: Record<MapType, { name: string; hint: string; biome: Biome; n
 
 export const MAP_SIZES: Record<MapSize, string> = { 48: 'Malá', 72: 'Střední', 96: 'Velká' }
 
+/** Nejmenší mapa, na kterou se hráči vejdou. Temný les by se pro víc než dva slil do jedné mýtiny. */
+export function minSize(type: MapType, players: number): MapSize {
+  return type === 'blackForest' && players > 2 ? 72 : 48
+}
+
 export interface PlayerSetup {
   name: string
   civ: CivId

@@ -13,7 +13,7 @@ export function emptyGame(size = 20): GameState {
     amount: 0,
     blocked: false,
   }))
-  const state = createState({ size, biome: 'temperate', tiles })
+  const state = createState({ size, biome: 'temperate', tiles, starts: [] })
   addPlayer(state)
   addPlayer(state)
   return state
@@ -26,7 +26,7 @@ export function putResource(map: GameMap, gx: number, gy: number, kind: Resource
 /** Skutečný začátek zápasu na výchozí mapě. */
 export function newMatch(seed = 12345): GameState {
   const state = createState(generateMap(seed, MAP_SIZE))
-  initMatch(state, 2)
+  initMatch(state)
   return state
 }
 

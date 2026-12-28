@@ -32,19 +32,21 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 | **Server** | `server/src/` | HTTP statika + WebSocket + autoritativní `Room`. |
 
 ## Sdílená simulace (`shared/src/sim`)
-- **`state.ts`** — datový model: `GameState { map, entities[], players[], over, winner, tick }`,
-  `Entity`, `Player`. Pomocné: `spawn`, `popUsed/popCap`, `checkVictory`, `createState`.
-- **`step.ts`** — `step(state, dt)` (orchestruje systémy) a `applyCommand(state, cmd)`. `Command` =
-  `move | gather | train | build | attack`. Také `formationTargets`, `canPlace`, `canAfford`.
-- **`pathfinding.ts`** — A\* na gridu (8 směrů, zákaz prořezávání rohů), `nearestWalkable`.
-- **`economy.ts`** — stavový automat těžby (vesničan → zdroj → návrat do dropoffu), výcvik z fronty, výstavba.
-- **`combat.ts`** — auto‑zaměřování, útok/cooldown, smrt, odstranění mrtvých.
-- **`mapgen.ts`** + **`rng.ts`** — deterministická generace mapy (mulberry32; stejný seed = stejná mapa).
-- **`setup.ts`** — `initMatch` / `clearBaseAreas` — deterministické rozmístění základen (běží na serveru
-  i klientu, aby seděl terén).
+- **`data/`** — tabulky jednotek, budov a map. Druhy (`UnitKind`, `BuildingKind`) se odvozují z nich a systémy čtou
+  jen vlastnosti, nikdy se neptají na konkrétní druh. Nová jednotka = nový řádek v tabulce a grafika.
+- **`state.ts`** — datový model `GameState`, `Entity`, `Player`, `Shot`. `entities` jsou vždy seřazené podle id.
+- **`step.ts`** — typ `Command` a `step(state, dt)`. Příkazy provádí **`commands.ts`** (`applyCommand`, `canPlace`, `siteFree`).
+- **`pathfinding.ts`** — A\*/Dijkstra na gridu (8 směrů, zákaz prořezávání rohů), oblasti dosažitelnosti.
+- **`movement.ts`** — chůze, rozestupy, přesun skupiny (jedno hledání od cíle pro všechny), obcházení nových budov.
+- **`spots.ts`** — místa k stání po půl dlaždici. Kdo těží, staví nebo bojuje, zabere si vlastní.
+- **`economy.ts`**, **`build.ts`**, **`combat.ts`** — těžba a výcvik, stavba a opravy, boj a střely.
+- **`mapgen.ts`** + **`rng.ts`** — mapa ze seedu. Běží na serveru i v prohlížeči, proto jen základní aritmetika a `sqrt`.
+- **`setup.ts`** — `createMatch` (celý začátek) a `matchMap` (jen krajina, budovy dostane klient ze snapshotu).
 
-Pořadí v `step`: pohyb → `gatherSystem` → `trainSystem` → `constructionSystem` → `combatSystem` →
-`removeDead` → `checkVictory`.
+`task` je trvalý úkol jednotky, `target` boj, který ho jen přeruší. Nečinná jednotka má `task` i `act` rovné `idle`.
+
+Pořadí v `step`: pohyb a rozestupy → těžba → stavba → výcvik → boj a střely → útok za pochodu → `removeDead` →
+činnost pro animace → `checkVictory`.
 
 ## Multiplayer model
 **Autoritativní server s pevným tickem** (ne deterministický lockstep — vyhýbáme se peklu determinismu floatů).
@@ -55,10 +57,10 @@ Pořadí v `step`: pohyb → `gatherSystem` → `trainSystem` → `constructionS
 
 ### Protokol (`shared/src/protocol.ts`)
 - **S→C** `ServerMsg`:
-  - `init` `{ seed, size, you, players }` — při připojení; klient si vygeneruje mapu ze `seed`.
-  - `snap` `{ tick, players[], ents[], depleted[], over, winner }` — periodický stav. `ents` jsou
-    **kompaktní** (`EntitySnap`: id, owner, kind, x, y, hp, maxHp, buildLeft, radius). `depleted` = indexy
-    vytěžených dlaždic (klient odstraní dekoraci).
+  - `init` `{ settings, you, depleted }` — při připojení; klient si z nastavení vygeneruje mapu.
+  - `snap` — změny od minulé zprávy (`shared/src/snapshot.ts`). Server má pro každého klienta `SnapshotEncoder`,
+    klient `SnapshotDecoder`. První zpráva má `full` a nese všechno. Entita se posílá jako id, maska polí a jen změněné
+    hodnoty. Frontu, shromaždiště, úkol a zásoby dostane jen majitel. 200 jednotek, z nichž 50 jde, je asi 0,13 Mb/s.
 - **C→S** `ClientMsg`: `{ t:'cmd', cmd }`.
 
 ### Driver abstrakce (`client/src/game/driver.ts`)
@@ -80,10 +82,12 @@ Jeden Node proces:
 ## Mapa souborů
 ```
 shared/src/
-  constants.ts        # rozměry, ceny, staty, balanc (viz docs/GAMEPLAY.md)
+  constants.ts        # rozměry, dosahy, společné konstanty (viz docs/GAMEPLAY.md)
   types.ts            # GameMap, MapTile, ResourceKind
   protocol.ts         # síťové zprávy
-  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,economy,combat,step}.ts
+  snapshot.ts         # změnové snapshoty
+  data/{units,buildings,maps,defs}.ts
+  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,step}.ts
 client/
   index.html
   src/main.ts                 # menu (single/multiplayer), bootstrap

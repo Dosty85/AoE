@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BUILDING_COST } from '@shared/constants'
-import { setBuildingBlocked, spawn } from '@shared/sim/state'
-import { Placement, canBuildAt } from '../client/src/input/placement'
+import { spawn } from '@shared/sim/state'
+import { Placement } from '../client/src/input/placement'
 import { emptyGame } from './helpers'
 
 describe('umisťování', () => {
@@ -41,14 +41,14 @@ describe('umisťování', () => {
     expect(p.confirm(s, 0, 4, 5, false, [7])).toBe(null)
     expect(p.kind).toBe('house')
   })
-})
 
-describe('volné místo', () => {
-  it('budova překáží i v multiplayeru, kde klient nemá zablokované dlaždice', () => {
+  it('cizí jednotka na místě překáží, vlastní uhne', () => {
     const s = emptyGame()
-    const tc = spawn(s, 1, 'townCenter', 8, 8)
-    setBuildingBlocked(s, tc, false) // tak vypadá stav složený ze snapshotu
-    expect(canBuildAt(s, 'house', 9, 9)).toBe(false)
-    expect(canBuildAt(s, 'house', 10, 9)).toBe(true)
+    const p = new Placement()
+    p.start('house')
+    const unit = spawn(s, 1, 'soldier', 4, 5)
+    expect(p.confirm(s, 0, 4, 5, false, [7])).toBe(null)
+    unit.owner = 0
+    expect(p.confirm(s, 0, 4, 5, false, [7])).not.toBe(null)
   })
 })

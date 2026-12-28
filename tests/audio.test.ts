@@ -82,14 +82,18 @@ describe('zvuky z rozdílu dvou stavů', () => {
     expect(names(s, () => (foe.hp -= 11))).toEqual([])
   })
 
-  it('zranění bez šermíře poblíž je šíp z nejbližší nepřátelské budovy', () => {
+  it('šíp sviští u střelce a zapíchne se u cíle', () => {
     const s = emptyGame()
     spawn(s, 1, 'townCenter', 10, 10)
-    const sol = spawn(s, 0, 'soldier', 5, 10)
-    expect(heard(s, () => (sol.hp -= 4))).toEqual([
-      { name: 'arrow_shot', x: 10, y: 10 },
-      { name: 'arrow_hit', x: 5, y: 10 },
-    ])
+    const target = spawn(s, 0, 'soldier', 5, 10)
+    const shot = { id: 9, kind: 'arrow' as const, from: { x: 10, y: 10 }, to: { x: 5, y: 10 }, target: target.id, start: 0, land: 4, damage: 5, by: 1 }
+    const quiet = capture(s)
+    s.shots = [shot]
+    const flying = capture(s)
+    s.shots = []
+    expect(soundEvents(quiet, flying, 0)).toEqual([{ name: 'arrow_shot', x: 10, y: 10 }])
+    expect(soundEvents(flying, flying, 0)).toEqual([])
+    expect(soundEvents(flying, capture(s), 0)).toEqual([{ name: 'arrow_hit', x: 5, y: 10 }])
   })
 
   it('konec zápasu: vítězství nebo porážka, jen jednou', () => {

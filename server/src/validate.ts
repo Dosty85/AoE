@@ -1,11 +1,10 @@
-import type { BuildingKind, UnitKind } from '@shared/sim/state'
+import { BUILDING_KINDS } from '@shared/data/buildings'
+import { UNIT_KINDS } from '@shared/data/units'
 import type { Command } from '@shared/sim/step'
 
 // Vše od klienta je nedůvěryhodné: typy v TypeScriptu tady nic nezaručují.
 const MAX_IDS = 400
 const MAX_COORD = 1000
-const UNITS: readonly UnitKind[] = ['villager', 'soldier']
-const BUILDINGS: readonly BuildingKind[] = ['townCenter', 'house', 'barracks']
 
 type Raw = Record<string, unknown>
 
@@ -26,10 +25,10 @@ export function parseCommand(c: unknown): Command | null {
     case 'attack':
       return isIds(c.ids) && isId(c.targetId) ? { type: 'attack', ids: c.ids, targetId: c.targetId } : null
     case 'train':
-      return isId(c.buildingId) && oneOf(UNITS, c.unit) ? { type: 'train', buildingId: c.buildingId, unit: c.unit } : null
+      return isId(c.buildingId) && oneOf(UNIT_KINDS, c.unit) ? { type: 'train', buildingId: c.buildingId, unit: c.unit } : null
     case 'build':
       // hráče doplní místnost podle spojení
-      return isIds(c.ids) && oneOf(BUILDINGS, c.kind) && isCoord(c.gx) && isCoord(c.gy)
+      return isIds(c.ids) && oneOf(BUILDING_KINDS, c.kind) && isCoord(c.gx) && isCoord(c.gy)
         ? { type: 'build', player: -1, ids: c.ids, kind: c.kind, gx: c.gx, gy: c.gy }
         : null
     case 'attackMove':

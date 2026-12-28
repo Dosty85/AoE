@@ -1,6 +1,9 @@
 import { DROP_RANGE } from '@shared/constants'
-import { Entity, GameState, isDropoff, isUnit } from '@shared/sim/state'
+import { Entity, GameState, Shot, isDropoff, isUnit } from '@shared/sim/state'
+import { ResourceKind } from '@shared/types'
 import type { SoundName } from './bank'
+
+const STOCK: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 
 /** Zvuk na mapě (v dlaždicích). Bez souřadnic zní všude stejně. */
 export interface SoundEvent {
@@ -14,6 +17,7 @@ type Seen = Pick<Entity, 'id' | 'owner' | 'kind' | 'x' | 'y' | 'hp' | 'maxHp' | 
 /** Otisk stavu. Simulace mění stav na místě, takže k porovnání nestačí odkaz. */
 export interface Moment {
   ents: Map<number, Seen>
+  shots: Map<number, Shot>
   trees: Uint8Array
   size: number
   stock: number[][] // suroviny hráčů
@@ -28,33 +32,17 @@ export function capture(s: GameState): Moment {
   }
   return {
     ents,
+    shots: new Map(s.shots.map((shot) => [shot.id, shot])),
     trees: Uint8Array.from(s.map.tiles, (t) => (t.resource === 'wood' ? 1 : 0)),
     size: s.map.size,
-    stock: s.players.map((p) => [p.wood, p.food, p.gold, p.stone]),
+    stock: s.players.map((p) => STOCK.map((k) => p[k])),
     over: s.over,
     winner: s.winner,
   }
 }
 
-const MELEE = 2 // dlaždice od okraje půdorysu
-const ARROW = 14
-
 const gapTo = (e: Seen, x: number, y: number): number =>
   Math.hypot(Math.max(0, Math.abs(x - e.x) - e.radius), Math.max(0, Math.abs(y - e.y) - e.radius))
-
-/** Kdo zraněného trefil na dálku. Null = ránu dal někdo zblízka nebo střelec není vidět. */
-function shooterOf(hurt: Seen, all: Iterable<Seen>): Seen | null {
-  let best: Seen | null = null
-  let bd = ARROW
-  for (const e of all) {
-    if (e.owner === hurt.owner || e.owner < 0 || e.site) continue
-    const d = gapTo(hurt, e.x, e.y)
-    if (isUnit(e.kind) && e.act !== 'fight') continue
-    if (isUnit(e.kind) && d <= MELEE) return null
-    if (d < bd) [best, bd] = [e, d]
-  }
-  return best
-}
 
 /** Co se mezi dvěma okamžiky stalo a má být slyšet hráči `me`. Funguje stejně nad simulací i nad snapshoty. */
 export function soundEvents(prev: Moment, next: Moment, me: number): SoundEvent[] {
@@ -72,12 +60,10 @@ export function soundEvents(prev: Moment, next: Moment, me: number): SoundEvent[
     if (old.site && !e.site && e.owner === me) at('built', e)
     if (e.hp >= old.hp) continue
     if (e.owner === me && (e.kind === 'villager' || !isUnit(e.kind))) out.push({ name: 'horn' })
-    const shooter = shooterOf(e, next.ents.values())
-    if (shooter) {
-      at('arrow_shot', shooter)
-      at('arrow_hit', e)
-    }
   }
+
+  for (const [id, shot] of next.shots) if (!prev.shots.has(id)) at('arrow_shot', shot.from)
+  for (const [id, shot] of prev.shots) if (!next.shots.has(id)) at('arrow_hit', shot.to)
 
   for (const e of prev.ents.values()) {
     // zdravý cizí jen zmizel z dohledu
@@ -85,9 +71,10 @@ export function soundEvents(prev: Moment, next: Moment, me: number): SoundEvent[
     at(isUnit(e.kind) ? 'death' : 'collapse', e)
   }
 
-  if (next.stock[me]?.some((v, i) => v > (prev.stock[me]?.[i] ?? v))) {
+  const gained = STOCK.filter((_, i) => next.stock[me]?.[i] > prev.stock[me]?.[i])
+  if (gained.length) {
     const mine = [...next.ents.values()].filter((e) => e.owner === me)
-    const drops = mine.filter((e) => isDropoff(e.kind) && !e.site)
+    const drops = mine.filter((e) => !e.site && gained.some((k) => isDropoff(e.kind, k)))
     const carrier = mine.find((v) => v.kind === 'villager' && drops.some((d) => gapTo(d, v.x, v.y) <= DROP_RANGE))
     if (carrier) at('deliver', carrier)
   }

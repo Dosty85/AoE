@@ -47,7 +47,7 @@ export type IdleWho = 'villager' | 'military'
 
 export function idleIds(state: GameState, me: number, who: IdleWho): number[] {
   return state.entities
-    .filter((e) => e.owner === me && e.act === 'idle' && (who === 'villager' ? e.kind === 'villager' : isMilitary(e.kind)))
+    .filter((e) => e.owner === me && e.task === 'idle' && e.act === 'idle' && (who === 'villager' ? e.kind === 'villager' : isMilitary(e.kind)))
     .map((e) => e.id)
 }
 

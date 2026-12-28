@@ -1,0 +1,30 @@
+import { MapType } from '../match'
+
+/** Kolik čeho na mapě je. Počty mimo základny jsou na malou mapu pro dva, s plochou rostou. */
+export interface MapRecipe {
+  lakes: number
+  forests: number
+  forestSize: [number, number] // poloměr
+  gold: number
+  stone: number
+  berries: number
+  middleGold: number // dlaždic zlata přesně uprostřed
+  base: { wood: number; berries: number; gold: number; stone: number } // dlaždic v každém ložisku u základny
+  beach: boolean // písek kolem vody
+}
+
+const BASE = { wood: 18, berries: 10, gold: 7, stone: 5 }
+
+export const RECIPES: Record<MapType, MapRecipe> = {
+  arabia: { lakes: 2, forests: 10, forestSize: [2, 3], gold: 2, stone: 2, berries: 4, middleGold: 8, base: BASE, beach: false },
+  blackForest: { lakes: 0, forests: 0, forestSize: [2, 3], gold: 2, stone: 2, berries: 4, middleGold: 9, base: { ...BASE, berries: 12 }, beach: false },
+  goldRush: { lakes: 1, forests: 10, forestSize: [2, 3], gold: 0, stone: 2, berries: 4, middleGold: 34, base: { ...BASE, gold: 3 }, beach: false },
+  yucatan: { lakes: 4, forests: 14, forestSize: [2, 4], gold: 2, stone: 2, berries: 7, middleGold: 6, base: { ...BASE, berries: 16 }, beach: true },
+  coast: { lakes: 0, forests: 10, forestSize: [2, 3], gold: 2, stone: 2, berries: 4, middleGold: 8, base: BASE, beach: true },
+  rivers: { lakes: 0, forests: 10, forestSize: [2, 3], gold: 3, stone: 2, berries: 5, middleGold: 0, base: BASE, beach: false },
+  arena: { lakes: 1, forests: 6, forestSize: [2, 3], gold: 3, stone: 3, berries: 4, middleGold: 12, base: { ...BASE, berries: 14 }, beach: false },
+  islands: { lakes: 0, forests: 0, forestSize: [2, 3], gold: 0, stone: 0, berries: 0, middleGold: 9, base: { wood: 24, berries: 16, gold: 9, stone: 7 }, beach: true },
+}
+
+/** Kolik suroviny je na jedné dlaždici. */
+export const TILE_AMOUNT = { wood: 100, food: 125, gold: 400, stone: 250 } as const

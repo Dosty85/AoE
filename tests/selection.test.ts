@@ -73,6 +73,8 @@ describe('nečinní', () => {
     const { s, v1, v2 } = setup()
     spawn(s, 1, 'villager', 9, 9)
     v2.act = 'chop'
+    const waiting = spawn(s, 0, 'villager', 5, 5) // stojí, ale má práci
+    waiting.task = 'gather'
     expect(idleIds(s, 0, 'villager')).toEqual([v1.id])
   })
 
