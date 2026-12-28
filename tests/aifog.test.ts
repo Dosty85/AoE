@@ -32,7 +32,7 @@ function orders(settings: MatchSettings, minutes: number, change: (s: GameState)
   return out
 }
 
-/** Přistaví soupeři u základny něco navíc. Počet je vždy stejný, ať sedí čísla entit. */
+/** Přistaví soupeři u základny něco navíc. Počet je vždy stejný a nikdo nestřílí, ať sedí čísla entit. */
 const extend = (kinds: EntityKind[], techs: string[]) => (s: GameState): void => {
   const { x, y } = s.map.starts[1]
   const [dx, dy] = [Math.sign(s.map.size / 2 - x), Math.sign(s.map.size / 2 - y)]
@@ -43,7 +43,7 @@ const extend = (kinds: EntityKind[], techs: string[]) => (s: GameState): void =>
 
 describe('počítač v mlze', () => {
   const plain = extend(['house', 'house', 'villager', 'villager'], [])
-  const armed = extend(['stoneWall', 'watchTower', 'knight', 'archer'], ['masonry', 'forging'])
+  const armed = extend(['stoneWall', 'blacksmith', 'knight', 'soldier'], ['masonry', 'forging'])
 
   it('o změně v základně, na kterou nevidí, se nedozví', () => {
     const a = orders(setup('hidden'), 1.6, plain)
