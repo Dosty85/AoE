@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { spawn } from '@shared/sim/state'
-import { CardItem, commandCard, layoutCard, pickTrainer, trainPlan } from '../client/src/input/commandCard'
+import { TechId } from '@shared/data/techs'
+import { gainTech } from '@shared/sim/research'
+import { Entity, GameState, addPlayer, createEntity, spawn } from '@shared/sim/state'
+import { CardItem, commandCard, pickTrainer, trainPlan } from '../client/src/input/commandCard'
 import { emptyGame } from './helpers'
 
 const ids = (card: (CardItem | null)[]) => card.map((c) => c?.id ?? null)
+
+/** Bohatý hráč národa ve věku, kam ho dovedly dané technologie. */
+function rich(civ: string, ...techs: TechId[]): GameState {
+  const s = emptyGame()
+  s.players = []
+  addPlayer(s, civ)
+  Object.assign(s.players[0], { wood: 9999, food: 9999, gold: 9999, stone: 9999 })
+  for (const t of techs) gainTech(s, s.players[0], t)
+  return s
+}
+const card = (s: GameState, e: Entity, page = 0) => commandCard(s, 0, [e], page)
+const item = (c: (CardItem | null)[], id: string) => c.find((i) => i?.id === id)
 
 describe('panel příkazů', () => {
   it('bez výběru je prázdný, pořád má 15 polí', () => {
@@ -15,7 +29,7 @@ describe('panel příkazů', () => {
   it('vesničan staví, zastaví se a jde rozpustit', () => {
     const s = emptyGame()
     const card = commandCard(s, 0, [spawn(s, 0, 'villager', 2, 2)], 0)
-    expect(ids(card).slice(0, 2)).toEqual(['build:house', 'build:barracks'])
+    expect(ids(card).slice(0, 2)).toEqual(['build:house', 'build:lumberCamp'])
     expect(card[0]).toMatchObject({ icon: 'house', cost: { wood: 30 }, blocked: null, action: { type: 'build', kind: 'house' } })
     expect(ids(card)).toContain('stop')
     expect(ids(card)).not.toContain('attackMove')
@@ -34,7 +48,7 @@ describe('panel příkazů', () => {
     s.players[0].food = 10
     const tc = spawn(s, 0, 'townCenter', 8, 8)
     const [first, second] = commandCard(s, 0, [tc], 0)
-    expect(first).toMatchObject({ id: 'train:villager', blocked: 'Chybí 40 jídla', action: { type: 'train', unit: 'villager' } })
+    expect(first).toMatchObject({ id: 'train:villager', blocked: 'Chybí 40 jídla', lack: ['food'], action: { type: 'train', unit: 'villager' } })
     expect(second).toBe(null)
   })
 
@@ -43,16 +57,6 @@ describe('panel příkazů', () => {
     const v = spawn(s, 0, 'villager', 2, 2)
     const m = spawn(s, 0, 'soldier', 3, 2)
     expect(ids(commandCard(s, 0, [v], 0)).indexOf('stop')).toBe(ids(commandCard(s, 0, [m], 0)).indexOf('stop'))
-  })
-
-  it('nabídka delší než dvě řady se stránkuje dokola', () => {
-    const items = Array.from({ length: 13 }, (_, i) => ({ id: `x${i}` }) as CardItem)
-    const page = (n: number) => layoutCard(items, [], n)
-    expect(ids(page(0)).slice(0, 10)).toEqual(items.slice(0, 10).map((i) => i.id))
-    expect(page(0)[13]).toMatchObject({ id: 'page', action: { type: 'page', page: 1 } })
-    expect(ids(page(1)).slice(0, 4)).toEqual(['x10', 'x11', 'x12', null])
-    expect(page(1)[13]).toMatchObject({ action: { type: 'page', page: 0 } })
-    expect(layoutCard(items.slice(0, 10), [], 0)[13]).toBe(null)
   })
 
   it('výcvik dostane hotová vybraná budova s nejkratší frontou', () => {
@@ -75,5 +79,119 @@ describe('panel příkazů', () => {
     expect(plan.filter((id) => id === a.id)).toHaveLength(2)
     expect(plan.filter((id) => id === b.id)).toHaveLength(3)
     expect(trainPlan([a], 'villager', 5)).toEqual([])
+  })
+})
+
+describe('nabídka podle národa a věku', () => {
+  it('stavby jsou ve třech nabídkách a tlačítko říká, která přijde', () => {
+    const s = rich('franks')
+    const v = spawn(s, 0, 'villager', 2, 2)
+    expect(card(s, v)[13]).toMatchObject({ id: 'page', label: 'Vojenské stavby', action: { page: 1 } })
+    expect(ids(card(s, v, 1)).slice(0, 3)).toEqual(['build:barracks', 'build:archeryRange', 'build:stable'])
+    expect(ids(card(s, v, 2)).slice(0, 4)).toEqual(['build:palisadeWall', 'build:palisadeGate', 'build:stoneWall', 'build:gate'])
+    expect(card(s, v, 2)[13]).toMatchObject({ label: 'Hospodářské stavby', action: { page: 0 } })
+  })
+
+  it('co národ nemá, chybí a ostatní zůstane na svém místě', () => {
+    const maya = rich('mayans')
+    const c = card(maya, spawn(maya, 0, 'villager', 2, 2), 1)
+    expect(ids(c).slice(0, 4)).toEqual(['build:barracks', 'build:archeryRange', null, 'build:blacksmith'])
+    expect(ids(card(rich('franks'), spawn(rich('franks'), 0, 'villager', 2, 2), 0))).not.toContain('build:orloj')
+  })
+
+  it('co teď jen nejde, je vidět i s důvodem', () => {
+    const s = rich('franks')
+    const c = card(s, spawn(s, 0, 'villager', 2, 2), 1)
+    expect(item(c, 'build:castle')).toMatchObject({ blocked: 'Potřebuješ hradní věk', lack: [] })
+    expect(item(c, 'build:barracks')?.blocked).toBe(null)
+  })
+
+  it('div nabízí jen zápas, ve kterém se jím dá vyhrát', () => {
+    const s = rich('franks')
+    const v = spawn(s, 0, 'villager', 2, 2)
+    expect(ids(card(s, v, 1))).not.toContain('build:wonder')
+    s.wonders = true
+    expect(ids(card(s, v, 1))).toContain('build:wonder')
+  })
+
+  it('Town Center nabídne postup do věku a řekne, co k němu chybí', () => {
+    const s = rich('franks')
+    const tc = spawn(s, 0, 'townCenter', 8, 8)
+    const age = item(card(s, tc), 'research:feudalAge')!
+    expect(age).toMatchObject({ label: 'Postup do feudálního věku', cost: { food: 500 }, blocked: 'Do dalšího věku chybí budovy: 2' })
+    expect(age.facts[0]).toContain('Mlýn')
+    spawn(s, 0, 'mill', 3, 3)
+    spawn(s, 0, 'barracks', 3, 8)
+    expect(item(card(s, tc), 'research:feudalAge')?.blocked).toBe(null)
+  })
+
+  it('po výzkumu je na stejném poli další stupeň a cvičí se lepší jednotka', () => {
+    const s = rich('franks', 'feudalAge')
+    const b = spawn(s, 0, 'barracks', 8, 8)
+    expect(card(s, b)[5]).toMatchObject({ id: 'research:up:manAtArms', label: 'Vylepšit: Zbrojnoš', action: { type: 'research', buildingId: b.id, tech: 'up:manAtArms' } })
+    gainTech(s, s.players[0], 'up:manAtArms')
+    expect(card(s, b)[0]).toMatchObject({ id: 'train:manAtArms' })
+    expect(card(s, b)[5]).toMatchObject({ id: 'research:up:longSwordsman', blocked: 'Potřebuješ hradní věk' })
+    expect(pickTrainer([b], 'manAtArms')).toBe(b)
+  })
+
+  it('co se zkoumá, je šedé', () => {
+    const s = rich('franks', 'feudalAge')
+    const b = spawn(s, 0, 'blacksmith', 8, 8)
+    b.queue.push({ kind: 'forging', left: 5, total: 10 })
+    expect(item(card(s, b), 'research:forging')?.blocked).toBe('Už se zkoumá')
+  })
+
+  it('cena, čas a čísla jsou skutečné hodnoty hráče', () => {
+    const s = rich('mayans', 'feudalAge', 'fletching')
+    const a = item(card(s, spawn(s, 0, 'archeryRange', 8, 8)), 'train:archer')!
+    expect(a.cost).toEqual({ wood: 23, gold: 41 })
+    expect(a.time).toBeGreaterThan(5)
+    expect(a.facts[0]).toContain('útok 5')
+    expect(a.facts[1]).toContain('kopiníkům +3')
+  })
+
+  it('výzkum dostane hotová budova s kratší frontou', () => {
+    const s = rich('franks', 'feudalAge')
+    const a = spawn(s, 0, 'barracks', 4, 4)
+    const b = spawn(s, 0, 'barracks', 10, 4)
+    a.queue.push({ kind: 'soldier', left: 1, total: 5 })
+    expect(item(commandCard(s, 0, [a, b], 0), 'research:up:manAtArms')?.action).toMatchObject({ buildingId: b.id })
+  })
+
+  it('smíšený výběr budov ukáže nabídku první z nich', () => {
+    const s = rich('franks')
+    const c = commandCard(s, 0, [spawn(s, 0, 'barracks', 4, 4), spawn(s, 0, 'townCenter', 12, 12)], 0)
+    expect(ids(c)).toContain('train:soldier')
+    expect(ids(c)).not.toContain('train:villager')
+  })
+})
+
+describe('tržiště, posádka a zvláštní jednotky', () => {
+  it('tržiště nakupuje a prodává za dnešní ceny', () => {
+    const s = rich('franks', 'feudalAge')
+    s.players[0].food = 40
+    const c = card(s, spawn(s, 0, 'market', 8, 8))
+    expect(c[0]).toMatchObject({ id: 'buy:wood', label: 'Koupit 100 dřeva', cost: { gold: 130 }, badge: 'koupit 130', blocked: null })
+    expect(c[7]).toMatchObject({ id: 'sell:stone', badge: 'prodat 91', cost: { stone: 100 } })
+    expect(c[6]).toMatchObject({ id: 'sell:food', blocked: 'Chybí 60 jídla' })
+  })
+
+  it('schovat se umí lidé, stroj ne, a kdo má někoho uvnitř, může ho vypustit', () => {
+    const s = rich('brnane')
+    expect(card(s, spawn(s, 0, 'soldier', 2, 2))[12]?.id).toBe('garrison')
+    const ram = spawn(s, 0, 'batteringRam', 4, 4)
+    expect(card(s, ram)[12]).toBe(null)
+    ram.garrison.push(createEntity(99, 0, 'soldier', 4, 4))
+    expect(card(s, ram)[12]?.id).toBe('ungarrison')
+    const tc = spawn(s, 0, 'townCenter', 10, 10)
+    expect(card(s, tc)[12]).toBe(null)
+    tc.garrison.push(createEntity(98, 0, 'villager', 4, 4))
+    expect(card(s, tc)[12]?.id).toBe('ungarrison')
+  })
+
+  it('mnich nemá útok za pochodu', () => {
+    const s = rich('franks')
+    expect(ids(card(s, spawn(s, 0, 'monk', 2, 2)))).not.toContain('attackMove')
   })
 })

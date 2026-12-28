@@ -1,11 +1,11 @@
-import { OrderKind } from '../input/orders'
+import { Deed } from '../input/orders'
 
-export type CursorName = 'default' | 'select' | 'build' | 'forbidden' | Exclude<OrderKind, 'none'>
+export type CursorName = 'default' | 'select' | 'build' | 'forbidden' | Exclude<Deed, 'none'>
 
 export interface CursorState {
   placing: 'ok' | 'blocked' | null
   canOrder: boolean // je vybraný někdo, kdo přijímá rozkazy
-  order: OrderKind // co by klik v místě pod kurzorem udělal
+  order: Deed // co by klik v místě pod kurzorem udělal
   overOwn: boolean
 }
 
@@ -39,6 +39,17 @@ const FLAG =
   '<path d="M4 3v25" stroke="#222" stroke-width="5"/><path d="M4 3v25" stroke="#d9c08a" stroke-width="2.5"/>' +
   '<path d="M6 4l18 6-18 7z" fill="#4c9be8" stroke="#222" stroke-width="1.5"/>'
 
+const HOUSE =
+  '<path d="M3 3l9 2-7 7z" fill="#7fd0ff" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M8 19l10-9 10 9v10H8z" fill="#e8d3a0" stroke="#222" stroke-width="1.5"/><path d="M15 29v-7h6v7" fill="#5d4024" stroke="#222" stroke-width="1.5"/>'
+const CROSS =
+  '<path d="M3 3l9 2-7 7z" fill="#8dffb0" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M16 10h6v6h6v6h-6v6h-6v-6h-6v-6h6z" fill="#8dffb0" stroke="#222" stroke-width="1.5"/>'
+const STAFF =
+  '<path d="M3 3l9 2-7 7z" fill="#d79bff" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M12 28l9-13" stroke="#222" stroke-width="5"/><path d="M12 28l9-13" stroke="#a9713b" stroke-width="2.5"/>' +
+  '<circle cx="23" cy="12" r="4.5" fill="#d79bff" stroke="#222" stroke-width="1.5"/>'
+
 const CSS: Record<CursorName, string> = {
   default: 'default',
   select: 'pointer',
@@ -48,6 +59,9 @@ const CSS: Record<CursorName, string> = {
   attackMove: svg(SWORD_MARCH, 'crosshair'),
   assist: svg(HAMMER, 'grab'),
   rally: svg(FLAG, 'cell'),
+  garrison: svg(HOUSE, 'pointer'),
+  heal: svg(CROSS, 'help'),
+  convert: svg(STAFF, 'help'),
   build: 'copy',
   forbidden: 'not-allowed',
 }

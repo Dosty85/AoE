@@ -102,16 +102,21 @@ Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čty�
 | Skupiny | Ctrl nebo Alt + 1–9 uloží, Shift + číslo přidá, číslo vybere, dvakrát rychle přesune kameru |
 | Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V B` pole panelu, `Delete` smazat, mezerník poslední událost, `P` pauza (jen proti počítači), `F10` nabídka, `Esc` zrušit |
 | Pohyb | pravý klik na zem |
-| Těžba | pravý klik na zdroj (vesničan) |
+| Těžba | pravý klik vesničanem na zdroj nebo vlastní pole |
 | Útok | pravý klik na nepřítele |
-| Výcvik / stavba | panel vlevo dole (dle vybrané budovy/vesničana), Shift + klik staví další, `Esc` nebo pravý klik zruší stavbu |
+| Výcvik, výzkum, stavba | panel vlevo dole, každá věc má pevné pole. `V` listuje stavbami: hospodářské, vojenské, hradby. Shift + klik staví další, `Esc` nebo pravý klik zruší |
+| Zdi | tah myší odkud kam, náhled ukáže počet dílků a cenu. Brána jde postavit do vlastní zdi, pole se samo přisune k mlýnu |
 | Kamera | šipky (WASD jde zapnout v nastavení) / okraje obrazovky / prostřední tlačítko |
 | Zoom | kolečko |
-| Kurzor | ukazuje, co udělá pravý klik (jít, těžit, útočit, nelze) |
+| Kurzor | ukazuje, co udělá pravý klik (těžit, útočit, opravit, schovat, léčit, přemluvit, nelze) |
 | Minimapa | klik nebo tažení = přesun kamery, pravý klik = rozkaz |
 | Útok za pochodu, stop | `Z` a klik na cíl, `X` |
 | Shromaždiště | pravý klik s vybranou budovou, která cvičí |
-| Pomoc se stavbou, oprava | pravý klik vesničanem na vlastní rozestavěnou nebo poškozenou budovu |
-| Fronta výcviku | Shift = pět najednou, klik na obrázek ve frontě výcvik zruší |
+| Pomoc se stavbou, oprava | pravý klik vesničanem na vlastní rozestavěnou nebo poškozenou budovu nebo na Golema |
+| Posádka | pravý klik na Town Center, věž, hrad nebo vůz, do ostatních budov Alt + pravý klik. `C` zamíří schování nebo vypustí všechny ven |
+| Mnich | pravý klik na vlastního zraněného léčí, na cizí jednotku přemlouvá |
+| Tržiště | horní řada kupuje, prostřední prodává po stovce, se Shiftem pětkrát |
+| Věk | tlačítko nahoře ukazuje postup, klik vybere Town Center |
+| Fronta | jednotky i výzkumy, Shift = pět jednotek najednou, klik na obrázek zruší a vrátí cenu |
 
 Jednotky a budovy jsou v tabulkách `shared/src/data/units.ts` a `buildings.ts`, ostatní čísla v `shared/src/constants.ts`.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { spawn } from '@shared/sim/state'
+import { addPlayer, createEntity, spawn } from '@shared/sim/state'
 import { Hover, hoverOnTile, resolveAttackMove, resolveOrder } from '../client/src/input/orders'
 import { OrderMarks } from '../client/src/render/orderMarks'
 import { emptyGame, putResource } from './helpers'
@@ -17,7 +17,7 @@ function setup() {
 describe('pravý klik', () => {
   it('na nepřítele = útok všech jednotek', () => {
     const { s, vil, sol, foe, hover } = setup()
-    expect(resolveOrder(s.map, [vil, sol], hover({ enemy: foe }))).toEqual({
+    expect(resolveOrder(s, [vil, sol], hover({ enemy: foe }))).toEqual({
       kind: 'attack',
       commands: [{ type: 'attack', ids: [vil.id, sol.id], targetId: foe.id }],
     })
@@ -25,7 +25,7 @@ describe('pravý klik', () => {
 
   it('na strom = těží jen vesničané', () => {
     const { s, vil, sol, hover } = setup()
-    expect(resolveOrder(s.map, [vil, sol], hover({ resource: { gx: 6, gy: 6 } }))).toEqual({
+    expect(resolveOrder(s, [vil, sol], hover({ resource: { gx: 6, gy: 6 } }))).toEqual({
       kind: 'gather',
       commands: [{ type: 'gather', ids: [vil.id], gx: 6, gy: 6 }],
     })
@@ -33,7 +33,7 @@ describe('pravý klik', () => {
 
   it('koruna stromu samotným vojákům nepřekáží, jdou na zem pod kurzorem', () => {
     const { s, sol, hover } = setup()
-    expect(resolveOrder(s.map, [sol], hover({ resource: { gx: 6, gy: 6 } }))).toMatchObject({
+    expect(resolveOrder(s, [sol], hover({ resource: { gx: 6, gy: 6 } }))).toMatchObject({
       kind: 'move',
       commands: [{ tx: 5, ty: 5 }],
     })
@@ -41,14 +41,14 @@ describe('pravý klik', () => {
 
   it('na dlaždici se zdrojem vedle spritu = také těžba', () => {
     const { s, vil, hover } = setup()
-    expect(resolveOrder(s.map, [vil], hover({ ground: { gx: 6, gy: 6 } })).kind).toBe('gather')
+    expect(resolveOrder(s, [vil], hover({ ground: { gx: 6, gy: 6 } })).kind).toBe('gather')
   })
 
   it('mimo mapu nebo bez jednotek se nestane nic', () => {
     const { s, vil, hover } = setup()
     const none = { kind: 'none', commands: [] }
-    expect(resolveOrder(s.map, [vil], hover({ ground: { gx: -3, gy: 5 } }))).toEqual(none)
-    expect(resolveOrder(s.map, [], hover({}))).toEqual(none)
+    expect(resolveOrder(s, [vil], hover({ ground: { gx: -3, gy: 5 } }))).toEqual(none)
+    expect(resolveOrder(s, [], hover({}))).toEqual(none)
   })
 })
 
@@ -56,19 +56,109 @@ describe('pravý klik na vlastní budovu', () => {
   it('nedostavěná nebo poškozená = vesničané jdou pomoct', () => {
     const { s, vil, sol, hover } = setup()
     const site = spawn(s, 0, 'house', 12, 12, 5)
-    expect(resolveOrder(s.map, [vil, sol], hover({ own: site }))).toEqual({
+    expect(resolveOrder(s, [vil, sol], hover({ own: site }))).toEqual({
       kind: 'assist',
       commands: [{ type: 'assist', ids: [vil.id], buildingId: site.id }],
     })
     const hurt = spawn(s, 0, 'house', 15, 12)
     hurt.hp -= 1
-    expect(resolveOrder(s.map, [vil], hover({ own: hurt })).kind).toBe('assist')
-    expect(resolveOrder(s.map, [sol], hover({ own: hurt })).kind).toBe('move')
+    expect(resolveOrder(s, [vil], hover({ own: hurt })).kind).toBe('assist')
+    expect(resolveOrder(s, [sol], hover({ own: hurt })).kind).toBe('move')
   })
 
   it('zdravá budova = obyčejný pohyb', () => {
     const { s, vil, hover } = setup()
-    expect(resolveOrder(s.map, [vil], hover({ own: spawn(s, 0, 'house', 12, 12) })).kind).toBe('move')
+    expect(resolveOrder(s, [vil], hover({ own: spawn(s, 0, 'house', 12, 12) })).kind).toBe('move')
+  })
+})
+
+describe('pravý klik podle toho, co na cíli jde', () => {
+  it('na vlastní pole jdou vesničané sklízet, i když je pole poškozené', () => {
+    const { s, vil, sol, hover } = setup()
+    const farm = spawn(s, 0, 'farm', 12, 12)
+    farm.hp -= 5
+    expect(resolveOrder(s, [vil, sol], hover({ own: farm, ground: { gx: 13, gy: 12 } }))).toEqual({
+      kind: 'gather',
+      commands: [{ type: 'gather', ids: [vil.id], gx: 13, gy: 12 }],
+    })
+    farm.buildLeft = 3
+    expect(resolveOrder(s, [vil], hover({ own: farm })).kind).toBe('assist')
+  })
+
+  it('na pole trefené přes stojícího sedláka se jde taky, na cizí ne', () => {
+    const { s, vil, hover } = setup()
+    spawn(s, 0, 'farm', 12, 12)
+    spawn(s, 1, 'farm', 16, 12)
+    const other = spawn(s, 0, 'villager', 12, 12)
+    expect(resolveOrder(s, [vil], hover({ own: other, ground: { gx: 12, gy: 12 } })).kind).toBe('gather')
+    expect(resolveOrder(s, [vil], hover({ ground: { gx: 16, gy: 12 } })).kind).toBe('move')
+  })
+
+  it('do Town Center se jde schovat, do kasáren jen s Altem', () => {
+    const { s, vil, sol, hover } = setup()
+    const tc = spawn(s, 0, 'townCenter', 12, 12)
+    const hall = spawn(s, 0, 'barracks', 16, 12)
+    expect(resolveOrder(s, [vil, sol], hover({ own: tc }))).toEqual({
+      kind: 'garrison',
+      commands: [{ type: 'garrison', ids: [vil.id, sol.id], targetId: tc.id }],
+    })
+    expect(resolveOrder(s, [sol], hover({ own: hall })).kind).toBe('move')
+    expect(resolveOrder(s, [sol], hover({ own: hall }), true).kind).toBe('garrison')
+    expect(resolveOrder(s, [sol], hover({}), true).kind).toBe('none')
+  })
+
+  it('keř schovaný za věží Town Center má přednost před úkrytem, s Altem ne', () => {
+    const { s, vil, sol, hover } = setup()
+    const tc = spawn(s, 0, 'townCenter', 12, 12)
+    putResource(s.map, 9, 9, 'food')
+    const behind = hover({ own: tc, ground: { gx: 9, gy: 9 } })
+    expect(resolveOrder(s, [vil], behind).kind).toBe('gather')
+    expect(resolveOrder(s, [vil], behind, true).kind).toBe('garrison')
+    expect(resolveOrder(s, [sol], behind).kind).toBe('garrison')
+  })
+
+  it('poškozenou věž vesničan napřed opraví, s Altem se schová', () => {
+    const { s, vil, hover } = setup()
+    const tower = spawn(s, 0, 'watchTower', 12, 12)
+    tower.hp -= 50
+    expect(resolveOrder(s, [vil], hover({ own: tower })).kind).toBe('assist')
+    expect(resolveOrder(s, [vil], hover({ own: tower }), true).kind).toBe('garrison')
+  })
+
+  it('kdo se dovnitř nevejde nebo nesmí, ten jen dojde', () => {
+    const { s, sol, hover } = setup()
+    const tower = spawn(s, 0, 'watchTower', 12, 12)
+    const ram = spawn(s, 0, 'batteringRam', 8, 8)
+    expect(resolveOrder(s, [ram], hover({ own: tower })).kind).toBe('move')
+    expect(resolveOrder(s, [sol], hover({ own: ram })).kind).toBe('garrison')
+    expect(resolveOrder(s, [spawn(s, 0, 'knight', 9, 9)], hover({ own: ram })).kind).toBe('move')
+    for (let i = 0; i < 5; i++) tower.garrison.push(createEntity(90 + i, 0, 'archer', 0, 0))
+    expect(resolveOrder(s, [sol], hover({ own: tower })).kind).toBe('move')
+  })
+
+  it('mnich léčí vlastní a přemlouvá cizí, na budovu a stroj nemá co říct', () => {
+    const { s, sol, foe, hover } = setup()
+    const monk = spawn(s, 0, 'monk', 4, 4)
+    sol.hp -= 5
+    expect(resolveOrder(s, [monk], hover({ own: sol }))).toEqual({
+      kind: 'heal',
+      commands: [{ type: 'assist', ids: [monk.id], buildingId: sol.id }],
+    })
+    expect(resolveOrder(s, [monk], hover({ enemy: foe }))).toMatchObject({ kind: 'convert', commands: [{ type: 'attack', targetId: foe.id }] })
+    expect(resolveOrder(s, [monk], hover({ enemy: spawn(s, 1, 'house', 15, 15) })).kind).toBe('none')
+    expect(resolveOrder(s, [monk, sol], hover({ enemy: spawn(s, 1, 'batteringRam', 14, 9) }))).toMatchObject({
+      kind: 'attack',
+      commands: [{ ids: [sol.id] }],
+    })
+  })
+
+  it('Golema opraví vesničan', () => {
+    const { s, vil, hover } = setup()
+    s.players = []
+    addPlayer(s, 'prazaci')
+    const golem = spawn(s, 0, 'golem', 8, 8)
+    golem.hp -= 50
+    expect(resolveOrder(s, [vil], hover({ own: golem })).kind).toBe('assist')
   })
 })
 
@@ -77,32 +167,32 @@ describe('shromaždiště', () => {
     const { s, hover } = setup()
     const a = spawn(s, 0, 'barracks', 12, 12)
     const b = spawn(s, 0, 'barracks', 16, 12)
-    expect(resolveOrder(s.map, [a, b], hover({}))).toEqual({
+    expect(resolveOrder(s, [a, b], hover({}))).toEqual({
       kind: 'rally',
       commands: [
         { type: 'rally', buildingId: a.id, gx: 5, gy: 5 },
         { type: 'rally', buildingId: b.id, gx: 5, gy: 5 },
       ],
     })
-    expect(resolveOrder(s.map, [a], hover({ resource: { gx: 6, gy: 6 } })).commands).toMatchObject([{ gx: 6, gy: 6 }])
+    expect(resolveOrder(s, [a], hover({ resource: { gx: 6, gy: 6 } })).commands).toMatchObject([{ gx: 6, gy: 6 }])
   })
 
   it('dům ho nemá a mimo mapu se nedá', () => {
     const { s, hover } = setup()
-    expect(resolveOrder(s.map, [spawn(s, 0, 'house', 12, 12)], hover({})).kind).toBe('none')
-    expect(resolveOrder(s.map, [spawn(s, 0, 'barracks', 16, 12)], hover({ ground: { gx: -1, gy: 0 } })).kind).toBe('none')
+    expect(resolveOrder(s, [spawn(s, 0, 'house', 12, 12)], hover({})).kind).toBe('none')
+    expect(resolveOrder(s, [spawn(s, 0, 'barracks', 16, 12)], hover({ ground: { gx: -1, gy: 0 } })).kind).toBe('none')
   })
 })
 
 describe('útok za pochodu', () => {
   it('na zem = attackMove, přímo na nepřítele = útok', () => {
     const { s, sol, foe, hover } = setup()
-    expect(resolveAttackMove(s.map, [sol], hover({}))).toEqual({
+    expect(resolveAttackMove(s, [sol], hover({}))).toEqual({
       kind: 'attackMove',
       commands: [{ type: 'attackMove', ids: [sol.id], tx: 5, ty: 5 }],
     })
-    expect(resolveAttackMove(s.map, [sol], hover({ enemy: foe })).kind).toBe('attack')
-    expect(resolveAttackMove(s.map, [], hover({})).kind).toBe('none')
+    expect(resolveAttackMove(s, [sol], hover({ enemy: foe })).kind).toBe('attack')
+    expect(resolveAttackMove(s, [], hover({})).kind).toBe('none')
   })
 })
 

@@ -1,9 +1,12 @@
-import { Entity, EntityKind, GameState, entityById, isUnit } from '@shared/sim/state'
+import { Entity, EntityKind, GameState, defOf, entityById, isUnit } from '@shared/sim/state'
 import { KIND_TEXT } from '../ui/names'
 
 const DOUBLE_CLICK = 400 // ms
 
 export const isMilitary = (k: EntityKind): boolean => isUnit(k) && k !== 'villager'
+
+/** Voják, který umí zaútočit. Mnich ne. */
+export const isFighter = (k: EntityKind): boolean => isMilitary(k) && defOf(k).attack !== null
 
 export interface Click {
   id: number
@@ -37,6 +40,23 @@ export function boxSelection(state: GameState, current: ReadonlySet<number>, inB
   ]
   const hits = tiers.find((t) => t.length) ?? []
   return shift ? toggle(state, current, hits) : hits.map((e) => e.id)
+}
+
+export interface KindGroup {
+  kind: EntityKind
+  ids: number[]
+  health: number // průměrná část zdraví 0–1
+}
+
+/** Výběr po druzích v pořadí, v jakém v něm jsou. */
+export function groupKinds(selection: Entity[]): KindGroup[] {
+  const groups = new Map<EntityKind, Entity[]>()
+  for (const e of selection) groups.set(e.kind, [...(groups.get(e.kind) ?? []), e])
+  return [...groups].map(([kind, all]) => ({
+    kind,
+    ids: all.map((e) => e.id),
+    health: all.reduce((sum, e) => sum + e.hp / e.maxHp, 0) / all.length,
+  }))
 }
 
 /** Všichni stejného druhu z těch, kdo jsou vidět na obrazovce. */

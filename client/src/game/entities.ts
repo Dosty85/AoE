@@ -65,7 +65,8 @@ export class EntityLayer {
     return isUnit(e.kind) ? this.art.unitBase(e.kind, e.owner, e.id) : (this.views.get(e.id)?.look?.base ?? SHADOW)
   }
 
-  update(entities: Entity[], dt: number): void {
+  /** `entered` = kdo zmizel, protože se schoval dovnitř. */
+  update(entities: Entity[], dt: number, entered: ReadonlySet<number>): void {
     this.entities = entities
     this.time += dt
     this.walls = wallTiles(entities)
@@ -77,7 +78,8 @@ export class EntityLayer {
     }
     for (const [id, v] of this.views) {
       if (alive.has(id)) continue
-      this.leaveRemains(v)
+      if (entered.has(id)) for (const s of [v.sprite, ...v.extra]) s.destroy()
+      else this.leaveRemains(v)
       this.views.delete(id)
     }
   }

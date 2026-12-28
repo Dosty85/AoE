@@ -1,10 +1,13 @@
 import { MAX_POP } from '@shared/constants'
-import { BuildingKind, GameState, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { TECHS, TechId } from '@shared/data/techs'
+import { BuildingKind, GameState, News, isUnit, popCap, popUsed } from '@shared/sim/state'
 
 export type Alert =
   | { kind: 'attack'; x: number; y: number }
   | { kind: 'built'; x: number; y: number; building: BuildingKind }
   | { kind: 'popFull' }
+  | { kind: 'news'; news: News }
+  | { kind: 'tech'; tech: TechId }
 
 const QUIET = 10 // s; tak dlouho se stejný útok nehlásí znovu
 const NEAR = 12 // dlaždic; co je dál, je jiný útok
@@ -17,6 +20,8 @@ export class Alerts {
   private seen = new Map<number, { hp: number; building: boolean }>()
   private attacks: { x: number; y: number; time: number }[] = []
   private full: boolean | null = null
+  private lastNews = 0
+  private techs: Set<TechId> | null = null
 
   constructor(private me: number) {}
 
@@ -37,8 +42,28 @@ export class Alerts {
     if (full && this.full === false) out.push({ kind: 'popFull' })
     this.full = full
 
-    for (const a of out) if (a.kind !== 'popFull') this.last = { x: a.x, y: a.y }
+    for (const a of out) if ('x' in a) this.last = { x: a.x, y: a.y }
+    out.push(...this.news(state), ...this.research(state))
     return out
+  }
+
+  /** Zprávy ze simulace, každá jednou. Po síti přijde jen poslední várka, proto se pamatuje číslo. */
+  private news(state: GameState): Alert[] {
+    const fresh = state.news.filter((n) => n.id > this.lastNews)
+    for (const { id, x, y } of fresh) {
+      this.lastNews = id
+      if (x !== undefined && y !== undefined) this.last = { x, y }
+    }
+    return fresh.map((news) => ({ kind: 'news', news }))
+  }
+
+  /** Dokončený výzkum. Nový věk se hlásí zprávou. */
+  private research(state: GameState): Alert[] {
+    const techs = state.players[this.me]?.techs ?? []
+    const { techs: known } = this
+    if (known && techs.length === known.size) return []
+    this.techs = new Set(techs)
+    return known ? techs.filter((t) => !known.has(t) && !TECHS[t].advances).map((tech) => ({ kind: 'tech', tech })) : []
   }
 
   private newAttack(x: number, y: number, time: number): boolean {
