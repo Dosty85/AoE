@@ -1,6 +1,6 @@
 import { UnitKind } from '../../data/units'
 import { ResourceKind } from '../../types'
-import { GameState, Vec } from '../state'
+import { Entity, GameState, Vec } from '../state'
 
 export interface Wave {
   ids: number[]
@@ -9,6 +9,7 @@ export interface Wave {
   stage: Vec // kde se před útokem počká na opozdilce
   since: number // tick začátku fáze
   wall?: number // dílek hradby, který probourává
+  search?: Vec // kde hledá hlavní budovu, o které ještě neví
 }
 
 /** Dlaždice se surovinou a jak daleko je od ní do skladu. */
@@ -42,10 +43,14 @@ export interface BotMemory {
   land: { until: number; field: Uint16Array } | null // kam se dá z domova dojít
   dry: number | null // tick, od kdy už nejde nikoho vycvičit
   choice: Choice | null
+  met: Map<number, { unit: Entity; at: number }> // cizí jednotky, jak je naposledy viděl
+  scout: { id: number; goal: Vec; since: number } | null
+  scoutAt: number // tick, dřív dalšího zvěda nepošle
+  tried: Vec[] // kam se zvěd ani vlna nedostali
   shiftAt: number // tick, od kdy smí zase přesouvat vesničany mezi surovinami
 }
 
-const blank = (): BotMemory => ({ waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, choice: null, shiftAt: 0 })
+const blank = (): BotMemory => ({ waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, choice: null, met: new Map(), scout: null, scoutAt: 0, tried: [], shiftAt: 0 })
 
 // Paměť visí na stavu zápasu: víc místností ani odveta se nepletou a se zápasem zmizí i ona.
 const memories = new WeakMap<GameState, Map<number, BotMemory>>()

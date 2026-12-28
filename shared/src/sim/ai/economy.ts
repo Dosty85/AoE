@@ -61,7 +61,7 @@ function preyFor(v: View, w: Entity): Entity | null {
   const near = once(v, 'prey', () => {
     const drops = v.built.filter((b) => isDropoff(b.kind, 'food'))
     const ours = (e: Entity): boolean => e.hp <= 0 || (natureOf(e) === 'tame' && (e.owner === v.me || e.owner < 0))
-    return v.state.entities.filter((e) => isAnimal(e.kind) && e.food > 0 && ours(e) && drops.some((b) => footprintDist(b, e.x, e.y) < PASTURE) && !unsafe(v, e))
+    return v.seen.filter((e) => isAnimal(e.kind) && e.food > 0 && ours(e) && drops.some((b) => footprintDist(b, e.x, e.y) < PASTURE) && !unsafe(v, e))
   })
   const free = near.filter((e) => v.workers.filter((o) => o !== w && o.gather?.animal === e.id).length < BUTCHERS)
   return free.reduce<Entity | null>((a, b) => (a && (a.hp <= 0 === b.hp <= 0 ? dist(a, w) <= dist(b, w) : a.hp <= 0) ? a : b), null)

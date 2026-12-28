@@ -27,7 +27,7 @@ const take = (p: Purse, c: Cost): void => RESOURCES.forEach((r) => (p[r] -= c[r]
 /** Kolik vojáků má nejsilnější nepřítel. */
 function strongest(v: View): number {
   const n = new Map<number, number>()
-  for (const f of v.foes) if (isFighter(f.kind)) n.set(f.owner, (n.get(f.owner) ?? 0) + 1)
+  for (const f of [...v.foes, ...v.recalled]) if (isFighter(f.kind)) n.set(f.owner, (n.get(f.owner) ?? 0) + 1)
   return Math.max(0, ...n.values())
 }
 

@@ -6,9 +6,10 @@ import { UNITS, UnitKind } from '../../data/units'
 import { trainBlock } from '../availability'
 import { damageTo } from '../combat'
 import { Entity, isUnit } from '../state'
-import { buildingDef, currentKind, defFor, hasUnit, unitDef } from '../stats'
+import { buildingDef, currentKind, hasUnit, unitDef } from '../stats'
 import { hit } from './forecast'
 import { Choice } from './memory'
+import { statsOf } from './recall'
 import { FIGHTERS, RESOURCES, isFighter, total } from './roles'
 import { scarce, supply } from './sources'
 import { View, once } from './view'
@@ -39,12 +40,12 @@ function price(v: View, cost: Cost): number {
 const opponents = (v: View): { def: EntityDef; n: number }[] =>
   once(v, 'opponents', () => {
     const out = new Map<string, { def: EntityDef; n: number }>()
-    const foes = v.foes.filter((f) => isFighter(f.kind))
+    const foes = [...v.foes, ...v.recalled].filter((f) => isFighter(f.kind))
     for (const f of foes) {
       const key = `${f.owner} ${f.kind}`
       const g = out.get(key)
       if (g) g.n++
-      else out.set(key, { def: defFor(v.state, f), n: 1 })
+      else out.set(key, { def: statsOf(v.state, f), n: 1 })
     }
     if (foes.length < FEW) out.set('', { def: nowDef(v, FIGHTERS[0]), n: FEW - foes.length })
     return [...out.values()]

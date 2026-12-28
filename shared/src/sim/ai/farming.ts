@@ -3,7 +3,7 @@ import { tileAt } from '../../types'
 import { Entity, Vec, footprintDist, isDropoff } from '../state'
 import { buildingDef, economyOf } from '../stats'
 import { canPlace, siteFree } from '../commands'
-import { unsafe } from './ground'
+import { terrain, unsafe } from './ground'
 import { sources } from './sources'
 import { View, once, workerCount } from './view'
 import { Wish, allowed, raise } from './wish'
@@ -27,7 +27,7 @@ export function field(v: View): Wish | null {
   if (!allowed(v, KIND) || v.sites.filter(isFarm).length >= AT_ONCE) return null
   const eaters = v.workers.filter((w) => w.gather?.kind === 'food').length
   const wild = sources(v, 'food').filter((s) => s.cost <= CLOSE)
-  const left = wild.reduce((n, s) => n + tileAt(v.state.map, s.gx, s.gy)!.amount, 0)
+  const left = wild.reduce((n, s) => n + tileAt(terrain(v), s.gx, s.gy)!.amount, 0)
   if (left > Math.max(4, eaters) * economyOf(v.player).gather.berries * AHEAD) return null
   const have = v.built.filter(isFarm).length + v.sites.length
   if (have >= workerCount(v) * PART || freeFields(v).length) return null
@@ -44,7 +44,7 @@ function fieldSite(v: View): Vec | null {
     for (let y = b.y - r; y <= b.y + r; y++) {
       for (let x = b.x - r; x <= b.x + r; x++) {
         const d = footprintDist(b, x, y) + Math.sqrt((x - v.home.x) ** 2 + (y - v.home.y) ** 2) / 100
-        if (d >= bd || !canPlace(v.state.map, x, y, radius) || !siteFree(v.state, v.me, KIND, x, y) || unsafe(v, { x, y })) continue
+        if (d >= bd || !canPlace(terrain(v), x, y, radius) || !siteFree(v.state, v.me, KIND, x, y) || unsafe(v, { x, y })) continue
         bd = d
         best = { x, y }
       }

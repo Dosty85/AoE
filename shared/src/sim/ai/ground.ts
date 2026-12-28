@@ -1,9 +1,9 @@
 import { BUILDINGS, BuildingKind } from '../../data/buildings'
 import { tileAt } from '../../types'
 import { canPlace, siteFree } from '../commands'
-import { Ground, groundOf, walkable } from '../pathfinding'
+import { Ground, walkable } from '../pathfinding'
 import { Entity, GameState, Vec, footprintDist, isUnit } from '../state'
-import { defFor } from '../stats'
+import { knownGround, statsOf } from './recall'
 import { View, once } from './view'
 
 export const FAR = 0xffff
@@ -49,8 +49,12 @@ export function walkField(map: Ground, from: readonly { x: number; y: number; ra
   return { field, order: queue }
 }
 
+/** Mapa, jak ji počítač zná. */
+export const terrain = (v: View): Ground => once(v, 'terrain', () => knownGround(v.state, v.me, v.seen))
+
 /** Jak je kam daleko z domova. */
-export const homeField = (v: View): Uint16Array => once(v, 'home', () => walkField(groundOf(v.state.map, v.me), [{ ...v.home, radius: 1 }]).field)
+export const homeWalk = (v: View): WalkField => once(v, 'home', () => walkField(terrain(v), [{ ...v.home, radius: 1 }]))
+export const homeField = (v: View): Uint16Array => homeWalk(v).field
 
 /** Dlaždice těsně kolem půdorysu, popořadě dokola. */
 function ring(cx: number, cy: number, radius: number): [number, number][] {
@@ -89,7 +93,7 @@ export const unsafe = (v: View, at: Vec): boolean =>
 export const covered = (state: GameState, foes: readonly Entity[], at: Vec): boolean =>
   foes.some((f) => {
     if (isUnit(f.kind)) return false
-    const range = defFor(state, f).attack?.range
+    const range = statsOf(state, f).attack?.range
     return range !== undefined && footprintDist(f, at.x, at.y) < range + 3
   })
 
@@ -97,7 +101,7 @@ const dist2 = (a: Vec, b: Vec): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 
 /** Najde místo pro budovu co nejblíž bodu. `reach` je nejdál, kam smí. */
 export function findSite(v: View, kind: BuildingKind, near: Vec, reach: number, byResource = false): Vec | null {
-  const map = groundOf(v.state.map, v.me) // ať nezastaví ani vlastní bránu
+  const map = terrain(v) // ať nezastaví ani vlastní bránu
   const { radius } = BUILDINGS[kind]
   const field = homeField(v)
   const [nx, ny] = [Math.round(near.x), Math.round(near.y)]

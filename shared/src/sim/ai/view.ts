@@ -2,10 +2,12 @@ import { SIM_HZ } from '../../constants'
 import { UNITS } from '../../data/units'
 import { Difficulty } from '../../match'
 import { allied, hostile } from '../diplomacy'
+import { knownTo } from '../sight'
 import { Entity, GameState, Player, UnitKind, Vec, isAnimal, isUnit, isWorker } from '../state'
 import type { Command } from '../step'
 import { BotMemory, memoryOf } from './memory'
 import { Profile, Temper, profileOf } from './profile'
+import { lastSeen } from './recall'
 import { isCenter, isFighter } from './roles'
 
 /** Co má počítač při jednom rozhodnutí před sebou. */
@@ -16,13 +18,15 @@ export interface View {
   profile: Profile
   mem: BotMemory
   send: (cmd: Command) => void
-  workers: Entity[] // bez těch, kdo šli do posledního útoku
+  workers: Entity[] // bez zvěda a těch, kdo šli do posledního útoku
   army: Entity[]
   built: Entity[]
   sites: Entity[]
   centers: Entity[] // hotové
   home: Vec
-  foes: Entity[]
+  seen: readonly Entity[] // všechno, o čem ví. Nic cizího se odjinud nebere
+  foes: Entity[] // kdo je vidět a budovy, které si pamatuje
+  recalled: Entity[] // nepřátelé, kteří před chvílí zmizeli z očí
   friends: Entity[] // hotové budovy spojenců
   known: Map<string, unknown> // co už se při tomhle rozhodnutí spočítalo, viz once()
 }
@@ -40,20 +44,15 @@ export const seconds = (state: GameState): number => state.tick / SIM_HZ
 /** Je hráč `b` živý nepřítel hráče `a`? Jediné místo, kde se o tom soupeř rozhoduje. */
 export const isFoe = (state: GameState, a: number, b: number): boolean => b >= 0 && !state.players[b].out && hostile(state, a, b)
 
-/**
- * Všechno, co počítač ví o nepřátelích. Zatím vidí celou mapu. Až přijde mlha války,
- * stačí tady vracet jen to, co vidí nebo si pamatuje.
- */
-export function knownFoes(state: GameState, me: number): Entity[] {
-  return state.entities.filter((e) => e.hp > 0 && !isAnimal(e.kind) && isFoe(state, me, e.owner))
-}
-
 export function look(state: GameState, me: number, level: Difficulty, send: (cmd: Command) => void, temper: Temper = 'balanced'): View {
-  const mine = state.entities.filter((e) => e.owner === me && e.hp > 0)
+  const seen = knownTo(state, me)
+  const mine = seen.filter((e) => e.owner === me && e.hp > 0)
   const built = mine.filter((e) => !isUnit(e.kind) && e.buildLeft <= 0)
   const centers = built.filter((e) => isCenter(e.kind))
   const mem = memoryOf(state, me)
   const away = new Set(mem.waves.flatMap((w) => w.ids))
+  if (mem.scout) away.add(mem.scout.id)
+  const foes = seen.filter((e) => e.hp > 0 && !isAnimal(e.kind) && isFoe(state, me, e.owner))
   const { x, y } = centers[0] ?? built[0] ?? mine[0] ?? state.map.starts[me]
   return {
     state,
@@ -68,8 +67,10 @@ export function look(state: GameState, me: number, level: Difficulty, send: (cmd
     sites: mine.filter((e) => !isUnit(e.kind) && e.buildLeft > 0),
     centers,
     home: { x, y },
-    foes: knownFoes(state, me),
-    friends: state.entities.filter((e) => e.owner >= 0 && e.owner !== me && !isUnit(e.kind) && e.hp > 0 && e.buildLeft <= 0 && allied(state, me, e.owner)),
+    seen,
+    foes,
+    recalled: lastSeen(state, me, mem, foes),
+    friends: seen.filter((e) => e.owner >= 0 && e.owner !== me && !isUnit(e.kind) && e.hp > 0 && e.buildLeft <= 0 && allied(state, me, e.owner)),
     known: new Map(),
   }
 }

@@ -10,6 +10,7 @@ export interface Profile {
   producers: number // nejvýš kolik budov cvičí vojáky
   armyAt: number // při kolika vesničanech začne cvičit vojáky
   armyShare: number // kolik vojáků chce na jednoho vesničana, než vesničany dokončí
+  scoutAt: number // s, kdy začne hledat nepřátele
   firstAttack: number // s
   waveGap: number // s mezi vlnami
   wave: { first: number; growth: number; max: number } // počty vojáků
@@ -35,6 +36,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     producers: 1,
     armyAt: 10,
     armyShare: 0.5,
+    scoutAt: 240,
     firstAttack: 480,
     waveGap: 120,
     wave: { first: 6, growth: 5, max: 18 },
@@ -58,6 +60,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     producers: 3,
     armyAt: 12,
     armyShare: 0.7,
+    scoutAt: 120,
     firstAttack: 300,
     waveGap: 75,
     wave: { first: 10, growth: 4, max: 30 },
@@ -81,6 +84,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     producers: 6,
     armyAt: 14,
     armyShare: 0.6,
+    scoutAt: 75,
     firstAttack: 240,
     waveGap: 30,
     wave: { first: 14, growth: 3, max: 40 },

@@ -6,6 +6,7 @@ import { defend, guards, help, launch, leadWaves, muster, threats } from './ai/a
 import { assignWorkers } from './ai/economy'
 import { wishes } from './ai/plan'
 import { barter, spend, tendBuildings } from './ai/production'
+import { scout } from './ai/scout'
 import { shelter } from './ai/shelter'
 import { protectWorkers } from './ai/villagers'
 import { PROFILES, temperOf } from './ai/profile'
@@ -31,6 +32,7 @@ export function runBots(state: GameState, settings: MatchSettings, send: (cmd: C
 
 function fight(v: View): void {
   const foes = threats(v)
+  scout(v)
   shelter(v)
   protectWorkers(v, foes)
   defend(v, foes)

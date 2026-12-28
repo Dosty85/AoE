@@ -1,9 +1,9 @@
 import { ResourceKind, tileAt } from '../../types'
-import { groundOf } from '../pathfinding'
 import { Entity, isDropoff, isUnit } from '../state'
-import { buildingDef, defFor, economyOf, unitDef } from '../stats'
+import { buildingDef, economyOf, unitDef } from '../stats'
 import { Source, Survey } from './memory'
-import { FAR, covered, walkField } from './ground'
+import { FAR, covered, terrain, walkField } from './ground'
+import { guess, statsOf } from './recall'
 import { WORKERS } from './roles'
 import { View, once } from './view'
 
@@ -31,14 +31,15 @@ function surveyOf(v: View, kind: ResourceKind): Survey {
 
 /** Dostupné dlaždice suroviny od nejbližší ke skladu, bez těch na dostřel nepřátelské budovy. */
 export const sources = (v: View, kind: ResourceKind): Source[] =>
-  once(v, `sources ${kind}`, () => surveyOf(v, kind).near.filter((s) => tileAt(v.state.map, s.gx, s.gy)?.resource === kind))
+  once(v, `sources ${kind}`, () => surveyOf(v, kind).near.filter((s) => tileAt(terrain(v), s.gx, s.gy)?.resource === kind))
 
-/** Kolik suroviny je na mapě tam, kam se dá chodit. Dřevo se dá na polích proměnit v jídlo. */
+/** Kolik suroviny je asi na mapě tam, kam se dá chodit. Dřevo se dá na polích proměnit v jídlo. */
 function onMap(v: View, kind: ResourceKind): number {
-  const lying = surveyOf(v, kind).total
+  const more = once(v, 'guess', () => guess(v.state, v.me))
+  const lying = surveyOf(v, kind).total * more
   if (kind !== 'food') return lying
   const seed = buildingDef(v.player, 'farm').cost.wood ?? 1
-  return lying + ((surveyOf(v, 'wood').total * FIELDS) / seed) * economyOf(v.player).farmFood
+  return lying + ((surveyOf(v, 'wood').total * more * FIELDS) / seed) * economyOf(v.player).farmFood
 }
 
 /** Kolik suroviny je v zásobě a na mapě. */
@@ -50,10 +51,10 @@ export const share = (v: View, kind: ResourceKind): number =>
 
 /** Projde mapu od skladů ven, takže ložiska najde rovnou seřazená podle vzdálenosti. */
 function survey(v: View, kind: ResourceKind, drops: readonly Entity[], into: Survey): void {
-  const { map } = v.state
+  const map = terrain(v)
   const { size, tiles } = map
-  const { field, order } = walkField(groundOf(map, v.me), drops)
-  const guns = v.foes.filter((f) => !isUnit(f.kind) && defFor(v.state, f).attack)
+  const { field, order } = walkField(map, drops)
+  const guns = v.foes.filter((f) => !isUnit(f.kind) && statsOf(v.state, f).attack)
   const seen = new Uint8Array(size * size)
   for (const at of order) {
     const cx = at % size
@@ -87,7 +88,7 @@ export function haul(v: View, kind: ResourceKind, amount: number): number {
   let left = amount
   let cost = 0
   for (const s of sources(v, kind)) {
-    const part = Math.min(left, tileAt(v.state.map, s.gx, s.gy)!.amount)
+    const part = Math.min(left, tileAt(terrain(v), s.gx, s.gy)!.amount)
     cost += part * Math.min(NOTHING, s.cost)
     left -= part
     if (left <= 0) break

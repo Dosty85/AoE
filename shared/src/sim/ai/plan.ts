@@ -7,7 +7,7 @@ import { Entity, Vec, footprintDist, isDropoff, popCap, popUsed } from '../state
 import { buildingDef, defFor } from '../stats'
 import { choice, fighterOf, nowDef } from './choice'
 import { field } from './farming'
-import { FAR, findSite, homeField, unsafe } from './ground'
+import { FAR, findSite, homeField, terrain, unsafe } from './ground'
 import { advance, improve } from './progress'
 import { CENTERS, FIGHTERS, HOUSES, RAMS, RESOURCES, WORKERS, campsFor, isCenter, total } from './roles'
 import { haul, reachOf, scarce, share, sources, yieldAt } from './sources'
@@ -75,7 +75,7 @@ function camp(v: View, kind: ResourceKind): Wish | null {
 
 /** Nejbohatší ložisko, které je z domova po ruce. */
 function campSite(v: View, building: BuildingKind, kind: ResourceKind, now: number): Vec | null {
-  const { map } = v.state
+  const map = terrain(v)
   const field = homeField(v)
   const drops = v.built.filter((b) => isDropoff(b.kind, kind))
   const rivals = [...v.foes, ...v.friends].filter((f) => isCenter(f.kind))

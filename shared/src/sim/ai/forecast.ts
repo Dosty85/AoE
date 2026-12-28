@@ -2,7 +2,7 @@ import { BUILDINGS } from '../../data/buildings'
 import { Attack, EntityDef } from '../../data/defs'
 import { damageTo } from '../combat'
 import { Entity, GameState, isUnit } from '../state'
-import { defFor } from '../stats'
+import { statsOf } from './recall'
 import { isRam } from './roles'
 
 interface Group {
@@ -22,7 +22,7 @@ function groups(state: GameState, side: readonly Entity[]): Group[] {
     const key = `${e.owner} ${e.kind}`
     const g = out.get(key)
     if (g) g.hp += e.hp
-    else out.set(key, { sample: e, def: defFor(state, e), shots: isUnit(e.kind) ? 1 : Math.min(BUILDINGS[e.kind].maxArrows, BUILDINGS[e.kind].arrows + e.garrison.length), hp: e.hp, each: e.maxHp })
+    else out.set(key, { sample: e, def: statsOf(state, e), shots: isUnit(e.kind) ? 1 : Math.min(BUILDINGS[e.kind].maxArrows, BUILDINGS[e.kind].arrows + e.garrison.length), hp: e.hp, each: e.maxHp })
   }
   return [...out.values()]
 }
