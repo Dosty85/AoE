@@ -4,8 +4,10 @@ import { Entity, EntityKind, BuildingKind, entityById, isUnit, popCap, popUsed }
 import { buildBlock, trainBlock } from '@shared/sim/availability'
 import { ArtPiece, ArtSet } from '../render/art'
 import { panDirection } from '../render/camera'
+import { OrderMarks } from '../render/orderMarks'
 import { Scene } from '../render/scene'
 import { tileToWorld, worldToTile, depth } from '../render/iso'
+import { Hover, Order, resolveOrder } from '../input/orders'
 import { PickTarget, pickInRect, pickTarget } from '../input/picking'
 import { Placement, canBuildAt } from '../input/placement'
 import { Hud, HudContext } from '../ui/hud'
@@ -15,6 +17,7 @@ import { SimDriver } from './driver'
 
 /** O kolik px obrazovky smí klik minout jednotku. */
 const CLICK_SLACK = 10
+const MARK_COLOR = { move: 0x4cff5a, gather: 0xffd24a, attack: 0xff4433, none: 0xffffff }
 const PAN_SPEED = 700 // px obrazovky za sekundu
 
 export class GameView {
@@ -33,6 +36,8 @@ export class GameView {
   private selG = new Graphics()
   private boxG = new Graphics()
   private hpG = new Graphics()
+  private markG = new Graphics()
+  private marks = new OrderMarks()
 
   private keys = new Set<string>()
   private pointer = { x: -1, y: -1 }
@@ -55,7 +60,7 @@ export class GameView {
       barracks: art.barracks,
     }
     scene.decals.addChild(this.selG)
-    scene.overlay.addChild(this.hpG)
+    scene.overlay.addChild(this.markG, this.hpG)
     scene.ui.addChild(this.boxG)
     this.hud = new Hud({
       trainVillager: () => this.train('townCenter', 'villager'),
@@ -248,6 +253,7 @@ export class GameView {
     if (!this.centered) this.tryCenter()
     this.handleCameraPan(dt)
     this.drawSelectionMarkers()
+    this.drawOrderMarks(dt)
     this.drawHealthBars()
     this.updateHud()
     if (this.placement.kind) this.updateGhost()
@@ -535,38 +541,41 @@ export class GameView {
     return this.entityAt(p, (e) => e.owner !== this.me && e.owner >= 0)
   }
 
-  private selectedUnitIds(): number[] {
+  private selectedUnits(): Entity[] {
     return [...this.selected]
       .map((id) => entityById(this.driver.state, id))
       .filter((e): e is Entity => !!e && isUnit(e.kind))
-      .map((e) => e.id)
+  }
+
+  /** Příkaz, který by vydal pravý klik v bodě p. */
+  private orderAt(p: { x: number; y: number }): { order: Order; hover: Hover } {
+    const w = this.toWorld(p)
+    const hover: Hover = { enemy: this.pickEnemyAt(p), resource: this.resourceAt(p), ground: worldToTile(w.x, w.y) }
+    return { order: resolveOrder(this.map, this.selectedUnits(), hover), hover }
   }
 
   private issueRightClick(p: { x: number; y: number }): void {
-    if (!this.selected.size) return
-    const units = this.selectedUnitIds()
+    const { order, hover } = this.orderAt(p)
+    if (!order.command) return
+    this.driver.command(order.command)
+    this.markOrder(order, hover, this.toWorld(p))
+  }
 
-    const enemy = this.pickEnemyAt(p)
-    if (enemy && units.length) {
-      this.driver.command({ type: 'attack', ids: units, targetId: enemy.id })
-      return
+  private markOrder({ kind, command }: Order, { enemy }: Hover, click: { x: number; y: number }): void {
+    if (kind === 'attack' && enemy) {
+      this.marks.add({ ...this.worldOf(enemy), rx: isUnit(enemy.kind) ? 30 : 50 + enemy.radius * 60, kind })
+    } else if (command?.type === 'gather') {
+      this.marks.add({ ...tileToWorld(command.gx, command.gy), rx: 40, kind })
+    } else {
+      this.marks.add({ ...click, rx: 22, kind })
     }
+  }
 
-    const w = this.toWorld(p)
-    const ground = worldToTile(w.x, w.y)
-    // zdroj trefený přes sprite platí jen pro vesničany, vojáci jdou na zem pod kurzorem
-    const hasVillager = [...this.selected].some((id) => entityById(this.driver.state, id)?.kind === 'villager')
-    const t = (hasVillager && this.resourceAt(p)) || ground
-    const tile = tileAt(this.map, t.gx, t.gy)
-    const villagers = [...this.selected]
-      .map((id) => entityById(this.driver.state, id))
-      .filter((e): e is Entity => e?.kind === 'villager')
-      .map((e) => e.id)
-
-    if (tile?.resource && tile.amount > 0 && villagers.length) {
-      this.driver.command({ type: 'gather', ids: villagers, gx: t.gx, gy: t.gy })
-    } else if (units.length) {
-      this.driver.command({ type: 'move', ids: units, tx: t.gx, ty: t.gy })
+  private drawOrderMarks(dt: number): void {
+    this.marks.tick(dt)
+    this.markG.clear()
+    for (const m of this.marks.visible()) {
+      this.markG.ellipse(m.x, m.y, m.rx, m.rx / 2).stroke({ width: 3, color: MARK_COLOR[m.kind], alpha: m.alpha })
     }
   }
 }
