@@ -6,9 +6,13 @@ import { BUILDING_RADIUS } from '@shared/constants'
 import { ArtPiece, ArtSet } from '../render/art'
 import { Scene } from '../render/scene'
 import { tileToWorld, worldToTile, depth } from '../render/iso'
+import { PickTarget, pickInRect, pickTarget } from '../input/picking'
 import { Hud, HudContext } from '../ui/hud'
 import { Minimap } from '../ui/minimap'
 import { SimDriver } from './driver'
+
+/** O kolik px obrazovky smí klik minout jednotku. */
+const CLICK_SLACK = 10
 
 export class GameView {
   private sprites = new Map<number, Sprite>()
@@ -95,8 +99,7 @@ export class GameView {
         const w = tileToWorld(gx, gy)
         s.position.set(w.x, w.y)
         this.scene.ground.addChild(s)
-        const deco =
-          t.resource === 'wood' ? this.art.tree : t.resource === 'gold' ? this.art.gold : t.resource === 'food' ? this.art.berry : null
+        const deco = this.decorArt(idx)
         if (deco) {
           const d = this.makeSprite(deco)
           d.position.set(w.x, w.y)
@@ -106,6 +109,11 @@ export class GameView {
         }
       }
     }
+  }
+
+  private decorArt(idx: number): ArtPiece | null {
+    const r = this.map.tiles[idx].resource
+    return r === 'wood' ? this.art.tree : r === 'gold' ? this.art.gold : r === 'food' ? this.art.berry : null
   }
 
   private removeDepletedDecor(): boolean {
@@ -363,9 +371,8 @@ export class GameView {
   }
 
   private hoverTile(): { gx: number; gy: number } {
-    const wx = (this.pointer.x - this.scene.world.x) / this.scene.world.scale.x
-    const wy = (this.pointer.y - this.scene.world.y) / this.scene.world.scale.y
-    return worldToTile(wx, wy)
+    const w = this.toWorld(this.pointer)
+    return worldToTile(w.x, w.y)
   }
 
   private updateGhost(): void {
@@ -384,12 +391,39 @@ export class GameView {
     return { x: clientX - r.left, y: clientY - r.top }
   }
 
-  private entityCanvasPos(e: Entity): { x: number; y: number } {
-    const w = this.worldOf(e)
-    return {
-      x: w.x * this.scene.world.scale.x + this.scene.world.x,
-      y: w.y * this.scene.world.scale.y + this.scene.world.y,
+  private toWorld(p: { x: number; y: number }): { x: number; y: number } {
+    const w = this.scene.world
+    return { x: (p.x - w.x) / w.scale.x, y: (p.y - w.y) / w.scale.y }
+  }
+
+  /** Entity tak, jak jsou právě nakreslené, pro trefování myší. */
+  private pickTargets(keep: (e: Entity) => boolean): PickTarget[] {
+    const out: PickTarget[] = []
+    for (const e of this.driver.state.entities) {
+      const s = this.sprites.get(e.id)
+      const mask = this.artByKind[e.kind].mask
+      if (!s || !mask || !keep(e)) continue
+      out.push({ id: e.id, x: s.x, y: s.y, order: s.zIndex, unit: isUnit(e.kind), radius: e.radius, mask })
     }
+    return out
+  }
+
+  private entityAt(p: { x: number; y: number }, keep: (e: Entity) => boolean): Entity | null {
+    const w = this.toWorld(p)
+    const id = pickTarget(this.pickTargets(keep), w.x, w.y, CLICK_SLACK / this.scene.world.scale.x)
+    return id === null ? null : (entityById(this.driver.state, id) ?? null)
+  }
+
+  /** Dlaždice zdroje, na jehož sprite ukazuje bod (koruna stromu přesahuje na dlaždice za ním). */
+  private resourceAt(p: { x: number; y: number }): { gx: number; gy: number } | null {
+    const w = this.toWorld(p)
+    const targets: PickTarget[] = []
+    for (const [idx, s] of this.decor) {
+      const mask = this.decorArt(idx)?.mask
+      if (mask) targets.push({ id: idx, x: s.x, y: s.y, order: s.zIndex, unit: false, radius: 0, mask })
+    }
+    const idx = pickTarget(targets, w.x, w.y, 0)
+    return idx === null ? null : { gx: idx % this.map.size, gy: Math.floor(idx / this.map.size) }
   }
 
   private setupInput(): void {
@@ -458,52 +492,20 @@ export class GameView {
       .stroke({ width: 1.5, color: 0x4cff5a, alpha: 0.8 })
   }
 
-  private ownUnits(): Entity[] {
-    return this.driver.state.entities.filter((e) => e.owner === this.me && isUnit(e.kind))
-  }
-
   private clickSelect(p: { x: number; y: number }, additive: boolean): void {
-    let best: Entity | null = null
-    let bestD = 34
-    for (const e of this.driver.state.entities) {
-      if (e.owner !== this.me) continue
-      const c = this.entityCanvasPos(e)
-      const d = Math.hypot(c.x - p.x, c.y - p.y - (isUnit(e.kind) ? 14 : 24))
-      if (d < bestD) {
-        bestD = d
-        best = e
-      }
-    }
+    const hit = this.entityAt(p, (e) => e.owner === this.me)
     if (!additive) this.selected.clear()
-    if (best) this.selected.add(best.id)
+    if (hit) this.selected.add(hit.id)
   }
 
   private boxSelect(a: { x: number; y: number }, b: { x: number; y: number }, additive: boolean): void {
-    const x0 = Math.min(a.x, b.x)
-    const x1 = Math.max(a.x, b.x)
-    const y0 = Math.min(a.y, b.y)
-    const y1 = Math.max(a.y, b.y)
     if (!additive) this.selected.clear()
-    for (const e of this.ownUnits()) {
-      const c = this.entityCanvasPos(e)
-      const cy = c.y - 14
-      if (c.x >= x0 && c.x <= x1 && cy >= y0 && cy <= y1) this.selected.add(e.id)
-    }
+    const own = this.pickTargets((e) => e.owner === this.me)
+    for (const id of pickInRect(own, this.toWorld(a), this.toWorld(b))) this.selected.add(id)
   }
 
   private pickEnemyAt(p: { x: number; y: number }): Entity | null {
-    let best: Entity | null = null
-    let bd = 34
-    for (const e of this.driver.state.entities) {
-      if (e.owner === this.me || e.owner < 0) continue
-      const c = this.entityCanvasPos(e)
-      const d = Math.hypot(c.x - p.x, c.y - p.y - (isUnit(e.kind) ? 14 : 24))
-      if (d < bd) {
-        bd = d
-        best = e
-      }
-    }
-    return best
+    return this.entityAt(p, (e) => e.owner !== this.me && e.owner >= 0)
   }
 
   private selectedUnitIds(): number[] {
@@ -523,9 +525,11 @@ export class GameView {
       return
     }
 
-    const wx = (p.x - this.scene.world.x) / this.scene.world.scale.x
-    const wy = (p.y - this.scene.world.y) / this.scene.world.scale.y
-    const t = worldToTile(wx, wy)
+    const w = this.toWorld(p)
+    const ground = worldToTile(w.x, w.y)
+    // zdroj trefený přes sprite platí jen pro vesničany, vojáci jdou na zem pod kurzorem
+    const hasVillager = [...this.selected].some((id) => entityById(this.driver.state, id)?.kind === 'villager')
+    const t = (hasVillager && this.resourceAt(p)) || ground
     const tile = tileAt(this.map, t.gx, t.gy)
     const villagers = [...this.selected]
       .map((id) => entityById(this.driver.state, id))

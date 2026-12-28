@@ -1,0 +1,117 @@
+import { worldToGrid } from '../render/iso'
+
+/** Hrubá mřížka neprůhledných míst spritu, souřadnice ve world px vůči kotvě. */
+export interface HitMask {
+  cell: number // velikost buňky ve world px
+  cols: number
+  rows: number
+  left: number // levý horní roh vůči kotvě
+  top: number
+  solid: Uint8Array
+  bounds: { x0: number; y0: number; x1: number; y1: number } // obrys neprůhledné části
+}
+
+export interface Point {
+  x: number
+  y: number
+}
+
+export interface PickTarget extends Point {
+  id: number
+  // x, y = kotva ve world px (tam, kde je sprite opravdu nakreslený)
+  order: number // pořadí vykreslení, vyšší = blíž k divákovi
+  unit: boolean
+  radius: number // půdorys budovy v dlaždicích
+  mask: HitMask
+}
+
+const CELL = 8 // px textury na buňku
+const OPAQUE = 128
+
+export function maskFromAlpha(
+  alphaAt: (x: number, y: number) => number,
+  width: number,
+  height: number,
+  anchorX: number,
+  anchorY: number,
+  scale: number,
+): HitMask {
+  const cols = Math.ceil(width / CELL)
+  const rows = Math.ceil(height / CELL)
+  const solid = new Uint8Array(cols * rows)
+  const cell = CELL * scale
+  const left = -anchorX * width * scale
+  const top = -anchorY * height * scale
+  const bounds = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = Math.min(width - 1, c * CELL + CELL / 2)
+      const y = Math.min(height - 1, r * CELL + CELL / 2)
+      if (alphaAt(x, y) < OPAQUE) continue
+      solid[r * cols + c] = 1
+      bounds.x0 = Math.min(bounds.x0, left + c * cell)
+      bounds.y0 = Math.min(bounds.y0, top + r * cell)
+      bounds.x1 = Math.max(bounds.x1, left + (c + 1) * cell)
+      bounds.y1 = Math.max(bounds.y1, top + (r + 1) * cell)
+    }
+  }
+  return { cell, cols, rows, left, top, solid, bounds }
+}
+
+function maskHit(m: HitMask, dx: number, dy: number): boolean {
+  const c = Math.floor((dx - m.left) / m.cell)
+  const r = Math.floor((dy - m.top) / m.cell)
+  return c >= 0 && r >= 0 && c < m.cols && r < m.rows && m.solid[r * m.cols + c] === 1
+}
+
+function distToBounds(m: HitMask, dx: number, dy: number): number {
+  const b = m.bounds
+  return Math.hypot(Math.max(b.x0 - dx, 0, dx - b.x1), Math.max(b.y0 - dy, 0, dy - b.y1))
+}
+
+function inFootprint(t: PickTarget, wx: number, wy: number): boolean {
+  const g = worldToGrid(wx - t.x, wy - t.y)
+  return Math.max(Math.abs(g.gx), Math.abs(g.gy)) <= t.radius + 0.5
+}
+
+/**
+ * Co je pod bodem (world px). Přednost má to, co je nakreslené nejvíc vpředu.
+ * Když bod netrefí žádný sprite, zkusí jednotku do vzdálenosti `slack` a pak půdorys budovy.
+ */
+export function pickTarget(targets: PickTarget[], wx: number, wy: number, slack: number): number | null {
+  let hit: PickTarget | null = null
+  for (const t of targets) {
+    if ((!hit || t.order > hit.order) && maskHit(t.mask, wx - t.x, wy - t.y)) hit = t
+  }
+  if (hit) return hit.id
+
+  let near = slack
+  for (const t of targets) {
+    if (!t.unit) continue
+    const d = distToBounds(t.mask, wx - t.x, wy - t.y)
+    if (d <= near) {
+      near = d
+      hit = t
+    }
+  }
+  return (hit ?? targets.find((t) => !t.unit && inFootprint(t, wx, wy)))?.id ?? null
+}
+
+/** Jednotky v rámečku (world px). Počítá se vnitřní polovina těla, ne náhodný dotyk kraje. */
+export function pickInRect(targets: PickTarget[], a: Point, b: Point): number[] {
+  const x0 = Math.min(a.x, b.x)
+  const x1 = Math.max(a.x, b.x)
+  const y0 = Math.min(a.y, b.y)
+  const y1 = Math.max(a.y, b.y)
+  return targets
+    .filter((t) => {
+      if (!t.unit) return false
+      const m = t.mask.bounds
+      const insetX = (m.x1 - m.x0) / 4
+      const insetY = (m.y1 - m.y0) / 4
+      return (
+        t.x + m.x1 - insetX >= x0 && t.x + m.x0 + insetX <= x1 && t.y + m.y1 - insetY >= y0 && t.y + m.y0 + insetY <= y1
+      )
+    })
+    .map((t) => t.id)
+}

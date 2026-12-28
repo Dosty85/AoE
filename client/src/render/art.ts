@@ -1,5 +1,6 @@
 import { Graphics, Rectangle, Renderer, Texture } from 'pixi.js'
 import { TILE_W, TILE_H } from '@shared/constants'
+import { HitMask, maskFromAlpha } from '../input/picking'
 import { loadSprites } from './sprites'
 
 const HW = TILE_W / 2
@@ -12,6 +13,7 @@ export interface ArtPiece {
   scale?: number // měřítko zobrazení (renderované sprity); procedurální = 1
   anims?: Record<string, Texture[]> // animace (idle/walk) pro jednotky
   fps?: number
+  mask?: HitMask // kam se dá do spritu kliknout
 }
 
 // ---- barevné utility ----
@@ -259,6 +261,21 @@ export function buildArt(renderer: Renderer): ArtSet {
  * Když `client/public/sprites/` chybí, vrátí čistě procedurální `buildArt`.
  */
 export async function buildArtSet(renderer: Renderer): Promise<ArtSet> {
+  const set = await pickArtSet(renderer)
+  for (const k of CLICKABLE) set[k].mask = readMask(renderer, set[k])
+  return set
+}
+
+const CLICKABLE = ['tree', 'gold', 'berry', 'townCenter', 'house', 'barracks', 'villager', 'soldier'] as const
+
+function readMask(renderer: Renderer, a: ArtPiece): HitMask {
+  const { pixels, width, height } = renderer.extract.pixels(a.texture)
+  // procedurální textury mají vyšší rozlišení než svou zobrazovanou velikost
+  const scale = ((a.scale ?? 1) * a.texture.width) / width
+  return maskFromAlpha((x, y) => pixels[(y * width + x) * 4 + 3], width, height, a.anchorX, a.anchorY, scale)
+}
+
+async function pickArtSet(renderer: Renderer): Promise<ArtSet> {
   const proc = buildArt(renderer)
   const loaded = await loadSprites()
   if (!loaded) return proc
