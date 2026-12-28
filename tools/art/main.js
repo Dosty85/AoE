@@ -1,5 +1,6 @@
 import { KEY, RES, pack, shoot, trim } from './studio.js'
-import * as buildings from './buildings.js'
+import { foodBasket, goldPile, stonePile, woodPile } from './icons.js'
+import { BUILDINGS, STYLES, buildingsOf, frameBox, frameName, framesOf, spots } from './buildings/index.js'
 import { creatures } from './life.js'
 import { ANIMS, unit } from './units.js'
 import { BIOMES, GREEN, landscape, oak, stoneMine } from './nature.js'
@@ -23,24 +24,29 @@ const snap = (group, box, opt) => {
 }
 
 const LARGE = { x0: -230, x1: 380, y0: -350, y1: 130 }
-const SMALL = { x0: -110, x1: 170, y0: -190, y1: 70 }
 
-/** Budovy v barvě hráče: jméno → [model, výřez, dosah stínu]. Novou stačí přidat sem. */
-const BUILDINGS = {
-  house: [buildings.house, SMALL, 1.6],
-  barracks: [buildings.barracks, LARGE, 3.4],
-  townCenter: [buildings.townCenter, LARGE, 3.8],
+/** Budova v klíčové barvě i s místy, kde hoří a kouří se z ní. */
+function snapBuilding(id, civ, opts) {
+  const { build, overlay, fires, smoke } = BUILDINGS[id]
+  const g = build(KEY, civ, opts)
+  const { box, reach } = frameBox(g, { ground: !overlay })
+  const marks = { fires: spots(g, fires, opts), smoke: spots(g, smoke, opts) }
+  return { ...snap(g, box, { reach, ground: !overlay }), ...marks }
+}
+
+/** Místa z `snapBuilding` pro manifest: jméno snímku → [[x, y]] v px při zoomu 1 vůči kotvě. */
+const marked = (shots, names, what) => {
+  const found = names.filter((n) => shots[n][what]?.length)
+  return found.length ? { [what]: Object.fromEntries(found.map((n) => [n, shots[n][what]])) } : {}
 }
 
 /** Atlasy: jméno → [část, vlastnosti, funkce, která nafotí snímky]. Každý se renderuje ve vlastní stránce. */
 const ATLASES = {
+  // základní sada bez národů, kterou hra kreslí teď
   buildings: ['buildings', { team: true }, () => {
     const f = {}
-    for (const [kind, [model, box, reach]] of Object.entries(BUILDINGS)) f[kind] = snap(model(KEY), box, { reach })
-    ;[1, 3].forEach((size, i) => {
-      f[`site_${i}`] = snap(buildings.site(size), LARGE, { reach: 1 + size * 0.8 })
-      f[`rubble_${i}`] = snap(buildings.rubble(size), LARGE, { reach: 1 + size * 0.8 })
-    })
+    for (const id of ['house', 'barracks', 'townCenter', 'rubble_0', 'rubble_1']) f[id] = snapBuilding(id, 'britons')
+    for (const id of ['site_0', 'site_1']) f[id] = snapBuilding(id, 'britons', { stage: 1 })
     return f
   }],
   life: ['life', {}, () => {
@@ -53,6 +59,12 @@ for (const biome of BIOMES)
   ATLASES[`nature_${biome}`] = ['nature', { biome }, () => {
     const f = {}
     for (const [name, model, box, reach] of landscape(biome)) f[name] = snap(model, box, { reach })
+    return f
+  }]
+for (const civ of [undefined, ...Object.keys(STYLES)])
+  ATLASES[`nation_${civ ?? 'shared'}`] = ['nations', { team: true, civ }, () => {
+    const f = {}
+    for (const id of buildingsOf(civ)) for (const [name, opts] of framesOf(id)) f[frameName(name, civ)] = snapBuilding(id, civ ?? 'britons', opts)
     return f
   }]
 for (const kind of Object.keys(ANIMS))
@@ -70,7 +82,12 @@ for (const kind of Object.keys(ANIMS))
 window.renderAtlas = (name) => {
   const [, opt, frames] = ATLASES[name]
   const q = name.startsWith('nature') ? 0.84 : 0.9
-  return pack(frames(), 4096).map(({ atlas, frames }) => ({ data: url(atlas, q), size: [atlas.width, atlas.height], entry: { ...opt, resolution: opt.resolution ?? RES, frames } }))
+  const shots = frames()
+  return pack(shots, 4096).map(({ atlas, frames }) => {
+    const names = Object.keys(frames)
+    const entry = { ...opt, resolution: opt.resolution ?? RES, frames, ...marked(shots, names, 'fires'), ...marked(shots, names, 'smoke') }
+    return { data: url(atlas, q), size: [atlas.width, atlas.height], entry }
+  })
 }
 
 /** Povrchy krajiny. Co má společné s mírným pásem, na to jen odkáže. */
@@ -90,15 +107,15 @@ window.renderIcons = () => {
   }
   const sq = (cx, cy, r) => ({ x0: cx - r, x1: cx + r, y0: cy - r, y1: cy + r })
   return {
-    wood: icon(buildings.woodPile(), sq(0, -9, 32)),
-    food: icon(buildings.foodBasket(), sq(0, -9, 24)),
-    gold: icon(buildings.goldPile(), sq(0, -7, 22)),
-    stone: icon(buildings.stonePile(), sq(0, -10, 33)),
+    wood: icon(woodPile(), sq(0, -9, 32)),
+    food: icon(foodBasket(), sq(0, -9, 24)),
+    gold: icon(goldPile(), sq(0, -7, 22)),
+    stone: icon(stonePile(), sq(0, -10, 33)),
     pop: icon(unit('villager', BLUE, 'idle', 0, 0), sq(0, -54, 13), { ground: false }),
     villager: icon(unit('villager', BLUE, 'idle', 0, 0), sq(0, -45, 22), { ground: false }),
     soldier: icon(unit('soldier', BLUE, 'idle', 0, 0), sq(2, -45, 22), { ground: false }),
-    house: icon(buildings.house(BLUE), sq(4, -48, 80)),
-    barracks: icon(buildings.barracks(BLUE), sq(0, -45, 185), { reach: 3.4 }),
+    house: icon(BUILDINGS.house.build(BLUE, 'britons'), sq(4, -48, 80)),
+    barracks: icon(BUILDINGS.barracks.build(BLUE, 'britons'), sq(0, -45, 185), { reach: 3.4 }),
   }
 }
 
@@ -123,9 +140,9 @@ window.preview = () => {
   let x = 10
   const tile = { x0: -90, x1: 130, y0: -110, y1: 70 }
   const shots = [
-    snap(buildings.townCenter(BLUE), LARGE, { reach: 3.8 }),
-    snap(buildings.barracks(RED), LARGE, { reach: 3.4 }),
-    snap(buildings.house(BLUE), LARGE, { reach: 1.6 }),
+    snap(BUILDINGS.townCenter.build(BLUE, 'britons'), LARGE, { reach: 3.8 }),
+    snap(BUILDINGS.barracks.build(RED, 'britons'), LARGE, { reach: 3.4 }),
+    snap(BUILDINGS.house.build(BLUE, 'britons'), LARGE, { reach: 1.6 }),
     snap(oak(11, 0, { greens: GREEN }), { x0: -90, x1: 210, y0: -230, y1: 70 }, { reach: 2.4 }),
     snap(stoneMine(15), tile, { reach: 1 }),
     snap(unit('villager', BLUE, 'chop', 0.3, 7), tile, { reach: 1.1 }),
