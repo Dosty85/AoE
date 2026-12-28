@@ -13,6 +13,7 @@ export function describeBlock(b: Block): string {
   if (b.why === 'buildings') return `Do dalšího věku chybí budovy: ${b.left}`
   if (b.why === 'queued') return 'Už se zkoumá'
   if (b.why === 'noMarket') return 'Potřebuješ tržiště'
+  if (b.why === 'notAlly') return 'Suroviny jde poslat jen spojenci'
   if (b.why === 'done') return 'Hotovo'
   const { wood, food, gold, stone } = b.missing
   const parts = [wood && `${wood} dřeva`, food && `${food} jídla`, gold && `${gold} zlata`, stone && `${stone} kamene`].filter(Boolean)

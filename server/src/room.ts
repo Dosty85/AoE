@@ -17,7 +17,8 @@ import {
   startBlock,
   unseat,
 } from '@shared/lobby'
-import { ChatLine, RoomInfo, ServerMsg } from '@shared/protocol'
+import { allied, hostile } from '@shared/sim/diplomacy'
+import { Channel, ChatLine, RoomInfo, ServerMsg } from '@shared/protocol'
 import { Command } from '@shared/sim/step'
 import { SnapshotEncoder } from '@shared/snapshot'
 import { Match } from './match'
@@ -52,7 +53,7 @@ export class Room {
   private members: Member[] = []
   private match: Match | null = null
   private seats: number[] = [] // hráč v zápase -> místo v místnosti
-  private chat: ChatLine[] = []
+  private chat: { line: ChatLine; to: Member[] | null }[] = [] // null = všem
   private empty = 0
 
   constructor(code: string, seed = randomSeed()) {
@@ -101,7 +102,7 @@ export class Room {
   }
 
   private welcome(m: Member): void {
-    send(m.ws!, { t: 'joined', token: m.token, chat: this.chat })
+    send(m.ws!, { t: 'joined', token: m.token, chat: this.chat.filter(({ to }) => !to || to.includes(m)).map(({ line }) => line) })
     this.publish()
   }
 
@@ -158,12 +159,29 @@ export class Room {
     if (m.ws) send(m.ws, match.init(player))
   }
 
-  talk(ws: Socket, text: string): void {
+  /** Komu zpráva patří. Rozhoduje se tady, klient cizí zprávu nikdy nedostane. */
+  private audience(m: Member, channel: Channel): Member[] | null {
+    if (channel === 'all') return null
+    const state = this.match?.state
+    const me = this.seats.indexOf(m.slot)
+    const near = channel === 'allies' ? allied : hostile
+    const reads = (x: Member): boolean => {
+      const p = this.seats.indexOf(x.slot)
+      return p >= 0 && p !== me && !state!.players[p].out && near(state!, me, p)
+    }
+    // padlý píše jen všem, mohl by vidět víc než ostatní
+    const to = state && me >= 0 && !state.players[me].out ? this.members.filter(reads) : []
+    return to.length ? [m, ...to] : []
+  }
+
+  talk(ws: Socket, text: string, channel: Channel = 'all'): void {
     const m = this.memberOf(ws)
     const clean = cleanText(text, MAX_CHAT)
     if (!m || !clean) return
     const { name, color } = this.lobby.slots[m.slot]
-    this.post({ from: { name, color }, text: clean })
+    const to = this.audience(m, channel)
+    if (to && !to.length) return send(ws, { t: 'error', text: `Mezi ${channel === 'allies' ? 'spojenci' : 'soupeři'} není nikdo, kdo by si zprávu přečetl.` })
+    this.post({ from: { name, color }, text: clean, ...(channel !== 'all' && { channel }) }, to)
   }
 
   /** Ověřený příkaz do zápasu. Vlastnictví jednotek hlídá zápas. */
@@ -200,10 +218,10 @@ export class Room {
 
   /** Výsledek zůstane hráčům na obrazovce, místnost je hned připravená na další hru. */
   private finish({ state, settings }: Match): void {
-    const winner = state.winner === null ? null : settings.players[state.winner].name
+    const names = state.winners.map((p) => settings.players[p].name).join(', ')
     this.match = null
     afterMatch(this.lobby, randomSeed())
-    this.say(winner ? `Zápas skončil, vítěz: ${winner}.` : 'Zápas skončil bez vítěze.')
+    this.say(names ? `Zápas skončil, ${state.winners.length > 1 ? 'vítězové' : 'vítěz'}: ${names}.` : state.truce ? 'Zápas skončil smírem.' : 'Zápas skončil bez vítěze.')
     this.publish()
   }
 
@@ -219,9 +237,10 @@ export class Room {
     this.post({ from: null, text })
   }
 
-  private post(line: ChatLine): void {
-    this.chat = [...this.chat, line].slice(-CHAT_HISTORY)
-    this.all({ t: 'chat', line })
+  private post(line: ChatLine, to: Member[] | null = null): void {
+    this.chat = [...this.chat, { line, to }].slice(-CHAT_HISTORY)
+    if (!to) return this.all({ t: 'chat', line })
+    for (const { ws } of to) if (ws) send(ws, { t: 'chat', line })
   }
 
   private publish(): void {

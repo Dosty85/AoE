@@ -1,9 +1,11 @@
 import { Entity, GameState, entityById } from '@shared/sim/state'
 import { ViewAction, cameraKey, isViewAction, keyAction } from '../input/hotkeys'
+import { isLine } from '../input/placement'
 import { Hover, Order } from '../input/orders'
+import { panVelocity } from '../input/pan'
 import { Point, pickInRect } from '../input/picking'
 import { Click, boxSelection, clickSelection, isDoubleClick, sameKind } from '../input/selection'
-import { PanKey, panDirection } from '../render/camera'
+import { PanKey } from '../render/camera'
 import { Scene } from '../render/scene'
 import { settings } from '../settings'
 import { Cleanup } from './cleanup'
@@ -26,6 +28,8 @@ export interface ControlsCallbacks {
 export class Controls {
   /** Poslední poloha myši v pixelech canvasu, null když je mimo okno. */
   pointer: Point | null = null
+  /** Drží se Alt, pravý klik schovává do budov. */
+  hide = false
 
   private keys = new Set<PanKey>()
   private overUi = false
@@ -46,16 +50,20 @@ export class Controls {
     cleanup.listen(window, 'keyup', (e) => {
       const k = cameraKey(e.code, true)
       if (k) this.keys.delete(k)
+      this.hide = e.altKey
     })
     // po přepnutí okna už keyup ani pohyb myši nepřijde
     cleanup.listen(window, 'blur', () => {
       this.keys.clear()
+      this.hide = false
+      this.commander.placement.from = null
       this.pointer = null
       this.boxStart = null
     })
     // na okně, ne na canvasu: okraj obrazovky musí fungovat i přes HUD
     cleanup.listen(window, 'pointermove', (e) => {
       this.pointer = this.canvasPos(e)
+      this.hide = e.altKey
       this.overUi = e.target !== canvas
     })
     cleanup.listen(document.documentElement, 'pointerleave', () => (this.pointer = null))
@@ -75,9 +83,8 @@ export class Controls {
 
   moveCamera(dt: number): void {
     const { width, height } = this.scene.app.screen
-    const dir = panDirection(this.keys, this.pointer, width, height, this.overUi)
-    const speed = PAN_SPEED * settings.get().cameraSpeed * dt
-    if (dir.x || dir.y) this.scene.moveCamera(-dir.x * speed, -dir.y * speed)
+    const v = panVelocity(this.keys, this.pointer, width, height, this.overUi, settings.get())
+    if (v.x || v.y) this.scene.moveCamera(-v.x * PAN_SPEED * dt, -v.y * PAN_SPEED * dt)
   }
 
   private canvasPos(e: PointerEvent): Point {
@@ -86,6 +93,7 @@ export class Controls {
   }
 
   private keyDown(e: KeyboardEvent): void {
+    this.hide = e.altKey
     if (this.cb.modalOpen()) {
       if (e.code === 'Escape') this.cb.closeModal()
       return
@@ -109,23 +117,30 @@ export class Controls {
     this.pointer = p
     if (e.button === 0) {
       if (this.commander.placement.kind) {
-        const { gx, gy } = this.picker.tileAt(p)
-        this.commander.place(gx, gy, e.shiftKey)
-      } else if (this.commander.attackMoving) this.order(p)
+        const at = this.picker.tileAt(p)
+        // zeď se dotáhne a postaví až po puštění tlačítka
+        if (isLine(this.commander.placement.kind)) this.commander.placement.from = at
+        else this.commander.place(at.gx, at.gy, e.shiftKey)
+      } else if (this.commander.aim) this.order(p, false)
       else this.boxStart = p
     } else if (e.button === 2) {
       if (this.commander.aiming) this.commander.stopAiming()
-      else this.order(p)
+      else this.order(p, e.altKey)
     }
   }
 
-  private order(p: Point): void {
+  private order(p: Point, hide: boolean): void {
     const hover = this.picker.hoverAt(p)
-    this.cb.ordered(this.commander.issue(hover), hover, this.picker.toWorld(p))
+    this.cb.ordered(this.commander.issue(hover, hide), hover, this.picker.toWorld(p))
   }
 
   private pointerUp(e: PointerEvent): void {
-    if (e.button !== 0 || !this.boxStart) return
+    if (e.button !== 0) return
+    if (this.commander.placement.from) {
+      const { gx, gy } = this.picker.tileAt(this.canvasPos(e))
+      return this.commander.place(gx, gy, e.shiftKey)
+    }
+    if (!this.boxStart) return
     const a = this.boxStart
     const b = this.canvasPos(e)
     this.boxStart = null

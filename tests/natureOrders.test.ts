@@ -8,7 +8,7 @@ function scene() {
   const s = emptyGame(30)
   flood(s.map, 10, 0, 29, 29)
   const hover = (gx: number, gy: number, over: Partial<Hover> = {}): Hover => ({ enemy: null, own: null, resource: null, ground: { gx, gy }, ...over })
-  const order = (who: Entity[], h: Hover) => resolveOrder(s.map, who, h)
+  const order = (who: Entity[], h: Hover) => resolveOrder(s, who, h)
   return { s, hover, order }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterMatch, applyAction, cleanText, LobbyState, matchSettings, newLobby, seat, startBlock, unseat } from '@shared/lobby'
+import { afterMatch, applyAction, cleanText, LobbyState, matchSettings, newLobby, seat, sidesNote, startBlock, unseat } from '@shared/lobby'
 
 const room = (...names: string[]): LobbyState => {
   const l = newLobby('ABCDE', 7)
@@ -124,5 +124,81 @@ describe('text od hráče', () => {
     expect(cleanText('  a\n\tb\u202e  c\u0000 ', 20)).toBe('a b c')
     expect(cleanText('😀'.repeat(30), 20)).toBe('😀'.repeat(20))
     expect(cleanText('\u200b \u200b', 20)).toBe('')
+  })
+})
+
+describe('kdo s kým', () => {
+  const four = (): LobbyState => {
+    const l = room('Eva', 'Petr', 'Jana', 'Ota')
+    l.slots.forEach((s) => (s.ready = true))
+    return l
+  }
+
+  it('každý sám se do nastavení zápasu nepíše, ať je stejné jako dřív', () => {
+    expect(Object.keys(matchSettings(four()))).toEqual(['seed', 'mapType', 'size', 'players'])
+  })
+
+  it('2 na 2 předvyplní dvojice a vyžaduje přesně dva a dva', () => {
+    const l = four()
+    applyAction(l, 0, { t: 'map', mode: 'duos' })
+    expect(matchSettings(l).teams).toEqual([1, 1, 2, 2])
+    expect(l.slots.map((s) => s.ready)).toEqual([false, false, false, false])
+    l.slots.forEach((s) => (s.ready = true))
+    expect(startBlock(l)).toBe(null)
+    applyAction(l, 1, { t: 'me', team: 2 })
+    l.slots.forEach((s) => (s.ready = true))
+    expect(startBlock(l)).toBe('Pro 2 na 2 jsou potřeba dvě dvojice.')
+    expect(applyAction(l, 1, { t: 'me', team: null })).toBe(false)
+  })
+
+  it('kdo přijde do rozdělené místnosti, doplní dvojice', () => {
+    const l = room('Eva')
+    applyAction(l, 0, { t: 'map', mode: 'duos' })
+    seat(l, { name: 'Petr' })
+    seat(l, { name: 'Jana' })
+    applyAction(l, 0, { t: 'slot', index: 3, type: 'bot' })
+    expect(matchSettings(l).teams).toEqual([1, 1, 2, 2])
+  })
+
+  it('lidé proti počítačům se rozdělí sami', () => {
+    const l = room('Eva', 'Petr')
+    applyAction(l, 0, { t: 'map', mode: 'bots' })
+    l.slots[1].ready = true
+    expect(startBlock(l)).toBe('Chybí počítač, proti kterému budete hrát.')
+    applyAction(l, 0, { t: 'slot', index: 2, type: 'bot' })
+    l.slots[1].ready = true
+    expect([startBlock(l), matchSettings(l).teams]).toEqual([null, [1, 1, 2]])
+    expect(sidesNote(l)).toBe('Strany nejsou vyrovnané: 2 proti 1.')
+  })
+
+  it('všichni v jednom týmu hrát nemůžou', () => {
+    const l = room('Eva', 'Petr')
+    applyAction(l, 0, { t: 'map', mode: 'teams' })
+    l.slots[1].ready = true
+    expect(startBlock(l)).toBe('Všichni jsou ve stejném týmu. Někdo musí být soupeř.')
+    applyAction(l, 1, { t: 'me', team: null })
+    l.slots[1].ready = true
+    expect([startBlock(l), matchSettings(l).teams]).toEqual([null, [1, null]])
+  })
+
+  it('volná diplomacie chce tři hráče a nese pravidlo vítězství', () => {
+    const l = room('Eva', 'Petr')
+    applyAction(l, 0, { t: 'map', mode: 'free', victory: 'single' })
+    l.slots[1].ready = true
+    expect(startBlock(l)).toBe('Volná diplomacie potřebuje aspoň tři hráče.')
+    seat(l, { name: 'Jana' })
+    l.slots.forEach((s) => (s.ready = true))
+    expect(startBlock(l)).toBe(null)
+    expect(matchSettings(l)).toMatchObject({ diplomacy: 'free', victory: 'single', teams: [null, null, null] })
+  })
+
+  it('tým si mění každý sám, zakladatel ještě počítačům, režim jen zakladatel', () => {
+    const l = room('Eva', 'Petr')
+    expect(applyAction(l, 1, { t: 'map', mode: 'teams' })).toBe(false)
+    expect(applyAction(l, 1, { t: 'me', team: 2 })).toBe(false) // každý sám nemá týmy
+    applyAction(l, 0, { t: 'map', mode: 'teams' })
+    applyAction(l, 0, { t: 'slot', index: 2, type: 'bot', team: 2 })
+    expect(l.slots[2].team).toBe(2)
+    expect(applyAction(l, 1, { t: 'slot', index: 2, type: 'bot', team: 1 })).toBe(false)
   })
 })

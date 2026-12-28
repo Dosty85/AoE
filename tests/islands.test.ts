@@ -65,6 +65,6 @@ describe('Ostrovy', () => {
     for (const e of s.entities) if (isUnit(e.kind)) expect(tileAt(s.map, Math.round(e.x), Math.round(e.y))!.terrain === 'water').toBe(afloat(e.kind))
     applyCommand(s, { type: 'attack', ids: army.map((e) => e.id), targetId: foe.id })
     run(s, 60)
-    expect([s.over, s.winner]).toEqual([true, 0])
+    expect([s.over, s.winners]).toEqual([true, [0]])
   })
 })

@@ -1,6 +1,7 @@
 import { SIM_DT } from '@shared/constants'
 import { defaultSettings, MatchSettings } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
+import { answerOffers } from '@shared/sim/botDiplomacy'
 import { createState, GameState } from '@shared/sim/state'
 import { applyCommand, Command, step } from '@shared/sim/step'
 import { ClientMsg, ServerMsg } from '@shared/protocol'
@@ -43,6 +44,7 @@ export class LocalDriver implements SimDriver {
     this.pending = Math.min(this.pending + dt, MAX_CATCH_UP)
     while (this.pending >= SIM_DT - 1e-9) {
       runBots(this.state, this.settings)
+      answerOffers(this.state, this.settings)
       step(this.state, SIM_DT)
       this.pending -= SIM_DT
     }

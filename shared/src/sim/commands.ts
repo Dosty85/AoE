@@ -3,12 +3,13 @@ import { BUILDING_RADIUS, Cost } from '../constants'
 import { BUILDINGS } from '../data/buildings'
 import { BuildingKind, Entity, GameState, Player, TrainItem, buildProgress, clearOrders, defOf, entityById, isAnimal, isGate, isGatherer, isUnit, isWorker, spawn } from './state'
 import { buildBlock, researchBlock, trainBlock } from './availability'
-import { needsWork, startBuilding } from './build'
+import { mayWorkOn, needsWork, startBuilding } from './build'
+import { allied, hostile, negotiate } from './diplomacy'
 import { startGathering } from './economy'
 import { startHunting } from './hunt'
 import { gatherAt } from './farm'
 import { letOut, startHiding } from './garrison'
-import { trade } from './market'
+import { give, trade } from './market'
 import { isMonk, monkTarget } from './monk'
 import { groupMove, halt, rerouteAround } from './movement'
 import { settle } from './purse'
@@ -16,6 +17,7 @@ import { forgetSurvey } from './spots'
 import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
 import { startUnloading } from './transport'
+import { drop } from './victory'
 import { afloat, onShore, shoreFree } from './water'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
@@ -157,13 +159,14 @@ export function applyCommand(state: GameState, cmd: Command): void {
       const foe = entityById(state, cmd.targetId)
       if (!foe) break
       for (const e of units(state, cmd.ids)) {
-        if (isAnimal(foe.kind) && isWorker(e)) {
+        const mine = foe.owner === e.owner
+        if (isAnimal(foe.kind) && isWorker(e) && (mine || hostile(state, e.owner, foe.owner))) {
           clearOrders(e)
           startHunting(state, e, foe)
           continue
         }
-        if (e.id === foe.id || e.owner === foe.owner || foe.hp <= 0) continue
-        if (isMonk(e) ? !monkTarget(e, foe) : !defOf(e.kind).attack) continue
+        if (e.id === foe.id || foe.hp <= 0 || !hostile(state, e.owner, foe.owner)) continue
+        if (isMonk(e) ? !monkTarget(state, e, foe) : !defOf(e.kind).attack) continue
         clearOrders(e)
         e.target = foe.id
       }
@@ -188,13 +191,13 @@ export function applyCommand(state: GameState, cmd: Command): void {
       const b = entityById(state, cmd.buildingId)
       if (!b) break
       for (const e of units(state, cmd.ids)) {
-        if (!isMonk(e) || e.owner !== b.owner || !monkTarget(e, b)) continue
+        if (!isMonk(e) || !allied(state, e.owner, b.owner) || !monkTarget(state, e, b)) continue
         clearOrders(e)
         e.target = b.id
       }
       if (!needsWork(b)) break
       for (const e of workers(state, cmd.ids)) {
-        if (e.owner !== b.owner) continue
+        if (!mayWorkOn(state, e, b)) continue
         clearOrders(e)
         startBuilding(state, e, b)
       }
@@ -252,7 +255,13 @@ export function applyCommand(state: GameState, cmd: Command): void {
       demolish(state, cmd.id)
       break
     case 'resign':
-      if (state.players[cmd.player]) state.players[cmd.player].out = true
+      if (state.players[cmd.player]) drop(state, state.players[cmd.player], 'resigned')
+      break
+    case 'diplomacy':
+      negotiate(state, cmd)
+      break
+    case 'gift':
+      give(state, cmd.player, cmd.to, cmd.goods, cmd.amount)
       break
   }
 }

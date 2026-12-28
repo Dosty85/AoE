@@ -11,6 +11,7 @@ describe('kurzor', () => {
     expect(cursorFor(state({ order: 'attackMove' }))).toBe('attackMove')
     expect(cursorFor(state({ order: 'assist' }))).toBe('assist')
     expect(cursorFor(state({ order: 'rally' }))).toBe('rally')
+    for (const order of ['garrison', 'heal', 'convert'] as const) expect(cursorFor(state({ order }))).toBe(order)
     expect(cursorFor(state({ order: 'none' }))).toBe('forbidden')
   })
 

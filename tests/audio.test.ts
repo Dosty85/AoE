@@ -98,7 +98,7 @@ describe('zvuky z rozdílu dvou stavů', () => {
 
   it('konec zápasu: vítězství nebo porážka, jen jednou', () => {
     const s = emptyGame()
-    const end = () => Object.assign(s, { over: true, winner: 0 })
+    const end = () => Object.assign(s, { over: true, winners: [0] })
     expect(names(s, end)).toEqual(['victory'])
     expect(names(s, end)).toEqual([])
     s.over = false

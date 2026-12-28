@@ -1,77 +1,161 @@
 import { Cost, TRAINS } from '@shared/constants'
-import { Block, buildBlock, trainBlock } from '@shared/sim/availability'
-import { BuildingKind, Entity, GameState, UnitKind, isUnit } from '@shared/sim/state'
-import { buildingDef, unitDef } from '@shared/sim/stats'
+import { AGE_NEEDS } from '@shared/data/ages'
+import { baseOf } from '@shared/data/effects'
+import { TECHS, TechId } from '@shared/data/techs'
+import { Block, buildBlock, offeredBuildings, offeredTechs, offeredUnits, researchBlock, trainBlock } from '@shared/sim/availability'
+import { LOT, quote, tradeBlock } from '@shared/sim/market'
+import { BuildingKind, Entity, GOODS, GameState, Goods, UnitKind, isUnit, isWorker } from '@shared/sim/state'
+import { buildingDef, techDef, unitDef } from '@shared/sim/stats'
+import { ResourceKind } from '@shared/types'
 import { describeBlock } from '../ui/blockText'
-import { KIND_TEXT } from '../ui/names'
-import { isMilitary } from './selection'
+import { bonusFacts, mainFacts } from '../ui/facts'
+import { AGE_INTO, KIND_TEXT, RESOURCE_OF, TECH_TEXT } from '../ui/names'
+import { BUILD_PAGES, OFFER, buildSlot, buildingSlots } from './cardSlots'
+import { canHideAnywhere } from './hiding'
+import { isFighter } from './selection'
 
-// Panel příkazů je mřížka 3 × 5. Horní dvě řady patří nabídce (stavby, výcvik), spodní rozkazům.
+// Panel příkazů je mřížka 3 × 5. Horní dvě řady patří nabídce (stavby, výcvik, výzkum), spodní rozkazům.
 export const CARD_SIZE = 15
-const OFFER = 10
-
-// jen to, co už má grafiku
-const BUILDABLE: readonly BuildingKind[] = ['house', 'barracks', 'dock']
-const TRAINABLE: readonly UnitKind[] = ['villager', 'soldier', 'fishingShip', 'transportShip', 'galley', 'fireGalley', 'demolitionRaft', 'cannonGalleon']
 
 export type CardAction =
   | { type: 'train'; unit: UnitKind }
   | { type: 'build'; kind: BuildingKind }
+  | { type: 'research'; buildingId: number; tech: TechId }
+  | { type: 'trade'; goods: Goods; buy: boolean }
   | { type: 'page'; page: number }
-  | { type: 'attackMove' | 'stop' | 'demolish' }
+  | { type: 'attackMove' | 'stop' | 'garrison' | 'ungarrison' | 'demolish' }
 
 export interface CardItem {
   id: string
   icon: string
   label: string
+  short: string // když chybí obrázek, napíše se na tlačítko
   hint: string
   cost: Cost | null
+  lack: readonly ResourceKind[] // čeho na to hráč nemá dost
+  time: number | null // sekundy
+  facts: readonly string[] // čísla do popisku
+  badge: string // krátký text přímo na tlačítku
   blocked: string | null // proč to teď nejde
   action: CardAction
 }
 
-const order = (type: 'attackMove' | 'stop' | 'demolish', label: string, hint: string): CardItem => ({
+const COST: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
+const NOTHING = { cost: null, lack: [], time: null, facts: [], badge: '', blocked: null }
+
+const order = (type: 'attackMove' | 'stop' | 'garrison' | 'ungarrison' | 'demolish', label: string, hint: string): CardItem => ({
+  ...NOTHING,
   id: type,
   icon: type,
   label,
+  short: label,
   hint,
-  cost: null,
-  blocked: null,
   action: { type },
 })
 
 const ATTACK_MOVE = order('attackMove', 'Útok za pochodu', 'Pak klikni na cíl. Cestou napadnou každého nepřítele.')
 const STOP = order('stop', 'Stop', 'Přestanou s tím, co dělají.')
+const HIDE = order('garrison', 'Schovat se', 'Pak klikni na vlastní budovu, beranidlo nebo šalinu. Rychleji: Alt a pravý klik.')
+const LET_OUT = order('ungarrison', 'Vypustit ven', 'Všichni schovaní vyjdou ven.')
 const DISBAND = order('demolish', 'Rozpustit', 'Vybrané jednotky zmizí. Cena se nevrací.')
-const DEMOLISH = order('demolish', 'Zbořit', 'Budova zmizí. Cena se nevrací.')
+const DEMOLISH = order('demolish', 'Zbořit', 'Budova zmizí. Cena se nevrací, u nedostavěné se vrátí za to, co ještě nestojí.')
 
 const why = (b: Block | null): string | null => b && describeBlock(b)
 
-const buildItem = (state: GameState, me: number, kind: BuildingKind): CardItem => ({
-  id: `build:${kind}`,
-  icon: kind,
-  label: KIND_TEXT[kind].name,
-  hint: KIND_TEXT[kind].hint,
-  cost: buildingDef(state.players[me], kind).cost,
-  blocked: why(buildBlock(state, me, kind)),
-  action: { type: 'build', kind },
+const priced = (state: GameState, me: number, cost: Cost): Pick<CardItem, 'cost' | 'lack'> => ({
+  cost,
+  lack: COST.filter((k) => state.players[me][k] < (cost[k] ?? 0)),
 })
 
-const trainItem = (state: GameState, trainer: Entity, unit: UnitKind): CardItem => ({
-  id: `train:${unit}`,
-  icon: unit,
-  label: KIND_TEXT[unit].name,
-  hint: KIND_TEXT[unit].hint,
-  cost: unitDef(state.players[trainer.owner], unit).cost,
-  blocked: why(trainBlock(state, trainer, unit)),
-  action: { type: 'train', unit },
-})
+function buildItem(state: GameState, me: number, kind: BuildingKind): CardItem {
+  const def = buildingDef(state.players[me], kind)
+  return {
+    id: `build:${kind}`,
+    icon: kind,
+    label: KIND_TEXT[kind].name,
+    short: KIND_TEXT[kind].name,
+    hint: KIND_TEXT[kind].hint,
+    ...priced(state, me, def.cost),
+    time: def.time,
+    facts: [def.pop ? `Populace +${def.pop}` : mainFacts(def)],
+    badge: '',
+    blocked: why(buildBlock(state, me, kind)),
+    action: { type: 'build', kind },
+  }
+}
+
+function trainItem(state: GameState, trainer: Entity, unit: UnitKind): CardItem {
+  const p = state.players[trainer.owner]
+  const def = unitDef(p, unit)
+  const bonus = bonusFacts(def)
+  return {
+    id: `train:${unit}`,
+    icon: unit,
+    label: KIND_TEXT[unit].name,
+    short: KIND_TEXT[unit].name,
+    hint: KIND_TEXT[unit].hint,
+    ...priced(state, p.id, def.cost),
+    time: def.time / buildingDef(p, trainer.kind as BuildingKind).trainSpeed,
+    facts: bonus ? [mainFacts(def), bonus] : [mainFacts(def)],
+    badge: '',
+    blocked: why(trainBlock(state, trainer, unit)),
+    action: { type: 'train', unit },
+  }
+}
+
+/** Které budovy otevřou další věk. */
+function ageNeeds(tech: TechId): string[] {
+  const { advances } = TECHS[tech]
+  if (!advances || advances === 'dark') return []
+  const { count, of, instead } = AGE_NEEDS[advances]
+  const names = of.map((k) => KIND_TEXT[k].name).join(', ')
+  return [`Chce ${count === 2 ? 'dvě různé budovy' : `různých budov: ${count}`} z těchto: ${names}${instead ? `. Nebo stačí ${KIND_TEXT[instead].name}` : ''}.`]
+}
+
+function researchItem(state: GameState, lab: Entity, tech: TechId): CardItem {
+  const p = state.players[lab.owner]
+  const { cost, time, advances, replaces } = techDef(p, tech)
+  const better = tech.startsWith('up:') // má obrázek jednotky, kterou dá
+  const { name, hint } = TECH_TEXT[tech]
+  return {
+    id: `research:${tech}`,
+    icon: better ? replaces![1] : tech,
+    label: advances ? `Postup do ${AGE_INTO[advances]}` : better ? `Vylepšit: ${name}` : name,
+    short: name,
+    hint,
+    ...priced(state, p.id, cost),
+    time,
+    facts: ageNeeds(tech),
+    badge: better ? '▲' : '',
+    blocked: why(researchBlock(state, lab, tech)),
+    action: { type: 'research', buildingId: lab.id, tech },
+  }
+}
+
+function tradeItem(state: GameState, me: number, goods: Goods, buy: boolean): CardItem {
+  const gold = quote(state, goods, buy)
+  return {
+    ...NOTHING,
+    id: `${buy ? 'buy' : 'sell'}:${goods}`,
+    icon: goods,
+    short: RESOURCE_OF[goods],
+    label: `${buy ? 'Koupit' : 'Prodat'} ${LOT} ${RESOURCE_OF[goods]}`,
+    hint: buy
+      ? `Zaplatíš ${gold} zlata. Každý nákup cenu zvedne.`
+      : `Dostaneš ${gold} zlata. Každý prodej cenu srazí.`,
+    ...priced(state, me, buy ? { gold } : { [goods]: LOT }),
+    badge: `${buy ? 'koupit' : 'prodat'} ${gold}`,
+    blocked: why(tradeBlock(state, me, goods, buy)),
+    action: { type: 'trade', goods, buy },
+  }
+}
+
+const byQueue = (all: Entity[]): Entity | null => [...all].sort((a, b) => a.queue.length - b.queue.length)[0] ?? null
 
 /** Která z vybraných budov výcvik převezme: hotová s nejkratší frontou, jinak aspoň rozestavěná. */
 export function pickTrainer(selection: Entity[], unit: UnitKind): Entity | null {
-  const can = selection.filter((e) => !isUnit(e.kind) && TRAINS[e.kind].includes(unit))
-  const done = can.filter((e) => e.buildLeft <= 0).sort((a, b) => a.queue.length - b.queue.length)
-  return done[0] ?? can[0] ?? null
+  const can = selection.filter((e) => !isUnit(e.kind) && TRAINS[e.kind].includes(baseOf(unit)))
+  return byQueue(can.filter((e) => e.buildLeft <= 0)) ?? can[0] ?? null
 }
 
 /** Rozdělí `n` kusů mezi vybrané budovy tak, aby fronty byly vyrovnané. Vrací id budovy pro každý kus. */
@@ -79,7 +163,7 @@ export function trainPlan(selection: Entity[], unit: UnitKind, n: number): numbe
   const first = pickTrainer(selection, unit)
   if (!first) return []
   const load = selection
-    .filter((e) => !isUnit(e.kind) && TRAINS[e.kind].includes(unit) && e.buildLeft <= 0)
+    .filter((e) => !isUnit(e.kind) && TRAINS[e.kind].includes(baseOf(unit)) && e.buildLeft <= 0)
     .map((e) => ({ id: e.id, n: e.queue.length }))
   if (!load.length) load.push({ id: first.id, n: 0 })
   return Array.from({ length: n }, () => {
@@ -89,35 +173,61 @@ export function trainPlan(selection: Entity[], unit: UnitKind, n: number): numbe
   })
 }
 
-/** Rozloží nabídku a rozkazy do mřížky. Rozkaz říká, na které pole spodní řady patří. */
-export function layoutCard(offer: CardItem[], orders: { at: number; item: CardItem }[], page: number): (CardItem | null)[] {
-  const card: (CardItem | null)[] = Array(CARD_SIZE).fill(null)
-  const pages = Math.max(1, Math.ceil(offer.length / OFFER))
-  const now = page % pages
-  offer.slice(now * OFFER, (now + 1) * OFFER).forEach((item, i) => (card[i] = item))
-  for (const { at, item } of orders) card[OFFER + at] = item
-  if (pages > 1) {
-    const action: CardAction = { type: 'page', page: (now + 1) % pages }
-    card[OFFER + 3] = { id: 'page', icon: 'page', label: 'Další nabídka', hint: '', cost: null, blocked: null, action }
+type Card = (CardItem | null)[]
+
+/** Rozkazy mají ve spodní řadě pevná místa, ať je vybraný kdokoli. */
+const AT = { attackMove: OFFER, stop: OFFER + 1, hide: OFFER + 2, page: OFFER + 3, demolish: OFFER + 4 }
+
+function unitCard(state: GameState, me: number, selection: Entity[], page: number): Card {
+  const card: Card = Array(CARD_SIZE).fill(null)
+  if (selection.some(isWorker)) {
+    const now = page % BUILD_PAGES.length
+    for (const kind of offeredBuildings(state, me)) {
+      const slot = buildSlot(baseOf(kind))
+      if (slot.page === now) card[slot.at] = buildItem(state, me, kind)
+    }
+    const next = (now + 1) % BUILD_PAGES.length
+    card[AT.page] = {
+      ...NOTHING,
+      id: 'page',
+      icon: 'page',
+      label: BUILD_PAGES[next].name,
+      short: BUILD_PAGES[next].name,
+      badge: BUILD_PAGES[next].short,
+      hint: `Teď vidíš: ${BUILD_PAGES[now].name.toLowerCase()}.`,
+      action: { type: 'page', page: next },
+    }
   }
+  if (selection.some((e) => isFighter(e.kind))) card[AT.attackMove] = ATTACK_MOVE
+  card[AT.stop] = STOP
+  if (selection.some((e) => e.garrison.length)) card[AT.hide] = LET_OUT
+  else if (selection.some(canHideAnywhere)) card[AT.hide] = HIDE
+  card[AT.demolish] = DISBAND
   return card
 }
 
-/** Co jde s výběrem dělat. */
-export function commandCard(state: GameState, me: number, selection: Entity[], page: number): (CardItem | null)[] {
-  if (!selection.length) return layoutCard([], [], 0)
-
-  if (isUnit(selection[0].kind)) {
-    const offer = selection.some((e) => e.kind === 'villager') ? BUILDABLE.map((k) => buildItem(state, me, k)) : []
-    const orders = [
-      { at: 1, item: STOP },
-      { at: 4, item: DISBAND },
-    ]
-    if (selection.some((e) => isMilitary(e.kind))) orders.push({ at: 0, item: ATTACK_MOVE })
-    return layoutCard(offer, orders, page)
+function buildingCard(state: GameState, me: number, selection: Entity[]): Card {
+  const card: Card = Array(CARD_SIZE).fill(null)
+  // panel patří druhu první budovy, ostatní druhy mají jiná pole
+  const same = selection.filter((e) => e.kind === selection[0].kind)
+  const lead = byQueue(same.filter((e) => e.buildLeft <= 0)) ?? same[0]
+  const kind = lead.kind as BuildingKind
+  const slots = buildingSlots(kind, state.players[me].civ)
+  for (const u of offeredUnits(state, lead)) card[slots.units.get(baseOf(u))!] = trainItem(state, lead, u)
+  for (const t of offeredTechs(state, lead)) card[slots.techs.get(t)!] = researchItem(state, lead, t)
+  if (kind === 'market') {
+    GOODS.forEach((g, i) => {
+      card[i] = tradeItem(state, me, g, true)
+      card[OFFER / 2 + i] = tradeItem(state, me, g, false)
+    })
   }
+  if (selection.some((e) => e.garrison.length)) card[AT.hide] = LET_OUT
+  card[AT.demolish] = DEMOLISH
+  return card
+}
 
-  const units = [...new Set(selection.flatMap((e) => (isUnit(e.kind) ? [] : TRAINS[e.kind])))].filter((u) => TRAINABLE.includes(u))
-  const offer = units.map((u) => trainItem(state, pickTrainer(selection, u)!, u))
-  return layoutCard(offer, [{ at: 4, item: DEMOLISH }], page)
+/** Co jde s výběrem dělat. Co národ nemá, v panelu není, co teď jen nejde, má napsaný důvod. */
+export function commandCard(state: GameState, me: number, selection: Entity[], page: number): Card {
+  if (!selection.length) return Array(CARD_SIZE).fill(null)
+  return isUnit(selection[0].kind) ? unitCard(state, me, selection, page) : buildingCard(state, me, selection)
 }

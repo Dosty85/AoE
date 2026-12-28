@@ -1,8 +1,9 @@
-import { MatchSettings, PLAYER_COLORS } from '@shared/match'
+import { MatchSettings } from '@shared/match'
+import { teamColor } from '../palette'
 
 /** Barva hráče na minimapě a v panelech. */
 export function playerColor(settings: MatchSettings | null, owner: number): string {
-  const c = PLAYER_COLORS[settings?.players[owner]?.color ?? owner] ?? 0xaaaaaa
+  const c = teamColor(settings?.players[owner]?.color ?? owner) ?? 0xaaaaaa
   return `#${c.toString(16).padStart(6, '0')}`
 }
 

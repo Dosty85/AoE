@@ -7,9 +7,14 @@ declare const __PROTOCOL__: string | undefined
 /** Otisk složky shared při buildu. Klient a server s různým otiskem by hráli každý jinou hru. */
 export const PROTOCOL = typeof __PROTOCOL__ === 'undefined' ? 'dev' : __PROTOCOL__
 
+/** Komu zpráva jde. Příjemce určuje server podle vztahů ve chvíli, kdy ji dostane. */
+export const CHANNELS = ['all', 'allies', 'foes'] as const
+export type Channel = (typeof CHANNELS)[number]
+
 export interface ChatLine {
   from: { name: string; color: number } | null // null = zpráva hry
   text: string
+  channel?: Exclude<Channel, 'all'> // chybí = všem
 }
 
 /** Řádek v seznamu veřejných místností. */
@@ -42,6 +47,6 @@ export type ClientMsg =
   | { t: 'join'; code: string; name: string; civ?: CivId; color?: number }
   | { t: 'leave' }
   | { t: 'start' }
-  | { t: 'chat'; text: string }
+  | { t: 'chat'; text: string; channel?: Channel }
   | LobbyAction
   | { t: 'cmd'; cmd: Command }

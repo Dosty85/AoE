@@ -1,5 +1,5 @@
 import { CIVS, DEFAULT_CIV } from './civs'
-import { CivId, Difficulty, MAPS, MapSize, MapType, MatchSettings, MAX_NAME, MAX_PLAYERS, minSize, PLAYER_COLORS } from './match'
+import { CivId, Difficulty, MAPS, MapSize, MapType, MatchSettings, MAX_NAME, MAX_PLAYERS, minSize, Mode, PLAYER_COLORS, TEAMS, Victory } from './match'
 
 // Místnost před zápasem. Stejná pravidla platí na serveru i pro hru na jednom počítači.
 
@@ -14,6 +14,7 @@ export interface Slot {
   civ: CivId
   color: number
   level: Difficulty // platí jen pro počítač
+  team: number | null // null = sám za sebe
   ready: boolean
   online: boolean
 }
@@ -26,13 +27,15 @@ export interface LobbyState {
   mapType: MapType
   size: MapSize
   seed: number
+  mode: Mode
+  victory: Victory // jen ve volné diplomacii
   slots: Slot[]
 }
 
 export type LobbyAction =
-  | { t: 'me'; name?: string; civ?: CivId; color?: number; ready?: boolean }
-  | { t: 'map'; mapType?: MapType; size?: MapSize; seed?: number; listed?: boolean }
-  | { t: 'slot'; index: number; type: 'open' | 'closed' | 'bot'; level?: Difficulty; civ?: CivId; color?: number }
+  | { t: 'me'; name?: string; civ?: CivId; color?: number; team?: number | null; ready?: boolean }
+  | { t: 'map'; mapType?: MapType; size?: MapSize; seed?: number; listed?: boolean; mode?: Mode; victory?: Victory }
+  | { t: 'slot'; index: number; type: 'open' | 'closed' | 'bot'; level?: Difficulty; civ?: CivId; color?: number; team?: number | null }
 
 export interface Newcomer {
   name: string
@@ -61,14 +64,34 @@ const freeSlot = (type: SlotType): Slot => ({
   civ: DEFAULT_CIV,
   color: 0,
   level: 'medium',
+  team: null,
   ready: false,
   online: false,
 })
 
 export function newLobby(code: string, seed: number): LobbyState {
   const slots = Array.from({ length: MAX_PLAYERS }, () => freeSlot('open'))
-  return { code, phase: 'lobby', listed: true, host: 0, mapType: 'arabia', size: 48, seed, slots }
+  return { code, phase: 'lobby', listed: true, host: 0, mapType: 'arabia', size: 48, seed, mode: 'ffa', victory: 'shared', slots }
 }
+
+/** Dá si v tomhle režimu každý vybrat tým sám? */
+export const picksTeam = (mode: Mode): boolean => mode === 'duos' || mode === 'teams' || mode === 'free'
+
+/** Tým místa podle režimu. */
+export function teamOf(l: LobbyState, index: number): number | null {
+  const s = l.slots[index]
+  if (!isTaken(s) || l.mode === 'ffa') return null
+  return l.mode === 'bots' ? (s.type === 'human' ? 1 : 2) : s.team
+}
+
+/** Ve hře 2 na 2 nikdo nesmí zůstat bez týmu. Kdo přijde, doplní první dvojici, pak druhou. */
+function fillDuos(l: LobbyState): void {
+  if (l.mode !== 'duos') return
+  const firstPair = (): Slot[] => l.slots.filter((s) => isTaken(s) && s.team === 1)
+  for (const s of l.slots) if (isTaken(s) && s.team === null) s.team = firstPair().length < 2 ? 1 : 2
+}
+
+const unready = (l: LobbyState): void => l.slots.forEach((s) => (s.ready = false))
 
 const colorFree = (l: LobbyState, color: number, except: number): boolean =>
   !l.slots.some((s, i) => i !== except && isTaken(s) && s.color === color)
@@ -93,6 +116,7 @@ export function seat(l: LobbyState, who: Newcomer): number | null {
     color: nextColor(l, who.color ?? i, i),
     online: true,
   }
+  fillDuos(l)
   return i
 }
 
@@ -120,9 +144,26 @@ function editMe(l: LobbyState, by: number, a: Extract<LobbyAction, { t: 'me' }>)
   const s = l.slots[by]
   const name = a.name === undefined ? s.name : cleanText(a.name, MAX_NAME)
   const color = a.color ?? s.color
-  if (!name || !colorFree(l, color, by)) return false
+  if (!name || !colorFree(l, color, by) || !editTeam(l, s, a.team)) return false
   Object.assign(s, { name, color, civ: a.civ ?? s.civ, ready: a.ready ?? s.ready })
   return true
+}
+
+/** Kdo s kým hraje, se týká všech, takže se musí rozhodnout znovu. */
+function editTeam(l: LobbyState, s: Slot, team: number | null | undefined): boolean {
+  if (team === undefined || team === s.team) return true
+  if (!picksTeam(l.mode) || (team === null && l.mode === 'duos')) return false
+  s.team = team
+  unready(l)
+  return true
+}
+
+function setMode(l: LobbyState, mode: Mode): void {
+  if (mode === l.mode) return
+  l.mode = mode
+  // týmy se předvyplní po dvou, ve volné diplomacii začíná každý sám
+  if (mode === 'duos' || mode === 'teams') playerSlots(l).forEach((i, k) => (l.slots[i].team = TEAMS[k < 2 ? 0 : 1]))
+  else for (const s of l.slots) s.team = null
 }
 
 function editMap(l: LobbyState, a: Extract<LobbyAction, { t: 'map' }>): boolean {
@@ -130,8 +171,10 @@ function editMap(l: LobbyState, a: Extract<LobbyAction, { t: 'map' }>): boolean 
   l.size = a.size ?? l.size
   l.seed = a.seed ?? l.seed
   l.listed = a.listed ?? l.listed
-  // kdo souhlasil s jinou mapou, ať se rozhodne znovu
-  if (a.mapType || a.size || a.seed !== undefined) for (const s of l.slots) s.ready = false
+  if (a.mode) setMode(l, a.mode)
+  l.victory = a.victory ?? l.victory
+  // kdo souhlasil s jinou hrou, ať se rozhodne znovu
+  if (a.mapType || a.size || a.seed !== undefined || a.mode || a.victory) unready(l)
   return true
 }
 
@@ -144,14 +187,18 @@ function editSlot(l: LobbyState, a: Extract<LobbyAction, { t: 'slot' }>): boolea
   }
   const was = old.type === 'bot' ? old : null
   const color = a.color ?? was?.color ?? nextColor(l, a.index, a.index)
-  if (!colorFree(l, color, a.index)) return false
+  const team = a.team === undefined ? (was?.team ?? null) : a.team
+  if (!colorFree(l, color, a.index) || (team !== null && !picksTeam(l.mode))) return false
+  if (was && was.team !== team) unready(l)
   l.slots[a.index] = {
     ...freeSlot('bot'),
     name: `Počítač ${a.index + 1}`,
     civ: a.civ ?? was?.civ ?? Object.keys(CIVS)[a.index],
     color,
     level: a.level ?? was?.level ?? 'medium',
+    team,
   }
+  fillDuos(l)
   return true
 }
 
@@ -160,8 +207,36 @@ export function startBlock(l: LobbyState): string | null {
   const waiting = l.slots.filter((s, i) => s.type === 'human' && i !== l.host && !(s.ready && s.online))
   if (waiting.length) return `Čeká se na: ${waiting.map((s) => s.name).join(', ')}`
   if (playerSlots(l).length < 2) return 'Chybí soupeř. Přidej počítač nebo někoho pozvi.'
+  const sides = sidesBlock(l)
+  if (sides) return sides
   if (l.size < minSize(l.mapType, playerSlots(l).length)) return `Pro tolik hráčů je na mapě ${MAPS[l.mapType].name} potřeba větší mapa.`
   return null
+}
+
+/** Kolik má která strana hráčů, od největší. Kdo je bez týmu, je sám za sebe. */
+function sideSizes(l: LobbyState): number[] {
+  const sizes = new Map<string, number>()
+  for (const i of playerSlots(l)) {
+    const team = teamOf(l, i)
+    const side = team === null ? `sám ${i}` : `tým ${team}`
+    sizes.set(side, (sizes.get(side) ?? 0) + 1)
+  }
+  return [...sizes.values()].sort((a, b) => b - a)
+}
+
+function sidesBlock(l: LobbyState): string | null {
+  const sizes = sideSizes(l)
+  if (l.mode === 'duos' && !(sizes.length === 2 && sizes[0] === 2 && sizes[1] === 2)) return 'Pro 2 na 2 jsou potřeba dvě dvojice.'
+  if (l.mode === 'bots' && sizes.length < 2) return 'Chybí počítač, proti kterému budete hrát.'
+  if (sizes.length < 2) return 'Všichni jsou ve stejném týmu. Někdo musí být soupeř.'
+  if (l.mode === 'free' && playerSlots(l).length < 3) return 'Volná diplomacie potřebuje aspoň tři hráče.'
+  return null
+}
+
+/** Upozornění na nevyrovnané týmy. Hrát se tak dá. */
+export function sidesNote(l: LobbyState): string {
+  const sizes = sideSizes(l)
+  return l.mode !== 'ffa' && sizes.length > 1 && sizes[0] !== sizes[sizes.length - 1] ? `Strany nejsou vyrovnané: ${sizes.join(' proti ')}.` : ''
 }
 
 /** Místa, která hrají. Pořadí odpovídá hráčům v zápase. */
@@ -172,12 +247,14 @@ export function matchSettings(l: LobbyState): MatchSettings {
     const { name, civ, color, type, level } = l.slots[i]
     return { name, civ, color, bot: type === 'bot' ? level : null }
   })
-  return { seed: l.seed, mapType: l.mapType, size: l.size, players }
+  const settings: MatchSettings = { seed: l.seed, mapType: l.mapType, size: l.size, players }
+  if (l.mode !== 'ffa') settings.teams = playerSlots(l).map((i) => teamOf(l, i))
+  return l.mode === 'free' ? { ...settings, diplomacy: 'free', victory: l.victory } : settings
 }
 
 /** Zápas skončil, stejní lidé se vracejí do místnosti. */
 export function afterMatch(l: LobbyState, seed: number): void {
   l.phase = 'lobby'
   l.seed = seed
-  for (const s of l.slots) s.ready = false
+  unready(l)
 }

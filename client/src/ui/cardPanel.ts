@@ -1,8 +1,9 @@
-import { Cost } from '@shared/constants'
 import { CARD_SIZE, CardItem } from '../input/commandCard'
 import { KeyLayout, keyLabel, slotKey } from '../input/hotkeys'
 import { el, image, setImage, setText } from './dom'
+import { glyph } from './glyphs'
 import { Icons } from './icons'
+import { clock } from './newsText'
 
 const COSTS = ['wood', 'food', 'gold', 'stone'] as const
 
@@ -10,6 +11,8 @@ interface Slot {
   button: HTMLButtonElement
   img: HTMLImageElement
   key: HTMLElement
+  word: HTMLElement
+  badge: HTMLElement
 }
 
 /** Mřížka příkazů 3 × 5 s nápovědou nad ní. */
@@ -30,13 +33,15 @@ export class CardPanel {
     for (let i = 0; i < CARD_SIZE; i++) {
       const img = image()
       const key = el('kbd')
-      const button = el('button', 'plate', img, key)
+      const word = el('span', 'word')
+      const badge = el('span', 'tag')
+      const button = el('button', 'plate', img, word, badge, key)
       button.hidden = true
       button.onclick = (e) => run(i, e.shiftKey)
       const slot = el('div', 'key', button)
       slot.onpointerenter = () => this.hover(i)
       slot.onpointerleave = () => this.hover(-1)
-      this.slots.push({ button, img, key })
+      this.slots.push({ button, img, key, word, badge })
       this.root.append(slot)
     }
     this.root.append(this.tip)
@@ -54,10 +59,15 @@ export class CardPanel {
     this.card = card
     this.wasd = wasd
     card.forEach((item, i) => {
-      const { button, img, key } = this.slots[i]
+      const { button, img, key, word, badge } = this.slots[i]
       button.hidden = !item
       if (!item) return
-      setImage(img, this.icons.src(item.icon))
+      const src = glyph(item.icon) ?? this.icons.src(item.icon)
+      img.hidden = !src
+      word.hidden = !!src
+      if (src) setImage(img, src)
+      setText(word, item.short)
+      setText(badge, item.badge)
       setText(key, this.keyOf(i))
       button.setAttribute('aria-label', item.label)
       button.setAttribute('aria-disabled', String(item.blocked !== null))
@@ -79,20 +89,25 @@ export class CardPanel {
   private showTip(): void {
     const item = this.card[this.hovered]
     this.tip.hidden = !item
-    const key = item ? `${item.id}|${item.blocked}|${this.keyOf(this.hovered)}` : ''
+    const key = item ? `${item.id}|${item.blocked}|${JSON.stringify(item.cost)}|${item.lack}|${item.facts}|${this.keyOf(this.hovered)}` : ''
     if (!item || key === this.tipKey) return
     this.tipKey = key
     const title = el('h4', '', el('kbd', '', this.keyOf(this.hovered)), item.label)
     const rows: HTMLElement[] = [title]
-    if (item.cost) rows.push(this.cost(item.cost))
+    if (item.cost || item.time) rows.push(this.cost(item))
     if (item.hint) rows.push(el('p', '', item.hint))
-    if (item.action.type === 'train') rows.push(el('p', '', 'Se Shiftem pět najednou.'))
+    for (const f of item.facts) rows.push(el('p', 'fact', f))
+    if (item.action.type === 'train' || item.action.type === 'trade') rows.push(el('p', '', 'Se Shiftem pět najednou.'))
     if (item.blocked) rows.push(el('p', 'why', item.blocked))
     this.tip.replaceChildren(...rows)
   }
 
-  private cost(cost: Cost): HTMLElement {
-    const parts = COSTS.filter((k) => cost[k]).map((k) => el('span', '', this.icons.resource(k), String(cost[k])))
+  /** Cena a čas, červeně to, na co hráč nemá. */
+  private cost({ cost, lack, time }: CardItem): HTMLElement {
+    const parts = COSTS.filter((k) => cost?.[k]).map((k) =>
+      el('span', lack.includes(k) ? 'lack' : '', this.icons.resource(k), String(cost![k])),
+    )
+    if (time) parts.push(el('span', 'time', clock(Math.max(1, Math.round(time)))))
     return el('div', 'cost', ...parts)
   }
 }

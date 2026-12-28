@@ -342,6 +342,96 @@ describe('výpadek a návrat', () => {
   })
 })
 
+describe('spojenci a rozhovor', () => {
+  /** Zápas čtyř hráčů v daném režimu. */
+  const four = (mode: 'duos' | 'free' | 'ffa'): Player[] => {
+    const h = host('Eva').say({ t: 'map', seed: 1, size: 72, mode })
+    const rest = ['Petr', 'Jana', 'Ota'].map((n) => guest(h, n))
+    rest.forEach((p) => p.say({ t: 'me', ready: true }))
+    h.say({ t: 'start' })
+    seconds(0.1)
+    expect(h.all('init')).toHaveLength(1)
+    return [h, ...rest]
+  }
+  const got = (all: Player[], text: string): number[] => all.flatMap((p, i) => (p.texts.includes(text) ? [i] : []))
+
+  it('zprávu spojencům dostane jen druhý z týmu, soupeřům jen soupeři', () => {
+    const all = four('duos')
+    all[0].say({ t: 'chat', text: 'kudy', channel: 'allies' })
+    all[0].say({ t: 'chat', text: 'vzdejte se', channel: 'foes' })
+    all[0].say({ t: 'chat', text: 'ahoj' })
+    expect(got(all, 'kudy')).toEqual([0, 1])
+    expect(got(all, 'vzdejte se')).toEqual([0, 2, 3])
+    expect(got(all, 'ahoj')).toEqual([0, 1, 2, 3])
+    expect(all[1].all('chat').find((m) => m.line.text === 'kudy')!.line).toEqual({ from: { name: 'Eva', color: all[0].room.slots[0].color }, text: 'kudy', channel: 'allies' })
+  })
+
+  it('kdo spojence nemá, zprávu neodešle a dozví se proč', () => {
+    const all = four('ffa')
+    all[0].say({ t: 'chat', text: 'tajné', channel: 'allies' })
+    expect(got(all, 'tajné')).toEqual([])
+    expect(all[0].last('error').text).toBe('Mezi spojenci není nikdo, kdo by si zprávu přečetl.')
+  })
+
+  it('vypovězený ani padlý spojenec už kanál nečte', () => {
+    const all = four('free')
+    const deal = (from: number, to: number, act: 'offer' | 'accept' | 'cancel') => {
+      all[from].say({ t: 'cmd', cmd: { type: 'diplomacy', player: 0, to, act } })
+      seconds(0.1)
+    }
+    deal(0, 1, 'offer')
+    deal(1, 0, 'accept')
+    deal(0, 2, 'offer')
+    deal(2, 0, 'accept')
+    all[0].say({ t: 'chat', text: 'jedna', channel: 'allies' })
+    expect(got(all, 'jedna')).toEqual([0, 1, 2])
+    deal(1, 0, 'cancel')
+    all[0].say({ t: 'chat', text: 'dva', channel: 'allies' })
+    expect(got(all, 'dva')).toEqual([0, 2])
+    all[2].say({ t: 'cmd', cmd: { type: 'resign', player: 2 } })
+    seconds(0.1)
+    all[0].say({ t: 'chat', text: 'tři', channel: 'allies' })
+    all[2].say({ t: 'chat', text: 'vidím je', channel: 'allies' })
+    expect([got(all, 'tři'), got(all, 'vidím je')]).toEqual([[], []])
+  })
+
+  it('po návratu dostane jen to, co směl vidět', () => {
+    const all = four('duos')
+    all[0].say({ t: 'chat', text: 'tajné', channel: 'allies' })
+    all[0].say({ t: 'chat', text: 'veřejné' })
+    const back = (p: Player): string[] => {
+      const { token } = p.last('joined')
+      p.close()
+      return new Player(gate, `10.1.0.${ips++}`).hello(token).last('joined').chat.map((l) => l.text)
+    }
+    expect(back(all[2])).toEqual(expect.arrayContaining(['veřejné']))
+    expect(back(all[3])).not.toContain('tajné')
+    expect(back(all[1])).toContain('tajné')
+  })
+
+  it('za jiného se jednat nedá a spojencův dům nejde napadnout ani rozkazem', () => {
+    const all = four('free')
+    all[2].say({ t: 'cmd', cmd: { type: 'diplomacy', player: 0, to: 1, act: 'offer' } })
+    seconds(0.1)
+    expect(stateOf(all[0]).offers.map((o) => [o.from, o.to])).toEqual([[2, 1]])
+    for (const cmd of [
+      { type: 'diplomacy', to: 1, act: 'bribe' },
+      { type: 'diplomacy', to: '1', act: 'offer' },
+      { type: 'gift', to: 1, goods: 'wood', amount: 1e6 },
+      { type: 'gift', to: 1, goods: 'iron', amount: 100 },
+    ]) expect(parseCommand(cmd)).toBe(null)
+  })
+
+  it('tým vyhraje společně a místnost vypíše oba', () => {
+    const all = four('duos')
+    for (const p of [all[2], all[3]]) p.say({ t: 'cmd', cmd: { type: 'resign', player: 0 } })
+    seconds(0.1)
+    expect(all[1].view).toMatchObject({ over: true, winners: [0, 1] })
+    expect(all[3].view.summary!.players).toHaveLength(4)
+    expect(all[0].texts.at(-1)).toBe('Zápas skončil, vítězové: Eva, Petr.')
+  })
+})
+
 describe('po zápase', () => {
   it('stejní lidé jsou zpátky v místnosti a můžou hrát odvetu', () => {
     const [h, g] = running()
@@ -349,7 +439,7 @@ describe('po zápase', () => {
     gate.tick()
     stateOf(h).entities = stateOf(h).entities.filter((e) => e.owner === 0)
     gate.tick()
-    expect(h.view).toMatchObject({ over: true, winner: 0 })
+    expect(h.view).toMatchObject({ over: true, winners: [0] })
     expect(h.texts.at(-1)).toBe('Zápas skončil, vítěz: Eva.')
     expect(h.room.phase).toBe('lobby')
     expect(h.room.seed).not.toBe(seed)
@@ -409,6 +499,9 @@ describe('vadné zprávy', () => {
     '{"t":"slot","index":1,"type":"human"}',
     '{"t":"slot","index":1,"type":"bot","level":"god"}',
     '{"t":"chat","text":["a"]}',
+    '{"t":"chat","text":"a","channel":"spies"}',
+    '{"t":"map","mode":"chaos"}',
+    '{"t":"me","team":3}',
   ])('text %s nevyhodí výjimku', (text) => {
     expect(parseMessage(text)).toBe(null)
   })

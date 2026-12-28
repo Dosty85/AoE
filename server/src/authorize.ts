@@ -1,3 +1,4 @@
+import { allied, hostile } from '@shared/sim/diplomacy'
 import { entityById, GameState, isAnimal, isUnit } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 
@@ -9,6 +10,9 @@ export function authorize(state: GameState, cmd: Command, player: number): Comma
     case 'build':
     case 'buildLine':
       return { ...cmd, ids: ownUnits(cmd.ids), player } // vynuť odesílatele
+    case 'diplomacy':
+    case 'gift':
+      return cmd.to !== player && state.players[cmd.to] ? { ...cmd, player } : null
     case 'trade':
       return { ...cmd, player }
     case 'resign':
@@ -24,9 +28,11 @@ export function authorize(state: GameState, cmd: Command, player: number): Comma
     default: {
       const ids = ownUnits(cmd.ids)
       if (!ids.length) return null
-      if (cmd.type === 'attack' && own(cmd.targetId) && !isAnimal(entityById(state, cmd.targetId)!.kind)) return null
+      const ownerOf = (id: number): number => entityById(state, id)?.owner ?? player
+      const ownAnimal = (id: number): boolean => own(id) && isAnimal(entityById(state, id)!.kind)
+      if (cmd.type === 'attack' && !hostile(state, player, ownerOf(cmd.targetId)) && !ownAnimal(cmd.targetId)) return null
       if (cmd.type === 'garrison' && !own(cmd.targetId)) return null
-      if (cmd.type === 'assist' && !own(cmd.buildingId)) return null
+      if (cmd.type === 'assist' && !(entityById(state, cmd.buildingId) && allied(state, player, ownerOf(cmd.buildingId)))) return null
       return { ...cmd, ids }
     }
   }

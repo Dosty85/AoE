@@ -36,6 +36,8 @@ export interface GameMap {
   tiles: MapTile[]
   /** Kde začínají hráči, pořadí = index hráče. */
   starts: StartSpot[]
+  /** Čími branami hráč projde: bit za každého majitele. Bez toho jen svými. */
+  gatePass?: number[]
 }
 
 export function tileAt(map: GameMap, gx: number, gy: number): MapTile | undefined {

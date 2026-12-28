@@ -21,6 +21,7 @@ export type Block =
   | { why: 'queued' } // už se zkoumá
   | { why: 'done' }
   | { why: 'noMarket' }
+  | { why: 'notAlly' }
 
 const KINDS: ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 

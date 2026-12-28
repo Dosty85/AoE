@@ -1,6 +1,7 @@
 import { SIM_HZ } from '../constants'
 import { Attack, EntityDef, ShotKind } from '../data/defs'
 import type { UnitDef } from '../data/units'
+import { hostile } from './diplomacy'
 import { roll } from './rng'
 import { Entity, GameState, Shot, Vec, defOf, entityById, footprintDist, isAnimal, isUnit } from './state'
 import { buildingDef, civOf, defFor, unitDef } from './stats'
@@ -84,14 +85,14 @@ export function launch(state: GameState, e: Entity, target: Entity, attack: Atta
 }
 
 const foesOf = (state: GameState, owner: number): Entity[] =>
-  state.entities.filter((o) => o.owner !== owner && o.hp > 0)
+  state.entities.filter((o) => hostile(state, owner, o.owner) && o.hp > 0)
 
-/** Plošný zásah: uprostřed naplno, ke kraji slábne na polovinu. */
+/** Plošný zásah: uprostřed naplno, ke kraji slábne na polovinu. Kámen zraní i vlastní a spojence. */
 export function blast(state: GameState, at: Vec, owner: number, attack: Attack, hurt: Hurt, by: Entity | undefined, skip?: Entity): void {
   const radius = attack.blast!
   for (const o of [...state.entities]) {
     if (o === skip || o === by || o.hp <= 0) continue
-    if (o.owner === owner && (!attack.friendlyFire || !isUnit(o.kind))) continue
+    if (!hostile(state, owner, o.owner) && (!attack.friendlyFire || !isUnit(o.kind))) continue
     const d = footprintDist(o, at.x, at.y)
     if (d > radius) continue
     hurt(state, o, damageBy(state, owner, true, attack, o) * (1 - (1 - EDGE) * (d / radius)), owner, by)
@@ -105,7 +106,7 @@ export function hurtsOwnMore(state: GameState, e: Entity, target: Entity, attack
   for (const o of state.entities) {
     if ((!isUnit(o.kind) || isAnimal(o.kind)) && o !== target) continue
     if (footprintDist(o, target.x, target.y) > attack.blast!) continue
-    if (o.owner === e.owner) own++
+    if (!hostile(state, e.owner, o.owner)) own++
     else foes++
   }
   return own > foes
@@ -133,7 +134,7 @@ function land(state: GameState, s: Shot, hurt: Hurt): void {
   if (attack.blast) return blast(state, s.to, s.owner, attack, hurt, by)
   if (attack.through) return pierceLine(state, s, attack, hurt, by)
   const target = entityById(state, s.target)
-  if (target && target.owner !== s.owner && footprintDist(target, s.to.x, s.to.y) <= HIT) return hurt(state, target, s.damage, s.owner, by)
+  if (target && hostile(state, s.owner, target.owner) && footprintDist(target, s.to.x, s.to.y) <= HIT) return hurt(state, target, s.damage, s.owner, by)
   const stray = foesOf(state, s.owner).find((o) => isUnit(o.kind) && dist(o, s.to) <= STRAY)
   if (stray) hurt(state, stray, damageBy(state, s.owner, isUnit(s.unit), attack, stray), s.owner, by)
 }

@@ -3,10 +3,27 @@ import { GameMap } from '../types'
 import { populate } from './herds'
 import { generateMap, rotate } from './mapgen'
 import { EntityKind, GameState, addPlayer, createState, spawn } from './state'
+import { joinTeams } from './diplomacy'
 import { economyOf } from './stats'
 
 /** Krajina bez budov. Ty klient dostane od serveru. */
-export const matchMap = (s: MatchSettings): GameMap => generateMap(s.seed, s.size, s.mapType, s.players.length)
+export function matchMap(s: MatchSettings): GameMap {
+  const map = generateMap(s.seed, s.size, s.mapType, s.players.length)
+  map.starts = seatTeams(map, s.teams ?? [])
+  return map
+}
+
+/** Spojenci dostanou sousední základny po obvodu mapy. Bez týmů zůstane pořadí generátoru. */
+function seatTeams({ starts, size }: GameMap, teams: readonly (number | null)[]): GameMap['starts'] {
+  const group = starts.map((_, i) => (teams[i] == null ? i : teams.indexOf(teams[i])))
+  if (group.every((g, i) => g === i)) return starts
+  const corner = ({ x, y }: { x: number; y: number }): number => (y < size / 2 ? (x < size / 2 ? 0 : 1) : x < size / 2 ? 3 : 2)
+  const around = [...starts].sort((a, b) => corner(a) - corner(b))
+  const order = starts.map((_, i) => i).sort((a, b) => group[a] - group[b] || a - b)
+  const seats = [...starts]
+  order.forEach((player, i) => (seats[player] = around[i]))
+  return seats
+}
 
 /** Založí zápas. Jediné místo, kde vzniká stav hry, ať server i klient mají totéž. */
 export function createMatch(s: MatchSettings): GameState {
@@ -17,6 +34,10 @@ export function createMatch(s: MatchSettings): GameState {
     s.players.map((p) => p.civ),
   )
   populate(state, s.seed, s.mapType)
+  state.teams = [...(s.teams ?? [])]
+  state.diplomacy = s.diplomacy ?? 'locked'
+  state.victory = s.victory ?? 'shared'
+  joinTeams(state)
   return state
 }
 

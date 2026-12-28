@@ -1,4 +1,4 @@
-import { PLAYER_COLORS } from '@shared/match'
+import { teamColor } from '../palette'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
 import { SimDriver } from './driver'
@@ -8,6 +8,7 @@ export interface SessionEvents {
   over(): void
   out(): void // já už prohrál, ostatní hrají dál
   leave(): void
+  news(text: string): void // zpráva hry do rozhovoru
 }
 
 /** Jedna odehraná hra na obrazovce, od načtení po úklid. */
@@ -26,13 +27,13 @@ export class GameSession {
   async start(): Promise<void> {
     const { state, settings, me } = this.driver
     const { players } = settings
-    const art = await Sprites.load({ biome: state.map.biome, civs: players.map((p) => p.civ) }, players.map((p) => PLAYER_COLORS[p.color]))
+    const art = await Sprites.load({ biome: state.map.biome, civs: players.map((p) => p.civ) }, players.map((p) => teamColor(p.color)))
     if (this.ended) return art.close()
     this.art = art
     const scene = await Scene.create(this.mount)
     if (this.ended) return scene.dispose()
     this.scene = scene
-    this.view = new GameView(scene, art, this.driver, () => this.on.leave())
+    this.view = new GameView(scene, art, this.driver, this.on)
     const { ticker } = scene.app
     let out = false
     const watch = () => {

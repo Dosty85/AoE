@@ -1,13 +1,17 @@
 import type { TechId } from '../data/techs'
-import { BuildingKind, GameState, Goods, UnitKind, checkVictory } from './state'
+import type { ResourceKind } from '../types'
+import { BuildingKind, GameState, Goods, UnitKind } from './state'
 import { buildSystem } from './build'
 import { gatherSystem, trainSystem } from './economy'
 import { activitySystem } from './activity'
 import { attackMoveSystem, combatSystem, removeDead } from './combat'
 import { garrisonSystem } from './garrison'
 import { customsSystem } from './customs'
+import { diplomacySystem } from './diplomacy'
 import { monkSystem } from './monk'
+import { scoreSystem } from './score'
 import { transportSystem } from './transport'
+import { checkVictory } from './victory'
 import { wildlifeSystem } from './wildlife'
 import { wonderSystem } from './wonder'
 import { moveSystem } from './movement'
@@ -33,10 +37,13 @@ export type Command =
   | { type: 'rally'; buildingId: number; gx: number; gy: number }
   | { type: 'demolish'; id: number } // vlastní jednotka nebo budova
   | { type: 'resign'; player: number }
+  | { type: 'diplomacy'; player: number; to: number; act: 'offer' | 'accept' | 'decline' | 'cancel' } // cancel = vypovědět spojenectví nebo stáhnout nabídku
+  | { type: 'gift'; player: number; to: number; goods: ResourceKind; amount: number } // suroviny spojenci
 
 /** Jeden krok simulace o pevný čas dt (sekundy). */
 export function step(state: GameState, dt: number): void {
   state.tick++
+  diplomacySystem(state)
   moveSystem(state, dt)
   gatherSystem(state, dt)
   buildSystem(state, dt)
@@ -50,6 +57,7 @@ export function step(state: GameState, dt: number): void {
   attackMoveSystem(state)
   removeDead(state)
   activitySystem(state)
+  scoreSystem(state, dt)
   wonderSystem(state)
   checkVictory(state)
 }

@@ -9,6 +9,7 @@ import { attackPrey, keepHunting } from './hunt'
 import { pathWithin } from './pathfinding'
 import { groupMove } from './movement'
 import { onFreeTile, spotFinder } from './spots'
+import { countGathered, countTech } from './score'
 import { buildingDef, economyOf } from './stats'
 import { gainTech } from './research'
 import { afloat, groundFor, onShore } from './water'
@@ -93,6 +94,7 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
     const kind = e.carryKind ?? tgt.kind
     if (dropoffs(state, e, kind).some((b) => footprintDist(b, e.x, e.y) <= DROP_RANGE)) {
       state.players[e.owner][kind] += Math.floor(e.carry)
+      countGathered(state, e.owner, kind, Math.floor(e.carry))
       e.carry = 0
       startGathering(state, e, tgt)
       return
@@ -160,6 +162,7 @@ export function trainSystem(state: GameState, dt: number): void {
     if (isUnit(kind)) release(state, b, kind)
     else {
       gainTech(state, p, kind)
+      countTech(state, p.id, kind)
       if (TECHS[kind].advances) {
         tell(state, 'age', p.id)
         welcomeMigrants(state, p, b)
