@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { defaultSettings, MatchSettings } from '@shared/match'
-import { answerOffers, wantsTreaty } from '@shared/sim/botDiplomacy'
+import { answerOffers, strengthOf, wantsTreaty } from '@shared/sim/botDiplomacy'
 import { allied, hostile, offerBlock, pactOf } from '@shared/sim/diplomacy'
 import { groundOf, walkable } from '@shared/sim/pathfinding'
 import { RNG } from '@shared/sim/rng'
 import { createMatch } from '@shared/sim/setup'
+import { startFog } from '@shared/sim/sight'
 import { Entity, EntityKind, GameState, spawn } from '@shared/sim/state'
 import { applyCommand, Command, step } from '@shared/sim/step'
 import { befriend, emptyGame, freeGame, run } from './helpers'
@@ -428,6 +429,22 @@ describe('počítač odpovídá na nabídky', () => {
     expect(wantsTreaty(two, bots(2, [0]), 1, 0)).toBe(false)
     for (let i = 0; i < 9; i++) spawn(two, 0, 'knight', 10 + i, 25)
     expect(wantsTreaty(two, bots(2, [0]), 1, 0)).toBe(true)
+  })
+
+  it('cizí sílu odhaduje jen z toho, co ví: skryté vojsko odpověď nezmění', () => {
+    const hidden = (knights: number): GameState => {
+      const s = freeGame(3)
+      later(s)
+      startFog(s, 'hidden')
+      for (let i = 0; i < knights; i++) spawn(s, 0, 'knight', 4 + (i % 4), 8 + (i >> 2))
+      return s
+    }
+    const [none, many] = [hidden(0), hidden(30)]
+    expect(strengthOf(many, 1, 0)).toBe(strengthOf(none, 1, 0))
+    expect(strengthOf(none, 1, 0)).toBeGreaterThan(0) // počítá s obvyklým vojskem
+    expect(strengthOf(many, 0, 0)).toBeGreaterThan(strengthOf(none, 0, 0)) // vlastní zná celé
+    for (let i = 0; i < 30; i++) spawn(many, 0, 'knight', 30 + (i % 6), 8 + Math.floor(i / 6))
+    expect(strengthOf(many, 1, 0)).toBeGreaterThan(strengthOf(none, 1, 0)) // tyhle vidí
   })
 
   it('odpoví za dvě až pět sekund', () => {
