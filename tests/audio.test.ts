@@ -86,7 +86,7 @@ describe('zvuky z rozdílu dvou stavů', () => {
     const s = emptyGame()
     spawn(s, 1, 'townCenter', 10, 10)
     const target = spawn(s, 0, 'soldier', 5, 10)
-    const shot = { id: 9, kind: 'arrow' as const, from: { x: 10, y: 10 }, to: { x: 5, y: 10 }, target: target.id, start: 0, land: 4, damage: 5, by: 1 }
+    const shot = { id: 9, kind: 'arrow' as const, from: { x: 10, y: 10 }, to: { x: 5, y: 10 }, target: target.id, start: 0, land: 4, damage: 5, by: 1, owner: 0, unit: 'townCenter' as const }
     const quiet = capture(s)
     s.shots = [shot]
     const flying = capture(s)

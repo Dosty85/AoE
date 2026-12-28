@@ -1,9 +1,10 @@
 import { BUILDING_KINDS } from './data/buildings'
+import { ShotKind } from './data/defs'
 import { AGES } from './data/ages'
 import { TechId } from './data/techs'
 import { UNIT_KINDS } from './data/units'
 import { CivId } from './match'
-import { Entity, EntityKind, GameState, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, setBuildingBlocked } from './sim/state'
+import { Entity, EntityKind, GameState, MODES, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, setBuildingBlocked } from './sim/state'
 
 // Server drží pro každého klienta, co mu naposledy poslal, a posílá jen rozdíly. Spojení zachovává pořadí,
 // takže potvrzování není potřeba.
@@ -37,6 +38,7 @@ const FIELDS: readonly Field[] = [
   // mění se jen vylepšením a přetažením, jinak platí hodnoty z `add`
   field<number>((e) => KINDS.indexOf(e.kind), (e, v) => (e.kind = KINDS[v])),
   field<number>((e) => e.owner, (e, v) => (e.owner = v)),
+  field<number>((e) => MODES.indexOf(e.mode), (e, v) => (e.mode = MODES[v])),
   // jen pro majitele
   field<UnitTask>((e, mine) => (mine ? e.task : 'idle'), (e, v) => (e.task = v)),
   field<(string | number)[]>(
@@ -60,6 +62,36 @@ const same = (a: Value, b: Value): boolean => a === b || (typeof a === 'object' 
 /** Hráč v pořadí: dřevo, jídlo, zlato, kámen, prohrál, věk. Zásoby soupeřů se neposílají. */
 type PlayerRow = [number, number, number, number, 0 | 1, number]
 
+/** Střela: id, druh, odkud x a y, kam x a y, cíl, výstřel, dopad, poškození, kdo, majitel, druh střelce. */
+type ShotRow = [number, ShotKind, number, number, number, number, number, number, number, number, number, number, number]
+
+const packShot = (s: Shot): ShotRow => [
+  s.id,
+  s.kind,
+  ...([s.from.x, s.from.y, s.to.x, s.to.y].map((v) => round(v, 100)) as [number, number, number, number]),
+  s.target,
+  s.start,
+  s.land,
+  round(s.damage, 10),
+  s.by,
+  s.owner,
+  KINDS.indexOf(s.unit),
+]
+
+const unpackShot = ([id, kind, fx, fy, tx, ty, target, start, land, damage, by, owner, unit]: ShotRow): Shot => ({
+  id,
+  kind,
+  from: { x: fx, y: fy },
+  to: { x: tx, y: ty },
+  target,
+  start,
+  land,
+  damage,
+  by,
+  owner,
+  unit: KINDS[unit],
+})
+
 export interface SnapMsg {
   t: 'snap'
   tick: number
@@ -70,7 +102,7 @@ export interface SnapMsg {
   add?: [number, number, number][] // nové entity: id, majitel, druh
   set?: Value[][] // změny: id, maska polí, hodnoty podle pořadí v masce
   del?: number[]
-  shots?: Shot[] // nově vystřelené
+  shots?: ShotRow[] // nově vystřelené
   depleted?: number[] // nově vytěžené dlaždice
   over?: { winner: number | null }
 }
@@ -133,7 +165,7 @@ export class SnapshotEncoder {
     if (add.length) msg.add = add
     if (set.length) msg.set = set
     if (del.length) msg.del = del
-    if (shots.length) msg.shots = shots
+    if (shots.length) msg.shots = shots.map(packShot)
     if (depleted.length) msg.depleted = depleted
     if (state.over) msg.over = { winner: state.winner }
     return msg
@@ -196,7 +228,7 @@ export class SnapshotDecoder {
       }
       state.entities = state.entities.filter((e) => this.byId.has(e.id))
     }
-    if (msg.shots) state.shots.push(...msg.shots)
+    if (msg.shots) state.shots.push(...msg.shots.map(unpackShot))
     if (state.shots.length) state.shots = state.shots.filter((s) => s.land > state.tick)
   }
 

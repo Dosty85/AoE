@@ -16,7 +16,7 @@ export function facing(dx: number, dy: number): number {
 function current(state: GameState, e: Entity): { act: Activity; to: { x: number; y: number } | null } {
   if (e.path.length) return { act: 'walk', to: e.path[0] }
   const foe = e.target === null ? undefined : entityById(state, e.target)
-  if (foe && inReach(e, foe)) return { act: 'fight', to: foe }
+  if (foe && inReach(state, e, foe)) return { act: 'fight', to: foe }
   const g = e.gather
   if (e.task === 'gather' && g && e.carry < CARRY_CAP && Math.hypot(e.x - g.gx, e.y - g.gy) <= GATHER_RANGE) {
     return { act: WORK[g.kind], to: { x: g.gx, y: g.gy } }

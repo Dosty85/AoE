@@ -1,9 +1,14 @@
-import { HELP_RANGE, LEASH, SHOT_SPEED, SIM_HZ, WORKER_LEASH } from '../constants'
+import { HELP_RANGE, LEASH, WORKER_LEASH } from '../constants'
+import { BuildingDef } from '../data/buildings'
 import { Attack } from '../data/defs'
-import { UNITS } from '../data/units'
+import { UNITS, UnitDef } from '../data/units'
 import { Entity, GameState, Vec, defOf, entityById, footprintDist, isUnit, isWorker, setBuildingBlocked } from './state'
-import { findPath } from './pathfinding'
+import { findPath, walkable } from './pathfinding'
+import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { onFreeTile, spotFinder } from './spots'
+import { defFor } from './stats'
+
+export { damageTo } from './shots'
 
 const SCAN_EVERY = 4 // kroků mezi rozhlédnutími nečinné jednotky
 const REACH_SLACK = 0.1 // o kolik smí soused jednotku odstrčit, než musí znovu dojít
@@ -11,31 +16,26 @@ const WAIT_RANGE = 3 // o kolik dál čeká, kdo se k cíli nevejde
 const REPATH = 0.4 // s, nejkratší čas mezi hledáním cesty za pohyblivým cílem
 const WAIT = 1 // s, za jak dlouho zkusí volné místo znovu, kdo se nevešel
 const GIVE_UP = 2 // s, na jak dlouho nechá být cíl, který vzdal
-
-const dist = (a: Vec, b: Vec): number => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2)
-
-/** Kolik zdraví ubere jeden úder. Aspoň jedno ubere vždy. */
-export function damageTo(target: Entity, { damage, type, bonus }: Attack): number {
-  const { armour, classes } = defOf(target.kind)
-  const extra = classes.reduce((sum, c) => sum + (bonus?.[c] ?? 0), 0)
-  return Math.max(1, Math.max(0, damage - armour[type]) + extra)
-}
+const STEP_BACK = 1 // s, jak často ustupuje střelec, který má nepřítele moc blízko
+const AROUND = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]] as const
 
 /** Dosáhne jednotka na cíl z místa, kde stojí? */
-export const inReach = (e: Entity, target: Entity): boolean =>
-  footprintDist(target, e.x, e.y) <= (defOf(e.kind).attack?.range ?? 0) + REACH_SLACK
+export const inReach = (state: GameState, e: Entity, target: Entity): boolean =>
+  footprintDist(target, e.x, e.y) <= (defFor(state, e).attack?.range ?? 0) + REACH_SLACK
 
-/** Nejbližší nepřítel v dohledu. Jednotky mají přednost před budovami. */
-function enemyInSight(state: GameState, e: Entity, sight: number): Entity | null {
+/** Nejbližší nepřítel v dohledu. Jednotky mají přednost před budovami, zdi jsou poslední. Beranidla si vybírají jen budovy. */
+function enemyInSight(state: GameState, e: Entity, sight: number, min = 0): Entity | null {
+  const onlyBuildings = isUnit(e.kind) && UNITS[e.kind].siege
   let best: Entity | null = null
   let bd = Infinity
   for (const o of state.entities) {
     // většina je daleko, tu vyřadí jedno odečtení
     if (Math.abs(o.x - e.x) > sight + o.radius || o.owner === e.owner || o.owner < 0 || o.hp <= 0) continue
     const unit = isUnit(o.kind)
+    if (unit && onlyBuildings) continue
     const d = footprintDist(o, e.x, e.y)
-    if (d >= sight) continue
-    const score = unit ? d : d + sight
+    if (d >= sight || d < min) continue
+    const score = unit ? d : defOf(o.kind).classes.includes('wall') ? d + 2 * sight : d + sight
     if (score < bd) {
       bd = score
       best = o
@@ -79,46 +79,29 @@ function alarm(state: GameState, victim: Entity, foe: Entity): void {
   if (!ordered && victim.pathCd <= 0) engage(victim, foe)
 }
 
-function hurt(state: GameState, target: Entity, damage: number, by: Entity | undefined): void {
+const hurt: Hurt = (state, target, damage, owner, by) => {
   target.hp -= damage
-  if (by) alarm(state, target, by)
+  target.hurtAt = state.tick
+  target.hurtBy = owner
+  if (by && by.owner !== target.owner) alarm(state, target, by)
 }
 
 function strike(state: GameState, e: Entity, target: Entity, attack: Attack): void {
   e.atkCd = attack.reload
-  const damage = damageTo(target, attack)
-  if (!attack.shot) return hurt(state, target, damage, e)
-  const flight = Math.max(1, Math.round((dist(e, target) / SHOT_SPEED) * SIM_HZ))
-  state.shots.push({
-    id: state.nextId++,
-    kind: attack.shot,
-    from: { x: e.x, y: e.y },
-    to: { x: target.x, y: target.y },
-    target: target.id,
-    start: state.tick,
-    land: state.tick + flight,
-    damage,
-    by: e.id,
-  })
+  if (attack.shot) launch(state, e, target, attack)
+  else smash(state, e, target, attack, hurt)
 }
 
-function landShots(state: GameState): void {
-  if (!state.shots.length) return
-  for (const s of state.shots) {
-    const target = s.land <= state.tick ? entityById(state, s.target) : undefined
-    if (target) hurt(state, target, s.damage, entityById(state, s.by))
-  }
-  state.shots = state.shots.filter((s) => s.land > state.tick)
-}
-
-function buildingFight(state: GameState, b: Entity, attack: Attack): void {
+function buildingFight(state: GameState, b: Entity, def: BuildingDef, attack: Attack): void {
   if (b.buildLeft > 0 || b.atkCd > 0) return
   let foe = b.target === null ? undefined : entityById(state, b.target)
   if (!foe || foe.hp <= 0 || footprintDist(b, foe.x, foe.y) > attack.range) {
     foe = nearestAround(state, b, attack.range)
     b.target = foe?.id ?? null
   }
-  if (foe) strike(state, b, foe, attack)
+  if (!foe) return
+  b.atkCd = attack.reload
+  for (let i = 0; i < def.arrows; i++) launch(state, b, foe, attack)
 }
 
 /** Nejbližší nepřátelská jednotka od půdorysu budovy. */
@@ -136,9 +119,41 @@ function nearestAround(state: GameState, b: Entity, range: number): Entity | und
   return best
 }
 
-function unitFight(state: GameState, e: Entity, attack: Attack, sight: number): void {
+/** Místo dál od nepřítele, kam střelec ustoupí. Prázdná cesta = není kam. */
+function retreat(state: GameState, e: Entity, foe: Entity, step: number): Vec[] {
+  const { map } = state
+  let best: Vec | null = null
+  let bd = dist(e, foe) + 0.5
+  for (const [dx, dy] of AROUND) {
+    const [x, y] = [Math.round(e.x + dx * step), Math.round(e.y + dy * step)]
+    const d = dist({ x, y }, foe)
+    if (d <= bd || !walkable(map, x, y)) continue
+    bd = d
+    best = { x, y }
+  }
+  return best ? findPath(map, e.x, e.y, best.x, best.y) : []
+}
+
+/** Nepřítel je blíž než minimální dosah: vezme si jiný cíl, nebo ustoupí. */
+function tooClose(state: GameState, e: Entity, foe: Entity, sight: number, min: number): void {
+  if (e.pathCd > 0 || (e.path.length && !e.aim)) return // už ustupuje
+  e.pathCd = STEP_BACK
+  const other = e.home && enemyInSight(state, e, sight, min)
+  if (other) Object.assign(e, { target: other.id, aim: null, path: [] })
+  else Object.assign(e, { aim: null, path: retreat(state, e, foe, min + 1) })
+}
+
+/** Může střílet hned? Trebuchet se napřed rozloží. */
+function ready(e: Entity, def: UnitDef): boolean {
+  if (!def.unpacked || e.mode === 'unpacked') return true
+  if (e.mode === 'packed') Object.assign(e, { mode: 'unpacking', modeCd: def.unpacked.time })
+  return false
+}
+
+function unitFight(state: GameState, e: Entity, def: UnitDef, attack: Attack): void {
+  const sight = Math.max(def.sight, attack.range)
   let foe = e.target === null ? undefined : entityById(state, e.target)
-  if (e.target !== null && (!foe || foe.hp <= 0)) {
+  if (e.target !== null && (!foe || foe.hp <= 0 || foe.owner === e.owner)) {
     endFight(e)
     foe = undefined
   }
@@ -150,11 +165,14 @@ function unitFight(state: GameState, e: Entity, attack: Attack, sight: number): 
     engage(e, foe)
   }
   if (e.home && dist(e, e.home) > (isWorker(e) ? WORKER_LEASH : LEASH)) return giveUp(state, e)
+  if (attack.minRange && footprintDist(foe, e.x, e.y) < attack.minRange) return tooClose(state, e, foe, sight, attack.minRange)
 
   // k budově dojde až na své místo, ať se vojáci rozestoupí kolem; jednotku bije, jak na ni dosáhne
-  if (inReach(e, foe) && onFreeTile(state, e) && (!e.path.length || isUnit(foe.kind))) {
+  if (inReach(state, e, foe) && onFreeTile(state, e) && (!e.path.length || isUnit(foe.kind))) {
     e.path = []
-    if (e.atkCd <= 0) strike(state, e, foe, attack)
+    if (!ready(e, def) || e.atkCd > 0) return
+    // sám od sebe nestřílí do vlastních, na rozkaz ano
+    if (!(e.home && attack.friendlyFire && hurtsOwnMore(state, e, foe, attack))) strike(state, e, foe, attack)
     return
   }
   const moved = !e.aim || dist(e.aim, foe) > 0.75
@@ -172,14 +190,14 @@ function unitFight(state: GameState, e: Entity, attack: Attack, sight: number): 
 }
 
 export function combatSystem(state: GameState, dt: number): void {
-  landShots(state)
+  landShots(state, hurt)
   for (const e of state.entities) {
     if (e.atkCd > 0) e.atkCd -= dt
     if (e.pathCd > 0) e.pathCd -= dt
-    const { attack, sight } = defOf(e.kind)
-    if (!attack) continue
-    if (isUnit(e.kind)) unitFight(state, e, attack, sight)
-    else buildingFight(state, e, attack)
+    const def = defFor(state, e)
+    if (!def.attack) continue
+    if (isUnit(e.kind)) unitFight(state, e, def as UnitDef, def.attack)
+    else buildingFight(state, e, def as BuildingDef, def.attack)
   }
 }
 

@@ -9,7 +9,7 @@ export const matchMap = (s: MatchSettings): GameMap => generateMap(s.seed, s.siz
 
 /** Založí zápas. Jediné místo, kde vzniká stav hry, ať server i klient mají totéž. */
 export function createMatch(s: MatchSettings): GameState {
-  const state = createState(matchMap(s))
+  const state = createState(matchMap(s), s.seed)
   initMatch(
     state,
     s.players.map((p) => p.civ),

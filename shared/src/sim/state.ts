@@ -28,6 +28,10 @@ export interface Vec {
  */
 export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove'
 
+/** Trebuchet jezdí jen složený a střílí jen rozložený. */
+export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
+export type Mode = (typeof MODES)[number]
+
 export interface GatherTarget {
   gx: number
   gy: number
@@ -69,6 +73,10 @@ export interface Entity {
   aim: Vec | null // kde byl cíl, když se k němu plánovala cesta
   atkCd: number // zbývající cooldown útoku
   pathCd: number // za jak dlouho smí znovu hledat cestu k cíli
+  mode: Mode // jen trebuchet, ostatní jsou pořád 'packed'
+  modeCd: number // zbývající sekundy skládání nebo rozkládání
+  hurtAt: number // tick posledního zásahu
+  hurtBy: number // hráč, který zasáhl naposled
   // --- vzhled ---
   act: Activity
   face: number // směr pohledu 0–7, viz facing()
@@ -88,8 +96,10 @@ export interface Shot {
   target: number
   start: number // tick výstřelu
   land: number // tick dopadu
-  damage: number
+  damage: number // pro zamýšlený cíl
   by: number // kdo střílel
+  owner: number
+  unit: EntityKind
 }
 
 export interface Player {
@@ -111,12 +121,13 @@ export interface GameState {
   shots: Shot[]
   nextId: number
   tick: number
+  rng: number // stav generátoru náhody, viz roll()
   over: boolean
   winner: number | null
 }
 
-export function createState(map: GameMap): GameState {
-  return { map, entities: [], players: [], shots: [], nextId: 1, tick: 0, over: false, winner: null }
+export function createState(map: GameMap, seed = 1): GameState {
+  return { map, entities: [], players: [], shots: [], nextId: 1, tick: 0, rng: seed, over: false, winner: null }
 }
 
 const holdsTownCenter = (state: GameState, p: number): boolean =>
@@ -210,6 +221,10 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     aim: null,
     atkCd: 0,
     pathCd: 0,
+    mode: 'packed',
+    modeCd: 0,
+    hurtAt: -1e9,
+    hurtBy: -1,
     act: 'idle',
     face: (id * 3) % 8, // ať skupina nestojí v pozoru
     queue: [],

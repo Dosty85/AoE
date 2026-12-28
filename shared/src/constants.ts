@@ -33,7 +33,6 @@ export const REPAIR_COST = 0.5 // oprava z nuly stojí tuhle část ceny
 export const LEASH = 12 // jak daleko voják sám od sebe pronásleduje
 export const WORKER_LEASH = 4 // napadený vesničan se od práce moc nevzdálí
 export const HELP_RANGE = 9 // odkud přijdou nečinní vojáci na pomoc
-export const SHOT_SPEED = 9 // dlaždic za sekundu
 
 // ---- pohledy do tabulek v data/, jména a čísla se mění jen tam ----
 const pick = <K extends string, V>(kinds: readonly K[], f: (k: K) => V) =>

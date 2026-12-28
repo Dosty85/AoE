@@ -3,12 +3,27 @@ import { GameMap } from '../types'
 import { Entity, GameState, UnitKind, Vec, isUnit } from './state'
 import { explore, findPath, nearestWalkable, straightPath, walkable } from './pathfinding'
 import { onFreeTile } from './spots'
+import { unitDef } from './stats'
 
-const speedOf = (e: Entity): number => UNITS[e.kind as UnitKind].speed
+const speedOf = (state: GameState, e: Entity): number => unitDef(state.players[e.owner], e.kind as UnitKind).speed
 const bodyOf = (e: Entity): number => UNITS[e.kind as UnitKind].body
 
-function moveAlong(e: Entity, dt: number): void {
-  let remaining = speedOf(e) * dt
+/** Trebuchet se před cestou složí. False = teď jet nemůže. */
+function packUp(e: Entity, dt: number): boolean {
+  if (e.modeCd > 0) {
+    e.modeCd = Math.max(0, e.modeCd - dt)
+    if (e.modeCd > 0) return false
+    e.mode = e.mode === 'unpacking' ? 'unpacked' : 'packed'
+  }
+  if (e.mode === 'unpacked' && e.path.length) {
+    e.mode = 'packing'
+    e.modeCd = UNITS[e.kind as UnitKind].unpacked!.time
+  }
+  return e.mode === 'packed'
+}
+
+function moveAlong(state: GameState, e: Entity, dt: number): void {
+  let remaining = speedOf(state, e) * dt
   while (remaining > 0 && e.path.length) {
     const wp = e.path[0]
     // průchozí dlaždice stačí dosáhnout, na střed se jde až v cíli; sousední volné dlaždice tvoří
@@ -34,7 +49,7 @@ function moveAlong(e: Entity, dt: number): void {
 }
 
 export function moveSystem(state: GameState, dt: number): void {
-  for (const e of state.entities) if (e.path.length) moveAlong(e, dt)
+  for (const e of state.entities) if ((e.mode === 'packed' || packUp(e, dt)) && e.path.length) moveAlong(state, e, dt)
   spread(state)
 }
 
