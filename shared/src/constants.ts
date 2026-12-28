@@ -38,8 +38,9 @@ export const HELP_RANGE = 9 // odkud přijdou nečinní vojáci na pomoc
 const pick = <K extends string, V>(kinds: readonly K[], f: (k: K) => V) =>
   Object.fromEntries(kinds.map((k) => [k, f(k)])) as Record<K, V>
 
-export const UNIT_COST: Record<UnitKind, Cost> = pick(UNIT_KINDS, (k) => UNITS[k].cost)
-export const TRAIN_TIME: Record<UnitKind, number> = pick(UNIT_KINDS, (k) => UNITS[k].time)
+const ALL_UNITS = Object.keys(UNITS) as UnitKind[]
+export const UNIT_COST: Record<UnitKind, Cost> = pick(ALL_UNITS, (k) => UNITS[k].cost)
+export const TRAIN_TIME: Record<UnitKind, number> = pick(ALL_UNITS, (k) => UNITS[k].time)
 export const BUILDING_COST: Record<BuildingKind, Cost> = pick(BUILDING_KINDS, (k) => BUILDINGS[k].cost)
 export const BUILD_TIME: Record<BuildingKind, number> = pick(BUILDING_KINDS, (k) => BUILDINGS[k].time)
 export const BUILDING_RADIUS: Record<BuildingKind, number> = pick(BUILDING_KINDS, (k) => BUILDINGS[k].radius)

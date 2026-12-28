@@ -13,6 +13,7 @@ const ORDER: Partial<Record<Command['type'], SoundName>> = {
   move: 'order_move',
   stop: 'order_move',
   rally: 'order_move',
+  unload: 'order_move',
   gather: 'order_gather',
   assist: 'order_gather',
   garrison: 'order_move',

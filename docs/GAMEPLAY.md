@@ -14,6 +14,8 @@ Zjednodušená obdoba AoE2. Cíl: **zničit nepřátelský Town Center**. Ztrát
 | kámen | 250 |
 
 | pole | 175 jídla, pak se samo oseje za 60 dřeva |
+| hejno ryb | 200 u břehu, 225 na hloubce |
+| ovce, krocan / srna / kanec | 100 / 140 / 340 jídla, zabité se pomalu kazí |
 
 Vesničan těží do plného nákladu a nosí ho do nejbližšího skladu, který tu surovinu bere. Pak se vrací.
 Když zdroj dojde nebo je kolem něj plno, vezme si nejbližší stejného druhu.
@@ -21,7 +23,7 @@ Když zdroj dojde nebo je kolem něj plno, vezme si nejbližší stejného druhu
 | Konstanta | Hodnota | Význam |
 |-----------|---------|--------|
 | `CARRY_CAP` | 10 | kolik vesničan unese |
-| `GATHER` ve `stats.ts` | dřevo 1.3, zlato 1.27, kámen 1.2, bobule 1.03, pole 1.07 / s | rychlost těžby |
+| `GATHER` ve `stats.ts` | dřevo 1.3, zlato 1.27, kámen 1.2, bobule 1.03, pole 1.07, ovce 1.1, zvěř 1.37, ryby od břehu 1.43, rybářská loď 2 / s | rychlost těžby |
 | `GATHER_RANGE` | 1.6 | dosah k těžbě |
 | `DROP_RANGE` | 1.8 | dosah k odložení do budovy |
 
@@ -57,6 +59,18 @@ dům stojí 30 a kasárna 150 dřeva. `soldier` je domobrana, první stupeň pě
 - Do budov s posádkou se schová kdokoli kromě strojů, do beranidla a šaliny jen pěší. Každý schovaný přidá věži, hradu
   nebo Town Center jeden šíp. Po zboření všichni vyjdou ven.
 - Tržiště mění po stovkách za zlato s přirážkou 30 %. Každý obchod cenu posune o 3, ceny jsou společné všem.
+
+## Voda a lodě
+- Lodě jezdí po vodě a brodech, na břeh nesmějí. Přístav se staví na břehu a sám se natočí k vodě.
+- Rybářská loď loví všechna hejna, vesničan jen ta u břehu. Ryby přijímá jen přístav.
+- Transportní loď uveze 20 jednotek i se stroji. Pro toho, kdo na ni nedojde, dopluje k nejbližšímu břehu. Potopená vezme náklad s sebou.
+- Zápalná loď vybuchne jednou a zraní i vlastní. Lodě se můžou schovat v přístavu.
+
+## Zvířata
+- **Ovce a krocan** patří tomu, kdo je najde první, a chodí za ním. Co se pase u Town Center, je jeho od začátku. Cizí jde odvést, když ji nikdo nehlídá.
+- **Srna** před vojákem a po zásahu utíká. **Kanec** se brání a samotného vesničana zabije. **Vlci** útočí ve smečce, když je někdo blízko.
+- Vesničan divokou zvěř loví lukem ze tří dlaždic a maso pak nosí do mlýna nebo Town Center.
+- Zvířata se nepočítají do populace, skóre ani do vítězství.
 
 ## Populace
 5 základ + 5 za každý hotový dům, strop `MAX_POP = 200`. Počítají se i jednotky ve frontě a schované.
@@ -111,7 +125,7 @@ Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čty�
 - Zlato, kámen a keře mimo základny leží souměrně, část přímo uprostřed.
 - Na souši vede cesta mezi všemi základnami i ke každému ložisku. Kde by nebyla, generátor ji prošlápne nebo udělá brod.
 - Brod (`shallow`) jde přejít, stavět se na něm nedá.
-- Ostrovy nejsou propojené, bez lodí se na nich nedá vyhrát.
+- Ostrovy nejsou propojené, vojsko se vozí transportní lodí.
 - Temný les pro víc než dva hráče chce aspoň mapu 72 (`minSize`).
 
 ## Ovládání
@@ -119,9 +133,11 @@ Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čty�
 |------|----------|
 | Výběr | levý klik na jednotku nebo budovu / tažení rámečkem (jen vlastní jednotky), Shift přidá nebo ubere. Dvojklik nebo Ctrl + klik vezme všechny stejné na obrazovce, rámeček dá přednost vojsku |
 | Skupiny | Ctrl nebo Alt + 1–9 uloží, Shift + číslo přidá, číslo vybere, dvakrát rychle přesune kameru |
-| Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V B` pole panelu, `Delete` smazat, mezerník poslední událost, `P` pauza (jen proti počítači), `F10` nabídka, `Esc` zrušit |
+| Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V B` pole panelu, `Delete` smazat, mezerník poslední událost, `P` pauza (jen proti počítači), `F2` přehled národů, `F4` diplomacie, `F10` nabídka, `Esc` zrušit |
 | Pohyb | pravý klik na zem |
 | Těžba | pravý klik vesničanem na zdroj nebo vlastní pole |
+| Lov, porážka ovce | pravý klik vesničanem na zvíře |
+| Transport | pravý klik vojskem na loď naloží, pravý klik naloženou lodí na břeh vyloží |
 | Útok | pravý klik na nepřítele |
 | Výcvik, výzkum, stavba | panel vlevo dole, každá věc má pevné pole. `V` listuje stavbami: hospodářské, vojenské, hradby. Shift + klik staví další, `Esc` nebo pravý klik zruší |
 | Zdi | tah myší odkud kam, náhled ukáže počet dílků a cenu. Brána jde postavit do vlastní zdi, pole se samo přisune k mlýnu |

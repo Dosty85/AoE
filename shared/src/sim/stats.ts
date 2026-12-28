@@ -4,7 +4,7 @@ import { BUILDINGS, BuildingDef, BuildingKind } from '../data/buildings'
 import { CIV_DEFS, CivDef, NO_CIV } from '../data/civs'
 import { ByClass, ClassTag, Cost, EntityDef } from '../data/defs'
 import { Effect, Source, Stat, baseOf, lineFrom, targetsOf } from '../data/effects'
-import { TECHS, TechDef, TechId } from '../data/techs'
+import { TECHS, TechDef, TechId, raisesOf } from '../data/techs'
 import { UNITS, UnitDef, UnitKind } from '../data/units'
 import type { Entity, EntityKind, GameState, Player } from './state'
 
@@ -23,7 +23,7 @@ export interface Economy {
   food: number // navíc na začátku
 }
 
-const GATHER: Record<Source, number> = { wood: 1.3, gold: 1.27, stone: 1.2, berries: 1.03, farm: 1.07 }
+const GATHER: Record<Source, number> = { wood: 1.3, gold: 1.27, stone: 1.2, berries: 1.03, farm: 1.07, sheep: 1.1, hunt: 1.37, shoreFish: 1.43, shipFish: 2 }
 const FARM_FOOD = 175
 
 interface Sheet {
@@ -113,6 +113,7 @@ function adjust<D extends EntityDef>(base: D, t: Tally): D {
     cost: t.cost(base.cost),
     age: t.age(base.age),
     hp: Math.round(t.apply('hp', base.hp)),
+    garrison: t.apply('garrison', base.garrison),
     armour: { melee: t.apply('meleeArmor', base.armour.melee), pierce: t.apply('pierceArmor', base.armour.pierce) },
   }
   const shield = t.byClass('classArmor', 0)
@@ -220,9 +221,10 @@ export function hasBuilding(p: Player, kind: BuildingKind): boolean {
 }
 
 export function hasTech(p: Player, id: TechId): boolean {
-  const { civ, requires, replaces, building } = TECHS[id]
+  const { civ, requires, replaces, raises, building } = TECHS[id]
   if (!civAllows(p, civ) || civOf(p).disabledTechs.includes(id) || !hasBuilding(p, building)) return false
   if (id.startsWith('up:') && !hasUnit(p, replaces![1] as UnitKind)) return false
+  if (raises && !raises.some(([, k]) => hasUnit(p, k as UnitKind))) return false
   if (replaces && replaces[1] in BUILDINGS && !hasBuilding(p, replaces[1] as BuildingKind)) return false
   return !requires || hasTech(p, requires as TechId)
 }
@@ -230,6 +232,6 @@ export function hasTech(p: Player, id: TechId): boolean {
 /** Který stupeň linie hráč právě vyrábí. Stačí jmenovat kterýkoli z nich. */
 export function currentKind<K extends EntityKind>(p: Player, kind: K): K {
   let now = baseOf(kind)
-  for (const k of lineFrom(now)) if (p.techs.some((t) => TECHS[t].replaces?.[1] === k)) now = k
+  for (const k of lineFrom(now)) if (p.techs.some((t) => raisesOf(TECHS[t]).some(([, to]) => to === k)) && (!(k in UNITS) || hasUnit(p, k as UnitKind))) now = k
   return now as K
 }

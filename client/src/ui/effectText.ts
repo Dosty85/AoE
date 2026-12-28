@@ -3,7 +3,7 @@ import { BUILDINGS } from '@shared/data/buildings'
 import { CIV_DEFS } from '@shared/data/civs'
 import { ClassTag, Cost } from '@shared/data/defs'
 import { Effect, Kind, Source, Stat } from '@shared/data/effects'
-import { TECHS, TechId } from '@shared/data/techs'
+import { TECHS, TechId, raisesOf } from '@shared/data/techs'
 import { UNITS } from '@shared/data/units'
 import { WONDER_SECONDS } from '@shared/sim/wonder'
 import { CIVS } from '@shared/civs'
@@ -29,6 +29,8 @@ export const CLASS_TEXT: Record<ClassTag, string> = {
   heavySiege2: 'husitské vozy',
   uniqueUnit: 'zvláštní jednotky',
   ship: 'lodě',
+  longRangeShip: 'galéry',
+  fireShip: 'ohnivé lodě',
   building: 'budovy',
   standardBuilding: 'běžné budovy',
   stoneDefense: 'kamenné opevnění',
@@ -58,6 +60,10 @@ const GROUP_TEXT: Record<string, string> = {
   gunpowder: 'střelné zbraně',
   tower: 'věže',
   defense: 'věže a hrady',
+  galleyLine: 'galéry',
+  fireLine: 'ohnivé lodě',
+  demolitionLine: 'zápalné lodě',
+  warship: 'válečné lodě',
 }
 
 const SOURCE_TEXT: Record<Source, string> = {
@@ -66,6 +72,10 @@ const SOURCE_TEXT: Record<Source, string> = {
   stone: 'těžba kamene',
   berries: 'sběr bobulí',
   farm: 'práce na farmě',
+  sheep: 'jídlo z ovcí',
+  hunt: 'jídlo z lovu',
+  shoreFish: 'rybolov od břehu',
+  shipFish: 'rybolov lodí',
 }
 
 const STAT_TEXT: Record<Exclude<Stat, 'gatherRate' | 'leadTarget' | 'age' | 'cost.wood'>, string> = {
@@ -88,6 +98,7 @@ const STAT_TEXT: Record<Exclude<Stat, 'gatherRate' | 'leadTarget' | 'age' | 'cos
   income: 'příjem z turistů',
   resourceAmount: 'suroviny na mapě',
   startVillagers: 'vesničané na začátku',
+  garrison: 'místa uvnitř',
   startFood: 'jídlo na začátku',
 }
 
@@ -151,9 +162,9 @@ export function effectLines(effects: readonly Effect[]): string[] {
 
 /** Co udělá technologie. */
 export function techLines(id: TechId): string[] {
-  const { effects, replaces, advances, slows } = TECHS[id]
+  const { effects, advances, slows } = TECHS[id]
   const out = effectLines(effects ?? [])
-  if (replaces) out.push(`${nameOf(replaces[0])} se změní na: ${nameOf(replaces[1])}, i ty, co už stojí`)
+  for (const [from, to] of raisesOf(TECHS[id])) out.push(`${nameOf(from)} se změní na: ${nameOf(to)}, i ty, co už stojí`)
   if (advances) out.push(`Přechod do dalšího věku: ${AGE_NAME[advances]}`)
   if (slows) out.push(`Nepřátelé do ${num(slows.radius)} polí od budov ${names(slows.around)}: rychlost ${percent(slows.factor)}`)
   const opens = [...Object.entries(UNITS), ...Object.entries(BUILDINGS)].filter(([, d]) => d.requiresTech === id && !d.upgradeFrom)

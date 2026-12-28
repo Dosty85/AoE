@@ -47,8 +47,10 @@ export const coreAtlases = (m: Manifest, { biome, civs }: MatchArt): Atlas[] =>
 /** Atlasy jedné jednotky, velká jich může mít víc. */
 export const unitAtlases = (m: Manifest, kind: string): Atlas[] => Object.values(m.atlases).filter((a) => a.job === kind)
 
+const NATURE = 99 // zvíře bez majitele, žádnou barvu hráče nedostane
+
 export const unitFrame = (kind: string, player: number, anim: string, dir: number, frame: number): string =>
-  `${kind}_${player}_${anim}_${dir}_${frame}`
+  `${kind}_${player < 0 ? NATURE : player}_${anim}_${dir}_${frame}`
 
 /** Snímek je v atlasu jen jednou pro všechny hráče: `militia_2_walk_0_1` → `militia_walk_0_1` hráče 2. */
 export function teamFrame(name: string): { frame: string; player: number } | null {

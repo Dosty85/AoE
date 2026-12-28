@@ -3,7 +3,7 @@ import { BUILDINGS, BUILDING_KINDS, BuildingDef, BuildingKind } from '@shared/da
 import { CIV_DEFS } from '@shared/data/civs'
 import { ClassTag, Cost, EntityDef } from '@shared/data/defs'
 import { Effect, Kind, lineFrom, targetsOf } from '@shared/data/effects'
-import { TECHS, TECH_IDS, TechDef, TechId } from '@shared/data/techs'
+import { TECHS, TECH_IDS, TechDef, TechId, raisesOf } from '@shared/data/techs'
 import { UNITS, UNIT_KINDS, UnitDef, UnitKind } from '@shared/data/units'
 import { Player, addPlayer, createState } from '@shared/sim/state'
 import { buildingDef, hasBuilding, hasTech, hasUnit, techDef, unitDef } from '@shared/sim/stats'
@@ -235,7 +235,7 @@ function nextStep(civ: string, id: ItemId): string | null {
   if (!up) return null
   const name = itemName(up)
   if (!has(civ, up)) return `${name}: tento národ nemá`
-  const tech = TECH_IDS.find((t) => TECHS[t].replaces?.[1] === up)!
+  const tech = TECH_IDS.find((t) => raisesOf(TECHS[t]).some(([, to]) => to === up))!
   const { cost, time, age, building } = techDef(playerOf(civ, ageOf(civ, up)), tech)
   return `${name}: ${AGE_NAME[age]}, ${itemName(building)}, ${costText(cost)}, ${num(time)} s`
 }
