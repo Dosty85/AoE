@@ -32,6 +32,7 @@ ale jde až potom.
 | [10-BUDOVY-MAPY-PRIRODA.md](10-BUDOVY-MAPY-PRIRODA.md) | Rešerše: budovy, typy map, příroda, místnost před hrou |
 | [11-BRNANE.md](11-BRNANE.md) | Brňané: žertovný národ, ale vyvážený |
 | [12-PRAZACI.md](12-PRAZACI.md) | Pražáci: soupeř Brňanů |
+| [13-DIPLOMACIE-SKORE-PREHLED.md](13-DIPLOMACIE-SKORE-PREHLED.md) | Rešerše a zadání: diplomacie, skóre, přehled národů, nastavení, chat, soupeř, vyvážení |
 
 ## Pravidla pro každou změnu
 
