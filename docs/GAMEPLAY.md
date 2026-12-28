@@ -79,7 +79,26 @@ Zrušení výcviku vrátí celou cenu.
 
 ## Konec hry
 Kdo přijde o poslední hotové Town Center nebo se vzdá, prohrál a jeho jednotky zmizí. Ostatní hrají dál, poslední vyhrává.
+Když jsou všichni živí navzájem spojenci, vyhráli společně. V pevném týmu vyhrává i ten, kdo už padl.
 Když má zápas zapnuté `wonders`, vyhraje i ten, kdo postaví div a 5 minut ho ubrání.
+
+## Spojenci
+Režim se volí v místnosti: každý sám, 2 na 2, lidé proti počítačům, vlastní týmy, volná diplomacie. Vztahy se za hry mění jen
+ve volné diplomacii (panel F4).
+
+- Spojenectví vzniká souhlasem obou, nabídka platí 30 s, po odmítnutí jde zopakovat za minutu.
+- Zrušení dá 45 s výpovědi: ještě se neútočí a brány jsou průchozí, ale už si nepomáhají. Po začátku války jde nová dohoda za 2 minuty.
+- Spojenci na sebe neútočí, projdou si branami, brání se, léčí se a opravují si budovy. Kameny zraní i spojence.
+- S tržištěm jde spojenci poslat 100 nebo 500 surovin, odesílatel platí 30 % navíc.
+- Dohoda, po které nezbude nepřítel, končí smírem. S volbou „jen jeden hráč“ poslední spojenci dostanou výpověď.
+
+## Skóre
+Ceny jsou prosté součty surovin. O vítězi skóre nerozhoduje, soupeřovo je vidět až po zápase.
+
+- **Boj**: 0,2 × cena zničených nebo přetažených nepřátel, počítá se poslední zásah.
+- **Ekonomika**: 0,1 × suroviny donesené do skladu.
+- **Aktivita**: 0,2 × cena technologií a věků + 0,1 × cena postavených budov bez vlastnoručně zbořených + 1 za minutu práce vesničana
+  + 10 za procento prozkoumané mapy (nula, dokud není mlha války).
 
 ## Brňané a Pražáci
 Zvláštnosti, které nejsou jen číslo v tabulce, jsou v `shared/src/sim/customs.ts`: zvony každých 11 minut, kulička z orloje,

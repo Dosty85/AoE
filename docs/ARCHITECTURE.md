@@ -41,13 +41,17 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 - **`movement.ts`** — chůze, rozestupy, přesun skupiny (jedno hledání od cíle pro všechny), obcházení nových budov.
 - **`spots.ts`** — místa k stání po půl dlaždici. Kdo těží, staví nebo bojuje, zabere si vlastní.
 - **`economy.ts`**, **`build.ts`**, **`combat.ts`** — těžba a výcvik, stavba a opravy, boj a střely.
+- **`diplomacy.ts`** — vztahy po dvojicích. Kdo smí na koho, rozhoduje všude jen `hostile(state, a, b)`, nikdy porovnání
+  majitelů. Pomoc a opravy řídí `allied`. Pro mlhu války je tu připravené `sharesSight`.
+- **`victory.ts`** — kdo vypadl, kdo vyhrál (`winners`), smír. **`score.ts`** — počítadla, vzorec skóre a souhrn po zápase.
+- **`botDiplomacy.ts`** — jak počítač odpovídá na nabídky spojenectví.
 - **`mapgen.ts`** + **`rng.ts`** — mapa ze seedu. Běží na serveru i v prohlížeči, proto jen základní aritmetika a `sqrt`.
 - **`setup.ts`** — `createMatch` (celý začátek) a `matchMap` (jen krajina, budovy dostane klient ze snapshotu).
 
 `task` je trvalý úkol jednotky, `target` boj, který ho jen přeruší. Nečinná jednotka má `task` i `act` rovné `idle`.
 
-Pořadí v `step`: pohyb a rozestupy → těžba → stavba → výcvik → boj a střely → útok za pochodu → `removeDead` →
-činnost pro animace → `checkVictory`.
+Pořadí v `step`: diplomacie → pohyb a rozestupy → těžba → stavba → výcvik → boj a střely → útok za pochodu → `removeDead` →
+činnost pro animace → skóre → `checkVictory`.
 
 ## Multiplayer model
 **Autoritativní server s pevným tickem** (ne deterministický lockstep — vyhýbáme se peklu determinismu floatů).
@@ -67,7 +71,12 @@ server odpoví `version` a hráč obnoví stránku. Otisky vkládá build (`tool
   postaví stejnou mapu) a `snap`.
 - **`snap`** nese 20× za sekundu změny od minulé zprávy (`shared/src/snapshot.ts`). Server má pro každého klienta `SnapshotEncoder`,
   klient `SnapshotDecoder`. Po návratu hráče začíná nový. První zpráva má `full` a nese všechno. Entita se posílá jako id, maska polí a jen změněné
-  hodnoty. Frontu, shromaždiště, úkol a zásoby dostane jen majitel. 200 jednotek, z nichž 50 jde, je asi 0,13 Mb/s.
+  hodnoty. Frontu, shromaždiště, úkol a zásoby dostane jen majitel, skóre majitel a spojenci,
+  nabídku spojenectví jen ti dva. Čísla všech hráčů přijdou až s koncem zápasu (`over.summary`). 200 jednotek, z nichž 50 jde, je asi 0,13 Mb/s.
+
+### Rozhovor
+`chat` nese kanál `all`, `allies` nebo `foes`. Příjemce určuje server podle vztahů ve chvíli, kdy zprávu dostane, a pamatuje
+si je i pro historii po návratu. Ztlumení hráče je jen v prohlížeči.
 
 ### Místnost a výpadky
 - Pravidla místnosti (kdo smí co měnit, kdy jde začít) jsou v `shared/src/lobby.ts`. Hra proti počítači je tatáž
