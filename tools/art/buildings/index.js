@@ -26,10 +26,11 @@ const gates = Object.fromEntries(['x', 'y'].flatMap((axis) => [false, true].map(
  * overlay  kreslí se přes základní snímek, bez stínu na zemi
  * fires    kde hoří poškozená budova, [x, z] v dlaždicích od středu; výšku dopočítá `spots`
  * smoke    odkud se pořád kouří
+ * chimney  totéž, ale jen ve stylech, které mají komín: opts → místa
  */
 const TABLE = {
   townCenter: { radius: 1, model: town.townCenter, fires: [[-0.3, 0.1], [-0.9, -0.2], [0.75, -0.2], [0.2, -0.55]] },
-  house: { radius: 0, model: town.house, frames: { '': {}, turned: { turned: true } }, fires: [[0.05, 0.08], [-0.2, 0.0]] },
+  house: { radius: 0, model: town.house, frames: { '': {}, turned: { turned: true } }, fires: [[0.05, 0.08], [-0.2, 0.0]], chimney: ({ turned } = {}) => (turned ? [[-0.16, 0.14]] : [[-0.24, -0.18]]) },
   lumberCamp: { radius: 0, model: economy.lumberCamp, fires: [[-0.05, 0.02], [0.15, -0.15]] },
   miningCamp: { radius: 0, model: economy.miningCamp, fires: [[-0.12, -0.05], [0.1, -0.2]] },
   mill: { radius: 1, model: economy.mill, fires: [[-0.2, -0.15], [0.8, -0.45], [0.02, -0.4]] },
