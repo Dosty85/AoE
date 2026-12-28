@@ -18,6 +18,7 @@ import { Hud, HudContext } from '../ui/hud'
 import { describeBlock } from '../ui/blockText'
 import { cursorCss, cursorFor } from '../ui/cursor'
 import { Minimap } from '../ui/minimap'
+import { audio } from '../audio/audio'
 import { SimDriver } from './driver'
 
 /** O kolik px obrazovky smí klik minout jednotku. */
@@ -89,6 +90,7 @@ export class GameView {
     this.minimap = new Minimap(this.map.size, 176, (gx, gy) => this.scene.centerOn(gx, gy))
     this.minimap.drawTerrain(this.map)
     this.setupInput()
+    audio.attach({ driver, scene, units: art.units, selected: this.selected })
     scene.app.ticker.add(() => this.update(scene.app.ticker.deltaMS / 1000))
     ;(window as unknown as { __aoe: unknown }).__aoe = {
       state: this.driver.state,

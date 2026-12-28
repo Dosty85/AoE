@@ -39,6 +39,7 @@ PORT=8080 STATIC_DIR=dist node dist-server/server.cjs
 | `check` | typecheck (`tsc --noEmit`) |
 | `test` | vitest (jednotkové testy sim) |
 | `art` | nový render grafiky (viz [GRAPHICS.md](GRAPHICS.md)) |
+| `sound` | nová syntéza zvuků do `client/public/sounds`, potřebuje ffmpeg. `npm run sound -- --report složka` je změří a nakreslí spektrogramy |
 
 ## Testy
 - **Jednotkové:** `npm test` (vitest) — testy v `tests/` ověřují simulaci, server a vstup bez prohlížeče.
