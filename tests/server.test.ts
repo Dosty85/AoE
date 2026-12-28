@@ -57,7 +57,7 @@ class Player {
   /** Stav, který si klient složil ze všech zpráv zápasu. */
   get view(): GameState {
     const state = createState(matchMap(this.last('init').settings))
-    const decoder = new SnapshotDecoder()
+    const decoder = new SnapshotDecoder(this.last('init').you)
     for (const m of this.all('snap')) decoder.apply(state, m)
     return state
   }

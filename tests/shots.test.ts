@@ -3,7 +3,7 @@ import { Shot } from '@shared/sim/state'
 import { arrowAt } from '../client/src/render/flight'
 import { tileToWorld } from '../client/src/render/iso'
 
-const shot: Shot = { id: 1, kind: 'arrow', from: { x: 2, y: 2 }, to: { x: 8, y: 2 }, target: 5, start: 10, land: 20, damage: 5, by: 3 }
+const shot: Shot = { id: 1, kind: 'arrow', from: { x: 2, y: 2 }, to: { x: 8, y: 2 }, target: 5, start: 10, land: 20, damage: 5, by: 3, owner: 0, unit: 'townCenter' }
 
 describe('let šípu', () => {
   it('letí od střelce k cíli obloukem', () => {

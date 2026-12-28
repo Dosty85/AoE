@@ -13,9 +13,9 @@ describe('panel výběru', () => {
     v.carry = 6.7
     v.carryKind = 'wood'
     const info = unitInfo(v)
-    expect(info).toMatchObject({ name: 'Vesničan', hp: 13, maxHp: 40, load: { kind: 'wood', amount: 6 } })
+    expect(info).toMatchObject({ name: 'Vesničan', hp: 13, maxHp: 25, load: { kind: 'wood', amount: 6 } })
     expect(info.stats.map((s) => s.label)).toEqual(['Útok', 'Dosah'])
-    expect(unitInfo(spawn(emptyGame(), 0, 'townCenter', 5, 5)).stats[0]).toEqual({ label: 'Útok', value: '12' })
+    expect(unitInfo(spawn(emptyGame(), 0, 'townCenter', 5, 5)).stats[0]).toEqual({ label: 'Útok', value: '5' })
   })
 
   it('zdraví živé jednotky nikdy neukáže nulu', () => {

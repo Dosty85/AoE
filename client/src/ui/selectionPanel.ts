@@ -2,7 +2,7 @@ import { MatchSettings } from '@shared/match'
 import { Entity, isUnit } from '@shared/sim/state'
 import { el, image, resizePool, setImage, setText } from './dom'
 import { Icons } from './icons'
-import { KIND_TEXT, RESOURCE_TEXT } from './names'
+import { KIND_TEXT, RESOURCE_TEXT, itemName } from './names'
 import { playerColor, playerName } from './players'
 import { unitInfo } from './selectionInfo'
 
@@ -102,7 +102,7 @@ export class SelectionPanel {
     e.queue.slice(0, QUEUE).forEach((item, i) => {
       const cell = this.queue[i]
       setImage(cell.img, this.icons.src(item.kind))
-      cell.root.title = `${KIND_TEXT[item.kind].name}: klik zruší výcvik`
+      cell.root.title = `${itemName(item.kind)}: klik zruší výcvik`
       cell.bar.root.hidden = i > 0
       if (i === 0) cell.bar.set(1 - item.left / item.total)
       cell.bar.root.classList.remove('low')

@@ -1,5 +1,7 @@
 import { BUILDING_KINDS } from '@shared/data/buildings'
+import { TECH_IDS } from '@shared/data/techs'
 import { UNIT_KINDS } from '@shared/data/units'
+import { GOODS } from '@shared/sim/state'
 import type { Command } from '@shared/sim/step'
 
 // Vše od klienta je nedůvěryhodné: typy v TypeScriptu tady nic nezaručují.
@@ -31,12 +33,24 @@ export function parseCommand(c: unknown): Command | null {
       return isIds(c.ids) && oneOf(BUILDING_KINDS, c.kind) && isCoord(c.gx) && isCoord(c.gy)
         ? { type: 'build', player: -1, ids: c.ids, kind: c.kind, gx: c.gx, gy: c.gy }
         : null
+    case 'buildLine':
+      return isIds(c.ids) && oneOf(BUILDING_KINDS, c.kind) && isCoord(c.gx) && isCoord(c.gy) && isCoord(c.tx) && isCoord(c.ty)
+        ? { type: 'buildLine', player: -1, ids: c.ids, kind: c.kind, gx: c.gx, gy: c.gy, tx: c.tx, ty: c.ty }
+        : null
+    case 'garrison':
+      return isIds(c.ids) && isId(c.targetId) ? { type: 'garrison', ids: c.ids, targetId: c.targetId } : null
+    case 'ungarrison':
+      return isId(c.id) ? { type: 'ungarrison', id: c.id } : null
+    case 'trade':
+      return oneOf(GOODS, c.goods) && typeof c.buy === 'boolean' ? { type: 'trade', player: -1, goods: c.goods, buy: c.buy } : null
     case 'attackMove':
       return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'attackMove', ids: c.ids, tx: c.tx, ty: c.ty } : null
     case 'stop':
       return isIds(c.ids) ? { type: 'stop', ids: c.ids } : null
     case 'assist':
       return isIds(c.ids) && isId(c.buildingId) ? { type: 'assist', ids: c.ids, buildingId: c.buildingId } : null
+    case 'research':
+      return isId(c.buildingId) && oneOf(TECH_IDS, c.tech) ? { type: 'research', buildingId: c.buildingId, tech: c.tech } : null
     case 'cancelTrain':
       return isId(c.buildingId) && isId(c.index) ? { type: 'cancelTrain', buildingId: c.buildingId, index: c.index } : null
     case 'rally':
