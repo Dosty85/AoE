@@ -107,7 +107,8 @@ export function negotiate(state: GameState, { player, to, act }: Extract<Command
         if (pact.state !== 'ally' && !(state.victory === 'single' && wouldEnd(state, player, to))) sign(state, pact)
       } else if (act === 'offer' && !offerBlock(state, player, to)) {
         state.offers.push({ from: player, to, until: state.tick + OFFER_LASTS * SIM_HZ, refused: false })
-        tell(state, 'offer', player, undefined, { other: to, to: [player, to] })
+        // kdo nabídku stahuje a posílá znovu, soupeře zprávami nezahltí
+        if (!state.news.some((n) => n.kind === 'offer' && n.player === player && n.other === to)) tell(state, 'offer', player, undefined, { other: to, to: [player, to] })
       }
       break
     case 'decline':
@@ -125,7 +126,9 @@ function startWar(state: GameState, pact: Pact): void {
   Object.assign(pact, { state: 'war', until: state.tick + WAR_LASTS * SIM_HZ })
   openGates(state)
   // brány se jim zavřou, i když už jsou na cestě
-  for (const e of state.entities) if (isGate(e) && (e.owner === pact.a || e.owner === pact.b)) rerouteAround(state, e.x, e.y, e.radius)
+  rerouteAround(state, state.entities.filter((e) => isGate(e) && (e.owner === pact.a || e.owner === pact.b)))
+  // co si nabídli ve výpovědi, neplatí, jinak by šlo válku hned zastavit
+  state.offers = state.offers.filter((o) => pactOf(state, o.from, o.to) !== pact)
   const [first, second] = pact.broke === pact.b ? [pact.b, pact.a] : [pact.a, pact.b]
   tell(state, 'war', first, undefined, { other: second })
   mark(state, 'war', first)
