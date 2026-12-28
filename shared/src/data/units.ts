@@ -15,6 +15,7 @@ export interface UnitDef extends EntityDef {
   ejects?: { every: number; damage: number } // vyhazuje posádku z budov
   repair?: Cost // opravují ji vesničané, cena z nuly
   healable: boolean
+  reach?: number // na jakou dálku mnich přetahuje
   stunSeconds?: number // mnich ji nepřevede, jen na tuhle dobu ochromí
   unpacked?: { armour: Armour; classes: readonly ClassTag[]; time: number } // střílí jen rozložená
 }
@@ -179,6 +180,7 @@ function convert(r: Row): UnitDef {
     ...(civ && { civ }),
     ...(maxCount && { maxCount }),
     ...(regen && { regen }),
+    ...(r.classes.includes('monk') && { reach: r.range }),
     ...(ejects && { ejects }),
     ...(repair && { repair }),
     ...(stunSeconds && { stunSeconds }),

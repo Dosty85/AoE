@@ -1,6 +1,7 @@
-import { BUILDING_COST, Cost, TRAINS, UNIT_COST } from '@shared/constants'
+import { Cost, TRAINS } from '@shared/constants'
 import { Block, buildBlock, trainBlock } from '@shared/sim/availability'
 import { BuildingKind, Entity, GameState, UnitKind, isUnit } from '@shared/sim/state'
+import { buildingDef, unitDef } from '@shared/sim/stats'
 import { describeBlock } from '../ui/blockText'
 import { KIND_TEXT } from '../ui/names'
 import { isMilitary } from './selection'
@@ -51,7 +52,7 @@ const buildItem = (state: GameState, me: number, kind: BuildingKind): CardItem =
   icon: kind,
   label: KIND_TEXT[kind].name,
   hint: KIND_TEXT[kind].hint,
-  cost: BUILDING_COST[kind],
+  cost: buildingDef(state.players[me], kind).cost,
   blocked: why(buildBlock(state, me, kind)),
   action: { type: 'build', kind },
 })
@@ -61,7 +62,7 @@ const trainItem = (state: GameState, trainer: Entity, unit: UnitKind): CardItem 
   icon: unit,
   label: KIND_TEXT[unit].name,
   hint: KIND_TEXT[unit].hint,
-  cost: UNIT_COST[unit],
+  cost: unitDef(state.players[trainer.owner], unit).cost,
   blocked: why(trainBlock(state, trainer, unit)),
   action: { type: 'train', unit },
 })

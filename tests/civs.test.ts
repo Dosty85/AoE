@@ -154,7 +154,7 @@ describe('Pražáci', () => {
   it('defenestrátor vyhazuje schované z budovy, ale nikoho tím nezabije', () => {
     const s = game('prazaci', 'franks')
     const tower = put(s, 1, 'barracks', 20, 20)
-    const men = [40, 5].map((hp) => Object.assign(put(s, 1, 'monk', 20, 22), { hp }))
+    const men = [40, 5].map((hp) => Object.assign(put(s, 1, 'villager', 20, 22), { hp }))
     applyCommand(s, { type: 'garrison', ids: men.map((e) => e.id), targetId: tower.id })
     run(s, 1)
     expect(tower.garrison).toHaveLength(2)

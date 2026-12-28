@@ -1,0 +1,12 @@
+import { VILLAGERS } from './villager.js'
+import { INFANTRY } from './infantry.js'
+import { ARCHERS } from './archers.js'
+import { CAVALRY } from './cavalry.js'
+import { MACHINES } from './machines.js'
+import { SHIPS } from './ships.js'
+import { ANIMALS } from './animals.js'
+
+export { PROJECTILES } from './projectiles.js'
+
+/** Všechny jednotky: jméno z dat → animace, výřez a stavba modelu. */
+export const UNITS = { ...VILLAGERS, ...INFANTRY, ...ARCHERS, ...CAVALRY, ...MACHINES, ...SHIPS, ...ANIMALS }

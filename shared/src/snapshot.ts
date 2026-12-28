@@ -104,12 +104,14 @@ export interface SnapMsg {
   full?: true // zahoď všechno staré
   players?: PlayerRow[]
   civs?: CivId[] // jen v první zprávě
+  wonders?: true // hraje se i na div, jen v první zprávě
   techs?: TechId[] // moje technologie, všechny
   prices?: number[] // tržiště: dřevo, jídlo, kámen
   add?: [number, number, number][] // nové entity: id, majitel, druh
   set?: Value[][] // změny: id, maska polí, hodnoty podle pořadí v masce
   del?: number[]
   shots?: ShotRow[] // nově vystřelené
+  wonder?: GameState['wonder'] // odpočet divu, když se změní
   items?: Item[] // všechny věci na zemi, když se něco změní
   news?: News[] // nové zprávy
   depleted?: number[] // nově vytěžené dlaždice
@@ -125,6 +127,7 @@ export class SnapshotEncoder {
   private lastShot = 0
   private lastNews = 0
   private items = ''
+  private wonder: GameState['wonder'] = null
   private started = false
 
   constructor(private readonly me: number) {}
@@ -133,6 +136,7 @@ export class SnapshotEncoder {
     const msg: SnapMsg = { t: 'snap', tick: state.tick }
     if (!this.started) {
       msg.full = true
+      if (state.wonders) msg.wonders = true
       msg.civs = state.players.map((p) => p.civ)
     }
     this.started = true
@@ -178,6 +182,7 @@ export class SnapshotEncoder {
     const shots = state.shots.filter((s) => s.id > this.lastShot)
     if (shots.length) this.lastShot = shots[shots.length - 1].id
 
+    if (state.wonder !== this.wonder) msg.wonder = this.wonder = state.wonder
     const items = JSON.stringify(state.items)
     if (items !== (this.items || '[]')) msg.items = state.items
     this.items = items
@@ -215,6 +220,7 @@ export class SnapshotDecoder {
       if (t) Object.assign(t, { resource: null, amount: 0, blocked: false })
     }
     if (msg.full) {
+      state.wonders = !!msg.wonders
       for (const id of this.byId.keys()) this.block(state, id, false)
       this.byId.clear()
       state.entities = []
@@ -230,10 +236,19 @@ export class SnapshotDecoder {
       Object.assign(state.players[id], { wood, food, gold, stone, out: out === 1, age: AGES[age] })
     })
     if (msg.techs) state.players[this.me].techs = msg.techs
+    if (msg.wonder !== undefined) state.wonder = msg.wonder
     if (msg.items) state.items = msg.items
     if (msg.news) state.news = msg.news
     msg.prices?.forEach((v, i) => (state.prices[GOODS[i]] = v))
 
+    // napřed zbořené, na jejich místě už může něco stát
+    if (msg.del) {
+      for (const id of msg.del) {
+        this.block(state, id, false)
+        this.byId.delete(id)
+      }
+      state.entities = state.entities.filter((e) => this.byId.has(e.id))
+    }
     for (const [id, owner, kind] of msg.add ?? []) {
       const e = createEntity(id, owner, KINDS[kind], 0, 0)
       this.byId.set(id, e)
@@ -249,13 +264,6 @@ export class SnapshotDecoder {
       })
     }
     for (const [id] of msg.add ?? []) this.block(state, id, true)
-    if (msg.del) {
-      for (const id of msg.del) {
-        this.block(state, id, false)
-        this.byId.delete(id)
-      }
-      state.entities = state.entities.filter((e) => this.byId.has(e.id))
-    }
     if (msg.shots) state.shots.push(...msg.shots.map(unpackShot))
     if (state.shots.length) state.shots = state.shots.filter((s) => s.land > state.tick)
   }

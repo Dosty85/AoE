@@ -73,7 +73,7 @@ export function trainBlock(state: GameState, building: Entity, unit: UnitKind): 
 export function buildBlock(state: GameState, player: number, kind: BuildingKind): Block | null {
   const p = state.players[player]
   const first = baseOf(kind)
-  if (!hasBuilding(p, first)) return { why: 'civ' }
+  if (!hasBuilding(p, first) || (first === 'wonder' && !state.wonders)) return { why: 'civ' }
   const { cost, maxCount } = buildingDef(p, currentKind(p, kind))
   const { age, requiresTech } = buildingDef(p, first)
   return needsAge(p, age) ?? needsTech(p, requiresTech) ?? limitBlock(state, player, first, maxCount) ?? costBlock(p, cost)
@@ -117,5 +117,8 @@ export function offeredTechs(state: GameState, building: Entity): TechId[] {
 }
 
 /** Co národ umí stavět, každá linie v dnešním stupni. */
-export const offeredBuildings = (p: Player): BuildingKind[] =>
-  BUILDING_KINDS.filter((k) => !BUILDINGS[k].upgradeFrom && hasBuilding(p, k)).map((k) => currentKind(p, k))
+export function offeredBuildings(state: GameState, player: number): BuildingKind[] {
+  const p = state.players[player]
+  const has = (k: BuildingKind): boolean => hasBuilding(p, k) && (k !== 'wonder' || state.wonders)
+  return BUILDING_KINDS.filter((k) => !BUILDINGS[k].upgradeFrom && has(k)).map((k) => currentKind(p, k))
+}

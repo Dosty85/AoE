@@ -1,8 +1,8 @@
 // Vyrenderuje grafiku do client/public/sprites.
-//   npm run art                    celá sada
+//   npm run art                    celá sada, z jednotek jen ty, které už v ní jsou
 //   npm run art -- nature units    jen vyjmenované části nebo atlasy (nature_snow, villager, icons…)
 //   npm run art -- --preview x.png pár modelů vedle sebe
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { decode, openStudio } from './page.mjs'
 
@@ -28,16 +28,18 @@ if (args[0] === '--preview') {
 }
 
 const { all, units } = await run('overview')
-const wanted = args.length ? all.filter(([name, part]) => args.includes(name) || args.includes(part)) : all
+const old = existsSync(OUT + 'manifest.json') ? JSON.parse(readFileSync(OUT + 'manifest.json', 'utf8')) : { units: {}, atlases: {}, grounds: {} }
+const wanted = all.filter(([name, part]) => (args.length ? args.includes(name) || args.includes(part) : part !== 'units' || name in old.units))
 const unknown = args.filter((a) => !all.some(([name, part]) => a === name || a === part))
 if (unknown.length) throw new Error(`Neznámá část: ${unknown.join(', ')}. Na výběr: ${[...new Set(all.flatMap(([n, p]) => [p, n]))].join(', ')}`)
 
 mkdirSync(OUT + 'icons', { recursive: true })
-const manifest = args.length ? JSON.parse(readFileSync(OUT + 'manifest.json', 'utf8')) : { atlases: {}, grounds: {} }
+const manifest = args.length ? old : { units: {}, atlases: {}, grounds: {} }
 
 const store = {
   renderAtlas(name, sheets) {
     for (const [k, a] of Object.entries(manifest.atlases)) if (a.job === name) delete manifest.atlases[k]
+    if (name in units) manifest.units[name] = units[name]
     sheets.forEach(({ data, size, entry }, i) => {
       const sheet = i ? `${name}_${i + 1}` : name
       save(`${sheet}.webp`, data)
@@ -66,7 +68,7 @@ const worker = async () => {
 await Promise.all(Array.from({ length: PARALLEL }, worker))
 
 const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)))
-writeFileSync(OUT + 'manifest.json', JSON.stringify({ units, atlases: sorted(manifest.atlases), grounds: sorted(manifest.grounds) }))
+writeFileSync(OUT + 'manifest.json', JSON.stringify({ units: sorted(manifest.units), atlases: sorted(manifest.atlases), grounds: sorted(manifest.grounds) }))
 
 const used = new Set([...Object.values(manifest.atlases).map((a) => a.file), ...Object.values(manifest.grounds).flatMap(Object.values)])
 for (const f of readdirSync(OUT)) if (f.endsWith('.webp') && !used.has(f)) rmSync(OUT + f)
