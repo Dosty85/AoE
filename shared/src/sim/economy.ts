@@ -1,16 +1,16 @@
 import { ResourceKind, tileAt } from '../types'
 import { GATHER_RANGE, DROP_RANGE } from '../constants'
-import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isUnit, isWorker, spawn } from './state'
+import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isGatherer, isUnit, spawn } from './state'
 import { TECHS } from '../data/techs'
 import { tell, welcomeMigrants, zeal } from './customs'
 import { exitOf } from './exits'
-import { FARM_RANGE, farmOf, fieldTarget, freeFarms, gatherAt, loadOf, ripe, sourceOf } from './farm'
+import { FARM_RANGE, farmOf, fieldTarget, freeFarms, gatherAt, isFish, loadOf, ripe, sourceOf } from './farm'
 import { pathWithin } from './pathfinding'
 import { groupMove } from './movement'
 import { onFreeTile, spotFinder } from './spots'
 import { buildingDef, economyOf } from './stats'
 import { gainTech } from './research'
-import { afloat, groundFor } from './water'
+import { afloat, groundFor, onShore } from './water'
 
 const SEARCH_RADIUS = 12 // jak daleko od původního zdroje hledat náhradu
 
@@ -24,11 +24,15 @@ function pathToDropoff(state: GameState, e: Entity, kind: ResourceKind): Vec[] |
   return null
 }
 
+/** Loď vykládá jen v přístavu. */
 function dropoffs(state: GameState, e: Entity, kind: ResourceKind): Entity[] {
+  const ship = afloat(e.kind)
   return state.entities
-    .filter((b) => b.owner === e.owner && b.buildLeft <= 0 && isDropoff(b.kind, kind))
+    .filter((b) => b.owner === e.owner && b.buildLeft <= 0 && isDropoff(b.kind, kind) && (!ship || onShore(b.kind)))
     .sort((a, b) => footprintDist(a, e.x, e.y) - footprintDist(b, e.x, e.y))
 }
+
+const rest = (e: Entity): void => void Object.assign(e, { task: 'idle', gather: null, path: [] })
 
 /** Pošle vesničana na vybrané pole, nebo na nejbližší jiné volné. */
 function startFarming(state: GameState, e: Entity, want: GatherTarget): void {
@@ -39,7 +43,7 @@ function startFarming(state: GameState, e: Entity, want: GatherTarget): void {
     Object.assign(e, { task: 'gather', gather: fieldTarget(farm), path })
     return
   }
-  Object.assign(e, { task: 'idle', gather: null, path: [] })
+  rest(e)
 }
 
 /**
@@ -49,12 +53,15 @@ function startFarming(state: GameState, e: Entity, want: GatherTarget): void {
 export function startGathering(state: GameState, e: Entity, want: GatherTarget): void {
   if (want.farm !== undefined) return startFarming(state, e, want)
   const { map } = state
+  // keře a ryby se nestřídají, loď umí jen ryby
+  const fish = tileAt(map, want.gx, want.gy)?.terrain === 'water'
+  if (afloat(e.kind) && !fish) return rest(e)
   const find = spotFinder(state, e)
   const candidates: { gx: number; gy: number; away: number }[] = []
   for (let gy = want.gy - SEARCH_RADIUS; gy <= want.gy + SEARCH_RADIUS; gy++) {
     for (let gx = want.gx - SEARCH_RADIUS; gx <= want.gx + SEARCH_RADIUS; gx++) {
       const t = tileAt(map, gx, gy)
-      if (t?.resource !== want.kind || t.amount <= 0) continue
+      if (t?.resource !== want.kind || t.amount <= 0 || isFish(t) !== fish) continue
       candidates.push({ gx, gy, away: (gx - want.gx) ** 2 + (gy - want.gy) ** 2 })
     }
   }
@@ -63,11 +70,11 @@ export function startGathering(state: GameState, e: Entity, want: GatherTarget):
     const path = find({ x: gx, y: gy, radius: 0 }, GATHER_RANGE)
     if (!path) continue
     // s plným nákladem stejné suroviny se jde nejdřív do skladu
-    const full = e.carry >= economyOf(state.players[e.owner]).carry && e.carryKind === want.kind
+    const full = e.carry >= loadOf(state, e) && e.carryKind === want.kind
     Object.assign(e, { task: 'gather', gather: { gx, gy, kind: want.kind }, path: full ? [] : path })
     return
   }
-  Object.assign(e, { task: 'idle', gather: null, path: [] })
+  rest(e)
 }
 
 function villagerGather(state: GameState, e: Entity, dt: number): void {
@@ -111,13 +118,13 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
   if (farm && !ripe(state, farm)) return // čeká na dřevo na nové osetí
   const { gather, amount } = economyOf(state.players[e.owner])
   const stock = farm ? farm.food : tile!.amount
-  const gained = Math.min(gather[sourceOf(tgt)] * zeal(state, state.players[e.owner]) * dt, load - e.carry, stock * amount)
+  const gained = Math.min(gather[sourceOf(state, e, tgt)] * zeal(state, state.players[e.owner]) * dt, load - e.carry, stock * amount)
   e.carry += gained
   const left = stock - gained / amount
   if (farm) farm.food = left
   else {
     tile!.amount = left
-    if (left <= 0) Object.assign(tile!, { resource: null, blocked: false })
+    if (left <= 0) Object.assign(tile!, { resource: null, amount: 0, blocked: tile!.terrain === 'water' })
   }
 }
 
@@ -133,7 +140,7 @@ function release(state: GameState, b: Entity, kind: UnitKind): void {
   if (!b.rally) return
   const { x: gx, y: gy, resource } = b.rally
   const field = resource ? { gx, gy, kind: resource } : gatherAt(state, b.owner, gx, gy)
-  if (field && isWorker(e)) startGathering(state, e, field)
+  if (field && isGatherer(e)) startGathering(state, e, field)
   else groupMove(state, [e], gx, gy)
 }
 

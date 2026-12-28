@@ -1,9 +1,12 @@
-import { ResourceKind, tileAt } from '../types'
+import { MapTile, tileAt } from '../types'
+import { Source } from '../data/effects'
 import { payCost } from './purse'
 import { Entity, GameState, GatherTarget, entityById, footprintDist } from './state'
 import { buildingDef, economyOf } from './stats'
+import { afloat } from './water'
 
 export const FARM_RANGE = 0.1 // sedlák stojí přímo na poli
+const SHIP_LOAD = 15 // kolik uveze rybářská loď
 const NEXT_FARM = 12 // jak daleko půjde na jiné volné pole
 
 export const isFarm = (e: Entity): boolean => e.kind === 'farm'
@@ -33,6 +36,7 @@ export const farmOf = (state: GameState, tgt: GatherTarget): Entity | undefined 
 
 /** Kolik vesničan při téhle práci unese. */
 export function loadOf(state: GameState, e: Entity): number {
+  if (afloat(e.kind)) return SHIP_LOAD
   const eco = economyOf(state.players[e.owner])
   return e.gather?.farm === undefined ? eco.carry : eco.farmCarry
 }
@@ -50,6 +54,14 @@ export function ripe(state: GameState, farm: Entity): boolean {
   return true
 }
 
-export const sourceOf = (tgt: GatherTarget): 'berries' | 'farm' | Exclude<ResourceKind, 'food'> =>
-  tgt.farm !== undefined ? 'farm' : tgt.kind === 'food' ? 'berries' : tgt.kind
+/** Leží na dlaždici hejno ryb? */
+export const isFish = (t: MapTile | undefined): boolean => t?.resource === 'food' && t.terrain === 'water'
+
+/** Podle čeho se počítá rychlost práce. */
+export function sourceOf(state: GameState, e: Entity, tgt: GatherTarget): Source {
+  if (tgt.farm !== undefined) return 'farm'
+  if (tgt.kind !== 'food') return tgt.kind
+  if (!isFish(tileAt(state.map, tgt.gx, tgt.gy))) return 'berries'
+  return afloat(e.kind) ? 'shipFish' : 'shoreFish'
+}
 

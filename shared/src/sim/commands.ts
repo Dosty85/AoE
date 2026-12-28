@@ -1,7 +1,7 @@
 import { GameMap, tileAt } from '../types'
 import { BUILDING_RADIUS, Cost } from '../constants'
 import { BUILDINGS } from '../data/buildings'
-import { BuildingKind, Entity, GameState, Player, TrainItem, buildProgress, clearOrders, defOf, entityById, isGate, isUnit, isWorker, spawn } from './state'
+import { BuildingKind, Entity, GameState, Player, TrainItem, buildProgress, clearOrders, defOf, entityById, isGate, isGatherer, isUnit, isWorker, spawn } from './state'
 import { buildBlock, researchBlock, trainBlock } from './availability'
 import { needsWork, startBuilding } from './build'
 import { startGathering } from './economy'
@@ -169,7 +169,7 @@ export function applyCommand(state: GameState, cmd: Command): void {
       }
       break
     case 'gather': {
-      for (const e of workers(state, cmd.ids)) {
+      for (const e of units(state, cmd.ids).filter(isGatherer)) {
         const want = gatherAt(state, e.owner, cmd.gx, cmd.gy)
         if (!want) continue
         clearOrders(e)

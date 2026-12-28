@@ -28,3 +28,12 @@ export const RECIPES: Record<MapType, MapRecipe> = {
 
 /** Kolik suroviny je na jedné dlaždici. */
 export const TILE_AMOUNT = { wood: 100, food: 125, gold: 400, stone: 250 } as const
+export const FISH_AMOUNT = { shore: 200, deep: 225 } as const
+
+/** Kolik hejn je na celé mapě, postupně pro 48, 72 a 96. U břehu na ně dosáhne i vesničan, na hloubku jen loď. */
+export const FISH: Partial<Record<MapType, Record<keyof typeof FISH_AMOUNT, readonly [number, number, number]>>> = {
+  yucatan: { shore: [8, 16, 28], deep: [0, 0, 0] },
+  coast: { shore: [6, 10, 16], deep: [6, 12, 20] },
+  rivers: { shore: [6, 12, 20], deep: [0, 0, 0] },
+  islands: { shore: [10, 20, 34], deep: [10, 22, 40] },
+}

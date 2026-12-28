@@ -1,6 +1,6 @@
 import { GameMap, MapTile, ResourceKind, StartSpot, tileAt } from '../types'
 import { MAPS, MapType } from '../match'
-import { MapRecipe, RECIPES, TILE_AMOUNT } from '../data/maps'
+import { FISH, FISH_AMOUNT, MapRecipe, RECIPES, TILE_AMOUNT } from '../data/maps'
 import { Heap, labelRegions } from './pathfinding'
 import { RNG } from './rng'
 
@@ -446,6 +446,39 @@ class Painter {
     }
   }
 
+  // ---- ryby ----
+  /** Hejna přijdou až nakonec, ať nepohnou ničím jiným. Každé má obraz u všech stran mapy. */
+  fish(): void {
+    const plan = FISH[this.type]
+    if (!plan) return
+    const step = this.size / 24 - 2
+    this.shoals(plan.shore[step], FISH_AMOUNT.shore, (x, y) => this.nearLand(x, y, 1) && (this.type !== 'islands' || this.startDist(x, y) <= this.size * 0.36))
+    this.shoals(plan.deep[step], FISH_AMOUNT.deep, (x, y) => !this.nearLand(x, y, 2))
+  }
+
+  private shoals(count: number, amount: number, fits: (x: number, y: number) => boolean): void {
+    let left = Math.round(count / this.images.length)
+    const spots: Spot[] = []
+    this.each((x, y) => this.images.every((im) => this.at(...im(x, y))?.terrain === 'water' && fits(...im(x, y))) && spots.push([x, y]))
+    while (left > 0 && spots.length) {
+      const [[x, y]] = spots.splice(this.rng.int(0, spots.length - 1), 1)
+      const places = this.images.map((im) => im(x, y))
+      const apart = places.every((p, i) => !this.fishNear(...p) && places.every((q, j) => i === j || (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 > 8))
+      if (!apart) continue
+      for (const p of places) Object.assign(this.at(...p)!, { resource: 'food', amount })
+      left--
+    }
+  }
+  private fishNear(x: number, y: number): boolean {
+    for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (this.at(x + a, y + b)?.terrain === 'water' && this.at(x + a, y + b)!.resource) return true
+    return false
+  }
+  /** Je v okolí volná souš, odkud se dá lovit? */
+  private nearLand(x: number, y: number, r: number): boolean {
+    for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (this.at(x + a, y + b)?.blocked === false) return true
+    return false
+  }
+
   private openTile(cx: number, cy: number): { x: number; y: number } {
     for (let r = 0; ; r++) {
       for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) if (this.at(x, y)?.blocked === false) return { x, y }
@@ -494,5 +527,6 @@ export function generateMap(seed: number, size: number, type: MapType = 'arabia'
   p.bases()
   p.contested()
   p.connect()
+  p.fish()
   return p.map
 }

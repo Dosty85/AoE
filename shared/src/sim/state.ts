@@ -16,6 +16,8 @@ export type EntityKind = UnitKind | BuildingKind
 export const isUnit = (k: EntityKind | TechId): k is UnitKind => k in UNITS
 export const defOf = (k: EntityKind): EntityDef => (isUnit(k) ? UNITS[k] : BUILDINGS[k])
 export const isGate = (e: Entity): boolean => !isUnit(e.kind) && BUILDINGS[e.kind].gate
+/** Umí těžit: vesničan, nebo rybářská loď. */
+export const isGatherer = (e: Entity): boolean => isUnit(e.kind) && (UNITS[e.kind].worker || !!UNITS[e.kind].fisher)
 export const isWorker = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].worker
 
 export interface Vec {

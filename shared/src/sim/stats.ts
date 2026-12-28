@@ -23,7 +23,7 @@ export interface Economy {
   food: number // navíc na začátku
 }
 
-const GATHER: Record<Source, number> = { wood: 1.3, gold: 1.27, stone: 1.2, berries: 1.03, farm: 1.07 }
+const GATHER: Record<Source, number> = { wood: 1.3, gold: 1.27, stone: 1.2, berries: 1.03, farm: 1.07, shoreFish: 1.43, shipFish: 2 }
 const FARM_FOOD = 175
 
 interface Sheet {

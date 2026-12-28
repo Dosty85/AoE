@@ -30,8 +30,8 @@ export type Stat =
   | 'resourceAmount'
   | 'startVillagers'
   | 'startFood'
-/** Z čeho vesničan těží. */
-export type Source = 'wood' | 'gold' | 'stone' | 'berries' | 'farm'
+/** Z čeho vesničan těží, `shipFish` je rybářská loď. */
+export type Source = 'wood' | 'gold' | 'stone' | 'berries' | 'farm' | 'shoreFish' | 'shipFish'
 
 /** Účinek technologie nebo národa. Cíle se sčítají, u linie platí pro všechny stupně. */
 export interface Effect {
