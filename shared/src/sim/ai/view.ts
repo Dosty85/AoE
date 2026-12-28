@@ -1,6 +1,6 @@
 import { SIM_HZ } from '../../constants'
 import { UNITS } from '../../data/units'
-import { Difficulty } from '../../match'
+import { Difficulty, MAPS, MapType } from '../../match'
 import { allied, hostile } from '../diplomacy'
 import { knownTo } from '../sight'
 import { Entity, GameState, Player, UnitKind, Vec, isAnimal, isUnit, isWorker } from '../state'
@@ -15,6 +15,9 @@ export interface View {
   state: GameState
   me: number
   player: Player
+  level: Difficulty
+  naval: boolean // na mapě je moře
+  apart: boolean // k nepříteli se dá jen po vodě
   profile: Profile
   mem: BotMemory
   send: (cmd: Command) => void
@@ -44,7 +47,7 @@ export const seconds = (state: GameState): number => state.tick / SIM_HZ
 /** Je hráč `b` živý nepřítel hráče `a`? Jediné místo, kde se o tom soupeř rozhoduje. */
 export const isFoe = (state: GameState, a: number, b: number): boolean => b >= 0 && !state.players[b].out && hostile(state, a, b)
 
-export function look(state: GameState, me: number, level: Difficulty, send: (cmd: Command) => void, temper: Temper = 'balanced'): View {
+export function look(state: GameState, me: number, level: Difficulty, send: (cmd: Command) => void, temper: Temper = 'balanced', map: MapType = 'arabia'): View {
   const seen = knownTo(state, me)
   const mine = seen.filter((e) => e.owner === me && e.hp > 0)
   const built = mine.filter((e) => !isUnit(e.kind) && e.buildLeft <= 0)
@@ -58,6 +61,9 @@ export function look(state: GameState, me: number, level: Difficulty, send: (cmd
     state,
     me,
     player: state.players[me],
+    level,
+    naval: MAPS[map].naval,
+    apart: !!MAPS[map].apart,
     profile: profileOf(level, temper),
     mem,
     send,

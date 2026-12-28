@@ -48,7 +48,10 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
   majitelů. Pomoc a opravy řídí `allied`. Čí oči hráč používá, říká `sharesSight`.
 - **`sight.ts`** — mlha války, viz níže.
 - **`victory.ts`** — kdo vypadl, kdo vyhrál (`winners`), smír. **`score.ts`** — počítadla, vzorec skóre a souhrn po zápase.
-- **`botDiplomacy.ts`** — jak počítač odpovídá na nabídky spojenectví.
+- **`ai.ts`** + **`ai/`** — počítačový soupeř. Posílá stejné příkazy jako člověk a o cizích ví jen to, co `knownTo`.
+  Voda je v `sea.ts` (ostrovy, místo k vylodění, tabulka podle obtížnosti), `harbor.ts` (přístav, ryby, stavba lodí),
+  `fleet.ts` (průzkum a hlídky) a `landing.ts` (plavba s vojskem), mniši a věže v `support.ts`.
+- **`botDiplomacy.ts`** — jak počítač odpovídá na nabídky spojenectví. Sílu ostatních odhaduje z toho, co viděl.
 - **`mapgen.ts`** + **`rng.ts`** — mapa ze seedu. Běží na serveru i v prohlížeči, proto jen základní aritmetika a `sqrt`.
 - **`setup.ts`** — `createMatch` (celý začátek) a `matchMap` (jen krajina, budovy dostane klient ze snapshotu).
 
@@ -65,7 +68,7 @@ změna spojenectví, prohra a konec zápasu platí hned. `fog: null` znamená, �
   `exploredPercent`. Majitel -1 (příroda) vidí všechno.
 - Cizí budova, která zmizí z dohledu, zůstane v `memory` tak, jak vypadala, dokud hráč její místo zase neuvidí. Jednotky ani
   zvířata se nepamatují. Paměť je ve stavu hry, takže přežije výpadek hráče a stejnou má hra bez serveru.
-- Počítačoví hráči zatím vidí všechno, určuje to třetí parametr `startFog` v `setup.ts`.
+- Počítačoví hráči mají stejnou mlhu jako člověk.
 
 ## Multiplayer model
 **Autoritativní server s pevným tickem** (ne deterministický lockstep — vyhýbáme se peklu determinismu floatů).

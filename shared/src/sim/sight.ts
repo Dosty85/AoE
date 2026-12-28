@@ -63,9 +63,12 @@ export function seesTile(state: GameState, player: number, gx: number, gy: numbe
   return eyes === ALL || (state.fog!.seen[gy * state.map.size + gx] & eyes) !== 0
 }
 
+/** Zná hráč terén celé mapy? */
+export const knowsLand = (state: GameState, player: number): boolean => eyesOf(state, player) === ALL || state.fog!.mode !== 'hidden'
+
 /** Zná hráč terén a suroviny na dlaždici? */
 export function isExplored(state: GameState, player: number, gx: number, gy: number): boolean {
-  if (eyesOf(state, player) === ALL || state.fog!.mode !== 'hidden') return true
+  if (knowsLand(state, player)) return true
   return ((state.fog!.explored[gy * state.map.size + gx] >> player) & 1) === 1
 }
 

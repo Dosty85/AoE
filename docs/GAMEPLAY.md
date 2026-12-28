@@ -128,6 +128,23 @@ Ceny jsou prosté součty surovin. O vítězi skóre nerozhoduje, soupeřovo je 
 Zvláštnosti, které nejsou jen číslo v tabulce, jsou v `shared/src/sim/customs.ts`: zvony každých 11 minut, kulička z orloje,
 rozkopaný štatl, turisté, náplava, apoštolové každých 10 minut, vyhazování z budov a derby. Čísla jsou v `docs/plan/11` a `12`.
 
+## Počítačový soupeř na vodě
+| | Lehký | Střední | Těžký |
+|---|---|---|---|
+| Přístavů nejvýš | 1 | 1 | 2 |
+| Rybářských lodí nejvýš | 2 | 5 | 10 |
+| Válečných lodí nejvýš | 1 | 4 | 8 |
+| Transportů najednou | 1 | 2 | 2 |
+| Loď na průzkum od | 5:30 | 3:30 | 2:30 |
+
+- Na ostrovech najde nepřítele lodí, naloží vojsko a vyloží ho na břeh mimo dostřel Town Center. Další vlny vozí stejně.
+- Těžký posílá válečné lodě i na cizí přístavy.
+- Na pobřeží staví přístav, jen když blízko zná dost ryb, vojsko posílá po souši. Na mapách bez moře lodě nestaví.
+- Kdo na ostrově nemá suroviny ani loď a pět minut nemůže nic změnit, vzdá se, pokud nemá spojence.
+- Střední vycvičí jednoho mnicha, těžký až tři: léčí a přetahují drahé jednotky, přes moře nejezdí.
+- Těžký postaví až dvě věže tam, kde na něj někdo útočil.
+- Nabídku spojenectví posuzuje podle toho, co viděl. Zbytek cizí síly odhaduje.
+
 ## Mapy
 Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čtyři hráči. Recepty jsou v `shared/src/data/maps.ts`.
 

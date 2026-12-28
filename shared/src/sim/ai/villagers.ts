@@ -36,7 +36,7 @@ export function protectWorkers(v: View, foes: Entity[]): void {
 
 const closest = (foes: Entity[], w: Entity): Entity => foes.reduce((a, b) => (dist(b, w) < dist(a, w) ? b : a))
 
-function flee(v: View, w: Entity, from: Vec): void {
+export function flee(v: View, w: Entity, from: Vec): void {
   const end = w.path[w.path.length - 1]
   if (end && w.target === null && dist(end, from) > TOGETHER) return // už utíká
   for (const r of RESOURCES) {

@@ -1,23 +1,53 @@
 import { SIM_HZ } from '../constants'
 import { MatchSettings } from '../match'
+import { UNITS } from '../data/units'
+import { remembered, usualArmy } from './ai/recall'
+import { FIGHTERS, isCenter, total } from './ai/roles'
 import { OFFER_LASTS, hostile, negotiate, pactOf, wouldEnd } from './diplomacy'
-import { GameState, defOf } from './state'
+import { knownTo } from './sight'
+import { Entity, GameState, defOf } from './state'
 
 // Jak počítač odpovídá na nabídky spojenectví. Je to schválně krátké a průhledné, ať hráč pozná proč.
 
 const STRANGER = 180 // s od začátku, kdy ještě nikoho nezná
 const WAIT = [2, 5] as const // s, než odpoví
 
-/** Síla hráče: kolik stálo jeho vojsko, ostatní lidé a budovy za čtvrtinu. */
-export function strengthOf(state: GameState, player: number): number {
-  let sum = 0
-  for (const e of state.entities.flatMap((o) => (o.garrison.length ? [o, ...o.garrison] : [o]))) {
-    if (e.owner !== player || e.buildLeft > 0) continue
+interface Force {
+  army: number // co stálo vojsko
+  men: number
+  rest: number // vesničané a budovy za čtvrtinu
+  center: boolean
+}
+
+function weigh(all: readonly Entity[], player: number): Force {
+  const out: Force = { army: 0, men: 0, rest: 0, center: false }
+  for (const e of all.flatMap((o) => (o.garrison.length ? [o, ...o.garrison] : [o]))) {
+    if (e.owner !== player || e.buildLeft > 0 || e.hp <= 0) continue
     const { cost, classes } = defOf(e.kind)
-    const price = Object.values(cost).reduce((a, b) => a + b, 0)
-    sum += classes.includes('villager') || classes.includes('building') ? price / 4 : price
+    const price = total(cost)
+    if (classes.includes('villager') || classes.includes('building')) out.rest += price / 4
+    else {
+      out.army += price
+      out.men++
+    }
+    out.center ||= isCenter(e.kind)
   }
-  return sum
+  return out
+}
+
+/**
+ * Síla hráče očima počítače `me`: kolik stálo jeho vojsko, ostatní lidé a budovy za čtvrtinu. Svoji zná celou. U cizího
+ * počítá, co vidí a pamatuje si, a zbytek odhadne: vojsko obvyklé pro tu dobu a zázemí, které ještě neviděl, jako svoje.
+ */
+export function strengthOf(state: GameState, me: number, player: number): number {
+  const own = weigh(state.entities, me)
+  if (player === me) return own.army + own.rest
+  const seen = knownTo(state, me)
+  // schované v budovách zvenku vidět nejsou
+  const known = weigh([...seen, ...remembered(state, me, seen)].map((e) => (e.garrison.length ? { ...e, garrison: [] } : e)), player)
+  const missing = Math.max(0, usualArmy(state) - known.men)
+  const hidden = usualArmy(state) > 0 && !known.center
+  return known.army + missing * total(UNITS[FIGHTERS[0]].cost) + (hidden ? Math.max(known.rest, own.rest) : known.rest)
 }
 
 /**
@@ -28,13 +58,13 @@ export function strengthOf(state: GameState, player: number): number {
  */
 export function wantsTreaty(state: GameState, settings: MatchSettings, me: number, from: number): boolean {
   if (state.tick < STRANGER * SIM_HZ || pactOf(state, me, from)?.broke === from) return false
-  const [mine, theirs] = [strengthOf(state, me), strengthOf(state, from)]
+  const [mine, theirs] = [strengthOf(state, me, me), strengthOf(state, me, from)]
   if (wouldEnd(state, me, from)) return mine < theirs / 2
   if (mine > theirs * 2) return false
   const bot = (id: number): boolean => !!settings.players[id]?.bot
   const others = state.players.filter((p) => !p.out && p.id !== me && p.id !== from)
   if (bot(from) && others.filter((p) => !bot(p.id)).length === 1) return false
-  return others.some((p) => hostile(state, me, p.id) && hostile(state, from, p.id) && strengthOf(state, p.id) >= mine)
+  return others.some((p) => hostile(state, me, p.id) && hostile(state, from, p.id) && strengthOf(state, me, p.id) >= mine)
 }
 
 /** Vyřídí nabídky, které čekají na počítače. Volá se před každým krokem vedle `runBots`. */
