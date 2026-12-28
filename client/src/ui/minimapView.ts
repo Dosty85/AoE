@@ -26,7 +26,7 @@ export function miniToTile(x: number, y: number, size: number, width: number): {
   return { gx: clamp(t.gx), gy: clamp(t.gy) }
 }
 
-/** Obrys toho, co je právě na obrazovce. */
+/** Obrys toho, co je právě na obrazovce, oříznutý na minimapu. */
 export function viewOnMini(
   world: { x: number; y: number; scale: number },
   screen: { width: number; height: number },
@@ -35,5 +35,8 @@ export function viewOnMini(
 ): { x: number; y: number; w: number; h: number } {
   const p = worldToMini(-world.x / world.scale, -world.y / world.scale, size, width)
   const k = ratio(size, width) / world.scale
-  return { ...p, w: screen.width * k, h: screen.height * k }
+  const clamp = (v: number, max: number): number => Math.max(0, Math.min(max, v))
+  const [x0, y0] = [clamp(p.x, width), clamp(p.y, width / 2)]
+  const [x1, y1] = [clamp(p.x + screen.width * k, width), clamp(p.y + screen.height * k, width / 2)]
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }

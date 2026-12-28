@@ -39,4 +39,11 @@ describe('minimapa', () => {
     expect(v.y + v.h / 2).toBeCloseTo(m.y)
     expect(view(2).w).toBeCloseTo(v.w / 2)
   })
+
+  it('obrys přes okraj mapy zůstane celý vidět', () => {
+    const v = viewOnMini({ x: 640, y: 360, scale: 0.4 }, { width: 1280, height: 720 }, 48, W)
+    expect(v.y).toBe(0)
+    expect(v.h).toBeGreaterThan(0)
+    expect(v.y + v.h).toBeLessThanOrEqual(W / 2)
+  })
 })

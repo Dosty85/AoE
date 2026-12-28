@@ -23,7 +23,7 @@ V menu zvol **Hra na tomto PC** (single‑player vs AI, server netřeba) nebo **
 | Výběr | levý klik / tažení rámečkem |
 | Pohyb / těžba / útok | pravý klik (zem / zdroj / nepřítel) |
 | Výcvik a stavba | panel vlevo dole; `Esc` zruší umisťování |
-| Kamera | WASD / šipky / okraje obrazovky / prostřední tlačítko |
+| Kamera | šipky (WASD jde zapnout v nastavení) / okraje obrazovky / prostřední tlačítko |
 | Zoom | kolečko · **Minimapa** klik = přesun kamery |
 
 Cíl: znič nepřátelský Town Center. Ztráta vlastního = porážka.

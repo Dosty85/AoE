@@ -1,4 +1,5 @@
 import { Application, Container } from 'pixi.js'
+import { Cleanup } from '../game/cleanup'
 import { clampToMap } from './camera'
 import { tileToWorld } from './iso'
 
@@ -18,6 +19,7 @@ export class Scene {
   /** Velikost mapy v dlaždicích, střed obrazu z ní nesmí vyjet. */
   mapSize = Infinity
 
+  private cleanup = new Cleanup()
   private dragging = false
   private lastX = 0
   private lastY = 0
@@ -88,6 +90,12 @@ export class Scene {
     )
   }
 
+  /** Zruší plátno i s obsahem. Volat až po GameView.dispose(). Textury zůstanou pro další hru. */
+  dispose(): void {
+    this.cleanup.run()
+    this.app.destroy({ removeView: true }, { children: true })
+  }
+
   private setupCamera(): void {
     const canvas = this.app.canvas
     // posun pouze prostředním tlačítkem (levé = výběr, pravé = příkaz)
@@ -98,11 +106,11 @@ export class Scene {
       this.lastX = e.clientX
       this.lastY = e.clientY
     })
-    window.addEventListener('pointerup', (e) => {
+    this.cleanup.listen(window, 'pointerup', (e) => {
       if (e.button === 1) this.dragging = false
     })
-    window.addEventListener('blur', () => (this.dragging = false))
-    window.addEventListener('pointermove', (e) => {
+    this.cleanup.listen(window, 'blur', () => (this.dragging = false))
+    this.cleanup.listen(window, 'pointermove', (e) => {
       if (!this.dragging) return
       this.moveCamera(e.clientX - this.lastX, e.clientY - this.lastY)
       this.lastX = e.clientX

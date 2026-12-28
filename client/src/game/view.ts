@@ -143,6 +143,7 @@ export class GameView {
       player: () => this.state.players[this.me],
       cmd: (c: Parameters<SimDriver['command']>[0]) => this.driver.command(c),
       centerOn: (gx: number, gy: number) => this.scene.centerOn(gx, gy),
+      dispose: () => this.dispose(),
     }
   }
 

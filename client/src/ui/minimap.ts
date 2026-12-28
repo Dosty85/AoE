@@ -113,7 +113,7 @@ export class Minimap {
     const v = viewOnMini(world, screen, size, width)
     ctx.strokeStyle = '#fff'
     ctx.lineWidth = 1.25
-    ctx.strokeRect(v.x, v.y, v.w, v.h)
+    ctx.strokeRect(v.x + 0.6, v.y + 0.6, v.w - 1.2, v.h - 1.2)
     this.drawPings(dt, width)
   }
 
