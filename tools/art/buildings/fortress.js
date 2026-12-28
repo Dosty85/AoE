@@ -61,7 +61,7 @@ export function guardTower(team, s) {
 
 /** Zešikmená pata zdi. */
 function skirt(k, w, out, h = 0.28) {
-  const color = k.s.yurt ? k.s.stone : k.s.fort
+  const color = k.s.fort
   k.sides(w + out, w + out, (len) => k.slope(len, out / 2 + 0.02, h, { kind: 'shingle', color, left: out / 2, right: out / 2 }))
 }
 
@@ -139,7 +139,7 @@ export function bombardTower(team, s) {
     k.add('box', 0, 0.06, 0, w + 0.08, 0.06, w + 0.08, s.wood)
     // cimbuří se střílnami, v mezerách hlavně
     k.sides(w + 0.1, w + 0.1, (len) => {
-      for (const e of [-1, 1]) k.at(e * len * 0.34, 0.06, 0, 0, () => k.stoneWall(len * 0.32, 0.26, { course: 0.085, color: s.yurt ? s.stone : s.fort }))
+      for (const e of [-1, 1]) k.at(e * len * 0.34, 0.06, 0, 0, () => k.stoneWall(len * 0.32, 0.26, { course: 0.085, color: s.fort }))
       k.add('stone', 0, 0.1, -0.01, len * 0.36, 0.08, 0.08, s.trim)
       if (k.seen()) cannon(k, 0, 0.12, -0.02, 0, 0.8)
     })
@@ -347,7 +347,7 @@ const seedOf = (base, piece) => base + (piece === 'post' ? 0 : 1 + Object.keys(D
 /** Dílek hradby: `piece` = 'post' nebo směr ramene, viz pieces.js. */
 const masonry = ({ h, t, strong }) => (team, s, { piece = 'post' } = {}) => {
   const k = new Builder(seedOf(107, piece), team, s)
-  const color = s.yurt ? s.stone : s.fort
+  const color = s.fort
   if (piece === 'post') {
     const w = t + 0.14
     if (strong) skirt(k, w, 0.12, 0.3)
@@ -443,7 +443,7 @@ export function palisadeGate(team, s, { axis = 'x', open = false } = {}) {
 /** Kamenná brána 3×1: oblouk mezi dvěma věžičkami, padací mříž. */
 export function stoneGate(team, s, { axis = 'x', open = false } = {}) {
   const k = new Builder(139, team, s)
-  const color = s.yurt ? s.stone : s.fort
+  const color = s.fort
   const [gap, t, h] = [0.92, 0.44, 1.3]
   const look = (put) => {
     put(0, 1.22, () => k.slit())

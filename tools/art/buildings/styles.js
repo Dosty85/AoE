@@ -37,7 +37,7 @@ const middleEastern = {
 }
 
 const steppe = {
-  wall: 'felt', fort: 0x7a5535, stone: 0x958a78, plaster: 0xded3b8, wood: 0x7a3f24, trim: 0xa88458, metal: 0xd8a83c,
+  wall: 'felt', fort: 0x958a78, stone: 0x958a78, plaster: 0xded3b8, wood: 0x7a3f24, trim: 0xa88458, metal: 0xd8a83c,
   roof: { shape: 'curved', kind: 'felt', color: 0xd9cdb0, ridge: 0x7a3f24, pitch: 0.95, over: 0.24 },
   wonder: 'goldenTent',
   cap: 'tent', yurt: true,
