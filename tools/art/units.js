@@ -108,7 +108,7 @@ function villagerModel(team, tool) {
   put(b.head, ball(0.072, 0.98, 1.0, 1), 0x5a371d, 0, 0.098, -0.014)
   put(b.head, ball(0.05, 1.05, 0.95, 0.85), 0x5a371d, 0, 0.04, 0.036)
   cloth(b.head, lathe([[0.165, 0.118], [0.155, 0.126], [0.085, 0.142], [0.078, 0.19], [0.05, 0.215], [0, 0.22]]), 0xd4b464, 0.16, 5)
-  put(b.head, new THREE.TorusGeometry(0.083, 0.009, 6, 24).rotateX(Math.PI / 2), team, 0, 0.148, 0)
+  put(b.head, new THREE.TorusGeometry(0.083, 0.009, 6, 24).rotateX(Math.PI / 2), 0x6b4524, 0, 0.148, 0)
 
   const hold = joint(b.R.hand, 0, -0.012, 0)
   if (tool === 'axe' || tool === 'pick') {
@@ -129,7 +129,7 @@ function villagerModel(team, tool) {
     cloth(basket, lathe([[0, -0.1], [0.07, -0.1], [0.095, 0.0], [0.085, 0]]), 0xb08a4c, 0.2, 6)
     put(basket, new THREE.TorusGeometry(0.08, 0.008, 6, 18, Math.PI), 0x8a6238)
     const r = rng(3)
-    for (let i = 0; i < 12; i++) put(basket, ball(0.02), 0xc4202c, r.around(0.055), -0.005, r.around(0.055))
+    for (let i = 0; i < 12; i++) put(basket, ball(0.02), 0xc8301a, r.around(0.055), -0.005, r.around(0.055))
   }
   return b
 }

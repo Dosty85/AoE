@@ -1,6 +1,7 @@
 import { UNIT_KINDS, EntityKind } from '@shared/sim/state'
 import { ResourceKind } from '@shared/types'
 import { Sprites } from '../render/sprites'
+import { recolor } from '../render/teamColor'
 import { image } from './dom'
 import { KIND_TEXT } from './names'
 
@@ -42,7 +43,7 @@ export class Icons {
 
   constructor(
     private art: Sprites,
-    private team: number,
+    private player: number,
   ) {}
 
   src(name: string): string {
@@ -69,7 +70,7 @@ export class Icons {
   }
 
   private draw(kind: EntityKind): string {
-    const name = Sprites.base(kind, this.team)
+    const name = Sprites.base(kind, this.player)
     const { texture, scale, anchorX, anchorY } = this.art.get(name)
     const { bounds: b } = this.art.mask(name)
     const f = texture.frame
@@ -90,6 +91,9 @@ export class Icons {
     ctx.rect((f.x - x) * k, (f.y - y) * k, f.width * k, f.height * k)
     ctx.clip()
     ctx.drawImage(texture.source.resource as ImageBitmap, x, y, side, side, 0, 0, 128, 128)
+    const image = ctx.getImageData(0, 0, 128, 128)
+    recolor(image.data, this.art.colors[this.player])
+    ctx.putImageData(image, 0, 0)
     return c.toDataURL()
   }
 }

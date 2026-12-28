@@ -11,23 +11,27 @@ vyrobí obrázky, hra jen skládá hotové sprity. Nic není stažené, takže s
 npm run art
 ```
 
-Přepíše `client/public/sprites/` (asi 20 s, potřebuje Chromium: `npx playwright install chromium`).
+Přepíše `client/public/sprites/` (1 až 2 minuty, potřebuje Chromium: `npx playwright install chromium`).
 Výsledek se commituje, pro hraní ani build se nic nerenderuje.
 
 ```bash
+npm run art -- nature            # jen jedna část: buildings, units, nature, grounds, life, icons
+npm run art -- villager icons    # nebo vyjmenované atlasy, třeba nature_snow, grounds_jungle
 npm run art -- --preview nahled.png
 ```
 
-Vyfotí jen pár modelů vedle sebe, hodí se při ladění.
+Zbytek sady zůstane, jak byl. Naráz běží dva prohlížeče, `ART_JOBS=6` jich pustí víc (každý chce paměť).
+`--preview` vyfotí jen pár modelů vedle sebe, hodí se při ladění.
 
 | Soubor | Co dělá |
 |---|---|
 | `studio.js` | kamera, světla, ořez, skládání atlasů |
 | `kit.js` | stavebnice: zdi z kamenů, hrázdění, tašky, došky, dveře, prapory |
 | `buildings.js` | budovy, staveniště, trosky, předměty na ikony |
-| `nature.js` | stromy, zlato, keře, květiny, kamínky |
+| `nature.js` | krajiny (`LANDS`): stromy, zlato, kámen, keře, podrost |
+| `life.js` | ptáci, ryby, motýli, listí a vločky |
 | `units.js` | postavy, kostra a pózy animací |
-| `ground.js` | navazující povrchy: tráva, louka, les, hlína, písek |
+| `ground.js` | navazující povrchy každé krajiny: tráva, louka, les, hlína, písek |
 | `render.mjs` | spustí všechno a zapíše sadu |
 
 Každý snímek je průměr desítek průchodů, pokaždé s jiným směrem světla. Odtud jsou měkké stíny
@@ -36,9 +40,26 @@ a zastínění ve spárách.
 ## Pravidla
 
 - Dlaždice 128×64 px, kamera 30°, slunce zleva shora, stín padá doprava. Platí pro všechno.
-- Barva hráče je součást modelu (`team`). Každá budova a jednotka se renderuje modře a červeně.
+- Barva hráče (`team`) se renderuje jednou, klíčovou purpurovou (`KEY` ve `studio.js`). Hra ji vymění za barvu
+  hráče až při kreslení (`render/teamBatcher.ts`), takže počet barev nic nestojí.
+- Nic jiného na jednotkách a budovách nesmí být růžové ani fialové. Červená musí mít modré složky nejvýš tolik co
+  zelené (`0xc8301a` ano, `0xc4202c` ne), jinak se přebarví taky. Proužky tenčí než 2 px v barvě hráče nedělat,
+  komprese je rozpije do okolí.
 - Směr 0 = dolů po obrazovce, dál po směru hodin. Stejně ho počítá `facing()` v simulaci.
 - Měřítka, úplnost sady a velikost ke stažení hlídá `tests/sprites.test.ts`.
+
+## Krajiny
+
+Mapa má krajinu (`map.biome`): `temperate`, `autumn`, `mediterranean`, `jungle`, `snow`. Každá má vlastní atlas
+`nature_*` a vlastní povrchy, stáhne se jen ta, ve které se hraje. Zdroje a pařezy jsou v každé, ať na nich v zimě
+leží sníh.
+
+- **Co kde roste** je v `render/scatter.ts` (`LANDS`): kraj a vnitřek lesa, podrost, louka, kamení, pláň, břeh, voda.
+  Číslo je počet variant a váha. Nový druh přidat tam i do `LANDS` v `tools/art/nature.js`, shodu hlídá test.
+- **Okrasa** neblokuje cestu, je nižší než člověk a kreslí se pod jednotkami (`render/undergrowth.ts`).
+- **Voda** má hloubku podle vzdálenosti od břehu, brod (`shallow`) je mělký a je na něm vidět dno.
+- **Ptáci, ryby, motýli, listí, sníh** (`render/fauna.ts`, kreslí `life.ts`) jsou jen na okrasu. Kdo má v systému
+  omezené animace, je nevidí.
 
 ## Ve hře
 
@@ -50,6 +71,6 @@ a zastínění ve spárách.
 
 ## Nová jednotka nebo budova
 
-1. Přidat model do `units.js` nebo `buildings.js`, animace do `ANIMS`.
-2. Zapsat ji do `renderWorld` nebo do seznamu `kinds` v `render.mjs`.
-3. `npm run art`, `npm test`.
+1. Přidat model do `units.js` nebo `buildings.js`, jednotce animace do `ANIMS`, budově řádek do `BUILDINGS` v `main.js`.
+2. `npm run art -- jméno` (budovy jsou v jednom atlasu `buildings`), `npm test`.
+3. Ve hře se snímek jmenuje s číslem hráče: `lucistnik_2_walk_0_1`, `mlyn_0`. V atlasu je jen jednou, bez čísla.

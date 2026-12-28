@@ -1,14 +1,24 @@
-import { GameMap } from '@shared/types'
+import { Biome } from '@shared/match'
+import { GameMap, TerrainKind } from '@shared/types'
 import { Entity, isUnit } from '@shared/sim/state'
 import { el } from './dom'
 import { miniToTile, tileToMini, viewOnMini } from './minimapView'
 
-const TERRAIN_COLOR: Record<string, string> = {
+const TERRAIN_COLOR: Record<TerrainKind, string> = {
   grass: '#5aa045',
   grass_dark: '#4e9038',
   dirt: '#9b7a4e',
   sand: '#d6bd76',
   water: '#3f7fc4',
+  shallow: '#79b4c8',
+}
+/** Čím se krajina liší od zelené louky. */
+const BIOME_COLOR: Record<Biome, Partial<Record<TerrainKind, string>>> = {
+  temperate: {},
+  autumn: { grass: '#a08a3c', grass_dark: '#8c7431' },
+  mediterranean: { grass: '#a3a052', grass_dark: '#8d8c43' },
+  jungle: { grass: '#3f8a3a', grass_dark: '#33762f' },
+  snow: { grass: '#dfe7ec', grass_dark: '#cbd6de', dirt: '#a99a88', sand: '#cfcabb' },
 }
 const RESOURCE_COLOR = { wood: '#2f6b2a', gold: '#e0c020', stone: '#9aa0a6', food: '#c0392b' }
 const PING_TIME = 4 // s
@@ -72,7 +82,7 @@ export class Minimap {
     const { size, tiles } = this.map
     const c = this.bg.getContext('2d')!
     tiles.forEach((t, i) => {
-      c.fillStyle = t.resource ? RESOURCE_COLOR[t.resource] : (TERRAIN_COLOR[t.terrain] ?? '#444')
+      c.fillStyle = t.resource ? RESOURCE_COLOR[t.resource] : (BIOME_COLOR[this.map.biome][t.terrain] ?? TERRAIN_COLOR[t.terrain])
       c.fillRect(i % size, Math.floor(i / size), 1, 1)
     })
   }
@@ -111,9 +121,12 @@ export class Minimap {
     }
 
     const v = viewOnMini(world, screen, size, width)
-    ctx.strokeStyle = '#fff'
-    ctx.lineWidth = 1.25
-    ctx.strokeRect(v.x + 0.6, v.y + 0.6, v.w - 1.2, v.h - 1.2)
+    // tmavý okraj, ať je rámeček vidět i na sněhu
+    for (const [color, w] of [['rgba(0,0,0,.6)', 3.25], ['#fff', 1.25]] as const) {
+      ctx.strokeStyle = color
+      ctx.lineWidth = w
+      ctx.strokeRect(v.x + 0.6, v.y + 0.6, v.w - 1.2, v.h - 1.2)
+    }
     this.drawPings(dt, width)
   }
 

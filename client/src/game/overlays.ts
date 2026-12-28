@@ -40,7 +40,6 @@ export class Overlays {
     private entities: EntityLayer,
     private me: number,
     private color: string,
-    private skin: (owner: number) => number,
   ) {
     scene.decals.addChild(this.ground)
     scene.overlay.addChild(this.orders, this.flags, this.hp)
@@ -78,7 +77,7 @@ export class Overlays {
       if (e.hp >= e.maxHp && !selected.has(e.id)) continue
       const w = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
       const bw = isUnit(e.kind) ? 30 : 60 + e.radius * 60
-      const oy = this.art.get(Sprites.base(e.kind, this.skin(e.owner))).top + 8
+      const oy = this.art.get(Sprites.base(e.kind, e.owner)).top + 8
       const frac = Math.max(0, e.hp / e.maxHp)
       const x = w.x - bw / 2
       const y = w.y - oy

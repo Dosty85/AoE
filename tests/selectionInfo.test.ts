@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultSettings } from '@shared/match'
 import { spawn } from '@shared/sim/state'
-import { playerColor, playerName, playerSkin } from '../client/src/ui/players'
+import { playerColor, playerName } from '../client/src/ui/players'
 import { unitInfo } from '../client/src/ui/selectionInfo'
 import { emptyGame } from './helpers'
 
@@ -39,13 +39,5 @@ describe('hráči', () => {
     expect(playerColor(null, 1)).toBe('#c4261d')
     expect(playerColor(null, 3)).toBe('#e8c11c')
     expect(playerName(null, 2)).toBe('Hráč 3')
-  })
-
-  it('barva bez grafiky dostane náhradní sadu', () => {
-    const settings = defaultSettings()
-    settings.players[0] = { ...settings.players[0], color: 5 }
-    expect(playerSkin(settings, 0, (c) => c < 2)).toBe(0)
-    expect(playerSkin(settings, 0, () => true)).toBe(5)
-    expect(playerSkin(null, 3, (c) => c < 2)).toBe(1)
   })
 })

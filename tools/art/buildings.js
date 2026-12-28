@@ -310,6 +310,17 @@ export function goldPile() {
   return k.build()
 }
 
+export function stonePile() {
+  const k = new Kit(12)
+  const block = (x, y, z, s, a) => k.add('stone', x, y, z, s * 1.5, s, s, k.r.pick([0xc9ccce, 0xb4b9bd, 0xd8d9d6]), { rot: [0, a, 0], vary: 0.06, hue: 0.004 })
+  block(-0.12, 0.08, -0.08, 0.16, 0.3)
+  block(0.13, 0.08, -0.13, 0.16, 0.15)
+  block(-0.05, 0.08, 0.15, 0.16, 0.45)
+  block(0.02, 0.235, -0.02, 0.15, 0.7)
+  for (let i = 0; i < 16; i++) k.add('stone', k.r.around(0.3), 0.02, k.r.around(0.3), 0.05, 0.04, 0.045, 0xaeb3b6, { rot: [0, k.r(3), 0], vary: 0.1 })
+  return k.build()
+}
+
 export function foodBasket() {
   const k = new Kit(6)
   const { r } = k

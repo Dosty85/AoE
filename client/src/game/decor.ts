@@ -1,11 +1,11 @@
 import { Container, Sprite } from 'pixi.js'
 import { GameMap } from '@shared/types'
 import { depth, tileToWorld } from '../render/iso'
-import { decorFor, jitter, treeFor, variant } from '../render/scatter'
+import { resourceSprite, variant } from '../render/scatter'
 import { Sprites } from '../render/sprites'
 import { makeSprite } from './spriteKit'
 
-/** Stromy, ložiska a drobnosti na mapě. */
+/** Stromy, keře a ložiska na mapě. */
 export class DecorLayer {
   /** index dlaždice -> nakreslený zdroj */
   readonly resources = new Map<number, { sprite: Sprite; name: string }>()
@@ -17,19 +17,16 @@ export class DecorLayer {
     private litter: Container,
   ) {
     map.tiles.forEach((t, idx) => {
+      if (!t.resource) return
       const [gx, gy] = [idx % map.size, Math.floor(idx / map.size)]
       const w = tileToWorld(gx, gy)
-      if (t.resource) {
-        const name = t.resource === 'wood' ? treeFor(gx, gy) : variant(t.resource === 'gold' ? 'gold' : 'berry', 3, gx, gy)
-        const off = jitter(gx, gy, t.resource === 'wood' ? 14 : 5)
-        const sprite = makeSprite(art, name, w.x + off.x, w.y + off.y)
-        sprite.zIndex = depth(gx, gy) * 100 + 1 + off.y
-        objects.addChild(sprite)
-        this.resources.set(idx, { sprite, name })
-      } else if (t.terrain !== 'water') {
-        const d = decorFor(gx, gy)
-        if (d) litter.addChild(makeSprite(art, d.name, w.x + d.x, w.y + d.y))
-      }
+      const { name, x, y, tint, scale } = resourceSprite(map, gx, gy)
+      const sprite = makeSprite(art, name, w.x + x, w.y + y)
+      sprite.scale.set(sprite.scale.x * scale)
+      sprite.tint = tint
+      sprite.zIndex = depth(gx, gy) * 100 + 1 + y
+      objects.addChild(sprite)
+      this.resources.set(idx, { sprite, name })
     })
   }
 
@@ -38,7 +35,7 @@ export class DecorLayer {
     let changed = false
     for (const [idx, { sprite, name }] of this.resources) {
       if (this.map.tiles[idx].resource) continue
-      if (/^(oak|pine)/.test(name)) this.litter.addChild(makeSprite(this.art, variant('stump', 2, idx, 0), sprite.x, sprite.y))
+      if (name.startsWith('tree_')) this.litter.addChild(makeSprite(this.art, variant('stump', 2, idx, 0), sprite.x, sprite.y))
       sprite.destroy()
       this.resources.delete(idx)
       changed = true

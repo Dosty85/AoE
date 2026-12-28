@@ -1,15 +1,17 @@
 import { Container } from 'pixi.js'
-import { MatchSettings } from '@shared/match'
 import { GameState, isUnit, popCap, popUsed } from '@shared/sim/state'
 import { audio } from '../audio/audio'
 import { Hover, Order, hoverOnTile } from '../input/orders'
 import { Point } from '../input/picking'
 import { canBuildAt } from '../input/placement'
 import { clickSelection, idleIds } from '../input/selection'
+import { Rect } from '../render/fauna'
 import { Ground } from '../render/ground'
 import { tileToWorld } from '../render/iso'
+import { Life } from '../render/life'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
+import { Undergrowth } from '../render/undergrowth'
 import { settings } from '../settings'
 import { cursorCss, cursorFor } from '../ui/cursor'
 import { gameOverScreen } from '../ui/gameOver'
@@ -17,7 +19,7 @@ import { Hud } from '../ui/hud'
 import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
 import { KIND_TEXT } from '../ui/names'
-import { playerColor, playerSkin } from '../ui/players'
+import { playerColor } from '../ui/players'
 import { Alerts } from './alerts'
 import { Cleanup } from './cleanup'
 import { Commander } from './commander'
@@ -35,6 +37,7 @@ const HUD_STEP = 0.1 // s mezi překresleními panelů, změna výběru je přek
 export class GameView {
   private cleanup = new Cleanup()
   private ground: Ground
+  private life: Life
   private decor: DecorLayer
   private entities: EntityLayer
   private overlays: Overlays
@@ -60,20 +63,21 @@ export class GameView {
     art: Sprites,
     private driver: SimDriver,
   ) {
-    const { state, me } = driver
+    const { state, me, settings: match } = driver
     this.me = me
-    const match = (driver as { settings?: MatchSettings }).settings ?? null
-    const skin = (owner: number): number => playerSkin(match, owner, (c) => art.has(`townCenter_${c}`))
     scene.mapSize = state.map.size
 
-    const litter = new Container() // tráva, květiny, pařezy, trosky
+    const litter = new Container() // pařezy, trosky
     this.ground = new Ground(state.map, art)
-    scene.ground.addChild(this.ground.mesh, litter)
-    this.entities = new EntityLayer(art, skin, this.ground, scene.objects, litter)
+    const undergrowth = new Undergrowth(state.map, art)
+    this.life = new Life(state.map, art)
+    scene.ground.addChild(this.ground.mesh, undergrowth.view, this.life.low, litter)
+    scene.overlay.addChild(this.life.high)
+    this.entities = new EntityLayer(art, this.ground, scene.objects, litter, undergrowth)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
-    this.overlays = new Overlays(scene, art, this.entities, me, playerColor(match, me), skin)
-    this.picker = new Picker(scene, art, state, me, skin, this.entities, this.decor)
-    this.ghost = new Ghost(art, scene.objects, skin(me))
+    this.overlays = new Overlays(scene, art, this.entities, me, playerColor(match, me))
+    this.picker = new Picker(scene, art, state, me, this.entities, this.decor)
+    this.ghost = new Ghost(art, scene.objects, me)
     this.alerts = new Alerts(me)
 
     const centerOn = (gx: number, gy: number): void => scene.centerOn(gx, gy)
@@ -100,7 +104,7 @@ export class GameView {
       },
       this.cleanup,
     )
-    this.hud = new Hud(new Icons(art, skin(me)), match, {
+    this.hud = new Hud(new Icons(art, me), match, {
       card: (index, many) => this.commander.runSlot(index, many),
       idle: () => this.commander.selectIdle('villager'),
       pick: (id, shift) => {
@@ -169,6 +173,7 @@ export class GameView {
     const animDt = Math.min(simDt, dt)
     this.time += animDt
     this.ground.update(this.time)
+    this.life.update(animDt, this.viewRect())
     this.entities.updateRemains(animDt)
     if (this.decor.removeDepleted()) this.minimap.drawTerrain()
     if (!this.centered) this.tryCenter()
@@ -185,6 +190,14 @@ export class GameView {
     this.updateHud(frame)
     this.updateCursor()
     if (this.state.over && !this.overShown) this.showGameOver()
+  }
+
+  /** Kus světa, který je právě vidět. */
+  private viewRect(): Rect {
+    const { world, app } = this.scene
+    const at = (x: number, y: number): Point => ({ x: (x - world.x) / world.scale.x, y: (y - world.y) / world.scale.y })
+    const [a, b] = [at(0, 0), at(app.screen.width, app.screen.height)]
+    return { x0: a.x, y0: a.y, x1: b.x, y1: b.y }
   }
 
   private showAlerts(): void {

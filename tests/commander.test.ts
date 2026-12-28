@@ -1,3 +1,4 @@
+import { defaultSettings } from '@shared/match'
 import { describe, expect, it } from 'vitest'
 import { spawn } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
@@ -9,7 +10,7 @@ function setup() {
   const sent: Command[] = []
   const refused: string[] = []
   const commander = new Commander(
-    { state, me: 0, command: (c) => void sent.push(c), tick: () => undefined },
+    { settings: defaultSettings(), state, me: 0, command: (c) => void sent.push(c), tick: () => undefined },
     { refuse: (text) => void refused.push(text), confirm: () => undefined, centerOn: () => undefined },
   )
   return { state, sent, refused, commander, vil: spawn(state, 0, 'villager', 2, 2) }
