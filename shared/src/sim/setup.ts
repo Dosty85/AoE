@@ -40,8 +40,7 @@ export function createMatch(s: MatchSettings): GameState {
   state.diplomacy = s.diplomacy ?? 'locked'
   state.victory = s.victory ?? 'shared'
   joinTeams(state)
-  // počítač zatím vidí všechno; až bude rozhodovat přes knownTo, třetí parametr zmizí
-  startFog(state, s.fog ?? 'hidden', s.players.flatMap((p, i) => (p.bot ? [i] : [])))
+  startFog(state, s.fog ?? 'hidden')
   return state
 }
 
