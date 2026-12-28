@@ -1,9 +1,10 @@
-import { HELP_RANGE, LEASH, WORKER_LEASH } from '../constants'
+import { HELP_RANGE, LEASH, SIM_HZ, WORKER_LEASH } from '../constants'
 import { BuildingDef } from '../data/buildings'
 import { Attack } from '../data/defs'
 import { UNITS, UnitDef } from '../data/units'
 import { Entity, GameState, Vec, defOf, entityById, footprintDist, isUnit, isWorker, setBuildingBlocked } from './state'
 import { findPath, groundOf, walkable } from './pathfinding'
+import { payBounty } from './customs'
 import { letOut } from './garrison'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { onFreeTile, spotFinder } from './spots'
@@ -16,6 +17,7 @@ const REACH_SLACK = 0.1 // o kolik smí soused jednotku odstrčit, než musí zn
 const WAIT_RANGE = 3 // o kolik dál čeká, kdo se k cíli nevejde
 const REPATH = 0.4 // s, nejkratší čas mezi hledáním cesty za pohyblivým cílem
 const WAIT = 1 // s, za jak dlouho zkusí volné místo znovu, kdo se nevešel
+const CALM = 5 // s bez zásahu, než se jednotka začne sama léčit
 const GIVE_UP = 2 // s, na jak dlouho nechá být cíl, který vzdal
 const STEP_BACK = 1 // s, jak často ustupuje střelec, který má nepřítele moc blízko
 const AROUND = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]] as const
@@ -179,6 +181,7 @@ function unitFight(state: GameState, e: Entity, def: UnitDef, attack: Attack): v
     if (!ready(e, def) || e.atkCd > 0) return
     // sám od sebe nestřílí do vlastních, na rozkaz ano
     if (!(e.home && attack.friendlyFire && hurtsOwnMore(state, e, foe, attack))) strike(state, e, foe, attack)
+    if (def.ejects) throwOut(state, e, foe, def.ejects)
     return
   }
   const moved = !e.aim || dist(e.aim, foe) > 0.75
@@ -198,12 +201,31 @@ function unitFight(state: GameState, e: Entity, def: UnitDef, attack: Attack): v
   e.pathCd = close ? REPATH : WAIT
 }
 
+/** Mimo boj se některé jednotky léčí samy. */
+function heal(state: GameState, e: Entity, hp: number): void {
+  if (e.target === null && state.tick - e.hurtAt > CALM * SIM_HZ) e.hp = Math.min(e.maxHp, e.hp + hp)
+}
+
+/** Defenestrace: jeden ze schovaných letí ven. Odře se, ale přežije to. */
+function throwOut(state: GameState, e: Entity, building: Entity, { every, damage }: NonNullable<UnitDef['ejects']>): void {
+  if (!building.garrison.length || state.tick < e.ejectAt) return
+  e.ejectAt = state.tick + every * SIM_HZ
+  const [poor] = building.garrison
+  letOut(state, building, [poor], e)
+  poor.hp = Math.max(Math.min(1, poor.hp), poor.hp - damage)
+}
+
 export function combatSystem(state: GameState, dt: number): void {
   landShots(state, hurt)
   for (const e of state.entities) {
     if (e.atkCd > 0) e.atkCd -= dt
     if (e.pathCd > 0) e.pathCd -= dt
+    if (e.stun > 0) {
+      e.stun -= dt
+      continue
+    }
     const def = defFor(state, e)
+    if (isUnit(e.kind) && (def as UnitDef).regen) heal(state, e, (def as UnitDef).regen! * dt)
     if (!def.attack) continue
     if (isUnit(e.kind)) unitFight(state, e, def as UnitDef, def.attack)
     else buildingFight(state, e, def as BuildingDef, def.attack)
@@ -228,5 +250,8 @@ export function removeDead(state: GameState): void {
   }
   const dead = state.entities.filter((e) => e.hp <= 0)
   state.entities = state.entities.filter((e) => e.hp > 0)
-  for (const e of dead) if (e.garrison.length) letOut(state, e)
+  for (const e of dead) {
+    if (e.garrison.length) letOut(state, e)
+    payBounty(state, e)
+  }
 }

@@ -1,6 +1,8 @@
 import { ResourceKind, tileAt } from '../types'
 import { GATHER_RANGE, DROP_RANGE } from '../constants'
 import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isUnit, isWorker, spawn } from './state'
+import { TECHS } from '../data/techs'
+import { tell, welcomeMigrants, zeal } from './customs'
 import { exitOf } from './exits'
 import { FARM_RANGE, farmOf, fieldTarget, freeFarms, gatherAt, loadOf, ripe, sourceOf } from './farm'
 import { groundOf, pathWithin } from './pathfinding'
@@ -108,7 +110,7 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
   if (farm && !ripe(state, farm)) return // čeká na dřevo na nové osetí
   const { gather, amount } = economyOf(state.players[e.owner])
   const stock = farm ? farm.food : tile!.amount
-  const gained = Math.min(gather[sourceOf(tgt)] * dt, load - e.carry, stock * amount)
+  const gained = Math.min(gather[sourceOf(tgt)] * zeal(state, state.players[e.owner]) * dt, load - e.carry, stock * amount)
   e.carry += gained
   const left = stock - gained / amount
   if (farm) farm.food = left
@@ -143,6 +145,12 @@ export function trainSystem(state: GameState, dt: number): void {
     if (b.queue[0].left > 0) continue
     b.queue.shift()
     if (isUnit(kind)) release(state, b, kind)
-    else gainTech(state, p, kind)
+    else {
+      gainTech(state, p, kind)
+      if (TECHS[kind].advances) {
+        tell(state, 'age', p.id)
+        welcomeMigrants(state, p, b)
+      }
+    }
   }
 }

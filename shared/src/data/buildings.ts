@@ -12,6 +12,24 @@ export interface BuildingDef extends EntityDef {
   trainSpeed: number // násobek rychlosti výcviku
   farm: boolean // pole: průchozí, dává jídlo
   gate: boolean // projde jen majitel
+  marble?: Marble
+  apostles?: Apostles
+  bounty?: number // zlato pro odvěkého soupeře, který ji zboří
+}
+
+/** Jednou za čas vypadne na zem kulička se zlatem. */
+interface Marble {
+  every: number
+  lasts: number
+  gold: number
+}
+
+/** Jednou za čas se nepřátelé kolem zastaví podívat. */
+interface Apostles {
+  every: number
+  lasts: number
+  radius: number
+  factor: number
 }
 
 /** Řádek s původními čísly, na naše je převádí `convert`. */
@@ -42,6 +60,9 @@ interface Row {
   shot?: ShotKind
   farm?: boolean
   gate?: boolean
+  marble?: Marble
+  apostles?: Apostles
+  bounty?: number
 }
 
 const ALL: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
@@ -74,8 +95,8 @@ const rows = {
   keep: { name: 'Tvrz', age: 'imperial', cost: { wood: 35, stone: 125 }, time: 80, hp: 2250, armour: [3, 9], damage: 8, range: 8, reload: 2, classes: ['building', 'standardBuilding', 'stoneDefense'], bonus: { spearman: 2, camel: 1 }, garrison: 5, upgradeFrom: 'guardTower', sight: 10, arrows: 1, maxArrows: 5 },
   bombardTower: { name: 'Dělová věž', age: 'imperial', cost: { gold: 100, stone: 125 }, time: 80, hp: 2220, armour: [3, 9], damage: 120, range: 8, reload: 6, classes: ['building', 'gunpowder', 'standardBuilding', 'stoneDefense'], bonus: { camel: 1 }, garrison: 5, requiresTech: 'bombardTowerTech', sight: 10, arrows: 1, maxArrows: 1, shot: 'ball' },
   wonder: { name: 'Div světa', age: 'imperial', cost: { wood: 1000, gold: 1000, stone: 1000 }, time: 3500, hp: 4800, armour: [3, 10], classes: ['building'], radius: 2 },
-  orloj: { name: 'Orloj', age: 'castle', cost: { stone: 200, gold: 111 }, time: 60, hp: 600, armour: [2, 9], classes: ['building'], civ: 'brnane', maxCount: 1 },
-  orlojPraha: { name: 'Ten pravý orloj', age: 'castle', cost: { stone: 200, gold: 100 }, time: 60, hp: 600, armour: [2, 9], classes: ['building'], civ: 'prazaci', maxCount: 1 },
+  orloj: { name: 'Orloj', age: 'castle', cost: { stone: 200, gold: 111 }, time: 60, hp: 600, armour: [2, 9], classes: ['building'], civ: 'brnane', maxCount: 1, marble: { every: 660, lasts: 30, gold: 111 }, bounty: 111 },
+  orlojPraha: { name: 'Ten pravý orloj', age: 'castle', cost: { stone: 200, gold: 100 }, time: 60, hp: 600, armour: [2, 9], classes: ['building'], civ: 'prazaci', maxCount: 1, apostles: { every: 600, lasts: 6, radius: 6, factor: 0.5 }, bounty: 111 },
 } satisfies Record<string, Row>
 
 export type BuildingKind = keyof typeof rows
@@ -97,7 +118,7 @@ function attackOf(r: Row): Attack | null {
 
 function convert(kind: BuildingKind): BuildingDef {
   const r: Row = rows[kind]
-  const { classArmor, upgradeFrom, requiresTech, civ, maxCount } = r
+  const { classArmor, upgradeFrom, requiresTech, civ, maxCount, marble, apostles, bounty } = r
   return {
     name: r.name,
     cost: r.cost,
@@ -123,6 +144,9 @@ function convert(kind: BuildingKind): BuildingDef {
     ...(requiresTech && { requiresTech }),
     ...(civ && { civ }),
     ...(maxCount && { maxCount }),
+    ...(marble && { marble }),
+    ...(apostles && { apostles }),
+    ...(bounty && { bounty }),
   }
 }
 

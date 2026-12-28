@@ -88,6 +88,8 @@ export interface Entity {
   buildLeft: number // zbývající sekundy stavby jedním vesničanem, 0 = hotovo
   radius: number // půdorys (poloměr v dlaždicích)
   food: number // zbývající jídlo na poli
+  stun: number // zbývající sekundy ochromení
+  ejectAt: number // tick, od kdy smí znovu někoho vyhodit z budovy
   garrison: Entity[] // schovaní uvnitř, v `entities` nejsou
 }
 
@@ -122,6 +124,28 @@ export interface Player {
 export const GOODS = ['wood', 'food', 'stone'] as const
 export type Goods = (typeof GOODS)[number]
 
+/** Zprávy pro hráče. Text si k nim dá rozhraní. */
+export type NewsKind = 'bells' | 'apostles' | 'marble' | 'marbleTaken' | 'bounty' | 'migrants' | 'derby' | 'age'
+
+export interface News {
+  id: number
+  tick: number
+  kind: NewsKind
+  player: number // koho se týká
+  x?: number
+  y?: number
+}
+
+/** Věc na zemi, kterou sebere první vesničan. */
+export interface Item {
+  id: number
+  kind: 'marble'
+  x: number
+  y: number
+  gold: number
+  until: number // tick, kdy zmizí
+}
+
 export interface GameState {
   map: GameMap
   entities: Entity[] // vždy seřazené podle id
@@ -129,6 +153,8 @@ export interface GameState {
   shots: Shot[]
   nextId: number
   tick: number
+  items: Item[]
+  news: News[] // posledních pár sekund
   prices: Record<Goods, number> // zlato za stovku na tržišti
   rng: number // stav generátoru náhody, viz roll()
   over: boolean
@@ -137,7 +163,7 @@ export interface GameState {
 
 export function createState(map: GameMap, seed = 1): GameState {
   const prices = { wood: 100, food: 100, stone: 130 }
-  return { map, entities: [], players: [], shots: [], nextId: 1, tick: 0, prices, rng: seed, over: false, winner: null }
+  return { map, entities: [], players: [], shots: [], items: [], news: [], nextId: 1, tick: 0, prices, rng: seed, over: false, winner: null }
 }
 
 const holdsTownCenter = (state: GameState, p: number): boolean =>
@@ -247,6 +273,8 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     buildLeft: 0,
     radius: isUnit(kind) ? 0 : BUILDINGS[kind].radius,
     food: 0,
+    stun: 0,
+    ejectAt: 0,
     garrison: [],
   }
 }

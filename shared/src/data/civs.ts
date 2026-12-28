@@ -10,7 +10,7 @@ export interface CivDef {
   disabledTechs: readonly TechId[]
   disabledBuildings: readonly BuildingKind[]
   effects: readonly Effect[]
-  bells?: { every: number; lasts: number; gather: number } // zvony Petrova: sekundy a násobek těžby
+  bells?: { every: number; lasts: number; work: number } // zvony Petrova: sekundy a násobek práce
   income?: { gold: number; every: number; from: readonly BuildingKind[]; max: number } // turisté
   migrants?: number // vesničané zdarma v každém novém věku
   rival?: { civ: string; attack: number }
@@ -114,7 +114,7 @@ export const CIV_DEFS: Record<string, CivDef> = {
       { stat: 'hp', op: 'mul', value: 1.15, buildings: ['townCenter', 'watchTower', 'castle'] },
       { stat: 'popProvided', op: 'add', value: 1, buildings: ['house'] },
     ],
-    bells: { every: 660, lasts: 30, gather: 1.25 },
+    bells: { every: 660, lasts: 30, work: 1.25 },
     rival: { civ: 'prazaci', attack: 1 },
   },
   prazaci: {

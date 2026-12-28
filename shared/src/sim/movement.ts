@@ -1,6 +1,7 @@
 import { UNITS } from '../data/units'
 import { Entity, GameState, UnitKind, Vec, isUnit } from './state'
 import { Ground, explore, findPath, groundOf, nearestWalkable, straightPath, walkable } from './pathfinding'
+import { slowZones, slowed } from './customs'
 import { onFreeTile } from './spots'
 import { unitDef } from './stats'
 
@@ -48,7 +49,11 @@ function moveAlong(state: GameState, e: Entity, dt: number): void {
 }
 
 export function moveSystem(state: GameState, dt: number): void {
-  for (const e of state.entities) if ((e.mode === 'packed' || packUp(e, dt)) && e.path.length) moveAlong(state, e, dt)
+  const zones = slowZones(state)
+  for (const e of state.entities) {
+    if (e.stun > 0 || (e.mode !== 'packed' && !packUp(e, dt)) || !e.path.length) continue
+    moveAlong(state, e, zones.length ? dt * slowed(zones, e) : dt)
+  }
   spread(state)
 }
 

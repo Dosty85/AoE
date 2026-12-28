@@ -55,7 +55,8 @@ export function garrisonSystem(state: GameState): void {
 function putBack(state: GameState, e: Entity): void {
   let i = state.entities.length
   while (i > 0 && state.entities[i - 1].id > e.id) i--
-  state.entities.splice(i, 0, e)
+  // nové pole, ať se nerozbije průchod, který zrovna běží
+  state.entities = [...state.entities.slice(0, i), e, ...state.entities.slice(i)]
 }
 
 /** Vypustí ven danou jednotku, nebo všechny. */

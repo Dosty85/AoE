@@ -112,6 +112,7 @@ function demolish(state: GameState, id: number): void {
   // za nedostavěné se vrátí část ceny, za nezačaté všechno
   if (e.buildLeft > 0 && !isUnit(e.kind)) settle(state.players[e.owner], buildingDef(state.players[e.owner], e.kind).cost, 1 - buildProgress(e))
   e.hp = 0
+  e.hurtBy = -1 // za vlastní demolici odměna není
 }
 
 function rally(state: GameState, id: number, gx: number, gy: number): void {

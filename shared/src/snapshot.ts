@@ -4,7 +4,7 @@ import { AGES } from './data/ages'
 import { TechId } from './data/techs'
 import { UNIT_KINDS } from './data/units'
 import { CivId } from './match'
-import { Entity, EntityKind, GOODS, GameState, MODES, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, setBuildingBlocked } from './sim/state'
+import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, setBuildingBlocked } from './sim/state'
 
 // Server drží pro každého klienta, co mu naposledy poslal, a posílá jen rozdíly. Spojení zachovává pořadí,
 // takže potvrzování není potřeba.
@@ -39,6 +39,7 @@ const FIELDS: readonly Field[] = [
   field<number>((e) => KINDS.indexOf(e.kind), (e, v) => (e.kind = KINDS[v])),
   field<number>((e) => e.owner, (e, v) => (e.owner = v)),
   field<number>((e) => MODES.indexOf(e.mode), (e, v) => (e.mode = MODES[v])),
+  field<number>((e) => Math.ceil(e.stun), (e, v) => (e.stun = v)),
   // jen pro majitele
   field<UnitTask>((e, mine) => (mine ? e.task : 'idle'), (e, v) => (e.task = v)),
   field<(string | number)[]>(
@@ -109,6 +110,8 @@ export interface SnapMsg {
   set?: Value[][] // změny: id, maska polí, hodnoty podle pořadí v masce
   del?: number[]
   shots?: ShotRow[] // nově vystřelené
+  items?: Item[] // všechny věci na zemi, když se něco změní
+  news?: News[] // nové zprávy
   depleted?: number[] // nově vytěžené dlaždice
   over?: { winner: number | null }
 }
@@ -120,6 +123,8 @@ export class SnapshotEncoder {
   private techs = 0
   private prices = ''
   private lastShot = 0
+  private lastNews = 0
+  private items = ''
   private started = false
 
   constructor(private readonly me: number) {}
@@ -173,6 +178,13 @@ export class SnapshotEncoder {
     const shots = state.shots.filter((s) => s.id > this.lastShot)
     if (shots.length) this.lastShot = shots[shots.length - 1].id
 
+    const items = JSON.stringify(state.items)
+    if (items !== (this.items || '[]')) msg.items = state.items
+    this.items = items
+    const news = state.news.filter((n) => n.id > this.lastNews)
+    if (news.length) this.lastNews = news[news.length - 1].id
+
+    if (news.length) msg.news = news
     if (add.length) msg.add = add
     if (set.length) msg.set = set
     if (del.length) msg.del = del
@@ -218,6 +230,8 @@ export class SnapshotDecoder {
       Object.assign(state.players[id], { wood, food, gold, stone, out: out === 1, age: AGES[age] })
     })
     if (msg.techs) state.players[this.me].techs = msg.techs
+    if (msg.items) state.items = msg.items
+    if (msg.news) state.news = msg.news
     msg.prices?.forEach((v, i) => (state.prices[GOODS[i]] = v))
 
     for (const [id, owner, kind] of msg.add ?? []) {

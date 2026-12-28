@@ -5,6 +5,7 @@ import { gatherSystem, trainSystem } from './economy'
 import { activitySystem } from './activity'
 import { attackMoveSystem, combatSystem, removeDead } from './combat'
 import { garrisonSystem } from './garrison'
+import { customsSystem } from './customs'
 import { moveSystem } from './movement'
 
 export { applyCommand, canAfford, canPlace, lineTiles, siteFree } from './commands'
@@ -36,6 +37,7 @@ export function step(state: GameState, dt: number): void {
   buildSystem(state, dt)
   trainSystem(state, dt)
   garrisonSystem(state)
+  customsSystem(state)
   combatSystem(state, dt)
   attackMoveSystem(state)
   removeDead(state)
