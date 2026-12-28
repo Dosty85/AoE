@@ -44,12 +44,20 @@ export const usualArmy = (state: GameState): number =>
 
 const OPEN: MapTile = { terrain: 'grass', resource: null, amount: 0, blocked: false }
 
-/** Mapa, jak ji hráč zná: neprozkoumané místo je volná tráva a o cizí stavbě, kterou neviděl, neví. */
-export function knownGround(state: GameState, me: number, known: readonly Entity[]): Ground {
+const DEEP: MapTile = { terrain: 'water', resource: null, amount: 0, blocked: true }
+const ISLE = 0.24 // jak daleko od základny si ve tmě představuje souš, díl velikosti mapy
+
+/** Mezi ostrovy si v neprozkoumaném místě představuje moře, u základen souš. */
+const dark = ({ map }: GameState, x: number, y: number): MapTile =>
+  map.starts.some((s) => (s.x - x) ** 2 + (s.y - y) ** 2 <= (ISLE * map.size) ** 2) ? OPEN : DEEP
+
+/** Mapa, jak ji hráč zná: neprozkoumané místo je volná tráva a o cizí stavbě, kterou neviděl, neví. `apart` = základny dělí moře. */
+export function knownGround(state: GameState, me: number, known: readonly Entity[], apart = false): Ground {
   const real = groundOf(state.map, me)
   if (!state.fog) return real
   const { size } = real
-  const tiles = real.tiles.map((t, i) => (isExplored(state, me, i % size, Math.floor(i / size)) ? t : OPEN))
+  const unknown = (x: number, y: number): MapTile => (apart ? dark(state, x, y) : OPEN)
+  const tiles = real.tiles.map((t, i) => (isExplored(state, me, i % size, Math.floor(i / size)) ? t : unknown(i % size, Math.floor(i / size))))
   const cover = (b: Entity, change: (t: MapTile) => MapTile): void => {
     for (let y = b.y - b.radius; y <= b.y + b.radius; y++) {
       for (let x = b.x - b.radius; x <= b.x + b.radius; x++) tiles[y * size + x] = change(tiles[y * size + x])
@@ -62,7 +70,7 @@ export function knownGround(state: GameState, me: number, known: readonly Entity
   // budova, o jejímž zboření ještě neví, mu pořád stojí v cestě
   for (const e of known) if (!isUnit(e.kind) && !isFarm(e) && !entityById(state, e.id)) cover(e, (t) => ({ ...t, blocked: true }))
   const told = new Set(knownCleared(state, me))
-  for (const i of state.fog.cleared) if (!told.has(i) && tiles[i] !== OPEN) tiles[i] = { ...tiles[i], blocked: true }
+  for (const i of state.fog.cleared) if (!told.has(i) && tiles[i] !== OPEN && tiles[i] !== DEEP) tiles[i] = { ...tiles[i], blocked: true }
   return { ...real, tiles }
 }
 

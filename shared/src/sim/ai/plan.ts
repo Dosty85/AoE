@@ -7,6 +7,7 @@ import { Entity, Vec, footprintDist, isDropoff, popCap, popUsed } from '../state
 import { buildingDef, defFor } from '../stats'
 import { choice, fighterOf, nowDef } from './choice'
 import { field } from './farming'
+import { harbor, landed } from './harbor'
 import { FAR, findSite, homeField, terrain, unsafe } from './ground'
 import { advance, improve } from './progress'
 import { CENTERS, FIGHTERS, HOUSES, RAMS, RESOURCES, WORKERS, campsFor, isCenter, total } from './roles'
@@ -161,6 +162,7 @@ export const wishes = (v: View): Wish[] =>
       camp(v, 'wood'),
       camp(v, 'gold'),
       producer(v),
+      ...harbor(v),
       ...advance(v, workerGoal(v), (k) => neededSite(v, k)),
       improve(v),
       ...extras(v),
@@ -186,6 +188,7 @@ export function demand(v: View, plan: readonly Wish[], horizon: number): Record<
   const home = HOUSES[0] && buildingDef(v.player, HOUSES[0])
   if (home) add(home.cost, (pace(v) * horizon) / home.pop)
   for (const w of plan) add(w.cost, 1)
+  need.food -= landed(v) * horizon
   RESOURCES.forEach((r) => (need[r] = Math.max(0, need[r] - v.player[r])))
   return need
 }

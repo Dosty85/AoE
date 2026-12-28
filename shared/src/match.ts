@@ -9,7 +9,8 @@ export type CivId = string // seznam národů je v civs.ts
 export const MAX_PLAYERS = 4
 export const MAX_NAME = 20
 
-export const MAPS: Record<MapType, { name: string; hint: string; biome: Biome; naval: boolean }> = {
+/** `apart` = mezi základnami nevede cesta po souši. */
+export const MAPS: Record<MapType, { name: string; hint: string; biome: Biome; naval: boolean; apart?: boolean }> = {
   arabia: { name: 'Arábie', hint: 'Otevřená pláň, útočí se brzy.', biome: 'mediterranean', naval: false },
   blackForest: { name: 'Temný les', hint: 'Husté lesy a pár úzkých průchodů.', biome: 'temperate', naval: false },
   goldRush: { name: 'Zlatá horečka', hint: 'Většina zlata leží uprostřed.', biome: 'autumn', naval: false },
@@ -17,7 +18,7 @@ export const MAPS: Record<MapType, { name: string; hint: string; biome: Biome; n
   coast: { name: 'Pobřeží', hint: 'Souš a moře s rybami podél jedné strany.', biome: 'mediterranean', naval: true },
   rivers: { name: 'Řeky', hint: 'Základny dělí řeky s brody.', biome: 'temperate', naval: false },
   arena: { name: 'Aréna', hint: 'Každý začíná za lesem a hradbou se dvěma branami.', biome: 'autumn', naval: false },
-  islands: { name: 'Ostrovy', hint: 'Každý má svůj ostrov, bez lodí se nikam nedostane.', biome: 'jungle', naval: true },
+  islands: { name: 'Ostrovy', hint: 'Každý má svůj ostrov, bez lodí se nikam nedostane.', biome: 'jungle', naval: true, apart: true },
 }
 
 export const MAP_SIZES: Record<MapSize, string> = { 48: 'Malá', 72: 'Střední', 96: 'Velká' }

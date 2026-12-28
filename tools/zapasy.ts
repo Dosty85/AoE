@@ -5,7 +5,7 @@
 //   npx tsx tools/zapasy.ts hard,easy,medium,easy  víc hráčů v jednom zápase
 //   npx tsx tools/zapasy.ts hard+easy,medium+medium 8  dva proti dvěma
 //   npx tsx tools/zapasy.ts civs 2                 těžký proti těžkému, každý národ s každým, 2 mapy s výměnou stran
-// Národy se střídají. TRACE=1 vypisuje stav po minutách.
+// Národy se střídají. TRACE=1 vypisuje stav po minutách, MAPA=islands hraje jen na jedné mapě.
 import { SIM_DT, SIM_HZ } from '../shared/src/constants'
 import { Difficulty, MAPS, MapSize, MapType, MatchSettings, minSize } from '../shared/src/match'
 import { CIVS } from '../shared/src/civs'
@@ -15,7 +15,7 @@ import { createMatch } from '../shared/src/sim/setup'
 import { step } from '../shared/src/sim/step'
 
 const LIMIT = 60 * 60 // s, delší zápas se počítá jako zaseknutý
-const TYPES = (Object.keys(MAPS) as MapType[]).filter((t) => t !== 'islands')
+const TYPES = process.env.MAPA ? [process.env.MAPA as MapType] : (Object.keys(MAPS) as MapType[])
 const SIZES: MapSize[] = [48, 72, 96]
 
 const min = (s: number): string => (s / 60).toFixed(1)
