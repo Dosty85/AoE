@@ -177,11 +177,11 @@
 .chat-line b { margin-right: 8px; color: color-mix(in srgb, var(--c) 55%, white); }
 .chat-line.system { color: var(--muted); font-style: italic; }
 
-.lobby-map { display: flex; flex-direction: column; gap: 9px; }
+.lobby-map { display: flex; flex-direction: column; gap: 7px; }
 .lobby-map canvas { width: 372px; height: 194px; margin: 0 auto; filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.55)); }
-.seed-row { justify-content: space-between; min-height: 30px; font-size: 14px; color: var(--muted); }
+.seed-row { justify-content: space-between; min-height: 24px; font-size: 14px; color: var(--muted); }
 .fog-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
-#ui .fog-row .field { width: auto; height: 34px; }
+#ui .fog-row .field { width: auto; height: 30px; padding-block: 0; }
 .map-types { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .map-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .choice { padding: 6px 10px; border: 1px solid var(--edge); border-radius: 4px; background: rgba(0, 0, 0, 0.3); font-size: 15px; text-align: center; cursor: pointer; }

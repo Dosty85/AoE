@@ -200,6 +200,7 @@ export class LobbyScreen {
     this.victory.append(...options([['shared', 'celé spojenectví'], ['single', 'jen jeden hráč']]))
     this.victory.onchange = () => on.act({ t: 'map', victory: this.victory.value as Victory })
     this.fog.append(...options(Object.entries(FOGS).map(([id, f]) => [id, f.name])))
+    this.fog.setAttribute('aria-label', 'Mapa na začátku')
     this.fog.onchange = () => on.act({ t: 'map', fog: this.fog.value as FogMode })
     this.paper = h('div', 'paper', ...this.rows.map((r) => r.root))
     const top = h('div', 'mode-row', h('h2', '', 'Hráči'), this.victoryBox, this.mode, civs)
@@ -218,7 +219,7 @@ export class LobbyScreen {
     this.canvas.setAttribute('aria-label', 'Náhled mapy')
     this.go = button('', 'btn primary wide', () => this.pressGo())
     const right = h('section', 'panel lobby-map', this.canvas, h('div', 'row seed-row', this.seed, this.shuffle))
-    right.append(this.types.root, this.hint, this.sizes.root, h('label', 'fog-row', 'Mapa na začátku', this.fog), this.wondersBox(), this.reason, this.go)
+    right.append(this.types.root, this.hint, this.sizes.root, h('div', 'fog-row', this.wondersBox(), this.fog), this.reason, this.go)
     this.root.append(head, h('div', 'lobby-columns', left, right))
     this.update(lobby, me)
   }
@@ -259,7 +260,7 @@ export class LobbyScreen {
   private wondersBox(): HTMLElement {
     this.wonders.type = 'checkbox'
     this.wonders.onchange = () => this.on.act({ t: 'map', wonders: this.wonders.checked })
-    return h('label', 'check', this.wonders, 'Dá se vyhrát i divem světa')
+    return h('label', 'check', this.wonders, 'Vyhrává i div světa')
   }
 
   private listedBox(): HTMLElement {
