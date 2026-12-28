@@ -48,7 +48,13 @@ export function resolveOrder(state: GameState, selection: Entity[], hover: Hover
   if (hover.enemy) return foeOrder(units, hover.enemy)
 
   const own = hover.own && !units.includes(hover.own) ? hover.own : null
-  return (own && helpOrder(state, units, own)) ?? gatherOrder(state, units, hover) ?? moveOrder(state, units, hover)
+  // sprite budovy zakrývá i dlaždice za ní, sběr na nich má proto přednost před úkrytem
+  return (
+    (own && helpOrder(units, own)) ??
+    gatherOrder(state, units, hover) ??
+    (own && isShelter(own, state) ? hideOrder(state, units, own) : null) ??
+    moveOrder(state, units, hover)
+  )
 }
 
 /** Schování do vlastní budovy nebo vozu, na jakýkoli jiný cíl nic. */
@@ -62,15 +68,14 @@ function foeOrder(units: Entity[], foe: Entity): Order {
   return { kind: able.every(isMonk) ? 'convert' : 'attack', commands: [{ type: 'attack', ids: idsOf(able), targetId: foe.id }] }
 }
 
-/** Stavba, oprava, léčení, sklizeň nebo úkryt podle toho, co na cíli jde. */
-function helpOrder(state: GameState, units: Entity[], own: Entity): Order | null {
+/** Stavba, oprava nebo léčení. */
+function helpOrder(units: Entity[], own: Entity): Order | null {
   const helpers = (all: Entity[], kind: Deed): Order | null =>
     all.length ? { kind, commands: [{ type: 'assist', ids: idsOf(all), buildingId: own.id }] } : null
 
   const field = own.kind === 'farm' && own.buildLeft <= 0
   const work = !field && needsWork(own) ? helpers(units.filter(isWorker), 'assist') : null
-  const care = helpers(units.filter((e) => isMonk(e) && monkTarget(e, own)), 'heal')
-  return work ?? care ?? (isShelter(own, state) ? hideOrder(state, units, own) : null)
+  return work ?? helpers(units.filter((e) => isMonk(e) && monkTarget(e, own)), 'heal')
 }
 
 function hideOrder(state: GameState, units: Entity[], host: Entity): Order | null {

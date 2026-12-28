@@ -107,6 +107,16 @@ describe('pravý klik podle toho, co na cíli jde', () => {
     expect(resolveOrder(s, [sol], hover({}), true).kind).toBe('none')
   })
 
+  it('keř schovaný za věží Town Center má přednost před úkrytem, s Altem ne', () => {
+    const { s, vil, sol, hover } = setup()
+    const tc = spawn(s, 0, 'townCenter', 12, 12)
+    putResource(s.map, 9, 9, 'food')
+    const behind = hover({ own: tc, ground: { gx: 9, gy: 9 } })
+    expect(resolveOrder(s, [vil], behind).kind).toBe('gather')
+    expect(resolveOrder(s, [vil], behind, true).kind).toBe('garrison')
+    expect(resolveOrder(s, [sol], behind).kind).toBe('garrison')
+  })
+
   it('poškozenou věž vesničan napřed opraví, s Altem se schová', () => {
     const { s, vil, hover } = setup()
     const tower = spawn(s, 0, 'watchTower', 12, 12)
