@@ -12,6 +12,8 @@ export interface EntitySnap {
   maxHp: number
   buildLeft: number
   radius: number
+  act: Entity['act']
+  face: number
 }
 
 export interface PlayerSnap {
@@ -21,9 +23,9 @@ export interface PlayerSnap {
 }
 
 export type ServerMsg =
-  | { t: 'init'; seed: number; size: number; you: number; players: number }
+  | { t: 'init'; seed: number; size: number; you: number; players: number; depleted: number[] }
   | { t: 'snap'; tick: number; players: PlayerSnap[]; ents: EntitySnap[]; depleted: number[]; over: boolean; winner: number | null }
-  | { t: 'full' } // placeholder pro budoucí delta sync
+  | { t: 'full' } // hra už má oba hráče, server spojení zavře
 
 export type ClientMsg = { t: 'cmd'; cmd: Command }
 
@@ -38,6 +40,8 @@ export function snapEntity(e: Entity): EntitySnap {
     maxHp: e.maxHp,
     buildLeft: e.buildLeft > 0 ? 1 : 0,
     radius: e.radius,
+    act: e.act,
+    face: e.face,
   }
 }
 

@@ -17,85 +17,162 @@ const NEIGHBORS: [number, number, number][] = [
   [-1, -1, 1.4142],
 ]
 
-function key(gx: number, gy: number): number {
-  return gy * 100000 + gx
+/** Binární halda dlaždic podle odhadu ceny. */
+class Heap {
+  private idx: number[] = []
+  private cost: number[] = []
+
+  get size(): number {
+    return this.idx.length
+  }
+
+  push(i: number, c: number): void {
+    let k = this.idx.length
+    while (k > 0) {
+      const p = (k - 1) >> 1
+      if (this.cost[p] <= c) break
+      this.idx[k] = this.idx[p]
+      this.cost[k] = this.cost[p]
+      k = p
+    }
+    this.idx[k] = i
+    this.cost[k] = c
+  }
+
+  pop(): number {
+    const top = this.idx[0]
+    const i = this.idx.pop()!
+    const c = this.cost.pop()!
+    const n = this.idx.length
+    if (n) {
+      let k = 0
+      for (;;) {
+        let ch = 2 * k + 1
+        if (ch >= n) break
+        if (ch + 1 < n && this.cost[ch + 1] < this.cost[ch]) ch++
+        if (this.cost[ch] >= c) break
+        this.idx[k] = this.idx[ch]
+        this.cost[k] = this.cost[ch]
+        k = ch
+      }
+      this.idx[k] = i
+      this.cost[k] = c
+    }
+    return top
+  }
+}
+
+/** Výsledek prohledání: kam se dá dojít, za kolik a kudy. */
+export interface Reach {
+  /** Dlaždice, na které hledání skončilo, nebo -1. */
+  end: number
+  /** Cena cesty na dlaždici, Infinity = nedostupná. */
+  cost: Float64Array
+  pathTo(index: number): Vec[]
 }
 
 /**
- * A* na gridu. Vrací seznam waypointů (středy dlaždic) od startu (vyjma) k cíli.
- * `goalBlockedOk` = cíl smí být neprůchodný (např. jdu k surovině/budově a zastavím vedle).
- * Prázdné pole = cesta neexistuje nebo už jsme tam.
+ * Prohledá mapu z (sx,sy), dokud `accept` nepřijme dlaždici. Bez `accept` projde vše dostupné.
+ * `estimate` je spodní odhad zbývající ceny (A*), bez něj jde o Dijkstru.
  */
-export function findPath(
+export function explore(
   map: GameMap,
   sx: number,
   sy: number,
-  tx: number,
-  ty: number,
-  goalBlockedOk = false,
-): Vec[] {
-  sx = Math.round(sx)
-  sy = Math.round(sy)
-  tx = Math.round(tx)
-  ty = Math.round(ty)
-  if (sx === tx && sy === ty) return []
-  if (!goalBlockedOk && !walkable(map, tx, ty)) {
-    const alt = nearestWalkable(map, tx, ty)
-    if (!alt) return []
-    tx = alt.x
-    ty = alt.y
-  }
+  accept: (gx: number, gy: number) => boolean = () => false,
+  estimate: (gx: number, gy: number) => number = () => 0,
+): Reach {
+  const { size } = map
+  const cost = new Float64Array(size * size).fill(Infinity)
+  const came = new Int32Array(size * size).fill(-1)
+  const closed = new Uint8Array(size * size)
+  const start = Math.round(sy) * size + Math.round(sx)
+  const open = new Heap()
+  cost[start] = 0
+  open.push(start, 0)
+  let end = -1
 
-  const h = (gx: number, gy: number) => Math.hypot(gx - tx, gy - ty)
-  const open: { gx: number; gy: number; f: number }[] = [{ gx: sx, gy: sy, f: h(sx, sy) }]
-  const came = new Map<number, number>()
-  const g = new Map<number, number>([[key(sx, sy), 0]])
-  const closed = new Set<number>()
-
-  while (open.length) {
-    // vyber uzel s nejmenším f (lineárně — grid je malý)
-    let bi = 0
-    for (let i = 1; i < open.length; i++) if (open[i].f < open[bi].f) bi = i
-    const cur = open.splice(bi, 1)[0]
-    const ck = key(cur.gx, cur.gy)
-    if (cur.gx === tx && cur.gy === ty) return reconstruct(came, ck)
-    if (closed.has(ck)) continue
-    closed.add(ck)
-
-    for (const [dx, dy, cost] of NEIGHBORS) {
-      const nx = cur.gx + dx
-      const ny = cur.gy + dy
-      const nk = key(nx, ny)
-      const isGoal = nx === tx && ny === ty
-      const passable = isGoal && goalBlockedOk ? true : walkable(map, nx, ny)
-      if (!passable || closed.has(nk)) continue
+  while (open.size) {
+    const cur = open.pop()
+    if (closed[cur]) continue
+    closed[cur] = 1
+    const cx = cur % size
+    const cy = Math.floor(cur / size)
+    if (accept(cx, cy)) {
+      end = cur
+      break
+    }
+    for (const [dx, dy, len] of NEIGHBORS) {
+      const nx = cx + dx
+      const ny = cy + dy
+      if (!walkable(map, nx, ny)) continue
       // zákaz "prořezávání" rohů u diagonál
-      if (dx !== 0 && dy !== 0) {
-        if (!walkable(map, cur.gx + dx, cur.gy) || !walkable(map, cur.gx, cur.gy + dy)) continue
-      }
-      const ng = (g.get(ck) ?? Infinity) + cost
-      if (ng < (g.get(nk) ?? Infinity)) {
-        came.set(nk, ck)
-        g.set(nk, ng)
-        open.push({ gx: nx, gy: ny, f: ng + h(nx, ny) })
-      }
+      if (dx !== 0 && dy !== 0 && (!walkable(map, nx, cy) || !walkable(map, cx, ny))) continue
+      const next = ny * size + nx
+      const c = cost[cur] + len
+      if (closed[next] || c >= cost[next]) continue
+      cost[next] = c
+      came[next] = cur
+      open.push(next, c + estimate(nx, ny))
     }
   }
-  return []
+
+  return {
+    end,
+    cost,
+    pathTo(index) {
+      const path: Vec[] = []
+      for (let i = index; i !== start && i >= 0; i = came[i]) path.push({ x: i % size, y: Math.floor(i / size) })
+      return path.reverse()
+    },
+  }
 }
 
-function reconstruct(came: Map<number, number>, end: number): Vec[] {
-  const path: Vec[] = []
-  let cur: number | undefined = end
-  while (cur !== undefined) {
-    const gx = cur % 100000
-    const gy = Math.floor(cur / 100000)
-    path.push({ x: gx, y: gy })
-    cur = came.get(cur)
-  }
-  path.reverse()
-  path.shift() // vyhoď start
-  return path
+/**
+ * Cesta na dlaždici (středy dlaždic, bez startu). Když se tam dojít nedá, vede
+ * na nejbližší dostupné místo. Prázdné pole = blíž už to nejde.
+ */
+export function findPath(map: GameMap, sx: number, sy: number, tx: number, ty: number): Vec[] {
+  tx = Math.round(tx)
+  ty = Math.round(ty)
+  const away = (gx: number, gy: number) => Math.hypot(gx - tx, gy - ty)
+  const r = explore(map, sx, sy, (gx, gy) => gx === tx && gy === ty, away)
+  if (r.end >= 0) return r.pathTo(r.end)
+
+  let best = -1
+  let bd = Infinity
+  r.cost.forEach((c, i) => {
+    if (c === Infinity) return
+    const d = away(i % map.size, Math.floor(i / map.size))
+    if (d < bd || (d === bd && c < r.cost[best])) {
+      bd = d
+      best = i
+    }
+  })
+  return r.pathTo(best)
+}
+
+/**
+ * Cesta na nejbližší místo, odkud je cíl v dosahu. `distance` = vzdálenost cíle od středu dlaždice.
+ * Null = nedá se tam dojít. Stojí-li jednotka na správné dlaždici mimo střed, vrátí její střed.
+ */
+export function pathWithin(
+  map: GameMap,
+  sx: number,
+  sy: number,
+  range: number,
+  distance: (gx: number, gy: number) => number,
+): Vec[] | null {
+  const r = explore(
+    map,
+    sx,
+    sy,
+    (gx, gy) => distance(gx, gy) <= range,
+    (gx, gy) => Math.max(0, distance(gx, gy) - range),
+  )
+  if (r.end < 0) return null
+  const path = r.pathTo(r.end)
+  return path.length ? path : [{ x: Math.round(sx), y: Math.round(sy) }]
 }
 
 /** Najde nejbližší průchodnou dlaždici kolem (gx,gy) spirálovým hledáním. */

@@ -2,7 +2,7 @@
 
 ## Předpoklady
 - **Node.js 18+** a npm.
-- (volitelně) **Blender 4.5** — jen pro re‑render 3D spritů.
+- (volitelně) Chromium pro Playwright, jen pro nový render grafiky a E2E: `npx playwright install chromium`.
 
 ## Instalace
 ```bash
@@ -38,10 +38,12 @@ PORT=8080 STATIC_DIR=dist node dist-server/server.cjs
 | `build:all` | `build` + `build:server` |
 | `check` | typecheck (`tsc --noEmit`) |
 | `test` | vitest (jednotkové testy sim) |
-| `render:sprites` | Blender re‑render spritů (viz [GRAPHICS.md](GRAPHICS.md)) |
+| `art` | nový render grafiky (viz [GRAPHICS.md](GRAPHICS.md)) |
 
 ## Testy
-- **Jednotkové (sim):** `npm test` (vitest) — čistá simulace se testuje bez renderu.
+- **Jednotkové:** `npm test` (vitest) — testy v `tests/` ověřují simulaci, server a vstup bez prohlížeče.
+  Známé chyby jsou v `tests/known-bugs.test.ts` jako `it.fails`; po opravě se přepnou na `it`.
+- **CI:** každý pull request projde `npm test` a `npm run build:all` (`.github/workflows/ci.yml`).
 - **Interakční/E2E (Playwright):** skripty `test_*.mjs` v rootu ovládají hru přes headless Chromium
   a ověřují chování (pohyb, ekonomika, boj, vítězství, server, multiplayer, produkční běh, live server).
   Vyžadují běžící klient/server podle testu. Playwright je instalovaný mimo `package.json`

@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] })
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--ignore-gpu-blocklist'] })
 const mkPage = async () => {
   const c = await browser.newContext({ viewport: { width: 1100, height: 720 }, serviceWorkers: 'block' })
   const p = await c.newPage()

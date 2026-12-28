@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest'
+import { CursorState, cursorFor } from '../client/src/ui/cursor'
+
+const state = (s: Partial<CursorState>): CursorState => ({ placing: null, hasUnits: true, order: 'move', overOwn: false, ...s })
+
+describe('kurzor', () => {
+  it('ukazuje, co udělá pravý klik', () => {
+    expect(cursorFor(state({ order: 'attack' }))).toBe('attack')
+    expect(cursorFor(state({ order: 'gather' }))).toBe('gather')
+    expect(cursorFor(state({ order: 'move' }))).toBe('move')
+    expect(cursorFor(state({ order: 'none' }))).toBe('forbidden')
+  })
+
+  it('bez vybraných jednotek nabízí výběr', () => {
+    expect(cursorFor(state({ hasUnits: false, order: 'none', overOwn: true }))).toBe('select')
+    expect(cursorFor(state({ hasUnits: false, order: 'none' }))).toBe('default')
+  })
+
+  it('při umisťování ukazuje, jestli tu jde stavět', () => {
+    expect(cursorFor(state({ placing: 'ok', order: 'attack' }))).toBe('build')
+    expect(cursorFor(state({ placing: 'blocked' }))).toBe('forbidden')
+  })
+})

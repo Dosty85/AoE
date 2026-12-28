@@ -1,10 +1,6 @@
 import { COMBAT } from '../constants'
-import { Entity, GameState, entityById, isUnit, setBuildingBlocked } from './state'
-import { findPath, nearestWalkable } from './pathfinding'
-
-function centerDist(a: Entity, b: Entity): number {
-  return Math.hypot(a.x - b.x, a.y - b.y)
-}
+import { Entity, GameState, entityById, footprintDist, isUnit, setBuildingBlocked } from './state'
+import { pathWithin } from './pathfinding'
 
 /** Nejbližší nepřátelská entita v dohledu (jiný hráč, ne příroda). */
 function enemyInSight(state: GameState, e: Entity, sight: number): Entity | null {
@@ -12,7 +8,7 @@ function enemyInSight(state: GameState, e: Entity, sight: number): Entity | null
   let bd = sight
   for (const o of state.entities) {
     if (o.owner === e.owner || o.owner < 0 || o.hp <= 0) continue
-    const d = centerDist(e, o) - o.radius
+    const d = footprintDist(o, e.x, e.y)
     if (d < bd) {
       bd = d
       best = o
@@ -25,6 +21,7 @@ export function combatSystem(state: GameState, dt: number): void {
   for (const e of state.entities) {
     if (!isUnit(e.kind)) continue
     if (e.atkCd > 0) e.atkCd -= dt
+    if (e.pathCd > 0) e.pathCd -= dt
     const stat = COMBAT[e.kind]
 
     let tgt = e.target != null ? entityById(state, e.target) ?? null : null
@@ -39,16 +36,18 @@ export function combatSystem(state: GameState, dt: number): void {
     }
     if (!tgt) continue
 
-    const d = centerDist(e, tgt) - tgt.radius
+    const d = footprintDist(tgt, e.x, e.y)
     if (d <= stat.range) {
       e.path = []
       if (e.atkCd <= 0) {
         tgt.hp -= stat.damage
         e.atkCd = stat.cooldown
       }
-    } else if (e.path.length === 0) {
-      const stand = nearestWalkable(state.map, Math.round(tgt.x), Math.round(tgt.y))
-      if (stand) e.path = findPath(state.map, e.x, e.y, stand.x, stand.y)
+    } else if (e.path.length === 0 && e.pathCd <= 0) {
+      const goal = tgt
+      const path = pathWithin(state.map, e.x, e.y, stat.range, (x, y) => footprintDist(goal, x, y))
+      if (path) e.path = path
+      else e.pathCd = 1 // cíl je odříznutý, celou mapu neprohledávej každý krok
     }
   }
 }

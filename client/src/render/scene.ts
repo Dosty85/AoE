@@ -1,7 +1,6 @@
-import { Application, Container, Sprite } from 'pixi.js'
-import { GameMap } from '@shared/types'
-import { ArtPiece, ArtSet } from './art'
-import { tileToWorld, depth } from './iso'
+import { Application, Container } from 'pixi.js'
+import { clampToMap } from './camera'
+import { tileToWorld } from './iso'
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v))
@@ -10,11 +9,14 @@ function clamp(v: number, lo: number, hi: number): number {
 export class Scene {
   readonly app: Application
   readonly world: Container // kamera (posun + zoom)
-  readonly ground: Container // dlaždice
+  readonly ground: Container // povrch a drobnosti na zemi
   readonly decals: Container // značky pod objekty (výběr, cíle)
   readonly objects: Container // dekorace, budovy, jednotky (řazené dle hloubky)
   readonly overlay: Container // nad objekty, world-space (health bary)
   readonly ui: Container // screen-space overlay (výběrový box, HUD)
+
+  /** Velikost mapy v dlaždicích, střed obrazu z ní nesmí vyjet. */
+  mapSize = Infinity
 
   private dragging = false
   private lastX = 0
@@ -50,12 +52,24 @@ export class Scene {
   moveCamera(dx: number, dy: number): void {
     this.world.x += dx
     this.world.y += dy
+    this.keepOnMap()
+  }
+
+  private keepOnMap(): void {
+    const { width, height } = this.app.screen
+    const { world } = this
+    const cx = (width / 2 - world.x) / world.scale.x
+    const cy = (height / 2 - world.y) / world.scale.y
+    const c = clampToMap(cx, cy, this.mapSize)
+    world.x += (cx - c.x) * world.scale.x
+    world.y += (cy - c.y) * world.scale.y
   }
 
   static async create(mount: HTMLElement): Promise<Scene> {
     const app = new Application()
     await app.init({
-      background: 0x1d1f21,
+      background: 0x000000,
+      preference: 'webgl', // shader terénu je psaný pro WebGL
       resizeTo: window,
       antialias: true,
       resolution: window.devicePixelRatio || 1,
@@ -63,42 +77,6 @@ export class Scene {
     })
     mount.appendChild(app.canvas)
     return new Scene(app)
-  }
-
-  /** Umístí sprite na grid pozici s daným artem; vrací sprite pro pozdější update. */
-  placeObject(art: ArtPiece, gx: number, gy: number, layerBias = 0): Sprite {
-    const s = new Sprite(art.texture)
-    s.anchor.set(art.anchorX, art.anchorY)
-    const w = tileToWorld(gx, gy)
-    s.position.set(w.x, w.y)
-    s.zIndex = depth(gx, gy) * 100 + layerBias
-    this.objects.addChild(s)
-    return s
-  }
-
-  /** Vykreslí terén + zdroje z mapy. */
-  renderMap(map: GameMap, art: ArtSet): void {
-    const terrainArt: Record<string, ArtPiece> = {
-      grass: art.grass,
-      grass_dark: art.grass_dark,
-      dirt: art.dirt,
-      sand: art.sand,
-      water: art.water,
-    }
-    for (let gy = 0; gy < map.size; gy++) {
-      for (let gx = 0; gx < map.size; gx++) {
-        const t = map.tiles[gy * map.size + gx]
-        const a = terrainArt[t.terrain]
-        const s = new Sprite(a.texture)
-        s.anchor.set(a.anchorX, a.anchorY)
-        const w = tileToWorld(gx, gy)
-        s.position.set(w.x, w.y)
-        this.ground.addChild(s)
-        if (t.resource === 'wood') this.placeObject(art.tree, gx, gy, 1)
-        else if (t.resource === 'gold') this.placeObject(art.gold, gx, gy, 1)
-        else if (t.resource === 'food') this.placeObject(art.berry, gx, gy, 1)
-      }
-    }
   }
 
   /** Vystředí kameru na grid pozici. */
@@ -123,10 +101,10 @@ export class Scene {
     window.addEventListener('pointerup', (e) => {
       if (e.button === 1) this.dragging = false
     })
+    window.addEventListener('blur', () => (this.dragging = false))
     window.addEventListener('pointermove', (e) => {
       if (!this.dragging) return
-      this.world.x += e.clientX - this.lastX
-      this.world.y += e.clientY - this.lastY
+      this.moveCamera(e.clientX - this.lastX, e.clientY - this.lastY)
       this.lastX = e.clientX
       this.lastY = e.clientY
     })
@@ -146,6 +124,7 @@ export class Scene {
         this.world.scale.set(next)
         this.world.x = mx - wx * next
         this.world.y = my - wy * next
+        this.keepOnMap()
       },
       { passive: false },
     )

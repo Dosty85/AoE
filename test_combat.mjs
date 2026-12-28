@@ -1,5 +1,5 @@
 import { chromium } from 'playwright'
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] })
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--ignore-gpu-blocklist'] })
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
 const page = await ctx.newPage()
 page.on('pageerror', (e) => console.log('[pageerror]', e.message))

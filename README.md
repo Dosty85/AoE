@@ -4,9 +4,8 @@ Zjednodušená **izometrická real‑time strategie** v duchu Age of Empires II 
 s **1v1 multiplayerem** přes autoritativní server.
 
 **Stack:** TypeScript · Vite · PixiJS v8 (render) · Node + `ws` (server).
-**Grafika:** hybrid — objekty (budovy, jednotky, dekorace) jsou 3D‑renderované sprity z CC0 modelů,
-terén a efekty procedurální; jednotky jsou animované. PNG jsou commitnuté, takže pro hraní ani build
-**není potřeba Blender**.
+**Grafika:** vlastní 3D modely vyrenderované do spritů (`npm run art`), terén kreslí shader.
+Hotové obrázky jsou v repozitáři, pro hraní ani build se nic nerenderuje.
 
 🎮 **Živá hra:** http://37.235.109.6/ — otevři, klikni **Multiplayer**, kamarád otevře tutéž adresu.
 
@@ -34,9 +33,10 @@ Cíl: znič nepřátelský Town Center. Ztráta vlastního = porážka.
 |----------|-------|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Vrstvy, sdílená simulace, multiplayer model, protokol, mapa souborů |
 | [docs/GAMEPLAY.md](docs/GAMEPLAY.md) | Mechaniky, ceny, staty, balanc, ovládání |
-| [docs/GRAPHICS.md](docs/GRAPHICS.md) | Hybridní grafika, 3D render pipeline (Blender), re‑render |
+| [docs/GRAPHICS.md](docs/GRAPHICS.md) | Modely, render spritů, terén a animace |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Dev setup, npm skripty, testy, debug API |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Nasazení na VPS, redeploy, provoz, HTTPS později |
+| [docs/plan/](docs/plan/README.md) | Audit, jak funguje AoE2, a plán dalšího vývoje |
 
 ## Architektura v kostce
 Herní **simulace žije v `shared/src/sim`** jako čistá funkce `step(state, dt)` a běží **identicky** na
@@ -47,9 +47,9 @@ oddělené vrstvy nad ní. Detaily v [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md
 shared/src/sim/   čistá herní logika (step, pathfinding, economy, combat, setup)
 client/src/       render (PixiJS), game (view + driver), ui (HUD, minimapa)
 server/src/       jeden proces: statika (dist/) + WebSocket + autoritativní Room
-tools/            Blender render pipeline (3D modely → sprity)
+tools/            vlastní 3D modely a jejich render do spritů
 deploy/           systemd unit + deploy skript
 ```
 
 ## Licence assetů
-Veškeré 3D modely jsou **CC0** (Kenney Castle/Nature Kit, Quaternius Knight). Žádné originální AoE2 assety.
+Veškerá grafika je vlastní, vzniká z kódu v `tools/art`. Žádné originální AoE2 assety.

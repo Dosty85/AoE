@@ -1,0 +1,41 @@
+import { OrderKind } from '../input/orders'
+
+export type CursorName = 'default' | 'select' | 'move' | 'gather' | 'attack' | 'build' | 'forbidden'
+
+export interface CursorState {
+  placing: 'ok' | 'blocked' | null
+  hasUnits: boolean
+  order: OrderKind // výsledek resolveOrder pro místo pod kurzorem
+  overOwn: boolean
+}
+
+export function cursorFor(s: CursorState): CursorName {
+  if (s.placing) return s.placing === 'ok' ? 'build' : 'forbidden'
+  if (!s.hasUnits) return s.overOwn ? 'select' : 'default'
+  return s.order === 'none' ? 'forbidden' : s.order
+}
+
+const svg = (body: string, fallback: string): string =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`,
+  )}") 3 3, ${fallback}`
+
+// aktivní bod je vlevo nahoře (3,3), u všech stejný jako u běžné šipky
+const SWORD =
+  '<path d="M3 3l4 1 14 14-3 3L4 7z" fill="#e8edf2" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M15 23l8-8M20 20l7 7" stroke="#222" stroke-width="5"/><path d="M15 23l8-8M20 20l7 7" stroke="#d2452f" stroke-width="2.5"/>'
+const AXE =
+  '<path d="M9 9l18 18" stroke="#222" stroke-width="6"/><path d="M9 9l18 18" stroke="#a9713b" stroke-width="3"/>' +
+  '<path d="M3 3c6-2 12 0 15 4l-11 11C3 15 1 9 3 3z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>'
+
+const CSS: Record<CursorName, string> = {
+  default: 'default',
+  select: 'pointer',
+  move: 'default',
+  gather: svg(AXE, 'grab'),
+  attack: svg(SWORD, 'crosshair'),
+  build: 'copy',
+  forbidden: 'not-allowed',
+}
+
+export const cursorCss = (name: CursorName): string => CSS[name]
