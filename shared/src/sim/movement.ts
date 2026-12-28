@@ -205,9 +205,12 @@ export function halt(state: GameState, e: Entity): void {
   e.path = out ? [out] : []
 }
 
-/** Po postavení překážky na dlaždicích (cx±radius, cy±radius) najde novou cestu všem, komu vede přes ni. */
-export function rerouteAround(state: GameState, cx: number, cy: number, radius: number): void {
-  const hit = (p: Vec): boolean => Math.max(Math.abs(p.x - cx), Math.abs(p.y - cy)) < radius + 1.5
+const SAME_WAY = 8 // dlaždic mezi cíli, do kterých se nová cesta hledá společně
+
+/** Po postavení překážek najde novou cestu všem, komu vede přes ně. Všechny naráz, celá zeď by jinak byla na sekundy. */
+export function rerouteAround(state: GameState, sites: readonly { x: number; y: number; radius: number }[]): void {
+  const hit = (p: Vec): boolean => sites.some((b) => Math.max(Math.abs(p.x - b.x), Math.abs(p.y - b.y)) < b.radius + 1.5)
+  let lost: { e: Entity; end: Vec }[] = []
   for (const e of state.entities) {
     if (!isUnit(e.kind) || e.hp <= 0) continue
     if (!e.path.some(hit)) {
@@ -216,7 +219,16 @@ export function rerouteAround(state: GameState, cx: number, cy: number, radius: 
     }
     const end = e.path[e.path.length - 1]
     // pracující a bojující si cestu najdou samy, ví, kam potřebují
-    if (e.target !== null || e.task === 'gather' || e.task === 'build') halt(state, e)
+    if (e.target !== null || e.task === 'gather' || e.task === 'build' || e.task === 'garrison') halt(state, e)
+    else if (e.task === 'idle' || e.task === 'attackMove') lost.push({ e, end })
     else e.path = findPath(groundFor(state.map, e), e.x, e.y, end.x, end.y)
+  }
+  while (lost.length) {
+    const [{ e, end }] = lost
+    const along = (o: (typeof lost)[number]): boolean => o.e.owner === e.owner && Math.max(Math.abs(o.end.x - end.x), Math.abs(o.end.y - end.y)) <= SAME_WAY
+    const group = lost.filter(along)
+    if (group.length > 1) groupMove(state, group.map((o) => o.e), end.x, end.y)
+    else e.path = findPath(groundFor(state.map, e), e.x, e.y, end.x, end.y)
+    lost = lost.filter((o) => !along(o))
   }
 }

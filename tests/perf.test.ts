@@ -32,6 +32,20 @@ describe('výkon', () => {
     expect(ms).toBeLessThan(50)
   })
 
+  it('zeď přes cestu velké armády', () => {
+    const ms = best(3, () => {
+      const { s, ids } = battle(96)
+      const { x, y } = s.map.starts[0]
+      const [east, south] = [x < 48 ? 1 : -1, y < 48 ? 1 : -1]
+      s.players[0].wood = 9999
+      applyCommand(s, { type: 'move', ids: ids[0], tx: x + 60 * east, ty: y + 40 * south })
+      const t = performance.now()
+      applyCommand(s, { type: 'buildLine', player: 0, ids: [], kind: 'palisadeWall', gx: x + 12 * east, gy: y - 8 * south, tx: x + 12 * east, ty: y + 50 * south })
+      return performance.now() - t
+    })
+    expect(ms).toBeLessThan(150)
+  })
+
   it('krok bitvy 200 jednotek', () => {
     const ms = best(3, () => {
       const { s, ids } = battle(48)
