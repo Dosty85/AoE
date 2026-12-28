@@ -8,7 +8,7 @@ export interface MenuCallbacks {
   resign(): void
 }
 
-type SliderKey = 'cameraSpeed' | 'volumeMaster' | 'volumeEffects' | 'volumeAmbient'
+type SliderKey = 'cameraSpeed' | 'volumeMaster' | 'volumeEffects' | 'volumeAmbient' | 'volumeMusic'
 
 function button(label: string, onclick: () => void, className = 'plate'): HTMLButtonElement {
   const b = el('button', className, label)
@@ -95,6 +95,7 @@ export class Menu {
       slider('volumeMaster', 'Celková hlasitost', 0, 1),
       slider('volumeEffects', 'Zvuky hry', 0, 1),
       slider('volumeAmbient', 'Zvuky přírody', 0, 1),
+      slider('volumeMusic', 'Hudba', 0, 1),
       button('Hotovo', () => this.close()),
     )
   }
