@@ -6,7 +6,7 @@ import { CivId } from '@shared/match'
 import { teamColor } from '../palette'
 import { Difference, compareCivs } from './civDiff'
 import { Branch, Details, ItemId, Node, civTree, details, nodesOf, uniques } from './civTree'
-import { civBonuses, num } from './effectText'
+import { civBonuses, num, plural } from './effectText'
 import { button, h, openDialog, options, setText } from './elements'
 import { nearest } from './nearest'
 import { RESOURCE_TEXT } from './names'
@@ -51,7 +51,7 @@ class Overview {
     this.aside.setAttribute('aria-label', 'Podrobnosti')
     this.aside.tabIndex = 0
 
-    this.body.addEventListener('pointerover', (e) => this.show(this.itemAt(e)))
+    this.body.addEventListener('pointermove', (e) => this.show(this.itemAt(e)))
     this.body.addEventListener('pointerleave', () => this.show(this.current()))
     this.body.addEventListener('focusin', (e) => this.select(this.itemAt(e)))
     this.body.addEventListener('click', (e) => this.select(this.itemAt(e)))
@@ -117,10 +117,13 @@ class Overview {
     const lacks = nodesOf(tree).filter((n) => !n.has).length
     const legend = h('p', 'cv-legend', h('span', 'cv-key', 'jednotka nebo budova'), h('span', 'cv-key tech', 'technologie'), h('span', 'cv-key own', '★ jen tento národ'))
     legend.append(h('span', 'cv-key lacks', `✕ nemá (${lacks})`))
-    return [this.intro(civ), legend, h('div', 'cv-tree', ages, ...branches)]
+    return [this.intro(civ, tree), legend, h('div', 'cv-tree', ages, ...branches)]
   }
 
-  private intro(civ: CivId): HTMLElement {
+  private intro(civ: CivId, tree: Branch[]): HTMLElement {
+    const lacks = nodesOf(tree).filter((n) => !n.has)
+    const techs = lacks.filter((n) => n.type === 'tech').length
+    const without = [...lacks.filter((n) => n.type !== 'tech').map((n) => n.name), ...(techs ? [plural(techs, 'technologii', 'technologie', 'technologií')] : [])]
     const own = uniques(civ)
     const chips = (nodes: Node[]): HTMLElement => (nodes.length ? h('div', 'cv-chips', ...nodes.map((n) => this.item(civ, n))) : h('p', '', 'Žádné'))
     const part = (title: string, content: HTMLElement): HTMLElement => h('section', '', h('h4', '', title), content)
@@ -132,6 +135,7 @@ class Overview {
       part('Bonusy', list(civBonuses(civ))),
       part('Zvláštní jednotky a budovy', chips(own.filter((n) => n.type !== 'tech'))),
       part('Zvláštní technologie', chips(own.filter((n) => n.type === 'tech'))),
+      h('p', 'cv-without', h('b', '', 'Nemá: '), without.join(', ') || 'nic mu nechybí'),
     )
   }
 
@@ -178,14 +182,14 @@ class Overview {
     }
     return [
       h('div', 'cv-sides', side(a, onlyA), side(b, onlyB)),
-      this.table('Jiná čísla od začátku', early, a, b),
-      this.table('Jiná čísla po všem výzkumu', late, a, b),
-      this.table('Hospodářství po všem výzkumu', economy, a, b),
+      this.table('Rozdíly od začátku', early, a, b),
+      this.table('Rozdíly po všem výzkumu', late, a, b),
+      this.table('Rozdíly v hospodářství', economy, a, b),
     ]
   }
 
   private table(title: string, rows: Difference[], a: CivId, b: CivId): HTMLElement {
-    if (!rows.length) return h('p', 'cv-same', `${title}: žádná`)
+    if (!rows.length) return h('p', 'cv-same', `${title}: nic`)
     const head = h('tr', '', ...['Co', 'Vlastnost', CIVS[a].name, CIVS[b].name].map((t) => h('th', '', t)))
     for (const th of head.children) (th as HTMLTableCellElement).scope = 'col'
     const lines = rows.map(({ names, label, a: x, b: y }) => {
@@ -245,7 +249,7 @@ class Overview {
     out.push(price)
     if (d.stats.length) {
       const later = d.node.has && d.stats.some((s) => s.now !== s.full)
-      const rows = d.stats.map((s) => h('tr', '', h('th', '', s.label), h('td', '', s.now), ...(later ? [h('td', s.now === s.full ? 'cv-equal' : '', s.full)] : [])))
+      const rows = d.stats.map((s) => h('tr', '', h('th', '', s.label), h('td', s.base ? 'cv-civ' : '', s.now, ...(s.base ? [h('small', '', ` (běžně ${s.base})`)] : [])), ...(later ? [h('td', s.now === s.full ? 'cv-equal' : '', s.full)] : [])))
       const head = later ? [h('tr', '', h('td'), h('th', '', 'Hned'), h('th', '', 'Po výzkumu'))] : []
       out.push(h('table', 'cv-stats', ...head, ...rows))
     }

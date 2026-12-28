@@ -5,6 +5,7 @@ import { ClassTag, Cost } from '@shared/data/defs'
 import { Effect, Kind, Source, Stat } from '@shared/data/effects'
 import { TECHS, TechId } from '@shared/data/techs'
 import { UNITS } from '@shared/data/units'
+import { WONDER_SECONDS } from '@shared/sim/wonder'
 import { CIVS } from '@shared/civs'
 import { RESOURCE_TEXT, itemName } from './names'
 
@@ -93,7 +94,8 @@ const STAT_TEXT: Record<Exclude<Stat, 'gatherRate' | 'leadTarget' | 'age' | 'cos
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 export const num = (n: number): string => (Math.round(n * 100) / 100).toLocaleString('cs').replace('-', '−')
 export const signed = (n: number): string => (n > 0 ? `+${num(n)}` : num(n))
-export const percent = (times: number): string => `${signed(Math.round((times - 1) * 100))} %`
+// mezi číslem a značkou je pevná mezera, ať se nerozdělí na dva řádky
+export const percent = (times: number): string => `${signed(Math.round((times - 1) * 100))} %`
 /** `od hradního věku` */
 export const since = (a: Age): string =>
   `od ${AGE_NAME[a].toLowerCase().replace(/ý věk$/, 'ého věku').replace(/í věk$/, 'ího věku')}`
@@ -101,7 +103,7 @@ export const since = (a: Age): string =>
 export const plural = (n: number, one: string, few: string, many: string): string => `${num(n)} ${n === 1 ? one : n > 1 && n < 5 ? few : many}`
 /** Vzdálenost v dlaždicích. */
 export const fields = (n: number): string => plural(n, 'pole', 'pole', 'polí')
-const duration = (s: number): string => (s % 60 || s < 60 ? `${num(s)} s` : `${num(s / 60)} min`)
+const duration = (s: number): string => (s % 60 || s < 60 ? `${num(s)} s` : `${num(s / 60)} min`)
 
 export const costText = (c: Cost): string =>
   Object.entries(c).map(([k, v]) => `${RESOURCE_TEXT[k as keyof Cost].toLowerCase()} ${num(v)}`).join(', ') || 'zdarma'
@@ -182,7 +184,7 @@ export function traitLines(kind: Kind): string[] {
   if (a?.minRange) out.push(`Nestřílí na cíl blíž než ${fields(a.minRange)}`)
   if (a?.blast) out.push(`Zasáhne i okolí cíle (${fields(a.blast)})${a.friendlyFire ? ', i vlastní jednotky' : ''}`)
   if (a?.through) out.push('Střela projde celou řadou')
-  if (a?.accuracy) out.push(`Přesnost ${num(a.accuracy * 100)} %`)
+  if (a?.accuracy) out.push(`Přesnost ${num(a.accuracy * 100)} %`)
   if (def.classArmor) {
     const less = Object.entries(def.classArmor).map(([c, v]) => `${CLASS_TEXT[c as ClassTag]} −${num(v)}`)
     out.push(`Tlumí bonusy proti: ${less.join(', ')}`)
@@ -190,6 +192,7 @@ export function traitLines(kind: Kind): string[] {
   if (kind in UNITS) {
     const u = UNITS[kind as keyof typeof UNITS]
     if (u.worker) out.push('Těží, staví a opravuje')
+    if (u.reach) out.push('Léčí vlastní zraněné', `Přetahuje cizí jednotky na dálku ${fields(u.reach)}, stroje, budovy a mnichy ne`)
     if (u.regen) out.push(`Mimo boj se léčí: ${num(u.regen)} zdraví za sekundu`)
     if (u.ejects) out.push(`Z budovy vyhodí schovaného každé ${duration(u.ejects.every)}, ten ztratí ${num(u.ejects.damage)} zdraví`)
     if (u.repair) out.push(`Opravují ho vesničané, oprava z nuly stojí: ${costText(u.repair)}`)
@@ -200,6 +203,7 @@ export function traitLines(kind: Kind): string[] {
   const b = BUILDINGS[kind as keyof typeof BUILDINGS]
   if (b.drops.length) out.push(`Přijímá: ${b.drops.map((r) => RESOURCE_TEXT[r].toLowerCase()).join(', ')}`)
   if (b.farm) out.push('Pole, na kterém vesničan sklízí jídlo')
+  if (kind === 'wonder') out.push(`Když se hraje i na div světa, vyhraje, kdo ho ubrání ${duration(WONDER_SECONDS)}`)
   if (b.gate) out.push('Projde jen majitel')
   if (b.maxArrows > 1) out.push(`Střel najednou: ${num(b.arrows)}, s posádkou až ${num(b.maxArrows)}`)
   if (b.marble) out.push(`Každých ${duration(b.marble.every)} vydá kuličku za ${num(b.marble.gold)} zlata, sebere ji první vesničan, i cizí`)

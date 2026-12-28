@@ -136,6 +136,7 @@ export const uniques = (civ: string): Node[] =>
 export interface Stat {
   label: string
   now: string
+  base: string | null // hodnota bez bonusů národa, když se liší
   full: string // po všem výzkumu, který národ má
 }
 
@@ -165,7 +166,7 @@ const READERS: Reader[] = [
   ['Útok každých', (d) => d.attack?.reload, (v) => `${num(v)} s`],
   ['Obrana zblízka', (d) => d.armour.melee],
   ['Obrana proti střelám', (d) => d.armour.pierce],
-  ['Rychlost', (d) => d.speed, (v) => `${fields(v)}/s`],
+  ['Rychlost (pole/s)', (d) => d.speed],
   ['Dohled', (d) => d.sight, fields],
   ['Místa pro populaci', (d) => d.pop || undefined],
   ['Rychlost výcviku', (d) => (d.trainSpeed === undefined || d.trainSpeed === 1 ? undefined : d.trainSpeed), (v) => `${num(v)}×`],
@@ -178,11 +179,12 @@ export interface Measure {
 }
 
 /** Čísla věci pro národ: hned, jak je dostupná, nebo na konci hry. */
-export function measures(civ: string, id: ItemId, full: boolean): Measure[] {
-  if (typeOf(id) === 'tech') return []
-  const def = defAt(playerOf(civ, full ? 'full' : ageOf(civ, id)), id) as UnitDef & BuildingDef
-  return READERS.flatMap(([label, read, text = num]) => {
-    const value = read(def)
+export const measures = (civ: string, id: ItemId, full: boolean): Measure[] =>
+  typeOf(id) === 'tech' ? [] : read(defAt(playerOf(civ, full ? 'full' : ageOf(civ, id)), id))
+
+function read(def: EntityDef | TechDef): Measure[] {
+  return READERS.flatMap(([label, get, text = num]) => {
+    const value = get(def as UnitDef & BuildingDef)
     return value === undefined ? [] : [{ label, value, text: text(value) }]
   })
 }
@@ -192,9 +194,11 @@ export const costOf = (civ: string, id: ItemId, full = false): Cost => defAt(pla
 function statsOf(civ: string, id: ItemId): Stat[] {
   const late = new Map(measures(civ, id, true).map((m) => [m.label, m.text]))
   const early = new Map(measures(civ, id, false).map((m) => [m.label, m.text]))
-  const out = [...new Set([...early.keys(), ...late.keys()])].map((label) => ({ label, now: early.get(label) ?? '1×', full: late.get(label) ?? '' }))
-  const [cost, lateCost] = [costText(costOf(civ, id)), costText(costOf(civ, id, true))]
-  return cost === lateCost ? out : [...out, { label: 'Cena', now: cost, full: lateCost }]
+  const plain = new Map(read(baseDef(id)).map((m) => [m.label, m.text]))
+  const row = (label: string, now: string, full: string, base: string): Stat => ({ label, now, full, base: base === now ? null : base })
+  const out = [...new Set([...early.keys(), ...late.keys()])].map((label) => row(label, early.get(label) ?? '1×', late.get(label) ?? '1×', plain.get(label) ?? '1×'))
+  const [cost, lateCost, baseCost] = [costOf(civ, id), costOf(civ, id, true), baseDef(id).cost].map(costText)
+  return cost === lateCost && cost === baseCost ? out : [...out, row('Cena', cost, lateCost, baseCost)]
 }
 
 type Shield = Pick<EntityDef, 'classes' | 'classArmor'>

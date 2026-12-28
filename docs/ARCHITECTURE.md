@@ -117,6 +117,10 @@ client/
   src/game/{controls,commander,picker,alerts,cleanup}.ts  # události, příkazy, upozornění, úklid
   src/ui/{hud,cardPanel,selectionPanel,menu,minimap}.ts, hud.css   # panely (DOM)
   src/ui/{names,players,selectionInfo,minimapView,cursor,blockText}.ts  # texty a výpočty bez DOM
+  src/ui/settingsPanel.ts, settings.css  # nastavení, stejné v menu, v místnosti i ve hře
+  src/ui/overview.ts, overview.css, pictures.ts  # přehled národů (DOM)
+  src/ui/{civTree,civDiff,effectText,nearest}.ts  # strom, rozdíly a popisy z tabulek přes stats.ts, bez DOM
+  src/palette.ts, input/pan.ts # barvy hráčů i pro barvoslepé, rychlost kamery
   src/ui/{mainMenu,lobby,mapPreview,chat,notices,elements}.ts, style.css   # menu, místnost, rozhovor
   src/audio/                  # zvuk: události z rozdílu stavů, rytmus práce, hlasy, krajina, hudba (API v audio.ts)
   public/sprites/             # 3D-renderované PNG + manifest.json (commitnuté)
