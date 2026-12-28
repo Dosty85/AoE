@@ -19,7 +19,7 @@ export function gainTech(state: GameState, p: Player, id: TechId): void {
   if (advances) p.age = advances
   const lower = replaces ? lineFrom(replaces[0] as Entity['kind']) : []
   const raise = <K extends Entity['kind']>(kind: K): K => (lower.includes(kind) ? currentKind(p, kind) : kind)
-  for (const e of state.entities) {
+  for (const e of state.entities.flatMap((o) => (o.garrison.length ? [o, ...o.garrison] : [o]))) {
     if (e.owner !== p.id) continue
     e.kind = raise(e.kind)
     for (const q of e.queue) if (!(q.kind in TECHS)) q.kind = raise(q.kind as Entity['kind']) as typeof q.kind

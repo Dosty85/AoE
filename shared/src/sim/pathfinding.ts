@@ -1,9 +1,22 @@
-import { GameMap, tileAt } from '../types'
+import { GameMap, MapTile, tileAt } from '../types'
 import { Vec } from './state'
 
-export function walkable(map: GameMap, gx: number, gy: number): boolean {
+/** Mapa očima hráče: vlastní brány jsou průchozí. Bez `owner` jsou zavřené všechny. */
+export type Ground = GameMap & { owner?: number }
+
+const views = new WeakMap<GameMap, Ground[]>()
+
+export function groundOf(map: GameMap, owner: number): Ground {
+  let all = views.get(map)
+  if (!all) views.set(map, (all = []))
+  return (all[owner] ??= { ...map, owner })
+}
+
+const closed = (map: Ground, t: MapTile): boolean => t.blocked && (t.gate === undefined || t.gate !== map.owner)
+
+export function walkable(map: Ground, gx: number, gy: number): boolean {
   const t = tileAt(map, gx, gy)
-  return !!t && !t.blocked
+  return !!t && !closed(map, t)
 }
 
 const NEIGHBORS: [number, number, number][] = [
@@ -80,7 +93,7 @@ export interface Reach {
  * Kdo stojí uvnitř staveniště, vyjde nejdřív na nejbližší volné místo.
  */
 export function explore(
-  map: GameMap,
+  map: Ground,
   sx: number,
   sy: number,
   accept: (gx: number, gy: number) => boolean = () => false,
@@ -89,13 +102,13 @@ export function explore(
   const { size, tiles } = map
   const cost = new Float64Array(size * size).fill(Infinity)
   const came = new Int32Array(size * size).fill(-1)
-  const closed = new Uint8Array(size * size)
+  const done = new Uint8Array(size * size)
   const tile = { x: Math.round(sx), y: Math.round(sy) }
   const from = nearestWalkable(map, tile.x, tile.y) ?? tile
   const inside = from.x !== tile.x || from.y !== tile.y
   const start = from.y * size + from.x
   const at = (i: number): Vec => ({ x: i % size, y: Math.floor(i / size) })
-  const free = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < size && y < size && !tiles[y * size + x].blocked
+  const free = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < size && y < size && !closed(map, tiles[y * size + x])
   const open = new Heap()
   cost[start] = 0
   open.push(start, 0)
@@ -103,8 +116,8 @@ export function explore(
 
   while (open.size) {
     const cur = open.pop()
-    if (closed[cur]) continue
-    closed[cur] = 1
+    if (done[cur]) continue
+    done[cur] = 1
     const cx = cur % size
     const cy = (cur - cx) / size
     if (accept(cx, cy)) {
@@ -119,7 +132,7 @@ export function explore(
       if (dx !== 0 && dy !== 0 && (!free(nx, cy) || !free(cx, ny))) continue
       const next = ny * size + nx
       const c = cost[cur] + len
-      if (closed[next] || c >= cost[next]) continue
+      if (done[next] || c >= cost[next]) continue
       cost[next] = c
       came[next] = cur
       open.push(next, c + estimate(nx, ny))
@@ -147,7 +160,7 @@ export function explore(
  * Cesta na dlaždici (středy dlaždic, bez startu). Když se tam dojít nedá, vede
  * na nejbližší dostupné místo. Prázdné pole = blíž už to nejde.
  */
-export function findPath(map: GameMap, sx: number, sy: number, tx: number, ty: number): Vec[] {
+export function findPath(map: Ground, sx: number, sy: number, tx: number, ty: number): Vec[] {
   tx = Math.round(tx)
   ty = Math.round(ty)
   const away = (gx: number, gy: number) => Math.hypot(gx - tx, gy - ty)
@@ -172,7 +185,7 @@ export function findPath(map: GameMap, sx: number, sy: number, tx: number, ty: n
  * Null = nedá se tam dojít. Stojí-li jednotka na správné dlaždici mimo střed, vrátí její střed.
  */
 export function pathWithin(
-  map: GameMap,
+  map: Ground,
   sx: number,
   sy: number,
   range: number,
@@ -191,7 +204,7 @@ export function pathWithin(
 }
 
 /** Přímá cesta: nejdřív šikmo, pak rovně. Null = něco stojí v cestě. */
-export function straightPath(map: GameMap, from: Vec, to: Vec): Vec[] | null {
+export function straightPath(map: Ground, from: Vec, to: Vec): Vec[] | null {
   const path: Vec[] = []
   let { x, y } = from
   while (x !== to.x || y !== to.y) {
@@ -206,7 +219,7 @@ export function straightPath(map: GameMap, from: Vec, to: Vec): Vec[] | null {
 }
 
 /** Nejbližší průchodná dlaždice kolem (gx,gy), hledá se po čtvercových prstencích. */
-export function nearestWalkable(map: GameMap, gx: number, gy: number): Vec | null {
+export function nearestWalkable(map: Ground, gx: number, gy: number): Vec | null {
   for (let r = 0; r < map.size; r++) {
     for (let dy = -r; dy <= r; dy++) {
       // uvnitř prstence se testují jen okraje
@@ -219,12 +232,13 @@ export function nearestWalkable(map: GameMap, gx: number, gy: number): Vec | nul
 }
 
 /** Rozdělí mapu na oblasti, mezi kterými se nedá přejít. 0 = neprůchodná dlaždice. */
-export function labelRegions({ size, tiles }: GameMap): Uint16Array {
+export function labelRegions(map: Ground): Uint16Array {
+  const { size, tiles } = map
   const label = new Uint16Array(size * size)
   const stack: number[] = []
   let n = 0
   for (let i = 0; i < label.length; i++) {
-    if (label[i] || tiles[i].blocked) continue
+    if (label[i] || closed(map, tiles[i])) continue
     label[i] = ++n
     stack.push(i)
     while (stack.length) {
@@ -232,7 +246,7 @@ export function labelRegions({ size, tiles }: GameMap): Uint16Array {
       const x = cur % size
       const next = [x > 0 ? cur - 1 : -1, x < size - 1 ? cur + 1 : -1, cur - size, cur + size]
       for (const k of next) {
-        if (k < 0 || k >= label.length || label[k] || tiles[k].blocked) continue
+        if (k < 0 || k >= label.length || label[k] || closed(map, tiles[k])) continue
         label[k] = n
         stack.push(k)
       }

@@ -20,6 +20,7 @@ export type Block =
   | { why: 'buildings'; left: number } // k novému věku chybí budovy
   | { why: 'queued' } // už se zkoumá
   | { why: 'done' }
+  | { why: 'noMarket' }
 
 const KINDS: ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 
@@ -33,11 +34,11 @@ export function costBlock(p: Player, cost: Cost): Block | null {
   return Object.keys(missing).length ? { why: 'resources', missing } : null
 }
 
-/** Kolik kusů hráč má, i ve frontách, uvnitř budov a rozestavěných. */
+/** Kolik kusů hráč má, i ve frontách, schovaných a rozestavěných. */
 function countOf(state: GameState, owner: number, kind: EntityKind): number {
   let n = 0
   for (const e of state.entities) {
-    if (e.owner === owner) n += +(e.kind === kind) + e.queue.filter((q) => q.kind === kind).length
+    if (e.owner === owner) n += +(e.kind === kind) + e.garrison.filter((g) => g.kind === kind).length + e.queue.filter((q) => q.kind === kind).length
   }
   return n
 }

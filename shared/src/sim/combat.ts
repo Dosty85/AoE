@@ -3,7 +3,8 @@ import { BuildingDef } from '../data/buildings'
 import { Attack } from '../data/defs'
 import { UNITS, UnitDef } from '../data/units'
 import { Entity, GameState, Vec, defOf, entityById, footprintDist, isUnit, isWorker, setBuildingBlocked } from './state'
-import { findPath, walkable } from './pathfinding'
+import { findPath, groundOf, walkable } from './pathfinding'
+import { letOut } from './garrison'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { onFreeTile, spotFinder } from './spots'
 import { defFor } from './stats'
@@ -23,9 +24,11 @@ const AROUND = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], 
 export const inReach = (state: GameState, e: Entity, target: Entity): boolean =>
   footprintDist(target, e.x, e.y) <= (defFor(state, e).attack?.range ?? 0) + REACH_SLACK
 
-/** Nejbližší nepřítel v dohledu. Jednotky mají přednost před budovami, zdi jsou poslední. Beranidla si vybírají jen budovy. */
-function enemyInSight(state: GameState, e: Entity, sight: number, min = 0): Entity | null {
-  const onlyBuildings = isUnit(e.kind) && UNITS[e.kind].siege
+const isWall = (e: Entity): boolean => defOf(e.kind).classes.includes('wall')
+
+/** Nejbližší nepřítel v dohledu. Jednotky mají přednost před budovami, zdi jsou poslední. Beranidla si vybírají jen budovy, `walls` hledá jen zdi. */
+function enemyInSight(state: GameState, e: Entity, sight: number, min = 0, walls = false): Entity | null {
+  const onlyBuildings = walls || (isUnit(e.kind) && UNITS[e.kind].siege)
   let best: Entity | null = null
   let bd = Infinity
   for (const o of state.entities) {
@@ -33,9 +36,11 @@ function enemyInSight(state: GameState, e: Entity, sight: number, min = 0): Enti
     if (Math.abs(o.x - e.x) > sight + o.radius || o.owner === e.owner || o.owner < 0 || o.hp <= 0) continue
     const unit = isUnit(o.kind)
     if (unit && onlyBuildings) continue
+    const wall = isWall(o)
+    if (walls && !wall) continue
     const d = footprintDist(o, e.x, e.y)
     if (d >= sight || d < min) continue
-    const score = unit ? d : defOf(o.kind).classes.includes('wall') ? d + 2 * sight : d + sight
+    const score = unit ? d : wall ? d + 2 * sight : d + sight
     if (score < bd) {
       bd = score
       best = o
@@ -58,7 +63,7 @@ function giveUp(state: GameState, e: Entity): void {
   const { home } = e
   endFight(e)
   e.pathCd = GIVE_UP
-  if (home && e.task === 'idle') e.path = findPath(state.map, e.x, e.y, home.x, home.y)
+  if (home && e.task === 'idle') e.path = findPath(groundOf(state.map, e.owner), e.x, e.y, home.x, home.y)
 }
 
 const idle = (e: Entity): boolean => e.task === 'idle' && e.target === null && !e.path.length
@@ -101,7 +106,8 @@ function buildingFight(state: GameState, b: Entity, def: BuildingDef, attack: At
   }
   if (!foe) return
   b.atkCd = attack.reload
-  for (let i = 0; i < def.arrows; i++) launch(state, b, foe, attack)
+  const arrows = Math.min(def.maxArrows, def.arrows + b.garrison.length)
+  for (let i = 0; i < arrows; i++) launch(state, b, foe, attack)
 }
 
 /** Nejbližší nepřátelská jednotka od půdorysu budovy. */
@@ -121,7 +127,7 @@ function nearestAround(state: GameState, b: Entity, range: number): Entity | und
 
 /** Místo dál od nepřítele, kam střelec ustoupí. Prázdná cesta = není kam. */
 function retreat(state: GameState, e: Entity, foe: Entity, step: number): Vec[] {
-  const { map } = state
+  const map = groundOf(state.map, e.owner)
   let best: Vec | null = null
   let bd = dist(e, foe) + 0.5
   for (const [dx, dy] of AROUND) {
@@ -181,7 +187,10 @@ function unitFight(state: GameState, e: Entity, def: UnitDef, attack: Attack): v
   const close = find(foe, attack.range)
   const path = close ?? find(foe, attack.range + WAIT_RANGE)
   if (!path) {
-    giveUp(state, e) // cíl je odříznutý
+    // cíl je odříznutý: kdo si ho vybral sám, vezme místo něj zeď, která stojí v cestě
+    const wall = e.home && !isWall(foe) ? enemyInSight(state, e, sight, 0, true) : null
+    if (wall) Object.assign(e, { target: wall.id, aim: null })
+    else giveUp(state, e)
     return
   }
   e.aim = { x: foe.x, y: foe.y }
@@ -205,7 +214,7 @@ export function combatSystem(state: GameState, dt: number): void {
 export function attackMoveSystem(state: GameState): void {
   for (const e of state.entities) {
     if (e.task !== 'attackMove' || e.target !== null || e.path.length) continue
-    const path = e.dest && dist(e, e.dest) > 1 ? findPath(state.map, e.x, e.y, e.dest.x, e.dest.y) : []
+    const path = e.dest && dist(e, e.dest) > 1 ? findPath(groundOf(state.map, e.owner), e.x, e.y, e.dest.x, e.dest.y) : []
     if (path.length) e.path = path
     else Object.assign(e, { task: 'idle', dest: null })
   }
@@ -217,5 +226,7 @@ export function removeDead(state: GameState): void {
   for (const e of state.entities) {
     if (e.hp <= 0 && !isUnit(e.kind)) setBuildingBlocked(state, e, false)
   }
+  const dead = state.entities.filter((e) => e.hp <= 0)
   state.entities = state.entities.filter((e) => e.hp > 0)
+  for (const e of dead) if (e.garrison.length) letOut(state, e)
 }

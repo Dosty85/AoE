@@ -3,6 +3,7 @@ import { BUILDINGS } from '../data/buildings'
 import { ResourceKind, tileAt } from '../types'
 import { Entity, GameState, Player, buildHpRate, entityById, footprintDist, isUnit } from './state'
 import { startGathering } from './economy'
+import { fieldTarget, isFarm } from './farm'
 import { onFreeTile, spotFinder } from './spots'
 import { defFor } from './stats'
 
@@ -46,7 +47,7 @@ function nextJob(state: GameState, e: Entity, done: Entity | undefined): void {
     .filter(({ d }) => d <= NEXT_SITE)
     .sort((p, q) => p.d - q.d)
   if (sites.some(({ b }) => startBuilding(state, e, b))) return
-  const job = (done && resourceNear(state, done)) ?? e.gather
+  const job = (done && (isFarm(done) ? fieldTarget(done) : resourceNear(state, done))) ?? e.gather
   if (job) startGathering(state, e, job)
 }
 

@@ -4,7 +4,7 @@ import { AGES } from './data/ages'
 import { TechId } from './data/techs'
 import { UNIT_KINDS } from './data/units'
 import { CivId } from './match'
-import { Entity, EntityKind, GameState, MODES, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, setBuildingBlocked } from './sim/state'
+import { Entity, EntityKind, GOODS, GameState, MODES, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, setBuildingBlocked } from './sim/state'
 
 // Server drží pro každého klienta, co mu naposledy poslal, a posílá jen rozdíly. Spojení zachovává pořadí,
 // takže potvrzování není potřeba.
@@ -44,6 +44,11 @@ const FIELDS: readonly Field[] = [
   field<(string | number)[]>(
     (e, mine) => (mine ? e.queue.flatMap((q) => [q.kind, round(q.left, 10), q.total]) : []),
     (e, v) => (e.queue = unpackQueue(v)),
+  ),
+  field<number>((e, mine) => (mine ? Math.ceil(e.food / 10) * 10 : 0), (e, v) => (e.food = v)), // po desítkách, ať se neposílá pořád
+  field<number[]>(
+    (e, mine) => (mine ? e.garrison.flatMap((g) => [g.id, KINDS.indexOf(g.kind)]) : []),
+    (e, v) => (e.garrison = v.flatMap((id, i) => (i % 2 ? [] : [createEntity(id, e.owner, KINDS[v[i + 1]], e.x, e.y)]))),
   ),
   field<(string | number | null)[] | null>(
     (e, mine) => (mine && e.rally ? [e.rally.x, e.rally.y, e.rally.resource] : null),
@@ -99,6 +104,7 @@ export interface SnapMsg {
   players?: PlayerRow[]
   civs?: CivId[] // jen v první zprávě
   techs?: TechId[] // moje technologie, všechny
+  prices?: number[] // tržiště: dřevo, jídlo, kámen
   add?: [number, number, number][] // nové entity: id, majitel, druh
   set?: Value[][] // změny: id, maska polí, hodnoty podle pořadí v masce
   del?: number[]
@@ -112,6 +118,7 @@ export class SnapshotEncoder {
   private sent = new Map<number, Value[]>()
   private players = ''
   private techs = 0
+  private prices = ''
   private lastShot = 0
   private started = false
 
@@ -132,6 +139,10 @@ export class SnapshotEncoder {
     const techs = state.players[this.me]?.techs ?? []
     if (techs.length !== this.techs) msg.techs = [...techs]
     this.techs = techs.length
+
+    const prices = GOODS.map((g) => state.prices[g])
+    if (prices.join() !== this.prices) msg.prices = prices
+    this.prices = prices.join()
 
     const add: SnapMsg['add'] = []
     const set: Value[][] = []
@@ -207,12 +218,15 @@ export class SnapshotDecoder {
       Object.assign(state.players[id], { wood, food, gold, stone, out: out === 1, age: AGES[age] })
     })
     if (msg.techs) state.players[this.me].techs = msg.techs
+    msg.prices?.forEach((v, i) => (state.prices[GOODS[i]] = v))
 
     for (const [id, owner, kind] of msg.add ?? []) {
       const e = createEntity(id, owner, KINDS[kind], 0, 0)
       this.byId.set(id, e)
       state.entities.push(e)
     }
+    // kdo vyšel z úkrytu, má staré id
+    if (msg.add) state.entities.sort((a, b) => a.id - b.id)
     for (const [id, mask, ...values] of msg.set ?? []) {
       const e = this.byId.get(id as number)!
       let k = 0

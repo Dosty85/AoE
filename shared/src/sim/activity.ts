@@ -1,6 +1,7 @@
-import { BUILD_RANGE, CARRY_CAP, GATHER_RANGE } from '../constants'
+import { BUILD_RANGE, GATHER_RANGE } from '../constants'
 import { ResourceKind } from '../types'
 import { inReach } from './combat'
+import { FARM_RANGE, farmOf, loadOf } from './farm'
 import { Entity, GameState, entityById, footprintDist, isUnit } from './state'
 
 /** Co jednotka právě dělá, podle toho se vybírá animace. */
@@ -18,7 +19,9 @@ function current(state: GameState, e: Entity): { act: Activity; to: { x: number;
   const foe = e.target === null ? undefined : entityById(state, e.target)
   if (foe && inReach(state, e, foe)) return { act: 'fight', to: foe }
   const g = e.gather
-  if (e.task === 'gather' && g && e.carry < CARRY_CAP && Math.hypot(e.x - g.gx, e.y - g.gy) <= GATHER_RANGE) {
+  const farm = e.task === 'gather' && g ? farmOf(state, g) : undefined
+  if (farm) return { act: farm.food > 0 && e.carry < loadOf(state, e) && footprintDist(farm, e.x, e.y) <= FARM_RANGE ? 'forage' : 'idle', to: null }
+  if (e.task === 'gather' && g && e.carry < loadOf(state, e) && Math.hypot(e.x - g.gx, e.y - g.gy) <= GATHER_RANGE) {
     return { act: WORK[g.kind], to: { x: g.gx, y: g.gy } }
   }
   const site = e.task === 'build' && e.site !== null ? entityById(state, e.site) : undefined

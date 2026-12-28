@@ -90,6 +90,28 @@ describe('N-12: změnový snapshot', () => {
     expect([own.state.players[0].techs, foe.state.players[0].techs]).toEqual([['up:cavalier'], []])
   })
 
+  it('schovaná jednotka zmizí a vrátí se, posádku a zásobu pole vidí jen majitel', () => {
+    const s = emptyGame()
+    const tower = spawn(s, 0, 'watchTower', 10, 10)
+    const man = spawn(s, 0, 'archer', 10, 12)
+    spawn(s, 0, 'farm', 4, 4)
+    spawn(s, 0, 'gate', 15, 15)
+    const [own, foe] = [client(s, 0), client(s, 1)]
+    own.sync()
+    foe.sync()
+    applyCommand(s, { type: 'garrison', ids: [man.id], targetId: tower.id })
+    run(s, 1)
+    own.sync()
+    foe.sync()
+    expect(own.state.entities[0].garrison.map((e) => [e.id, e.kind])).toEqual([[man.id, 'archer']])
+    expect(foe.state.entities[0].garrison).toEqual([])
+    expect([own.state.entities[1].food, foe.state.entities[1].food]).toEqual([180, 0])
+    applyCommand(s, { type: 'ungarrison', id: tower.id })
+    own.sync()
+    expect(own.state.entities.map((e) => e.id)).toEqual(s.entities.map((e) => e.id))
+    expect(own.state.map.tiles.map((t) => [t.gate, !!t.farm])).toEqual(s.map.tiles.map((t) => [t.gate, !!t.farm]))
+  })
+
   it('stavba posílá průběh, dostavěná je hotová', () => {
     const s = emptyGame()
     const v = spawn(s, 0, 'villager', 4, 6)

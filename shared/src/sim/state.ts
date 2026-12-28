@@ -15,6 +15,7 @@ export type EntityKind = UnitKind | BuildingKind
 
 export const isUnit = (k: EntityKind | TechId): k is UnitKind => k in UNITS
 export const defOf = (k: EntityKind): EntityDef => (isUnit(k) ? UNITS[k] : BUILDINGS[k])
+export const isGate = (e: Entity): boolean => !isUnit(e.kind) && BUILDINGS[e.kind].gate
 export const isWorker = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].worker
 
 export interface Vec {
@@ -26,7 +27,7 @@ export interface Vec {
  * Trvalý úkol jednotky. Boj na obranu ho jen přeruší (viz `target`), pak se k němu jednotka vrátí.
  * Obyčejný přesun je 'idle' s cestou.
  */
-export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove'
+export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'garrison'
 
 /** Trebuchet jezdí jen složený a střílí jen rozložený. */
 export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
@@ -36,6 +37,7 @@ export interface GatherTarget {
   gx: number
   gy: number
   kind: ResourceKind
+  farm?: number // id pole, gx a gy jsou jeho střed
 }
 
 /** Položka fronty v budově: jednotka, nebo výzkum. */
@@ -65,7 +67,7 @@ export interface Entity {
   gather: GatherTarget | null
   carry: number
   carryKind: ResourceKind | null
-  site: number | null // id budovy, kterou staví nebo opravuje
+  site: number | null // id budovy, kterou staví nebo opravuje, nebo kam se jde schovat
   dest: Vec | null // kam jde útok za pochodu
   // --- boj ---
   target: number | null // id zaměřeného nepřítele
@@ -85,6 +87,8 @@ export interface Entity {
   rally: Rally | null
   buildLeft: number // zbývající sekundy stavby jedním vesničanem, 0 = hotovo
   radius: number // půdorys (poloměr v dlaždicích)
+  food: number // zbývající jídlo na poli
+  garrison: Entity[] // schovaní uvnitř, v `entities` nejsou
 }
 
 /** Letící střela. Poškození dopadne až s ní. */
@@ -114,6 +118,10 @@ export interface Player {
   techs: TechId[] // jen přibývají; o soupeři je klient nezná
 }
 
+/** S čím se obchoduje. */
+export const GOODS = ['wood', 'food', 'stone'] as const
+export type Goods = (typeof GOODS)[number]
+
 export interface GameState {
   map: GameMap
   entities: Entity[] // vždy seřazené podle id
@@ -121,13 +129,15 @@ export interface GameState {
   shots: Shot[]
   nextId: number
   tick: number
+  prices: Record<Goods, number> // zlato za stovku na tržišti
   rng: number // stav generátoru náhody, viz roll()
   over: boolean
   winner: number | null
 }
 
 export function createState(map: GameMap, seed = 1): GameState {
-  return { map, entities: [], players: [], shots: [], nextId: 1, tick: 0, rng: seed, over: false, winner: null }
+  const prices = { wood: 100, food: 100, stone: 130 }
+  return { map, entities: [], players: [], shots: [], nextId: 1, tick: 0, prices, rng: seed, over: false, winner: null }
 }
 
 const holdsTownCenter = (state: GameState, p: number): boolean =>
@@ -156,11 +166,12 @@ export function addPlayer(state: GameState, civ: CivId = ''): Player {
 /** Odnese se sem tahle surovina? */
 export const isDropoff = (k: EntityKind, r: ResourceKind): boolean => !isUnit(k) && BUILDINGS[k].drops.includes(r)
 
-/** Využitá populace hráče = jednotky + zařazené ve frontách. */
+/** Využitá populace hráče = jednotky, i schované, a zařazené ve frontách. */
 export function popUsed(state: GameState, owner: number): number {
   let n = 0
   for (const e of state.entities) {
     if (e.owner !== owner) continue
+    n += e.garrison.length
     if (isUnit(e.kind)) n++
     else for (const q of e.queue) if (isUnit(q.kind)) n++
   }
@@ -188,12 +199,16 @@ export function footprintDist(e: { x: number; y: number; radius: number }, x: nu
   return Math.sqrt(dx * dx + dy * dy)
 }
 
-/** Nastaví/zruší blokaci půdorysu budovy. */
+/** Obsadí nebo uvolní půdorys budovy. Pole zůstane průchozí, brána jen pro majitele. */
 export function setBuildingBlocked({ map }: GameState, e: Entity, blocked: boolean): void {
+  const { farm, gate } = BUILDINGS[e.kind as BuildingKind]
   for (let dy = -e.radius; dy <= e.radius; dy++) {
     for (let dx = -e.radius; dx <= e.radius; dx++) {
       const t = tileAt(map, e.x + dx, e.y + dy)
-      if (t) t.blocked = blocked
+      if (!t) continue
+      if (farm) t.farm = blocked
+      else t.blocked = blocked
+      if (gate) t.gate = blocked ? e.owner : undefined
     }
   }
 }
@@ -231,6 +246,8 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     rally: null,
     buildLeft: 0,
     radius: isUnit(kind) ? 0 : BUILDINGS[kind].radius,
+    food: 0,
+    garrison: [],
   }
 }
 
@@ -242,6 +259,7 @@ export function spawn(state: GameState, owner: number, kind: EntityKind, x: numb
   if (!isUnit(kind)) {
     e.buildLeft = buildLeft
     if (buildLeft > 0) e.hp = Math.ceil(e.maxHp * SITE_HP)
+    if (kind === 'farm') e.food = economyOf(state.players[owner]).farmFood
     setBuildingBlocked(state, e, true)
   }
   state.entities.push(e)
