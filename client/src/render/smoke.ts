@@ -1,0 +1,45 @@
+// Oheň a kouř na budovách. Čistá funkce času, nic si nepamatuje, a bez PixiJS.
+
+export interface Puff {
+  sprite: string
+  x: number // px vůči místu, odkud se kouří
+  y: number
+  scale: number
+  alpha: number
+  tint: number
+}
+
+/** Kolik z `places` ohňů už hoří: od tří čtvrtin zdraví dolů, pod čtvrtinou všechny. */
+export function burning(hp: number, maxHp: number, places: number): number {
+  const lost = 1 - hp / maxHp
+  return lost <= 0.25 || hp <= 0 ? 0 : Math.min(places, Math.max(1, Math.ceil(((lost - 0.25) / 0.5) * places)))
+}
+
+const FLAMES = 8
+const PUFFS = 6
+
+/** Plamen, který se s horším stavem zvětšuje. */
+export const flame = (time: number, seed: number, size: number): Puff => ({
+  sprite: `flame_${Math.floor(time * 11 + seed * 3) % FLAMES}`,
+  x: 0,
+  y: 3,
+  scale: size,
+  alpha: 1,
+  tint: 0xffffff,
+})
+
+/** Obláčky stoupají, rozplývají se a vítr je nese doprava. Z ohně je kouř tmavý a hustší. */
+export function puffs(time: number, seed: number, fire: boolean): Puff[] {
+  const life = fire ? 2.6 : 4.2
+  return Array.from({ length: PUFFS }, (_, i) => {
+    const age = (time / life + i / PUFFS + seed * 0.37) % 1
+    return {
+      sprite: `smoke_${(i + seed) % 4}`,
+      x: age * age * 26 + Math.sin(age * 5 + seed) * 3,
+      y: -age * (fire ? 95 : 60) - (fire ? 14 : 2),
+      scale: (fire ? 0.6 : 0.35) + age * (fire ? 1.3 : 0.85),
+      alpha: Math.min(1, age * 7) * (1 - age * age) * (fire ? 0.95 : 0.8),
+      tint: fire ? 0x5a544e : 0xe4e2de,
+    }
+  })
+}

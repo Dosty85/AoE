@@ -15,7 +15,7 @@ Přepíše `client/public/sprites/` (1 až 2 minuty, potřebuje Chromium: `npx p
 Výsledek se commituje, pro hraní ani build se nic nerenderuje.
 
 ```bash
-npm run art -- nature            # jen jedna část: buildings, nations, units, nature, grounds, life, icons
+npm run art -- nature            # jen jedna část: nations, units, nature, grounds, life, icons
 npm run art -- villager icons    # nebo vyjmenované atlasy, třeba nature_snow, grounds_jungle
 npm run art -- --preview nahled.png
 ```
@@ -30,7 +30,7 @@ Zbytek sady zůstane, jak byl. Naráz běží dva prohlížeče, `ART_JOBS=6` ji
 | `buildings/` | budovy ve stylech národů, staveniště, trosky |
 | `icons.js` | předměty na ikony v panelu |
 | `nature.js` | krajiny (`LANDS`): stromy, zlato, kámen, keře, podrost |
-| `life.js` | ptáci, ryby, motýli, listí a vločky |
+| `life.js` | ptáci, ryby, motýli, listí a vločky, plameny a kouř |
 | `units/` | jednotky, zvířata, lodě a střely, seznam je v `units/index.js` |
 | `ground.js` | navazující povrchy každé krajiny: tráva, louka, les, hlína, písek |
 | `render.mjs` | spustí všechno a zapíše sadu |
@@ -71,7 +71,7 @@ npm run art -- nations                                                          
 ```
 
 **Atlasy.** `nation_<národ>` má `civ` v manifestu, `nation_shared` ho nemá a patří do každého zápasu (pole, palisáda,
-staveniště, trosky). `buildings` je základní sada bez národů pod starými jmény.
+staveniště, trosky).
 
 **Jména snímků.** V atlasu `house_franks`, `stoneWall_ne_franks`, ve hře s číslem hráče hned za budovou:
 `house_2_franks`, `stoneWall_2_ne_franks`. Společné jsou bez národa: `farm_2_ripe`, `site_1_0`, `rubble_1`.
@@ -87,8 +87,8 @@ staveniště, trosky). `buildings` je základní sada bez národů pod starými 
 | `site_<poloměr>` | `0` základy, `1` lešení, `2` krov |
 
 **Zdi.** Směry jsou v mřížce hry (`e` = gx + 1, `s` = gy + 1). Které dílky dlaždice potřebuje, řekne
-`wallPieces(joins)` z `pieces.js`, vrátí je v pořadí kreslení. Dlaždice ve stejné hloubce kreslit zleva doprava,
-jinak stín souseda padne na zeď.
+`wallPieces(joins)` z `pieces.js`, vrátí je v pořadí kreslení. Stín má každý dílek zvlášť (`stoneWall_shade_ne_franks`)
+a hra ho kreslí pod celou řadu, jinak by padal na sousední dílky.
 
 **Oheň a kouř.** Atlas má `fires` a `smoke`: jméno snímku → místa `[x, y]` v px při zoomu 1 vůči kotvě. Pořadí ohňů
 je pořadí, v jakém mají při poškození přibývat.
@@ -121,6 +121,14 @@ leží sníh.
 
 ## Ve hře
 
+- **Stahování** (`render/sprites.ts`, `sheets.ts`): zápas začne s krajinou, národy ve hře, společným atlasem, střelami,
+  portréty a vesničanem. Hned potom se stahují `NEXT_UNITS`, další jednotky až přes `art.need([druh])`: když je někdo
+  začne cvičit nebo se poprvé objeví. Do té doby se kreslí příbuzná jednotka, která už stažená je, jinak stín.
+  Nepovedené stahování se opakuje po 2 s, 4 s, nejvýš 30 s. Odveta nic nestahuje znovu.
+- **Jména obrázků** skládá jen `render/looks.ts`. Neznámý druh nic neshodí, nakreslí se náhrada.
+- **Oheň a kouř** (`render/smoke.ts`, `game/fires.ts`): od tří čtvrtin zdraví dolů přibývají ohně, z komínů se kouří.
+  Při omezených animacích plamen stojí a kouř není.
+
 - **Povrch** (`render/ground.ts`) je jedna plocha se shaderem: přechody, břehy, voda v pohybu,
   vyšlapaná hlína kolem budov. Okraje dlaždic nejsou vidět.
 - **Animace** řídí činnost ze simulace (`sim/activity.ts`): `idle`, `walk`, `chop`, `mine`, `forage`,
@@ -140,10 +148,14 @@ node tools/art/units/sheet.mjs --area --units knight    # odhad velikosti atlasu
 
 - Trebuchet: `idle` a `walk` složený, `unpack` rozkládání (sbalení je pozpátku), `ready` a `fight` rozložený.
 - Mnich: `heal`, `convert`, `relic` a `relicIdle`. Vesničan i vesničanka (`villagerWoman`) mají `carryWood` a další.
+- Rozlišení: jednotky a budovy 1,5 px na px hry, vozy, stroje a lodě 1 (`NATION_RES`, `UNIT_RES`, `HUGE_RES` v `main.js`).
+  Ostřejší nejsou na retině při zoomu 1 k rozeznání a nevešly by se do paměti grafické karty.
+- Portréty do panelu jsou všechny v jednom atlasu `portraits`, panel kvůli nim nestahuje celou jednotku.
 - Střely (`PROJECTILES`) letí na snímku doprava, hra je natáčí. V atlasu jsou jako `shot_arrow_0`.
 
 ## Nová jednotka
 
 1. Přidat model: do souboru ve `tools/art/units/`, seznam je v `index.js`.
-2. `npm run art -- jméno`, `npm test`.
+2. `npm run art -- jméno portraits`, `npm test`. Dokud atlas chybí, hra kreslí náhradu podle třídy jednotky.
+   Když se id v pravidlech jmenuje jinak než model, patří do `ALIAS` v `render/looks.ts`.
 3. Ve hře se snímek jmenuje s číslem hráče: `lucistnik_2_walk_0_1`. V atlasu je jen jednou, bez čísla.

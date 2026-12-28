@@ -1,16 +1,21 @@
-import { readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Biome } from '../shared/src/match'
-import { atlasesFor, frameAt, Manifest, teamFrame } from '../client/src/render/frames'
+import { CIVS } from '../shared/src/civs'
+import { coreAtlases, frameAt, Manifest, NEXT_UNITS, teamFrame, unitAtlases } from '../client/src/render/frames'
 import { BIOMES, decorFor, decorKinds, resourceSprite, treeKinds } from '../client/src/render/scatter'
+import { buildingsOf, frameName, framesOf } from '../tools/art/buildings/index.js'
+import { PROJECTILES, UNITS } from '../tools/art/units/index.js'
 import { emptyGame, newMatch, putResource } from './helpers'
 
 const dir = resolve(__dirname, '../client/public/sprites')
 const manifest: Manifest = JSON.parse(readFileSync(resolve(dir, 'manifest.json'), 'utf8'))
-const framesIn = (biome: Biome): Record<string, number[]> => Object.assign({}, ...atlasesFor(manifest, biome).map((a) => a.frames))
+const civs = Object.keys(CIVS)
+const core = (biome: Biome, players: string[] = ['britons']) => coreAtlases(manifest, { biome, civs: players })
+const framesIn = (biome: Biome, players?: string[]): Record<string, number[]> => Object.assign({}, ...core(biome, players).map((a) => a.frames))
 const height = (name: string, biome: Biome = 'temperate') => {
-  const a = atlasesFor(manifest, biome).find((x) => name in x.frames)!
+  const a = core(biome).find((x) => name in x.frames)!
   return a.frames[name][5] / a.resolution
 }
 const size = (files: string[]) => files.reduce((n, f) => n + statSync(resolve(dir, f)).size, 0)
@@ -26,9 +31,28 @@ describe('sada spritů', () => {
     }
   })
 
-  it('má budovy, staveniště a trosky', () => {
+  it.each(civs)('má pro národ %s všechny budovy a společné staveniště, trosky a střely', (civ) => {
+    const frames = framesIn('temperate', [civ])
+    const names = [...buildingsOf(civ).flatMap(framesOf).map(([n]) => frameName(n, civ)), ...buildingsOf().flatMap(framesOf).map(([n]) => n)]
+    expect(names.filter((n) => !(n in frames))).toEqual([])
+    for (const shot of Object.keys(PROJECTILES)) expect(frames).toHaveProperty(`shot_${shot}_0`)
+  })
+
+  it('má portrét každé jednotky, i když její atlas ještě není', () => {
     const frames = framesIn('temperate')
-    for (const k of ['townCenter', 'house', 'barracks', 'site_0', 'site_1', 'rubble_0', 'rubble_1']) expect(frames).toHaveProperty(k)
+    for (const kind of Object.keys(UNITS)) expect(frames).toHaveProperty(`portrait_${kind}`)
+  })
+
+  it('budova ví, kde hoří', () => {
+    for (const civ of civs) {
+      const { fires, smoke } = manifest.atlases[`nation_${civ}`]
+      for (const b of ['townCenter', 'house', 'barracks', 'castle']) expect(fires![`${b}_${civ}`].length).toBeGreaterThan(0)
+      expect(smoke).toHaveProperty(`blacksmith_${civ}`)
+    }
+  })
+
+  it('jednotky, které má mít zápas hned, v sadě jsou', () => {
+    for (const k of ['villager', ...NEXT_UNITS]) expect(manifest.units).toHaveProperty(k)
   })
 
   it.each(BIOMES)('má v krajině %s všechno, co z ní scatter vybírá', (biome) => {
@@ -44,9 +68,9 @@ describe('sada spritů', () => {
     const man = height('villager_idle_0_0')
     expect(man).toBeGreaterThan(50)
     expect(man).toBeLessThan(85)
-    expect(height('house')).toBeGreaterThan(man * 1.4)
-    expect(height('barracks')).toBeGreaterThan(height('house'))
-    expect(height('townCenter')).toBeGreaterThan(height('barracks'))
+    expect(height('house_britons')).toBeGreaterThan(man * 1.4)
+    expect(height('barracks_britons')).toBeGreaterThan(height('house_britons'))
+    expect(height('townCenter_britons')).toBeGreaterThan(height('barracks_britons'))
   })
 
   it('stromy jsou vyšší než člověk a okrasa po pás, aby nezakrývala jednotky', () => {
@@ -57,11 +81,35 @@ describe('sada spritů', () => {
     }
   })
 
-  it('stáhne se rychle: celá sada do 14 MB, jeden zápas do 8 MB', () => {
-    const grounds = (b: Biome) => Object.values(manifest.grounds[b])
-    const all = new Set([...Object.values(manifest.atlases).map((a) => a.file), ...BIOMES.flatMap(grounds)])
-    expect(size([...all])).toBeLessThan(14e6)
-    for (const b of BIOMES) expect(size([...atlasesFor(manifest, b).map((a) => a.file), ...grounds(b)])).toBeLessThan(8e6)
+  const grounds = (b: Biome) => Object.values(manifest.grounds[b])
+  const units = (kinds: string[]) => kinds.flatMap((k) => unitAtlases(manifest, k))
+  const weigh = (atlases: { file: string }[]) => size([...new Set(atlases.map((a) => a.file))])
+
+  it('duel začne do 10 MB i s první vlnou jednotek, ať hraje kdokoli', () => {
+    const heaviest = [...civs].sort((a, b) => weigh([manifest.atlases[`nation_${b}`]]) - weigh([manifest.atlases[`nation_${a}`]])).slice(0, 2)
+    for (const b of BIOMES) expect(weigh([...core(b, heaviest), ...units(NEXT_UNITS)]) + size(grounds(b)), b).toBeLessThan(10e6)
+  })
+
+  it('zápas stáhne jen svou krajinu, své národy a vesničana', () => {
+    const jobs = core('snow', ['franks', 'franks']).map((a) => a.job)
+    expect(jobs.filter((j) => j.startsWith('nation_')).sort()).toEqual(['nation_franks', 'nation_shared'])
+    expect(jobs.filter((j) => j.startsWith('nature_'))).toEqual(['nature_snow'])
+    expect(jobs.filter((j) => j in manifest.units)).toEqual(['villager'])
+  })
+
+  it('jednotka na vyžádání: do 1,5 MB ke stažení a 60 MB v grafické kartě', () => {
+    for (const kind of Object.keys(manifest.units)) {
+      if (kind.startsWith('villager')) continue
+      const atlases = unitAtlases(manifest, kind)
+      expect(weigh(atlases), kind).toBeLessThan(1.5e6)
+      const area = atlases.reduce((n, a) => n + Object.values(a.frames).reduce((m, [, , w, h]) => m + w * h, 0), 0)
+      expect((area * 4) / 1048576, kind).toBeLessThan(60)
+    }
+  })
+
+  it('ve složce nezůstalo nic, co hra nepoužívá', () => {
+    const used = new Set([...Object.values(manifest.atlases).map((a) => a.file), ...BIOMES.flatMap(grounds)])
+    expect(readdirSync(dir).filter((f) => f.endsWith('.webp') && !used.has(f))).toEqual([])
   })
 })
 

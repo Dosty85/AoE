@@ -37,7 +37,7 @@ export class Picker {
     for (const e of this.state.entities) {
       const s = this.entities.spriteOf(e.id)
       if (!s || !keep(e)) continue
-      const mask = this.art.mask(e.buildLeft > 0 ? `site_${e.radius}` : Sprites.base(e.kind, e.owner))
+      const mask = this.art.mask(this.entities.baseOf(e))
       out.push({ id: e.id, x: s.x, y: s.y, order: s.zIndex, unit: isUnit(e.kind), radius: e.radius, mask })
     }
     return out

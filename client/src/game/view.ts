@@ -26,6 +26,7 @@ import { Controls } from './controls'
 import { DecorLayer } from './decor'
 import { LocalDriver, SimDriver } from './driver'
 import { EntityLayer } from './entities'
+import { FireLayer } from './fires'
 import { Ghost } from './ghost'
 import { Overlays } from './overlays'
 import { Picker } from './picker'
@@ -38,9 +39,10 @@ export class GameView {
   private cleanup = new Cleanup()
   private ground: Ground
   private life: Life
-  private shots = new ShotLayer()
+  private shots: ShotLayer
   private decor: DecorLayer
   private entities: EntityLayer
+  private fires: FireLayer
   private overlays: Overlays
   private picker: Picker
   private ghost: Ghost
@@ -73,12 +75,14 @@ export class GameView {
     const undergrowth = new Undergrowth(state.map, art)
     this.life = new Life(state.map, art)
     scene.ground.addChild(this.ground.mesh, undergrowth.view, this.life.low, litter)
+    this.entities = new EntityLayer(art, this.ground, scene.objects, litter, undergrowth, state.map)
+    this.fires = new FireLayer(art, this.entities, scene.objects)
+    this.shots = new ShotLayer(art, this.entities)
     scene.overlay.addChild(this.shots.view, this.life.high)
-    this.entities = new EntityLayer(art, this.ground, scene.objects, litter, undergrowth)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
     this.overlays = new Overlays(scene, art, this.entities, me, playerColor(match, me))
     this.picker = new Picker(scene, art, state, me, this.entities, this.decor)
-    this.ghost = new Ghost(art, scene.objects, me)
+    this.ghost = new Ghost(art, scene.objects, me, this.entities.around)
     this.alerts = new Alerts(me)
 
     const centerOn = (gx: number, gy: number): void => scene.centerOn(gx, gy)
@@ -182,7 +186,9 @@ export class GameView {
     const animDt = Math.min(simDt, dt)
     this.time += animDt
     this.ground.update(this.time)
-    this.life.update(animDt, this.viewRect())
+    const view = this.viewRect()
+    this.life.update(animDt, view)
+    this.fires.update(this.state.entities, animDt, view)
     this.entities.updateRemains(animDt)
     this.shots.update(this.state, simDt)
     if (this.decor.removeDepleted()) this.minimap.drawTerrain()
