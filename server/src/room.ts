@@ -1,128 +1,226 @@
-import type { WebSocket } from 'ws'
-import { SIM_DT, SIM_HZ } from '@shared/constants'
-import { defaultSettings, MatchSettings } from '@shared/match'
-import { runBots } from '@shared/sim/ai'
-import { GameState } from '@shared/sim/state'
-import { applyCommand, Command, step } from '@shared/sim/step'
-import { createMatch } from '@shared/sim/setup'
-import { makeSnapshot, ServerMsg } from '@shared/protocol'
-import { authorize } from './authorize'
-import { parseCommand } from './validate'
+import { randomBytes } from 'node:crypto'
+import { SIM_HZ } from '@shared/constants'
+import {
+  afterMatch,
+  applyAction,
+  cleanText,
+  LobbyAction,
+  LobbyState,
+  MAX_CHAT,
+  matchSettings,
+  Newcomer,
+  newLobby,
+  passHost,
+  playerSlots,
+  randomSeed,
+  seat,
+  startBlock,
+  unseat,
+} from '@shared/lobby'
+import { ChatLine, RoomInfo, ServerMsg } from '@shared/protocol'
+import { Command } from '@shared/sim/step'
+import { Match } from './match'
 
-const ABANDON_TICKS = 60 * SIM_HZ
+const KEEP_SLOT = 120 * SIM_HZ // jak dlouho čeká místo na vypadlého hráče
+const KEEP_EMPTY = 60 * SIM_HZ // jak dlouho přežije místnost bez lidí
+const KEEP_HOST = 10 * SIM_HZ // obnovení stránky zakladatele nepřipraví o práva
+const CHAT_HISTORY = 50
 
-interface Client {
-  ws: WebSocket
-  player: number
+/** Co místnost potřebuje od spojení (WebSocket, v testech náhrada). */
+export interface Socket {
+  readonly readyState: number
+  send(data: string): void
+  close(): void
 }
 
+interface Member {
+  token: string
+  slot: number
+  ws: Socket | null // null = vypadl, místo mu držíme
+  away: number // kolik kroků je pryč
+}
+
+export function send(ws: Socket, msg: ServerMsg): void {
+  if (ws.readyState === 1) ws.send(JSON.stringify(msg))
+}
+
+/** Místnost: lidé, jejich nastavení, rozhovor a případně běžící zápas. */
 export class Room {
-  private state!: GameState
-  private referenceMap!: GameState['map']
-  private depleted = new Set<number>()
-  private clients: Client[] = []
-  private queue: Command[] = []
-  private timer: ReturnType<typeof setInterval> | null = null
-  private emptyTicks = 0
-  readonly maxPlayers = 2
+  readonly lobby: LobbyState
+  private members: Member[] = []
+  private match: Match | null = null
+  private seats: number[] = [] // hráč v zápase -> místo v místnosti
+  private chat: ChatLine[] = []
+  private empty = 0
 
-  readonly settings: MatchSettings
-
-  constructor(seed = 12345) {
-    this.settings = defaultSettings({ seed })
-    this.reset()
+  constructor(code: string, seed = randomSeed()) {
+    this.lobby = newLobby(code, seed)
   }
 
-  private reset(): void {
-    this.state = createMatch(this.settings)
-    this.referenceMap = createMatch(this.settings).map // baseline pro detekci vytěžených dlaždic
-    this.depleted.clear()
-    this.queue.length = 0
-    this.emptyTicks = 0
+  get dead(): boolean {
+    return !this.members.length || this.empty >= KEEP_EMPTY
   }
 
-  start(): void {
-    if (this.timer) return
-    this.timer = setInterval(() => this.tick(), 1000 / SIM_HZ)
+  info(): RoomInfo | null {
+    const { code, listed, phase, slots, host, mapType, size } = this.lobby
+    if (!listed || phase !== 'lobby' || !slots.some((s) => s.type === 'open')) return null
+    const max = slots.filter((s) => s.type !== 'closed').length
+    return { code, host: slots[host].name, mapType, size, players: playerSlots(this.lobby).length, max }
   }
 
-  /** Přidá hráče do volného slotu. Když je plno, spojení odmítne a vrátí null. */
-  addClient(ws: WebSocket): number | null {
-    if (this.state.over) this.startNewMatch()
-    const taken = new Set(this.clients.map((c) => c.player))
-    let player = 0
-    while (taken.has(player)) player++
-    if (player >= this.maxPlayers) {
-      this.send(ws, { t: 'full' })
-      ws.close()
-      return null
+  /** Posadí nového hráče. Vrátí důvod odmítnutí, nebo null. */
+  join(ws: Socket, who: Newcomer): string | null {
+    if (this.lobby.phase === 'match') return 'V téhle místnosti se už hraje.'
+    const slot = seat(this.lobby, who)
+    if (slot === null) return 'Místnost je plná.'
+    const m: Member = { token: randomBytes(16).toString('hex'), slot, ws, away: 0 }
+    this.members.push(m)
+    this.welcome(m)
+    this.say(`${this.nameOf(m)} přichází.`)
+    return null
+  }
+
+  /** Vrátí hráče podle tajného klíče na jeho místo. */
+  rejoin(ws: Socket, token: string): boolean {
+    const m = this.members.find((x) => x.token === token)
+    if (!m) return false
+    if (m.ws) {
+      send(m.ws, { t: 'replaced' })
+      m.ws.close()
     }
-    this.clients.push({ ws, player })
-    this.emptyTicks = 0
-    this.send(ws, {
-      t: 'init',
-      settings: this.settings,
-      you: player,
-      depleted: [...this.depleted],
-    })
-    return player
+    const wasAway = m.ws === null
+    Object.assign(m, { ws, away: 0 })
+    this.empty = 0
+    this.lobby.slots[m.slot].online = true
+    this.welcome(m)
+    if (this.match) send(ws, this.match.init(this.seats.indexOf(m.slot)))
+    if (wasAway) this.say(`${this.nameOf(m)} je zpátky.`)
+    return true
   }
 
-  /** Dohraný zápas skončí s prvním, kdo přijde hrát znovu. Ostatním zůstane na obrazovce výsledek. */
-  private startNewMatch(): void {
-    const old = this.clients
-    this.clients = []
-    for (const c of old) c.ws.close()
-    this.reset()
+  private welcome(m: Member): void {
+    send(m.ws!, { t: 'joined', token: m.token, chat: this.chat })
+    this.publish()
   }
 
-  removeClient(ws: WebSocket): void {
-    this.clients = this.clients.filter((c) => c.ws !== ws)
+  /** Spojení spadlo, místo zatím počká. */
+  drop(ws: Socket): void {
+    const m = this.memberOf(ws)
+    if (!m) return
+    m.ws = null
+    const s = this.lobby.slots[m.slot]
+    s.online = false
+    s.ready = false
+    this.say(`${s.name} vypadl, čeká se`)
+    this.publish()
   }
 
-  /** Příkaz od klienta — ověř tvar a vlastnictví, pak zařaď. */
-  receive(ws: WebSocket, raw: unknown): void {
-    const client = this.clients.find((c) => c.ws === ws)
-    const cmd = parseCommand(raw)
-    if (!client || !cmd) return
-    const safe = authorize(this.state, cmd, client.player)
-    if (safe) this.queue.push(safe)
+  /** Hráč odešel sám. */
+  leave(ws: Socket): void {
+    const m = this.memberOf(ws)
+    if (m) this.remove(m, 'odchází')
   }
 
-  private tick(): void {
-    if (!this.clients.length) {
-      // prázdná hra stojí; po minutě ji zahodíme, do té doby se dá vrátit (třeba po obnovení stránky)
-      if (++this.emptyTicks === ABANDON_TICKS) this.reset()
+  private remove(m: Member, how: string): void {
+    this.say(`${this.nameOf(m)} ${how}.`)
+    this.members = this.members.filter((x) => x !== m)
+    this.match?.command(this.seats.indexOf(m.slot), { type: 'resign', player: -1 })
+    unseat(this.lobby, m.slot)
+    this.publish()
+  }
+
+  act(ws: Socket, a: LobbyAction): void {
+    const m = this.memberOf(ws)
+    if (!m) return
+    applyAction(this.lobby, m.slot, a)
+    // zakladatel mohl uvolnit místo po vypadlém hráči
+    this.members = this.members.filter((x) => this.lobby.slots[x.slot].type === 'human')
+    this.publish() // i po zamítnuté změně, ať klient ukáže, co opravdu platí
+  }
+
+  start(ws: Socket): void {
+    if (this.match || this.memberOf(ws)?.slot !== this.lobby.host || startBlock(this.lobby)) return
+    this.seats = playerSlots(this.lobby)
+    this.match = new Match(matchSettings(this.lobby))
+    this.lobby.phase = 'match'
+    this.publish()
+    for (const m of this.members) if (m.ws) send(m.ws, this.match.init(this.seats.indexOf(m.slot)))
+    const civs = this.match.settings.players.map((p) => p.civ)
+    if (civs.includes('brnane') && civs.includes('prazaci')) this.say('Derby. Hosté ať parkují na okraji.')
+  }
+
+  talk(ws: Socket, text: string): void {
+    const m = this.memberOf(ws)
+    const clean = cleanText(text, MAX_CHAT)
+    if (!m || !clean) return
+    const { name, color } = this.lobby.slots[m.slot]
+    this.post({ from: { name, color }, text: clean })
+  }
+
+  /** Ověřený příkaz do zápasu. Vlastnictví jednotek hlídá zápas. */
+  command(ws: Socket, cmd: Command): void {
+    const m = this.memberOf(ws)
+    if (!m || !this.match) return
+    const ok = this.match.command(this.seats.indexOf(m.slot), cmd)
+    if (ok && cmd.type === 'resign') this.say(`${this.nameOf(m)} se vzdává.`)
+  }
+
+  tick(): void {
+    this.checkAway()
+    if (!this.members.some((m) => m.ws)) {
+      this.empty++ // bez lidí zápas stojí, do minuty se dá vrátit
       return
     }
-    for (const cmd of this.queue) applyCommand(this.state, cmd)
-    this.queue.length = 0
-    runBots(this.state, this.settings)
-    step(this.state, SIM_DT)
-    this.broadcast()
+    if (!this.match) return
+    const snap = this.match.tick()
+    this.all(snap)
+    if (this.match.state.over) this.finish(this.match)
   }
 
-  private collectDepleted(): number[] {
-    const out: number[] = []
-    const tiles = this.state.map.tiles
-    const ref = this.referenceMap.tiles
-    for (let i = 0; i < tiles.length; i++) {
-      if (ref[i].resource && !tiles[i].resource && !this.depleted.has(i)) {
-        this.depleted.add(i)
-        out.push(i)
+  private checkAway(): void {
+    for (const m of this.members) {
+      if (m.ws) continue
+      m.away++
+      if (m.away === KEEP_HOST && m.slot === this.lobby.host) {
+        passHost(this.lobby)
+        this.publish()
       }
+      if (m.away >= KEEP_SLOT) this.remove(m, 'se už nevrátí')
     }
-    return out
   }
 
-  private send(ws: WebSocket, msg: ServerMsg): void {
-    ws.send(JSON.stringify(msg))
+  /** Výsledek zůstane hráčům na obrazovce, místnost je hned připravená na další hru. */
+  private finish({ state, settings }: Match): void {
+    const winner = state.winner === null ? null : settings.players[state.winner].name
+    this.match = null
+    afterMatch(this.lobby, randomSeed())
+    this.say(winner ? `Zápas skončil, vítěz: ${winner}.` : 'Zápas skončil bez vítěze.')
+    this.publish()
   }
 
-  private broadcast(): void {
-    const msg = JSON.stringify(makeSnapshot(this.state, this.collectDepleted()))
-    for (const c of this.clients) {
-      if (c.ws.readyState === 1) c.ws.send(msg)
-    }
+  private memberOf(ws: Socket): Member | undefined {
+    return this.members.find((m) => m.ws === ws)
+  }
+
+  private nameOf(m: Member): string {
+    return this.lobby.slots[m.slot].name
+  }
+
+  private say(text: string): void {
+    this.post({ from: null, text })
+  }
+
+  private post(line: ChatLine): void {
+    this.chat = [...this.chat, line].slice(-CHAT_HISTORY)
+    this.all({ t: 'chat', line })
+  }
+
+  private publish(): void {
+    for (const m of this.members) if (m.ws) send(m.ws, { t: 'room', room: this.lobby, you: m.slot })
+  }
+
+  private all(msg: ServerMsg): void {
+    const data = JSON.stringify(msg)
+    for (const { ws } of this.members) if (ws?.readyState === 1) ws.send(data)
   }
 }

@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { startSingle } from './test_start.mjs'
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--ignore-gpu-blocklist'] })
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, serviceWorkers: 'block' })
@@ -6,8 +7,7 @@ const page = await ctx.newPage()
 page.on('pageerror', (e) => console.log('[pageerror]', e.message))
 page.on('console', (m) => { if (m.type() === 'error') console.log('[err]', m.text()) })
 await page.goto('http://localhost:5180/?t=' + Math.floor(Math.random() * 1e9), { waitUntil: 'networkidle' })
-await page.getByText('Hra na tomto PC').click()
-await page.waitForFunction(() => window.__aoe && window.__aoe.state.entities.length > 0, { timeout: 6000 })
+await startSingle(page)
 await page.waitForTimeout(800)
 
 const snap = () => page.evaluate(() => {

@@ -10,6 +10,8 @@ export const CIVS: Record<string, { name: string; hint: string }> = {
   mongols: { name: 'Mongolové', hint: 'Rychlý lov a jízdní lučištníci: udeř, ustup a udeř znovu.' },
   mayans: { name: 'Mayové', hint: 'Levní lučištníci a suroviny, které vydrží déle: bez koní, zato v džungli doma.' },
   bohemians: { name: 'Čechové', hint: 'Husitské vozy, silní kopiníci a doly s vylepšením zdarma: pomalý, ale tvrdý postup.' },
+  brnane: { name: 'Brňané', hint: 'Šalinou na soupeře, drak z radnice a zvony, které zvoní poledne už v jedenáct.' },
+  prazaci: { name: 'Pražáci', hint: 'Sto věží, davy turistů a drahé bydlení. Když dojde na nejhorší, vstane Golem.' },
 }
 
 export const DEFAULT_CIV: CivId = 'britons'

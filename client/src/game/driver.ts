@@ -3,7 +3,7 @@ import { defaultSettings, MatchSettings } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
 import { createState, Entity, GameState } from '@shared/sim/state'
 import { applyCommand, Command, step } from '@shared/sim/step'
-import { EntitySnap, ServerMsg } from '@shared/protocol'
+import { ClientMsg, EntitySnap, ServerMsg } from '@shared/protocol'
 import { createMatch } from '@shared/sim/setup'
 
 const MAX_CATCH_UP = 0.25 // s; po delším záseku se hra nedohání skokem
@@ -84,38 +84,28 @@ function clearDepleted(map: GameState['map'], depleted: number[]): void {
   }
 }
 
+type Init = Extract<ServerMsg, { t: 'init' }>
+type Snap = Extract<ServerMsg, { t: 'snap' }>
+
 export class NetDriver implements SimDriver {
   readonly state: GameState
   readonly me: number
-  private ws: WebSocket
 
-  private constructor(ws: WebSocket, state: GameState, me: number) {
-    this.ws = ws
-    this.state = state
-    this.me = me
-    ws.onmessage = (ev) => this.onMessage(ev.data as string)
+  constructor(
+    { settings, you, depleted }: Init,
+    private send: (msg: ClientMsg) => void,
+  ) {
+    this.state = createState(createMatch(settings).map)
+    this.me = you
+    this.resume(depleted)
   }
 
-  static connect(url: string): Promise<NetDriver> {
-    return new Promise((resolve, reject) => {
-      const ws = new WebSocket(url)
-      ws.onerror = () => reject(new Error('WebSocket chyba — běží server? (npm run server)'))
-      ws.onmessage = (ev) => {
-        const msg: ServerMsg = JSON.parse(ev.data as string)
-        if (msg.t === 'init') {
-          const { map } = createMatch(msg.settings)
-          clearDepleted(map, msg.depleted)
-          resolve(new NetDriver(ws, createState(map), msg.you))
-        } else if (msg.t === 'full') {
-          reject(new Error('Hra je plná, zkus to později.'))
-        }
-      }
-    })
+  /** Po návratu ze ztraceného spojení dožene, co se mezitím vytěžilo. */
+  resume(depleted: number[]): void {
+    clearDepleted(this.state.map, depleted)
   }
 
-  private onMessage(data: string): void {
-    const msg: ServerMsg = JSON.parse(data)
-    if (msg.t !== 'snap') return
+  snap(msg: Snap): void {
     this.state.tick = msg.tick
     this.state.entities = msg.ents.map(fromSnap)
     this.state.players = msg.players.map((p, i) => ({ id: i, wood: p.wood, food: p.food, gold: p.gold, stone: p.stone }))
@@ -124,8 +114,8 @@ export class NetDriver implements SimDriver {
     clearDepleted(this.state.map, msg.depleted)
   }
 
-  command(c: Command): void {
-    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'cmd', cmd: c }))
+  command(cmd: Command): void {
+    this.send({ t: 'cmd', cmd })
   }
 
   tick(): void {

@@ -52,13 +52,3 @@ export function parseCommand(c: unknown): Command | null {
       return null
   }
 }
-
-/** Text zprávy od klienta -> příkaz, nebo null když nedává smysl. */
-export function parseMessage(text: string): Command | null {
-  try {
-    const msg: unknown = JSON.parse(text)
-    return isRaw(msg) && msg.t === 'cmd' ? parseCommand(msg.cmd) : null
-  } catch {
-    return null
-  }
-}

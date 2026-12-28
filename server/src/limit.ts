@@ -1,0 +1,23 @@
+/** Kyblík se žetony: dovolí `burst` akcí naráz a dál `rate` za sekundu. */
+export class Bucket {
+  private tokens: number
+  private last: number
+
+  constructor(
+    private rate: number,
+    private burst: number,
+    private now: () => number,
+  ) {
+    this.tokens = burst
+    this.last = now()
+  }
+
+  take(): boolean {
+    const t = this.now()
+    this.tokens = Math.min(this.burst, this.tokens + ((t - this.last) / 1000) * this.rate)
+    this.last = t
+    if (this.tokens < 1) return false
+    this.tokens--
+    return true
+  }
+}

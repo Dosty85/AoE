@@ -2,6 +2,7 @@ import { ImageSource, Rectangle, Texture } from 'pixi.js'
 import { EntityKind } from '@shared/sim/state'
 import { HitMask, maskFromAlpha } from '../input/picking'
 import { Manifest, unitFrame } from './frames'
+import { spriteUrl } from './spriteUrl'
 
 // Sadu vyrábí `npm run art` (tools/art), hra ji jen načte.
 
@@ -14,7 +15,7 @@ export interface Piece {
 }
 
 async function loadImage(file: string): Promise<ImageBitmap> {
-  const res = await fetch(`sprites/${file}`)
+  const res = await fetch(spriteUrl(file))
   if (!res.ok) throw new Error(`Chybí grafika ${file}`)
   return createImageBitmap(await res.blob())
 }
@@ -38,7 +39,7 @@ export class Sprites {
   ) {}
 
   static async load(): Promise<Sprites> {
-    const res = await fetch('sprites/manifest.json')
+    const res = await fetch(spriteUrl('manifest.json'))
     if (!res.ok) throw new Error('Chybí grafika, spusť npm run art')
     const m: Manifest = await res.json()
     const atlases = Object.values(m.atlases)

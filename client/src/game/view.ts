@@ -41,6 +41,7 @@ interface Remains {
 }
 
 export class GameView {
+  private foreign = new Set(document.body.children) // co na stránce bylo před hrou
   private views = new Map<number, EntityView>()
   private decor = new Map<number, { sprite: Sprite; name: string }>() // index dlaždice -> zdroj
   private remains: Remains[] = []
@@ -64,7 +65,6 @@ export class GameView {
   private boxStart: { x: number; y: number } | null = null
   private placement = new Placement()
   private ghost: Sprite | null = null
-  private overShown = false
   private cursor = ''
 
   constructor(
@@ -98,6 +98,13 @@ export class GameView {
       cmd: (c: Parameters<SimDriver['command']>[0]) => this.driver.command(c),
       centerOn: (gx: number, gy: number) => this.scene.centerOn(gx, gy),
     }
+  }
+
+  /** Uklidí po hře vše mimo scénu: posluchače na okně, HUD a minimapu. */
+  dispose(): void {
+    this.scene.off.abort()
+    for (const el of [...document.body.children]) if (!this.foreign.has(el)) el.remove()
+    delete (window as unknown as { __aoe?: unknown }).__aoe
   }
 
   private get map() {
@@ -258,26 +265,6 @@ export class GameView {
     this.updateHud()
     if (this.placement.kind) this.updateGhost()
     this.updateCursor()
-    if (this.driver.state.over && !this.overShown) this.showGameOver()
-  }
-
-  private showGameOver(): void {
-    this.overShown = true
-    const win = this.driver.state.winner === this.me
-    const o = document.createElement('div')
-    o.style.cssText =
-      'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;' +
-      'background:rgba(0,0,0,0.6);z-index:50;font:bold 48px sans-serif;color:' +
-      (win ? '#7CFC6B' : '#ff7777') + ';'
-    o.textContent = win ? 'VÍTĚZSTVÍ' : 'PORÁŽKA'
-    const again = document.createElement('button')
-    again.textContent = 'Hrát znovu'
-    again.style.cssText =
-      'margin-left:32px;padding:12px 20px;border:1px solid #6b5a3a;border-radius:8px;background:#3a2f1c;' +
-      'color:#f0e6c8;font:18px sans-serif;cursor:pointer;'
-    again.onclick = () => location.reload()
-    o.append(again)
-    document.body.appendChild(o)
   }
 
   private tryCenter(): void {
@@ -473,26 +460,27 @@ export class GameView {
 
   private setupInput(): void {
     const canvas = this.scene.app.canvas
+    const { signal } = this.scene.off
     window.addEventListener('keydown', (e) => {
       // se Ctrl/Cmd jde o zkratku prohlížeče; macOS navíc při drženém Cmd nepošle keyup
       if (!e.ctrlKey && !e.metaKey) this.keys.add(e.key.toLowerCase())
       if (e.key === 'Escape') this.cancelPlacing()
-    })
-    window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()))
+    }, { signal })
+    window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()), { signal })
     // po přepnutí okna už keyup ani pohyb myši nepřijde
     window.addEventListener('blur', () => {
       this.keys.clear()
       this.pointer = { x: -1, y: -1 }
-    })
+    }, { signal })
 
     // na okně, ne na canvasu: okraj obrazovky musí fungovat i přes HUD
     window.addEventListener('pointermove', (e) => {
       this.pointer = this.canvasPos(e.clientX, e.clientY)
       if (this.boxStart) this.drawBox()
-    })
+    }, { signal })
     document.documentElement.addEventListener('pointerleave', () => {
       this.pointer = { x: -1, y: -1 }
-    })
+    }, { signal })
 
     canvas.addEventListener('pointerdown', (e) => {
       const p = this.canvasPos(e.clientX, e.clientY)
@@ -519,7 +507,7 @@ export class GameView {
       else this.boxSelect(this.boxStart, p, e.shiftKey)
       this.boxStart = null
       this.boxG.clear()
-    })
+    }, { signal })
   }
 
   private placeBuilding(keep: boolean): void {

@@ -18,6 +18,9 @@ export class Scene {
   /** Velikost mapy v dlaždicích, střed obrazu z ní nesmí vyjet. */
   mapSize = Infinity
 
+  /** Posluchače na okně, které mají zmizet s koncem hry. */
+  readonly off = new AbortController()
+
   private dragging = false
   private lastX = 0
   private lastY = 0
@@ -88,8 +91,15 @@ export class Scene {
     )
   }
 
+  /** Uvolní plátno i grafickou paměť. Obrázky zůstanou pro další hru. */
+  dispose(): void {
+    this.off.abort()
+    this.app.destroy({ removeView: true }, { children: true })
+  }
+
   private setupCamera(): void {
     const canvas = this.app.canvas
+    const { signal } = this.off
     // posun pouze prostředním tlačítkem (levé = výběr, pravé = příkaz)
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 1) return
@@ -100,14 +110,14 @@ export class Scene {
     })
     window.addEventListener('pointerup', (e) => {
       if (e.button === 1) this.dragging = false
-    })
-    window.addEventListener('blur', () => (this.dragging = false))
+    }, { signal })
+    window.addEventListener('blur', () => (this.dragging = false), { signal })
     window.addEventListener('pointermove', (e) => {
       if (!this.dragging) return
       this.moveCamera(e.clientX - this.lastX, e.clientY - this.lastY)
       this.lastX = e.clientX
       this.lastY = e.clientY
-    })
+    }, { signal })
     // potlač kontextové menu, ať pravé tlačítko slouží jako příkaz
     canvas.addEventListener('contextmenu', (e) => e.preventDefault())
     canvas.addEventListener(
