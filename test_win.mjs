@@ -17,7 +17,7 @@ console.log('start:', JSON.stringify(before))
 
 // sraz nepřátelský Town Center na 0 HP
 await page.evaluate(() => {
-  const s = window.__aoe.state
+  const s = window.__aoe.world
   const me = window.__aoe.me
   const foeTc = s.entities.find((e) => e.owner !== me && e.kind === 'townCenter')
   foeTc.hp = 0

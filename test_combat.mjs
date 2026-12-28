@@ -6,7 +6,7 @@ const page = await ctx.newPage()
 page.on('pageerror', (e) => console.log('[pageerror]', e.message))
 page.on('console', (m) => { if (m.type() === 'error') console.log('[err]', m.text()) })
 await page.goto('http://localhost:5180/?t=' + Math.floor(Math.random() * 1e9), { waitUntil: 'networkidle' })
-await startSingle(page)
+await startSingle(page, 'revealed')
 await page.waitForTimeout(800)
 
 const snap = () => page.evaluate(() => {
@@ -27,7 +27,7 @@ const a = await snap()
 console.log('start:', JSON.stringify(a))
 // vesničané proti Town Center: věž střílí, šípy letí a zraňují
 await page.evaluate(() => {
-  const { entities } = window.__aoe.state
+  const { entities } = window.__aoe.world
   const tc = entities.find((e) => e.owner === 1 && e.kind === 'townCenter')
   const mine = entities.filter((e) => e.owner === 0 && e.kind === 'villager')
   mine.forEach((e, i) => { e.x = tc.x + 3; e.y = tc.y + i - 1; e.path = [] })
