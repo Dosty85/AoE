@@ -1,5 +1,7 @@
 # Plán: aby se to hrálo jako Age of Empires II
 
+> **Co se řeší teď, je v [08-ZADANI.md](08-ZADANI.md).** Zjištění níž popisují hru před opravami.
+
 Stav k 28. 12. 2026, commit `e89e5ef`. Priorita je **ovladatelnost a grafika**. Hratelnost je popsaná,
 ale jde až potom.
 
@@ -25,6 +27,7 @@ ale jde až potom.
 | [05-HRATELNOST.md](05-HRATELNOST.md) | Úkoly pro mechaniky `H-01` až `H-16` |
 | [06-TESTY.md](06-TESTY.md) | Jak nic nerozbít, úkoly `T-01` až `T-09` |
 | [07-ROADMAP.md](07-ROADMAP.md) | Pořadí prací, závislosti, kdy je fáze hotová |
+| [08-ZADANI.md](08-ZADANI.md) | Zadání další etapy: co zbývá, v jakém pořadí, kdy je hotovo |
 
 ## Pravidla pro každou změnu
 
