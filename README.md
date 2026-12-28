@@ -4,9 +4,8 @@ Zjednodušená **izometrická real‑time strategie** v duchu Age of Empires II 
 s **1v1 multiplayerem** přes autoritativní server.
 
 **Stack:** TypeScript · Vite · PixiJS v8 (render) · Node + `ws` (server).
-**Grafika:** hybrid — objekty (budovy, jednotky, dekorace) jsou 3D‑renderované sprity z CC0 modelů,
-terén a efekty procedurální; jednotky jsou animované. PNG jsou commitnuté, takže pro hraní ani build
-**není potřeba Blender**.
+**Grafika:** vlastní 3D modely vyrenderované do spritů (`npm run art`), terén kreslí shader.
+Hotové obrázky jsou v repozitáři, pro hraní ani build se nic nerenderuje.
 
 🎮 **Živá hra:** http://37.235.109.6/ — otevři, klikni **Multiplayer**, kamarád otevře tutéž adresu.
 
