@@ -1,9 +1,8 @@
 import { KEY, RES, pack, shoot, trim } from './studio.js'
-import * as nature from './nature.js'
 import * as buildings from './buildings.js'
 import { creatures } from './life.js'
 import { ANIMS, unit } from './units.js'
-import { BIOMES, landscape } from './nature.js'
+import { BIOMES, GREEN, landscape, oak, stoneMine } from './nature.js'
 import { GROUNDS, ground, isShared } from './ground.js'
 
 const BLUE = 0x2456c8 // ikony v panelu
@@ -127,8 +126,8 @@ window.preview = () => {
     snap(buildings.townCenter(BLUE), LARGE, { reach: 3.8 }),
     snap(buildings.barracks(RED), LARGE, { reach: 3.4 }),
     snap(buildings.house(BLUE), LARGE, { reach: 1.6 }),
-    snap(nature.oak(11, 0, {}), { x0: -90, x1: 210, y0: -230, y1: 70 }, { reach: 2.4 }),
-    snap(nature.stoneMine(15), tile, { reach: 1 }),
+    snap(oak(11, 0, { greens: GREEN }), { x0: -90, x1: 210, y0: -230, y1: 70 }, { reach: 2.4 }),
+    snap(stoneMine(15), tile, { reach: 1 }),
     snap(unit('villager', BLUE, 'chop', 0.3, 7), tile, { reach: 1.1 }),
     snap(unit('soldier', RED, 'fight', 0.3, 1), tile, { reach: 1.1 }),
   ]
