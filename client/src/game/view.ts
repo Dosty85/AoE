@@ -1,4 +1,5 @@
 import { Container } from 'pixi.js'
+import { canSee } from '@shared/sim/sight'
 import { GameState, News, isUnit, popCap, popUsed } from '@shared/sim/state'
 import { audio } from '../audio/audio'
 import { Hover, Order, hoverOnTile, markOf } from '../input/orders'
@@ -6,6 +7,8 @@ import { Point } from '../input/picking'
 import { SitePlan, isLine } from '../input/placement'
 import { clickSelection, idleIds } from '../input/selection'
 import { Rect } from '../render/fauna'
+import { FogLayer } from '../render/fog'
+import { FogLevels } from '../render/fogLevels'
 import { Ground } from '../render/ground'
 import { tileToWorld } from '../render/iso'
 import { Life } from '../render/life'
@@ -27,7 +30,6 @@ import { Commander } from './commander'
 import { Controls } from './controls'
 import { DecorLayer } from './decor'
 import { LocalDriver, SimDriver } from './driver'
-import { Entering } from './entering'
 import { EntityLayer } from './entities'
 import { FireLayer } from './fires'
 import { Ghost } from './ghost'
@@ -41,6 +43,8 @@ const HUD_STEP = 0.1 // s mezi překresleními panelů, změna výběru je přek
 /** Skládá hru dohromady: každý snímek posune simulaci a rozdá stav vrstvám. */
 export class GameView {
   private cleanup = new Cleanup()
+  private levels: FogLevels
+  private fog: FogLayer
   private ground: Ground
   private life: Life
   private shots: ShotLayer
@@ -53,7 +57,6 @@ export class GameView {
   private commander: Commander
   private controls: Controls
   private alerts: Alerts
-  private entering: Entering
   /** Co by teď postavil klik. */
   private site: SitePlan | null = null
   private hud: Hud
@@ -82,18 +85,20 @@ export class GameView {
     const litter = new Container() // pařezy, trosky
     this.ground = new Ground(state.map, art)
     const undergrowth = new Undergrowth(state.map, art)
-    this.life = new Life(state.map, art)
-    scene.ground.addChild(this.ground.mesh, undergrowth.view, this.life.low, litter)
-    this.entities = new EntityLayer(art, this.ground, scene.objects, litter, undergrowth, state.map)
+    this.levels = new FogLevels(state, me)
+    this.fog = new FogLayer(this.levels)
+    this.life = new Life(state.map, art, this.levels)
+    scene.ground.addChild(this.ground.mesh, undergrowth.view, this.life.low, litter, this.fog.mesh)
+    this.entities = new EntityLayer(art, this.ground, scene.objects, litter, undergrowth, state.map, this.levels)
     this.fires = new FireLayer(art, this.entities, scene.objects)
     this.shots = new ShotLayer(art, this.entities)
     scene.overlay.addChild(this.shots.view, this.life.high)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
+    if (this.levels.on) this.decor.shade(this.levels)
     this.overlays = new Overlays(scene, art, this.entities, me, playerColor(match, me))
     this.picker = new Picker(scene, art, state, me, this.entities, this.decor)
     this.ghost = new Ghost(art, scene.objects, me, this.entities.around)
     this.alerts = new Alerts(me)
-    this.entering = new Entering(me)
 
     const centerOn = (gx: number, gy: number): void => scene.centerOn(gx, gy)
     this.commander = new Commander(driver, {
@@ -144,7 +149,7 @@ export class GameView {
       resign: () => driver.command({ type: 'resign', player: me }),
       leave: () => on.leave(),
     })
-    this.minimap = new Minimap(state.map, (owner) => playerColor(match, owner), {
+    this.minimap = new Minimap(state.map, this.levels, (owner) => playerColor(match, owner), {
       jump: centerOn,
       order: (gx, gy) => {
         const hover = hoverOnTile(state, me, { gx, gy })
@@ -185,6 +190,8 @@ export class GameView {
   private exposeForTests(): void {
     ;(window as unknown as { __aoe: unknown }).__aoe = {
       state: this.state,
+      /** Celá místní hra i s tím, co je v mlze. Po síti není. */
+      world: this.driver instanceof LocalDriver ? this.driver.world : undefined,
       me: this.me,
       selectedCount: () => this.commander.selected.size,
       selected: () => [...this.commander.selected],
@@ -218,9 +225,9 @@ export class GameView {
     const stopped = this.paused || (this.reading && this.driver instanceof LocalDriver)
     const simDt = stopped ? 0 : frame
     if (!stopped) this.driver.tick(frame)
-    // kdo vešel do budovy, po tom na zemi nic nezůstane
-    const inside = new Set(this.entering.observe(this.state).map((e) => e.id))
-    this.entities.update(this.state.entities, simDt, inside)
+    if (this.levels.update(frame)) this.decor.shade(this.levels)
+    this.fog.update()
+    this.entities.update(this.state.entities, simDt)
     this.commander.prune()
     const dt = Math.min(frame, 0.05) // kamera a animace po záseku neskočí
     const animDt = Math.min(simDt, dt)
@@ -229,7 +236,8 @@ export class GameView {
     const view = this.viewRect()
     this.life.update(animDt, view)
     this.decor.animate(this.time)
-    this.fires.update(this.state.entities, animDt, view)
+    // jak hoří budova, kterou si jen pamatuju, nevím
+    this.fires.update(this.levels.on ? this.state.entities.filter((e) => canSee(this.state, this.me, e)) : this.state.entities, animDt, view)
     this.entities.updateRemains(animDt)
     this.shots.update(this.state, simDt)
     if (this.decor.removeDepleted()) this.minimap.drawTerrain()
@@ -401,6 +409,7 @@ export class GameView {
     this.ghost.show(null)
     this.overlays.destroy()
     this.ground.mesh.destroy()
+    this.fog.destroy()
     delete (window as { __aoe?: unknown }).__aoe
   }
 }

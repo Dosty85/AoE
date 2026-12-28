@@ -4,6 +4,7 @@ import type { Cost } from '../data/defs'
 import { TECHS, TechId } from '../data/techs'
 import type { ResourceKind } from '../types'
 import { hostile } from './diplomacy'
+import { exploredPercent } from './sight'
 import { Entity, GameState, buildProgress, defOf, isAnimal, isGatherer, isUnit, isWorker } from './state'
 
 // Skóre se počítá z výsledků, nikdy z kliknutí. O vítězi nerozhoduje.
@@ -72,8 +73,8 @@ const TRIP = 15 // s, déle cesta za prací jako práce neplatí
 const priceOf = (c: Cost): number => Object.values(c).reduce((sum, v) => sum + v, 0)
 const gatheredBy = (t: Tally): number => t.gathered.wood + t.gathered.food + t.gathered.gold + t.gathered.stone
 
-/** [mlha] Kolik procent mapy hráč viděl. Bez mlhy války nikdo nic neprozkoumává, proto zatím nula. */
-export const explored = (_state: GameState, _player: number): number => 0
+/** Kolik procent mapy hráč viděl. */
+export const explored = (state: GameState, player: number): number => exploredPercent(state, player)
 
 export function scoreOf(t: Tally, seen = 0): Score {
   const combat = 0.2 * t.killValue

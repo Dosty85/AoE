@@ -1,4 +1,5 @@
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
+import { siteKnown } from '@shared/sim/step'
 import { CardAction, CardItem, commandCard, trainPlan } from '../input/commandCard'
 import { ControlGroups } from '../input/groups'
 import { KeyAction, ViewAction } from '../input/hotkeys'
@@ -204,10 +205,12 @@ export class Commander {
   }
 
   place(gx: number, gy: number, keep: boolean): void {
-    if (!this.placement.kind) return
-    const { short } = this.placement.plan(this.state, this.driver.me, { gx, gy })
+    const { kind } = this.placement
+    if (!kind) return
+    const { short, tiles } = this.placement.plan(this.state, this.driver.me, { gx, gy })
     const cmd = this.placement.confirm(this.state, this.driver.me, gx, gy, keep, this.builders())
     if (cmd) this.driver.command(cmd)
+    else if (tiles.some((t) => !siteKnown(this.state, this.driver.me, kind, t.gx, t.gy))) this.ui.refuse('Tohle místo neznáš, napřed ho prozkoumej')
     else this.ui.refuse(short ? 'Na zeď nejsou suroviny' : 'Tady stavět nejde')
   }
 

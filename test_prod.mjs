@@ -12,7 +12,7 @@ const mkPage = async () => {
 }
 const p1 = await mkPage()
 const p2 = await mkPage()
-await startMulti(p1, p2)
+await startMulti(p1, p2, 'revealed') // jeden sleduje jednotku druhého
 const me1 = await p1.evaluate(() => window.__aoe.me)
 const me2 = await p2.evaluate(() => window.__aoe.me)
 console.log('hráč 1:', me1, '| hráč 2:', me2)

@@ -4,11 +4,13 @@ import { ShotKind } from './data/defs'
 import { AGES } from './data/ages'
 import { TechId } from './data/techs'
 import { UNIT_KINDS } from './data/units'
-import { CivId } from './match'
+import { CivId, FogMode } from './match'
+import { shotFor } from './shotView'
 import { allied, openGates } from './sim/diplomacy'
 import { NEWS_KEPT } from './sim/customs'
 import { Summary, noScore } from './sim/score'
-import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, isAnimal, setBuildingBlocked } from './sim/state'
+import { blankFog, canSee, knownCleared, knownTo, seesTile } from './sim/sight'
+import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, entityById, isAnimal, setBuildingBlocked } from './sim/state'
 
 // Server drží pro každého klienta, co mu naposledy poslal, a posílá jen rozdíly. Spojení zachovává pořadí,
 // takže potvrzování není potřeba.
@@ -126,7 +128,11 @@ export interface SnapMsg {
   prices?: number[] // tržiště: dřevo, jídlo, kámen
   add?: [number, number, number][] // nové entity: id, majitel, druh
   set?: Value[][] // změny: id, maska polí, hodnoty podle pořadí v masce
-  del?: number[]
+  del?: number[] // kdo padl
+  hid?: number[] // kdo jen zmizel: odešel do mlhy, schoval se, nebo byla vzpomínka na budovu stará
+  fog?: Exclude<FogMode, 'revealed'> // jen v první zprávě, chybí = bez mlhy
+  explored?: number[] // prozkoumané dlaždice, jen v první zprávě, viz flips()
+  sight?: number[] // dlaždice, u kterých se změnilo, jestli na ně vidím
   shots?: ShotRow[] // nově vystřelené
   wonder?: GameState['wonder'] // odpočet divu, když se změní
   items?: Item[] // všechny věci na zemi, když se něco změní
@@ -135,9 +141,38 @@ export interface SnapMsg {
   over?: { winners: number[]; truce: boolean; summary: Summary }
 }
 
-/** Jeden na klienta. První zpráva nese všechno, další jen změny. */
+/** Čím se dvě mapy liší: střídavě kolik dlaždic přeskočit a kolik převrátit. */
+function flips(old: Uint8Array, now: Uint8Array): number[] {
+  const out: number[] = []
+  let from = 0
+  for (let i = 0; i < now.length; i++) {
+    if (now[i] === old[i]) continue
+    out.push(i - from)
+    from = i
+    while (i < now.length && now[i] !== old[i]) i++
+    out.push(i - from)
+    from = i
+  }
+  return out
+}
+
+function flip(map: Uint8Array, bit: number, runs: readonly number[]): void {
+  let i = 0
+  runs.forEach((n, k) => {
+    if (k % 2) for (let j = i; j < i + n; j++) map[j] ^= bit
+    i += n
+  })
+}
+
+/**
+ * Jeden na klienta. První zpráva nese všechno, další jen změny. Posílá jen to, o čem hráč ví (sim/sight.ts),
+ * takže co je v mlze, k němu vůbec nedorazí.
+ */
 export class SnapshotEncoder {
-  private sent = new Map<number, Value[]>()
+  private sent = new Map<number, { e: Entity; values: Value[] }>()
+  private cleared = new Set<number>()
+  private sight = new Uint8Array()
+  private rev = -1
   private players = ''
   private techs = 0
   private prices = ''
@@ -150,15 +185,17 @@ export class SnapshotEncoder {
 
   constructor(private readonly me: number) {}
 
-  encode(state: GameState, depleted: number[] = []): SnapMsg {
+  encode(state: GameState): SnapMsg {
     const msg: SnapMsg = { t: 'snap', tick: state.tick }
     if (!this.started) {
       msg.full = true
       if (state.wonders) msg.wonders = true
       msg.civs = state.players.map((p) => p.civ)
       msg.rules = { teams: state.teams, diplomacy: state.diplomacy, victory: state.victory }
+      this.startFog(state, msg)
     }
     this.started = true
+    this.encodeSight(state, msg)
 
     const players = state.players.map((p) => this.row(p))
     const text = JSON.stringify(players)
@@ -178,15 +215,17 @@ export class SnapshotEncoder {
     const add: SnapMsg['add'] = []
     const set: Value[][] = []
     const alive = new Set<number>()
-    for (const e of state.entities) {
+    for (const e of knownTo(state, this.me)) {
       alive.add(e.id)
-      let old = this.sent.get(e.id)
+      const known = this.sent.get(e.id)
+      if (known) known.e = e
+      let old = known?.values
       if (!old) {
         add.push([e.id, e.owner, KINDS.indexOf(e.kind)])
         // příjemce začíná ze stejné prázdné entity, stačí poslat, v čem se liší
         const blank = createEntity(e.id, e.owner, e.kind, 0, 0)
         old = FIELDS.map((f) => f.get(blank, true))
-        this.sent.set(e.id, old)
+        this.sent.set(e.id, { e, values: old })
       }
       let mask = 0
       const values: Value[] = []
@@ -199,26 +238,63 @@ export class SnapshotEncoder {
       }
       if (mask) set.push([e.id, mask, ...values])
     }
-    const del = [...this.sent.keys()].filter((id) => !alive.has(id))
-    for (const id of del) this.sent.delete(id)
+    const del: number[] = []
+    const hid: number[] = []
+    for (const [id, { e }] of this.sent) {
+      if (alive.has(id)) continue
+      // nulové zdraví má i zabité zvíře, které dál leží v mlze
+      const fell = e.hp <= 0 && !entityById(state, id) && canSee(state, this.me, e)
+      ;(fell ? del : hid).push(id)
+      this.sent.delete(id)
+    }
     const shots = state.shots.filter((s) => s.id > this.lastShot)
     if (shots.length) this.lastShot = shots[shots.length - 1].id
+    const flying = shots.flatMap((s) => shotFor(state, this.me, s) ?? [])
 
-    if (state.wonder !== this.wonder) msg.wonder = this.wonder = state.wonder
-    const items = JSON.stringify(state.items)
-    if (items !== (this.items || '[]')) msg.items = state.items
+    if (state.wonder !== this.wonder) msg.wonder = state.wonder && { ...state.wonder, id: alive.has(state.wonder.id) ? state.wonder.id : 0 }
+    this.wonder = state.wonder
+    const onSight = state.items.filter((i) => seesTile(state, this.me, Math.round(i.x), Math.round(i.y)))
+    const items = JSON.stringify(onSight)
+    if (items !== (this.items || '[]')) msg.items = onSight
     this.items = items
-    const news = state.news.filter((n) => n.id > this.lastNews && (!n.to || n.to.includes(this.me)))
+    const news = state.news.filter((n) => n.id > this.lastNews && (!n.to || n.to.includes(this.me))).map((n) => this.place(state, n))
     if (news.length) this.lastNews = news[news.length - 1].id
+    const depleted = knownCleared(state, this.me).filter((i) => !this.cleared.has(i))
+    for (const i of depleted) this.cleared.add(i)
 
     if (news.length) msg.news = news
     if (add.length) msg.add = add
     if (set.length) msg.set = set
     if (del.length) msg.del = del
-    if (shots.length) msg.shots = shots.map(packShot)
+    if (hid.length) msg.hid = hid
+    if (flying.length) msg.shots = flying.map(packShot)
     if (depleted.length) msg.depleted = depleted
     if (state.over && state.summary) msg.over = { winners: state.winners, truce: state.truce, summary: state.summary }
     return msg
+  }
+
+  private startFog({ fog, map: { size } }: GameState, msg: SnapMsg): void {
+    if (!fog || fog.mode === 'revealed') return
+    this.sight = new Uint8Array(size * size)
+    msg.fog = fog.mode
+    msg.explored = flips(this.sight, fog.explored.map((bits) => (bits >> this.me) & 1))
+  }
+
+  private encodeSight(state: GameState, msg: SnapMsg): void {
+    const { fog, map } = state
+    if (!fog || !this.sight.length || fog.rev === this.rev) return
+    this.rev = fog.rev
+    const now = this.sight.map((_, i) => (seesTile(state, this.me, i % map.size, Math.floor(i / map.size)) ? 1 : 0))
+    const runs = flips(this.sight, now)
+    if (runs.length) msg.sight = runs
+    this.sight = now
+  }
+
+  /** Zpráva o tom, co se stalo v mlze, je bez místa. */
+  private place(state: GameState, n: News): News {
+    if (n.x === undefined || n.y === undefined || seesTile(state, this.me, Math.round(n.x), Math.round(n.y))) return n
+    const { x: _x, y: _y, ...rest } = n
+    return rest
   }
 
   /** Přidá do zprávy pole, jen když je jiné než minule. */
@@ -261,6 +337,7 @@ export class SnapshotDecoder {
       state.shots = []
       state.news = []
       state.offers = []
+      state.fog = null
       Object.assign(state, msg.rules)
     }
     state.tick = msg.tick
@@ -271,6 +348,14 @@ export class SnapshotDecoder {
     if (msg.civs) {
       state.players = msg.civs.map((civ, id) => ({ id, wood: 0, food: 0, gold: 0, stone: 0, out: false, civ, age: 'dark', techs: [] }))
       state.pacts = msg.civs.flatMap((_, b) => Array.from({ length: b }, (_, a): Pact => ({ a, b, state: 'war', until: 0, broke: -1 })))
+    }
+    if (msg.fog) state.fog = blankFog(state, msg.fog)
+    const { fog } = state
+    if (fog && msg.explored) flip(fog.explored, 1 << this.me, msg.explored)
+    if (fog && msg.sight) {
+      flip(fog.seen, 1 << this.me, msg.sight)
+      fog.seen.forEach((bits, i) => (fog.explored[i] |= bits))
+      fog.rev++
     }
     msg.players?.forEach(([wood, food, gold, stone, out, age], id) => {
       Object.assign(state.players[id], { wood, food, gold, stone, out: out === 1, age: AGES[age] })
@@ -290,8 +375,10 @@ export class SnapshotDecoder {
     msg.prices?.forEach((v, i) => (state.prices[GOODS[i]] = v))
 
     // napřed zbořené, na jejich místě už může něco stát
-    if (msg.del) {
-      for (const id of msg.del) {
+    if (msg.del || msg.hid) {
+      // kdo padl, má na posledním objektu nulové zdraví, podle toho rozhraní pozná smrt od zmizení
+      for (const id of msg.del ?? []) this.byId.get(id)!.hp = 0
+      for (const id of [...(msg.del ?? []), ...(msg.hid ?? [])]) {
         this.block(state, id, false)
         this.byId.delete(id)
       }
@@ -311,7 +398,9 @@ export class SnapshotDecoder {
         if ((mask as number) & (1 << i)) f.set(e, values[k++] as never)
       })
     }
-    for (const [id] of msg.add ?? []) this.block(state, id, true)
+    // vzpomínka i vytěžený zdroj se můžou krýt s tím, co na místě stojí teď
+    const freed = msg.del || msg.hid || msg.depleted
+    for (const id of freed ? this.byId.keys() : (msg.add ?? []).map(([id]) => id)) this.block(state, id, true)
     if (msg.shots) state.shots.push(...msg.shots.map(unpackShot))
     if (state.shots.length) state.shots = state.shots.filter((s) => s.land > state.tick)
   }

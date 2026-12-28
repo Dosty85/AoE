@@ -10,7 +10,7 @@ import { run } from './helpers'
 
 const start = (size: 48 | 72 | 96, players: number, seed = 5): GameState => {
   const base = defaultSettings()
-  return createMatch({ ...base, mapType: 'islands', size, seed, players: Array.from({ length: players }, () => base.players[0]) })
+  return createMatch({ ...base, fog: 'revealed', mapType: 'islands', size, seed, players: Array.from({ length: players }, () => base.players[0]) })
 }
 
 describe('Ostrovy', () => {

@@ -45,7 +45,8 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 - **`spots.ts`** — místa k stání po půl dlaždici. Kdo těží, staví nebo bojuje, zabere si vlastní.
 - **`economy.ts`**, **`build.ts`**, **`combat.ts`** — těžba a výcvik, stavba a opravy, boj a střely.
 - **`diplomacy.ts`** — vztahy po dvojicích. Kdo smí na koho, rozhoduje všude jen `hostile(state, a, b)`, nikdy porovnání
-  majitelů. Pomoc a opravy řídí `allied`. Pro mlhu války je tu připravené `sharesSight`.
+  majitelů. Pomoc a opravy řídí `allied`. Čí oči hráč používá, říká `sharesSight`.
+- **`sight.ts`** — mlha války, viz níže.
 - **`victory.ts`** — kdo vypadl, kdo vyhrál (`winners`), smír. **`score.ts`** — počítadla, vzorec skóre a souhrn po zápase.
 - **`botDiplomacy.ts`** — jak počítač odpovídá na nabídky spojenectví.
 - **`mapgen.ts`** + **`rng.ts`** — mapa ze seedu. Běží na serveru i v prohlížeči, proto jen základní aritmetika a `sqrt`.
@@ -54,7 +55,17 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 `task` je trvalý úkol jednotky, `target` boj, který ho jen přeruší. Nečinná jednotka má `task` i `act` rovné `idle`.
 
 Pořadí v `step`: diplomacie → pohyb a rozestupy → těžba → stavba → výcvik → boj a střely → útok za pochodu → `removeDead` →
-činnost pro animace → skóre → `checkVictory`.
+činnost pro animace → skóre → `checkVictory` → výhled.
+
+### Mlha války (`sight.ts`)
+`state.fog` drží na dlaždici bity hráčů: kdo ji vidí (`seen`) a kdo ji zná (`explored`). Výhled se přepočítá každý pátý krok,
+změna spojenectví, prohra a konec zápasu platí hned. `fog: null` znamená, že každý vidí všechno, tak začínají testy bez nastavení zápasu.
+
+- Dotazy: `canSee(state, hráč, entita)`, `seesTile`, `isExplored`, `knownTo` (vše, o čem hráč ví), `knownById`, `knownCleared`,
+  `exploredPercent`. Majitel -1 (příroda) vidí všechno.
+- Cizí budova, která zmizí z dohledu, zůstane v `memory` tak, jak vypadala, dokud hráč její místo zase neuvidí. Jednotky ani
+  zvířata se nepamatují. Paměť je ve stavu hry, takže přežije výpadek hráče a stejnou má hra bez serveru.
+- Počítačoví hráči zatím vidí všechno, určuje to třetí parametr `startFog` v `setup.ts`.
 
 ## Multiplayer model
 **Autoritativní server s pevným tickem** (ne deterministický lockstep — vyhýbáme se peklu determinismu floatů).
@@ -75,7 +86,12 @@ server odpoví `version` a hráč obnoví stránku. Otisky vkládá build (`tool
 - **`snap`** nese 20× za sekundu změny od minulé zprávy (`shared/src/snapshot.ts`). Server má pro každého klienta `SnapshotEncoder`,
   klient `SnapshotDecoder`. Po návratu hráče začíná nový. První zpráva má `full` a nese všechno. Entita se posílá jako id, maska polí a jen změněné
   hodnoty. Frontu, shromaždiště, úkol a zásoby dostane jen majitel, skóre majitel a spojenci,
-  nabídku spojenectví jen ti dva. Čísla všech hráčů přijdou až s koncem zápasu (`over.summary`). 200 jednotek, z nichž 50 jde, je asi 0,13 Mb/s.
+  nabídku spojenectví jen ti dva. Posílá se jen to, co vrátí `knownTo`: co je v mlze, k hráči vůbec nedorazí. Totéž platí pro
+  věci na zemi, vytěžené zdroje, místa ve zprávách a střely (`shotView.ts` nechá jen viditelný kus letu a zamlčí střelce).
+  `del` jsou padlí, `hid` ti, kdo jen zmizeli z dohledu nebo se schovali. Podle toho klient pozná, kde má nechat mrtvolu. Čísla všech hráčů přijdou až s koncem zápasu (`over.summary`). 200 jednotek, z nichž 50 jde, je asi 0,13 Mb/s.
+
+Co mlha neskryje: seed mapy klient mít musí, takže upravený klient zná terén a výchozí suroviny. Z čísel id jde odhadnout, kolik věcí
+už ve hře vzniklo.
 
 ### Rozhovor
 `chat` nese kanál `all`, `allies` nebo `foes`. Příjemce určuje server podle vztahů ve chvíli, kdy zprávu dostane, a pamatuje
@@ -91,8 +107,8 @@ si je i pro historii po návratu. Ztlumení hráče je jen v prohlížeči.
 
 ### Driver abstrakce (`client/src/game/driver.ts`)
 `SimDriver { state, me, command(c), tick(dt) }`:
-- **`LocalDriver`** — single‑player: drží stav, `command` aplikuje lokálně, `tick` volá `step`; obsahuje
-  jednoduché AI (nepřátelští vojáci míří na můj Town Center).
+- **`LocalDriver`** — single‑player: celou hru drží ve `world` a `state` pro rozhraní z ní skládá stejným
+  `SnapshotEncoder` a `SnapshotDecoder` jako server, takže i tady jde vidět jen to, co hráč zná.
 - **`NetDriver`** — `command` pošle na server, `tick` nic nedělá (stav řídí snapshoty).
 
 `GameView` je na driveru nezávislý — stejný render/vstup pro obě varianty.
@@ -103,7 +119,7 @@ Jeden Node proces:
   na stejném portu. `PORT`/`STATIC_DIR` z env.
 - **`gateway.ts`** — kdo je připojený, seznam místností, limity a rozdělení zpráv.
 - **`room.ts`** — jedna místnost: hráči, rozhovor, výpadky a návraty, začátek a konec zápasu.
-- **`match.ts`** — jeden zápas: fronta příkazů, krok simulace, vytěžené dlaždice. O spojeních nic neví.
+- **`match.ts`** — jeden zápas: fronta příkazů, krok simulace. O spojeních nic neví.
 - **`static.ts`** — soubory z `dist/`. Co má otisk v adrese (`/assets/*`, `?v=`), smí prohlížeč držet napořád, zbytek
   ověří podle ETag. Texty posílá zabalené (br, gzip).
 
@@ -113,15 +129,16 @@ shared/src/
   constants.ts        # rozměry, dosahy, společné konstanty (viz docs/GAMEPLAY.md)
   types.ts            # GameMap, MapTile, ResourceKind
   protocol.ts         # síťové zprávy
-  snapshot.ts         # změnové snapshoty
+  snapshot.ts         # změnové snapshoty, filtr podle mlhy
+  shotView.ts         # střela očima hráče
   data/{units,buildings,maps,defs}.ts
-  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,step,water,transport,herds,wildlife,hunt}.ts
+  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,step,water,transport,herds,wildlife,hunt,sight}.ts
   match.ts, lobby.ts, civs.ts   # nastavení zápasu, pravidla místnosti, národy
 client/
   index.html
   src/{main,app,player}.ts    # start, střídání obrazovek, zapamatované jméno a klíč
   src/net/connection.ts       # WebSocket s automatickým návratem
-  src/render/{iso,sprites,sheets,looks,smoke,ground,groundMap,scatter,motion,scene,camera,orderMarks}.ts
+  src/render/{iso,sprites,sheets,looks,smoke,ground,groundMap,fog,fogLevels,scatter,motion,scene,camera,orderMarks}.ts
   src/settings.ts             # nastavení hráče v localStorage, subscribe pro změny
   src/input/{picking,orders,placement,selection,groups,hotkeys,commandCard}.ts   # rozhodování o vstupu, bez PixiJS a testované
   src/game/{view,driver,session}.ts   # view jen skládá vrstvy a řídí smyčku
