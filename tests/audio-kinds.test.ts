@@ -9,10 +9,11 @@ import { emptyGame } from './helpers'
 
 describe('jak který druh zní', () => {
   it('hlas jednotky plyne z jejích tříd, žerty mají vlastní', () => {
-    const voices = Object.fromEntries((['villager', 'soldier', 'archer', 'knight', 'camelRider', 'batteringRam', 'handCannoneer', 'monk', 'cavalryArcher', 'salina', 'brnoDragon', 'golem'] as const).map((k) => [k, voiceOf(k)]))
+    const voices = Object.fromEntries((['villager', 'soldier', 'archer', 'knight', 'camelRider', 'batteringRam', 'handCannoneer', 'monk', 'cavalryArcher', 'salina', 'brnoDragon', 'golem', 'fishingShip', 'wolf'] as const).map((k) => [k, voiceOf(k)]))
     expect(voices).toEqual({
       villager: 'villager', soldier: 'soldier', archer: 'archer', knight: 'horse', camelRider: 'camel', batteringRam: 'siege',
       handCannoneer: 'gun', monk: 'monk', cavalryArcher: 'horse', salina: 'tram', brnoDragon: 'dragon', golem: 'golem',
+      fishingShip: 'ship', wolf: 'beast',
     })
   })
 
@@ -32,6 +33,9 @@ describe('jak který druh zní', () => {
     expect(blowSound('batteringRam', 'gate', 0)).toBe('ram_gate')
     expect(blowSound('batteringRam', 'castle', 0)).toBe('ram_stone')
     expect(blowSound('salina', 'soldier', 0)).toBe('tram_hit')
+    expect(blowSound('fireShip', 'galley', 0)).toBe('fire')
+    expect(blowSound('soldier', 'boar', 0)).toBe('sword_flesh')
+    expect(launchSound('ball', 'cannonGalleon')).toBe('cannon')
   })
 
   it('střely mají vlastní výstřel i dopad', () => {

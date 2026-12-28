@@ -190,6 +190,10 @@ export class App {
       over: () => this.showResult(),
       out: () => this.showOut(),
       leave: () => this.quit(),
+      civs: (closed) => {
+        const { civ, color } = driver.settings.players[driver.me]
+        openOverview(this.ui, { civ, color }).addEventListener('close', closed)
+      },
       news: (text) => chat.add({ from: null, text }),
     }))
     game.start().then(

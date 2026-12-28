@@ -1,6 +1,7 @@
 import { DROP_RANGE } from '@shared/constants'
 import type { Age } from '@shared/data/ages'
 import { TECHS, TechId } from '@shared/data/techs'
+import { UNITS } from '@shared/data/units'
 import { allied } from '@shared/sim/diplomacy'
 import { EntityKind, GameState, Shot, isDropoff, isGate, isUnit } from '@shared/sim/state'
 import { ResourceKind, tileAt } from '@shared/types'
@@ -84,6 +85,9 @@ export function capture(s: GameState): Moment {
   }
 }
 
+/** Náklad nosí vesničan a rybářská loď. */
+const gathers = (k: EntityKind): boolean => isUnit(k) && (UNITS[k].worker || !!UNITS[k].fisher)
+
 const gapTo = (e: Seen, x: number, y: number): number =>
   Math.hypot(Math.max(0, Math.abs(x - e.x) - e.radius), Math.max(0, Math.abs(y - e.y) - e.radius))
 
@@ -109,11 +113,14 @@ function arrivals(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
     if (!old) {
       if (!mine || prev.inside.has(e.id)) continue // vyšel z úkrytu
       if (e.site) say(out, 'place', e)
-      else if (isUnit(e.kind)) say(out, TRAINED[voiceOf(e.kind)], e)
+      else if (isUnit(e.kind)) {
+        const voice = voiceOf(e.kind)
+        if (voice !== 'beast') say(out, TRAINED[voice], e) // nalezená ovce se necvičila
+      }
       continue
     }
     if (old.site && !e.site && mine) say(out, 'built', e)
-    if (old.owner !== e.owner) say(out, old.owner === me ? 'converted_lost' : 'converted', e)
+    if (old.owner !== e.owner && !(isUnit(e.kind) && voiceOf(e.kind) === 'beast')) say(out, old.owner === me ? 'converted_lost' : 'converted', e)
     if (e.chant) say(out, 'chant_convert', e)
     if (mine && next.open.has(e.id) !== prev.open.has(e.id)) say(out, next.open.has(e.id) ? 'gate_open' : 'gate_close', e)
     if (e.hp > old.hp && e.maxHp === old.maxHp && isUnit(e.kind)) {
@@ -144,8 +151,11 @@ function shooting(prev: Moment, next: Moment, out: SoundEvent[]): void {
 function departures(prev: Moment, next: Moment, me: number, out: SoundEvent[]): void {
   for (const e of prev.ents.values()) {
     if (next.ents.has(e.id) || next.inside.has(e.id)) continue // schovaný neumřel
-    if (e.owner !== me && e.hp >= e.maxHp) continue // zdravý cizí jen zmizel z dohledu
-    say(out, isUnit(e.kind) ? FALLEN[voiceOf(e.kind)] : collapseSound(e.kind), e)
+    const burst = isUnit(e.kind) && UNITS[e.kind].attack?.selfDestruct && e.act === 'fight' // zápalná loď se trefila
+    if (!burst && e.owner !== me && e.hp >= e.maxHp) continue // zdravý cizí jen zmizel z dohledu
+    if (burst) say(out, 'cannon_hit', e)
+    const voice = isUnit(e.kind) ? voiceOf(e.kind) : null
+    if (voice !== 'beast') say(out, voice ? FALLEN[voice] : collapseSound(e.kind), e)
   }
 }
 
@@ -154,7 +164,7 @@ function economy(prev: Moment, next: Moment, me: number, out: SoundEvent[]): voi
   if (gained.length) {
     const mine = [...next.ents.values()].filter((e) => e.owner === me)
     const drops = mine.filter((e) => !e.site && gained.some((k) => isDropoff(e.kind, k)))
-    const carrier = mine.find((v) => v.kind === 'villager' && drops.some((d) => gapTo(d, v.x, v.y) <= DROP_RANGE))
+    const carrier = mine.find((v) => gathers(v.kind) && drops.some((d) => gapTo(d, v.x, v.y) <= DROP_RANGE))
     if (carrier) say(out, 'deliver', carrier)
   }
   prev.trees.forEach((tree, i) => {

@@ -1,6 +1,6 @@
 import { hostile } from '@shared/sim/diplomacy'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
-import { UNITS } from '@shared/data/units'
+import { UNITS, UnitKind } from '@shared/data/units'
 import { tileAt } from '@shared/types'
 import type { Manifest } from '../render/frames'
 import { atlasFor } from '../render/looks'
@@ -68,7 +68,7 @@ export class Rhythm {
     if (!time || !passed(time, HIT[e.act])) return null
     if (e.act !== 'fight') return this.work(s, e)
     // výstřel ohlásí střela sama
-    if (UNITS[e.kind as keyof typeof UNITS].attack?.shot) return null
+    if (UNITS[e.kind as UnitKind].attack?.shot) return null
     return blowSound(e.kind, this.victim(s, e)?.kind ?? null, b.blows++)
   }
 
@@ -96,7 +96,7 @@ export class Rhythm {
   /** Koho jednotka bije. Cíl po síti nechodí, vezme se nejbližší cizí. */
   private victim(s: GameState, e: Entity): Entity | null {
     const known = e.target === null ? undefined : s.entities.find((o) => o.id === e.target)
-    return known ?? this.nearest(s, e, (o) => o.owner >= 0 && hostile(s, e.owner, o.owner))
+    return known ?? this.nearest(s, e, (o) => o.hp > 0 && hostile(s, e.owner, o.owner))
   }
 
   private nearest(s: GameState, e: Entity, fits: (o: Entity) => boolean): Entity | null {

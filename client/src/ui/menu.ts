@@ -7,6 +7,7 @@ export interface MenuCallbacks {
   pause(): void
   resign(): void
   leave(): void
+  civs(): void
 }
 
 function button(label: string, onclick: () => void, className = 'plate'): HTMLButtonElement {
@@ -46,6 +47,10 @@ export class Menu {
       )
     }
     items.push(
+      button('Přehled národů (F2)', () => {
+        this.close()
+        this.cb.civs()
+      }),
       button('Nastavení', () => this.showSettings()),
       button('Vzdát se', () => this.confirm('Opravdu se vzdát? Zápas tím prohraješ.', 'Vzdát se', () => this.cb.resign()), 'plate danger'),
       button('Odejít ze hry', () => this.confirm('Opravdu odejít? Zápas se už nedá vrátit.', 'Odejít', () => this.cb.leave()), 'plate danger'),

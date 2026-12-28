@@ -8,6 +8,7 @@ import { isMonk, monkTarget } from '@shared/sim/monk'
 import { Entity, GameState, footprintDist, isUnit, isWorker } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 import { hasRoom, isShelter } from './hiding'
+import { natureOrder } from './natureOrders'
 import { isFighter } from './selection'
 
 export interface Tile {
@@ -47,6 +48,8 @@ export function resolveOrder(state: GameState, selection: Entity[], hover: Hover
   const units = selection.filter((e) => isUnit(e.kind))
   if (!units.length) return rallyOrder(state, selection, hover)
   if (hide) return resolveHide(state, selection, hover)
+  const special = natureOrder(state.map, units, hover)
+  if (special) return special
   if (hover.enemy) return foeOrder(state, units, hover.enemy)
 
   const own = hover.own && !units.includes(hover.own) ? hover.own : null

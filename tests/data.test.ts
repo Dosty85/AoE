@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BUILDINGS, BUILDING_KINDS } from '@shared/data/buildings'
 import { CIV_DEFS } from '@shared/data/civs'
 import { Effect, GROUPS, baseOf, lineFrom, targetsOf } from '@shared/data/effects'
-import { TECHS, TECH_IDS } from '@shared/data/techs'
+import { TECHS, TECH_IDS, raisesOf } from '@shared/data/techs'
 import { UNITS, UNIT_KINDS } from '@shared/data/units'
 import { AGES, AGE_NEEDS } from '@shared/data/ages'
 import { CIVS } from '@shared/civs'
@@ -41,7 +41,7 @@ describe('I-01: tabulky', () => {
       const t = TECHS[id]
       expect(BUILDING_KINDS, id).toContain(t.building)
       expect(unknown(t.requires ? [t.requires] : [], TECH_IDS), id).toEqual([])
-      expect(unknown(t.replaces, kinds), id).toEqual([])
+      expect(unknown(raisesOf(t).flat(), kinds), id).toEqual([])
       expect(unknown(t.slows?.around, BUILDING_KINDS), id).toEqual([])
     }
     for (const [from, e] of effects) {
@@ -68,8 +68,8 @@ describe('I-01: tabulky', () => {
   it('každá technologie něco dělá', () => {
     const used = [...UNIT_KINDS.map((k) => UNITS[k].requiresTech), ...BUILDING_KINDS.map((k) => BUILDINGS[k].requiresTech)]
     const idle = TECH_IDS.filter((id) => {
-      const { effects: e, replaces, advances, slows } = TECHS[id]
-      return !e?.length && !replaces && !advances && !slows && !used.includes(id)
+      const { effects: e, replaces, raises, advances, slows } = TECHS[id]
+      return !e?.length && !replaces && !raises && !advances && !slows && !used.includes(id)
     })
     expect(idle).toEqual([])
   })

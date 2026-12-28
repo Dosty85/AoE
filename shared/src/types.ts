@@ -18,6 +18,8 @@ export interface MapTile {
   gate?: number
   /** Leží tu pole. Chodit po něm jde, stavět ne. */
   farm?: boolean
+  /** Stojí tu budova. Rozhoduje na vodě, ta je pro pěší neprůchodná vždy. */
+  built?: boolean
 }
 
 /** Místo pro základnu. `turn` = o kolik čtvrtotáček je natočená, ať mají všichni totéž okolí. */

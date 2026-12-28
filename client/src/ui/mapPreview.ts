@@ -16,7 +16,7 @@ const EDGE = 8 // hrana desky pod mapou v px
 const BASE_RADIUS = 7
 
 function tileColor(t: MapTile, biome: Biome): string {
-  if (t.resource) return RESOURCE[t.resource] ?? '#444'
+  if (t.resource && t.terrain !== 'water') return RESOURCE[t.resource] ?? '#444'
   if (t.terrain === 'grass' || t.terrain === 'grass_dark') return GRASS[biome][t.terrain === 'grass' ? 0 : 1]
   return TERRAIN[t.terrain] ?? '#444'
 }

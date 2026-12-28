@@ -120,6 +120,23 @@ describe('zvuky z rozdílu dvou stavů', () => {
     expect(names(s, () => hurt.hp++)).toEqual(['chant_heal'])
   })
 
+  it('zvířata se necvičí, nepřetahují ani nenaříkají', () => {
+    const s = emptyGame()
+    let sheep!: Entity
+    expect(names(s, () => (sheep = spawn(s, 0, 'sheep', 5, 5)))).toEqual([])
+    expect(names(s, () => (sheep.owner = 1))).toEqual([])
+    sheep.hp = 0
+    expect(names(s, () => kill(s, sheep))).toEqual([])
+  })
+
+  it('zápalná loď vybuchne, i když byla celá, jiná loď se jen potopí', () => {
+    const s = emptyGame()
+    const raft = Object.assign(spawn(s, 1, 'demolitionRaft', 5, 5), { act: 'fight' })
+    expect(names(s, () => kill(s, raft))).toEqual(['cannon_hit', 'ship_sink'])
+    const boat = spawn(s, 0, 'fishingShip', 5, 5)
+    expect(names(s, () => kill(s, boat))).toEqual(['ship_sink'])
+  })
+
   it('brána vrzne, když se k ní přiblíží vlastní, a zavře se za ním', () => {
     const s = emptyGame()
     spawn(s, 0, 'gate', 8, 8)

@@ -2,13 +2,13 @@ import { BUILDINGS, BuildingDef } from '@shared/data/buildings'
 import type { Age } from '@shared/data/ages'
 import type { ClassTag, ShotKind } from '@shared/data/defs'
 import { UNITS, UnitDef } from '@shared/data/units'
-import { EntityKind, defOf, isUnit } from '@shared/sim/state'
+import { EntityKind, defOf, isAnimal, isUnit } from '@shared/sim/state'
 import type { SoundName } from './bank'
 
 // Z tabulek jednotek a budov odvodí, jak druh zní. Nová jednotka se ozve sama podle svých tříd,
 // jmenovitě je tu jen to, co z tříd nepoznáš.
 
-export type Voice = 'villager' | 'soldier' | 'archer' | 'horse' | 'camel' | 'siege' | 'gun' | 'monk' | 'ship' | 'tram' | 'dragon' | 'golem'
+export type Voice = 'villager' | 'soldier' | 'archer' | 'horse' | 'camel' | 'siege' | 'gun' | 'monk' | 'ship' | 'tram' | 'dragon' | 'golem' | 'beast'
 /** Do čeho rána dopadla. */
 export type Matter = 'flesh' | 'armour' | 'wood' | 'stone'
 
@@ -39,7 +39,7 @@ function baseOf(kind: string): string {
 const voices = new Map<EntityKind, Voice>()
 export function voiceOf(kind: EntityKind): Voice {
   let v = voices.get(kind)
-  if (!v) voices.set(kind, (v = ODD[baseOf(kind)] ?? BY_CLASS.find(([c]) => has(kind, c))?.[1] ?? 'soldier'))
+  if (!v) voices.set(kind, (v = isAnimal(kind) ? 'beast' : ODD[baseOf(kind)] ?? BY_CLASS.find(([c]) => has(kind, c))?.[1] ?? 'soldier'))
   return v
 }
 
@@ -67,6 +67,7 @@ export const SELECT: Record<Voice, SoundName> = {
   tram: 'tram_bell',
   dragon: 'dragon_growl',
   golem: 'golem_step',
+  beast: 'click',
 }
 
 /** Čím se potvrdí přesun. Útok zní u všech stejně, jen mnich zpívá. */
@@ -83,9 +84,10 @@ export const MOVE: Record<Voice, SoundName> = {
   tram: 'order_roll',
   dragon: 'order_move',
   golem: 'order_move',
+  beast: 'order_move',
 }
 
-export const TRAINED: Record<Voice, SoundName> = {
+export const TRAINED: Record<Exclude<Voice, 'beast'>, SoundName> = {
   villager: 'trained_villager',
   soldier: 'trained_soldier',
   archer: 'trained_archer',
@@ -100,7 +102,8 @@ export const TRAINED: Record<Voice, SoundName> = {
   golem: 'golem_wake',
 }
 
-export const FALLEN: Record<Voice, SoundName> = {
+/** Zvíře padne potichu, ozvala se už rána. */
+export const FALLEN: Record<Exclude<Voice, 'beast'>, SoundName> = {
   villager: 'death',
   soldier: 'death',
   archer: 'death',
@@ -145,7 +148,9 @@ export function blowSound(by: EntityKind, into: EntityKind | null, turn: number)
     case 'golem':
       return 'golem_hit'
     case 'ship':
-      return 'fire'
+      return has(by, 'fireShip') ? 'fire' : 'hit_wood'
+    case 'beast':
+      return 'punch'
     case 'siege':
       if (into && !isUnit(into) && BUILDINGS[into].gate) return 'ram_gate'
       return matter === 'stone' ? 'ram_stone' : 'ram_wood'

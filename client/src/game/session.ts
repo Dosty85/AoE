@@ -8,6 +8,7 @@ export interface SessionEvents {
   over(): void
   out(): void // já už prohrál, ostatní hrají dál
   leave(): void
+  civs(closed: () => void): void // otevře přehled národů
   news(text: string): void // zpráva hry do rozhovoru
 }
 

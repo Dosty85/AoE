@@ -80,6 +80,7 @@ export class Overlays {
     this.hp.clear()
     const { healthBars } = settings.get()
     for (const e of state.entities) {
+      if (e.hp <= 0) continue // zabité zvíře
       if (!showsHealth(healthBars, e.hp < e.maxHp, selected.has(e.id))) continue
       const w = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
       const bw = isUnit(e.kind) ? 30 : 60 + e.radius * 60
