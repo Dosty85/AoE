@@ -1,5 +1,6 @@
 import { SIM_HZ } from '../../constants'
-import { Entity, Vec, defOf, footprintDist, isWorker } from '../state'
+import { Entity, Vec, footprintDist, isWorker } from '../state'
+import { defFor } from '../stats'
 import { pickSource } from './economy'
 import { forecast } from './forecast'
 import { RESOURCES } from './roles'
@@ -20,9 +21,9 @@ export function protectWorkers(v: View, foes: Entity[]): void {
   const near = raiders.filter((f) => scared.some((w) => dist(w, f) < TOGETHER))
   const at = middle(near)
   const crowd = v.workers.filter((w) => near.some((f) => dist(w, f) < TOGETHER))
-  const guns = v.built.filter((b) => footprintDist(b, at.x, at.y) <= (defOf(b.kind).attack?.range ?? -1))
+  const guns = v.built.filter((b) => footprintDist(b, at.x, at.y) <= (defFor(state, b).attack?.range ?? -1))
   const help = v.army.filter((e) => dist(e, at) < TOGETHER)
-  if (forecast([...crowd, ...help, ...guns], near) > EASY_WIN) {
+  if (forecast(state, [...crowd, ...help, ...guns], near) > EASY_WIN) {
     for (const f of near) {
       const ids = crowd.filter((w) => w.target === null && closest(near, w) === f).map((w) => w.id)
       if (ids.length) v.send({ type: 'attack', ids, targetId: f.id })

@@ -1,15 +1,18 @@
 import { MAX_POP } from '../../constants'
 import { BUILDINGS, BuildingKind } from '../../data/buildings'
 import { Cost } from '../../data/defs'
-import { UNITS, UnitKind } from '../../data/units'
+import { UNITS } from '../../data/units'
 import { ResourceKind, tileAt } from '../../types'
-import { buildBlock, trainBlock } from '../availability'
-import { damageTo } from '../combat'
-import { Entity, Vec, defOf, footprintDist, isDropoff, isUnit, popCap, popUsed } from '../state'
+import { Entity, Vec, footprintDist, isDropoff, popCap, popUsed } from '../state'
+import { buildingDef, defFor } from '../stats'
+import { choice, fighterOf, nowDef } from './choice'
+import { field } from './farming'
 import { FAR, findSite, homeField, unsafe } from './ground'
-import { CENTERS, FIGHTERS, HOUSES, RESOURCES, WORKERS, campsFor, isCenter, isFighter, total } from './roles'
-import { haul, reachOf, share, yieldAt } from './sources'
+import { advance, improve } from './progress'
+import { CENTERS, FIGHTERS, HOUSES, RAMS, RESOURCES, WORKERS, campsFor, isCenter, total } from './roles'
+import { haul, reachOf, share, sources, yieldAt } from './sources'
 import { View, dist, once, workerCount } from './view'
+import { Wish, allowed, raise } from './wish'
 
 const BASE_REACH = 14 // jak daleko od středu základny smí stát domy a kasárna
 const WORKER_PART = 0.4 // jaká část surovin smí padnout na vesničany
@@ -17,101 +20,57 @@ const FEW = 10 // tolik jich chce vždycky
 const PAYBACK = 150 // s, za jak dlouho se musí nový sklad vrátit
 const NEAR = 4 // blíž než tolik dlaždic ke skladu se další nestaví
 const RICH = 3 // poloměr, ve kterém se sčítá bohatství ložiska
-
-/** Budova, kterou chce, a kde ji postaví. Místo se hledá, až když na ni má. */
-export interface Wish {
-  kind: BuildingKind
-  crew: number
-  site: () => Vec | null
-}
+const TROOP = 8 // s tolika vojáky už má smysl kovárna a obléhací dílna
 
 /** Kolik vesničanů má smysl mít. Když je surovin málo, většina jich musí zbýt na vojsko. */
 export const workerGoal = (v: View): number => once(v, 'goal', () => computeGoal(v))
 
 function computeGoal(v: View): number {
-  const { cost } = UNITS[WORKERS[0]]
+  const { cost } = nowDef(v, WORKERS[0])
   const limits = RESOURCES.filter((r) => cost[r]).map((r) => {
-    const spent = [...v.workers, ...v.army].reduce((n, e) => n + (defOf(e.kind).cost[r] ?? 0), 0)
+    const spent = [...v.workers, ...v.army].reduce((n, e) => n + (defFor(v.state, e).cost[r] ?? 0), 0)
     return ((share(v, r) + spent) * WORKER_PART) / cost[r]!
   })
   return Math.min(v.profile.workers, Math.max(FEW, Math.floor(Math.min(...limits))))
 }
 
-/** Dá se budova postavit hned, jak na ni budou suroviny? */
-const allowed = (v: View, kind: BuildingKind): boolean => {
-  const block = buildBlock(v.state, v.me, kind)
-  return !block || block.why === 'resources'
-}
+const near = (v: View, kind: BuildingKind) => (): Vec | null => findSite(v, kind, v.home, BASE_REACH)
+
+const SCHOOLS: ReadonlySet<string> = new Set(FIGHTERS.map((k) => UNITS[k].trainedAt))
+const trains = (b: Entity): boolean => SCHOOLS.has(b.kind)
 
 const count = (v: View, test: (e: Entity) => boolean): number => v.built.filter(test).length + v.sites.filter(test).length
-
-/** Nejlepší bojovník do téhle chvíle: výdrž a síla proti tomu, co má nepřítel, za jeho cenu. */
-export function bestFighter(v: View, from: readonly UnitKind[]): UnitKind | null {
-  const foes = v.foes.filter((f) => isFighter(f.kind))
-  let best: UnitKind | null = null
-  let top = 0
-  for (const kind of from) {
-    const { attack, hp, cost } = UNITS[kind]
-    if (!attack) continue
-    // bez známého nepřítele se poměřuje sám se sebou
-    const against = foes.length ? foes : [{ kind } as Entity]
-    let dealt = 0
-    let taken = 0
-    for (const f of against) {
-      const back = defOf(f.kind).attack!
-      dealt += damageTo(f, attack) / attack.reload
-      taken += damageTo({ kind } as Entity, back) / back.reload
-    }
-    const score = Math.sqrt((hp * dealt) / taken) / total(cost)
-    if (score > top) {
-      top = score
-      best = kind
-    }
-  }
-  return best
-}
-
-/** Koho umí budova cvičit, i když na to zrovna nejsou suroviny nebo místo. */
-export const trainable = (v: View, b: Entity, kinds: readonly UnitKind[]): UnitKind[] =>
-  kinds.filter((k) => {
-    const block = trainBlock(v.state, b, k)
-    return !block || block.why === 'resources' || block.why === 'population'
-  })
-
-/** Nejlepší bojovník, kterého umí budova cvičit. Stejné budovy umějí totéž. */
-export const fighterOf = (v: View, b: Entity): UnitKind | null =>
-  once(v, `fighter ${b.kind}`, () => bestFighter(v, trainable(v, b, FIGHTERS)))
-
-const trains = (b: Entity): boolean => !isUnit(b.kind) && FIGHTERS.some((k) => UNITS[k].trainedAt === b.kind)
 
 /** Od kolika vesničanů se cvičí vojsko. */
 export const armyAt = (v: View): number => Math.min(v.profile.armyAt, workerGoal(v))
 
 /** Kolik jednotek za sekundu teď základna umí vyrobit. */
 function pace(v: View): number {
-  const worker = workerCount(v) < workerGoal(v) ? v.centers.length / UNITS[WORKERS[0]].time : 0
-  return worker + v.built.filter(trains).length / UNITS[FIGHTERS[0]].time
+  const worker = workerCount(v) < workerGoal(v) ? v.centers.length / nowDef(v, WORKERS[0]).time : 0
+  return worker + v.built.filter(trains).length / nowDef(v, choice(v)?.main ?? FIGHTERS[0]).time
 }
 
 function house(v: View): Wish | null {
   const kind = HOUSES.find((k) => allowed(v, k))
   if (!kind) return null
   const cap = popCap(v.state, v.me)
-  const coming = v.sites.reduce((n, s) => n + BUILDINGS[s.kind as BuildingKind].pop, 0)
+  const coming = v.sites.reduce((n, s) => n + buildingDef(v.player, s.kind as BuildingKind).pop, 0)
   const ahead = 1 + Math.ceil(pace(v) * (BUILDINGS[kind].time + 8))
   if (cap + coming >= MAX_POP || cap + coming - popUsed(v.state, v.me) >= ahead) return null
-  return { kind, crew: 1, site: () => findSite(v, kind, v.home, BASE_REACH) }
+  return raise(v, kind, 1, near(v, kind))
 }
 
 /** Sklad u ložiska, když se jím nošení zkrátí tak, že se brzy zaplatí. */
 function camp(v: View, kind: ResourceKind): Wish | null {
-  const crew = Math.max(3, v.workers.filter((w) => w.gather?.kind === kind).length)
+  const now = v.workers.filter((w) => w.gather?.kind === kind).length
+  if (!sources(v, kind).length || (kind === 'stone' && !now)) return null // kámen je potřeba jen občas
+  const crew = Math.max(3, now)
   const building = campsFor(kind).find((k) => allowed(v, k))
   if (!building || v.sites.some((s) => BUILDINGS[s.kind as BuildingKind].drops.includes(kind))) return null
-  const now = haul(v, kind, crew * 100)
-  if (now <= NEAR) return null
-  if (crew * (yieldAt(1) - yieldAt(now)) * PAYBACK < total(BUILDINGS[building].cost)) return null
-  return { kind: building, crew: 2, site: () => campSite(v, building, kind, now) }
+  const far = haul(v, kind, crew * 100)
+  if (far <= NEAR) return null
+  if (crew * (yieldAt(v, kind, 1) - yieldAt(v, kind, far)) * PAYBACK < total(buildingDef(v.player, building).cost)) return null
+  return raise(v, building, 2, () => campSite(v, building, kind, far))
 }
 
 /** Nejbohatší ložisko, které je z domova po ruce. */
@@ -147,52 +106,86 @@ function campSite(v: View, building: BuildingKind, kind: ResourceKind, now: numb
   return null
 }
 
-/** Další kasárna, když ta dosavadní nestíhají utratit, co se vytěží. */
+/** Budova pro vybrané vojáky, a další, když ty dosavadní nestíhají utratit, co se vytěží. */
 function producer(v: View): Wish | null {
+  const plan = choice(v)
   const have = count(v, trains)
-  if (have >= v.profile.producers || v.sites.some(trains) || workerCount(v) < armyAt(v)) return null
-  const kinds = FIGHTERS.filter((k) => allowed(v, UNITS[k].trainedAt))
-  const kind = bestFighter(v, kinds)
-  if (!kind) return null
-  const { cost, trainedAt } = UNITS[kind]
+  if (!plan || have >= v.profile.producers || v.sites.some(trains) || workerCount(v) < armyAt(v)) return null
+  const home = (k: typeof plan.main): BuildingKind => UNITS[k].trainedAt
+  const missing = (k: typeof plan.main | null): boolean => !!k && !v.built.some((b) => b.kind === home(k)) && allowed(v, home(k))
+  if (missing(plan.main)) return raise(v, home(plan.main), 3, near(v, home(plan.main)))
+  if (missing(plan.second) && v.army.length >= TROOP) return raise(v, home(plan.second!), 3, near(v, home(plan.second!)))
+  const { cost } = nowDef(v, plan.main)
   const busy = v.built.filter(trains).every((b) => b.queue.length > 0)
   const spare = RESOURCES.every((r) => v.player[r] >= 2 * (cost[r] ?? 0))
-  if (have && !(busy && spare)) return null
-  return { kind: trainedAt, crew: 3, site: () => findSite(v, trainedAt, v.home, BASE_REACH) }
+  return busy && spare && allowed(v, home(plan.main)) ? raise(v, home(plan.main), 3, near(v, home(plan.main))) : null
+}
+
+/** Jedna budova svého druhu, když ještě žádná nestojí. */
+function single(v: View, kind: BuildingKind): Wish | null {
+  if (!allowed(v, kind) || count(v, (b) => b.kind === kind)) return null
+  return raise(v, kind, 3, near(v, kind), { calm: true, late: true })
+}
+
+/** Kovárna k vylepšením, dílna na beranidla, tržiště bez zlata a hrad kvůli zvláštní jednotce. */
+function extras(v: View): (Wish | null)[] {
+  if (v.army.length < TROOP) return []
+  const { profile, player } = v
+  return [
+    profile.upgrades ? single(v, 'blacksmith') : null,
+    profile.rams ? single(v, UNITS[RAMS[0]].trainedAt) : null,
+    profile.kinds > 1 && player.gold < 200 && !sources(v, 'gold').length ? single(v, 'market') : null,
+    profile.castle ? single(v, 'castle') : null,
+  ]
 }
 
 function center(v: View): Wish | null {
   const kind = CENTERS.find((k) => allowed(v, k))
-  const have = count(v, (e) => isCenter(e.kind))
-  if (!kind || have >= v.profile.centers) return null
-  if (!have) return { kind, crew: 8, site: () => findSite(v, kind, v.home, BASE_REACH) }
-  if (workerCount(v) < armyAt(v)) return null
-  return { kind, crew: 4, site: () => campSite(v, kind, 'food', 99) ?? findSite(v, kind, v.home, BASE_REACH) }
+  if (!kind || count(v, (e) => isCenter(e.kind)) >= v.profile.centers || workerCount(v) < armyAt(v)) return null
+  return raise(v, kind, 4, () => campSite(v, kind, 'food', 99) ?? near(v, kind)(), { calm: true, late: true })
 }
 
-/** Co postavit, od nejdůležitějšího. */
-export function wishes(v: View): Wish[] {
-  const lost = !v.centers.length
-  const list = lost ? [center(v)] : [house(v), camp(v, 'food'), camp(v, 'wood'), camp(v, 'gold'), producer(v), center(v)]
-  return list.filter((w): w is Wish => w !== null)
+/** Kam s budovou, bez které nejde do dalšího věku. Sklad patří k surovině. */
+function neededSite(v: View, kind: BuildingKind): Vec | null {
+  const [drop] = BUILDINGS[kind].drops
+  return (drop && campSite(v, kind, drop, 99)) || near(v, kind)()
 }
+
+/** Co zařídit, od nejdůležitějšího. */
+export const wishes = (v: View): Wish[] =>
+  once(v, 'wishes', () => {
+    const list = [
+      house(v),
+      camp(v, 'food'),
+      field(v),
+      camp(v, 'wood'),
+      camp(v, 'gold'),
+      producer(v),
+      ...advance(v, workerGoal(v), (k) => neededSite(v, k)),
+      improve(v),
+      ...extras(v),
+      center(v),
+      camp(v, 'stone'),
+    ]
+    return list.filter((w): w is Wish => w !== null)
+  })
 
 /** Kolik čeho bude potřeba v příštích `horizon` sekundách navíc k zásobám. */
 export function demand(v: View, plan: readonly Wish[], horizon: number): Record<ResourceKind, number> {
   const need: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 }
   const add = (cost: Cost, times: number): void => RESOURCES.forEach((r) => (need[r] += (cost[r] ?? 0) * times))
   const missing = Math.max(0, workerGoal(v) - workerCount(v))
-  const worker = UNITS[WORKERS[0]]
+  const worker = nowDef(v, WORKERS[0])
   add(worker.cost, Math.min(missing, (v.centers.length * horizon) / worker.time))
   if (workerCount(v) >= armyAt(v) * 0.7) {
     for (const b of v.built.filter(trains)) {
       const kind = fighterOf(v, b)
-      if (kind) add(UNITS[kind].cost, horizon / UNITS[kind].time)
+      if (kind) add(nowDef(v, kind).cost, horizon / nowDef(v, kind).time)
     }
   }
-  const home = HOUSES[0] && BUILDINGS[HOUSES[0]]
+  const home = HOUSES[0] && buildingDef(v.player, HOUSES[0])
   if (home) add(home.cost, (pace(v) * horizon) / home.pop)
-  for (const w of plan) add(BUILDINGS[w.kind].cost, 1)
+  for (const w of plan) add(w.cost, 1)
   RESOURCES.forEach((r) => (need[r] = Math.max(0, need[r] - v.player[r])))
   return need
 }

@@ -1,3 +1,4 @@
+import { Age } from '../../data/ages'
 import { Difficulty } from '../../match'
 
 /** Čím se obtížnosti liší. Pravidla i ceny mají všechny stejné, liší se jen rozhodováním. */
@@ -13,6 +14,12 @@ export interface Profile {
   waveGap: number // s mezi vlnami
   wave: { first: number; growth: number; max: number } // počty vojáků
   army: number // víc vojáků necvičí
+  ages: Partial<Record<Age, { workers: number; from: number }>> // s kolika vesničany a od které sekundy jde do dalšího věku
+  kinds: 1 | 2 // z kolika druhů skládá vojsko
+  rethink: number // s, jak často smí změnit druh vojáků
+  upgrades: number // jak ochotně vylepšuje, 0 = vůbec
+  rams: number // kolik beranidel chce s sebou
+  castle: boolean // staví hrad
   all: boolean // do vlny jdou všichni, ne jen potřebný počet
   careful: boolean // útočí, až když mu to vychází, a prohranou vlnu stáhne
 }
@@ -27,9 +34,15 @@ export const PROFILES: Record<Difficulty, Profile> = {
     armyAt: 10,
     armyShare: 0.5,
     firstAttack: 480,
-    waveGap: 75,
+    waveGap: 120,
     wave: { first: 6, growth: 3, max: 15 },
     army: 18,
+    ages: { feudal: { workers: 12, from: 260 }, castle: { workers: 14, from: 590 } },
+    kinds: 1,
+    rethink: 240,
+    upgrades: 0,
+    rams: 0,
+    castle: false,
     all: false,
     careful: false,
   },
@@ -38,13 +51,19 @@ export const PROFILES: Record<Difficulty, Profile> = {
     workers: 26,
     queue: 1,
     centers: 1,
-    producers: 2,
+    producers: 3,
     armyAt: 12,
     armyShare: 0.7,
     firstAttack: 300,
     waveGap: 75,
     wave: { first: 10, growth: 4, max: 30 },
     army: 45,
+    ages: { feudal: { workers: 16, from: 0 }, castle: { workers: 24, from: 0 }, imperial: { workers: 26, from: 780 } },
+    kinds: 2,
+    rethink: 60,
+    upgrades: 0.6,
+    rams: 2,
+    castle: false,
     all: true,
     careful: false,
   },
@@ -53,13 +72,19 @@ export const PROFILES: Record<Difficulty, Profile> = {
     workers: 42,
     queue: 2,
     centers: 2,
-    producers: 5,
+    producers: 6,
     armyAt: 14,
     armyShare: 0.6,
     firstAttack: 240,
     waveGap: 30,
     wave: { first: 14, growth: 3, max: 40 },
     army: 200,
+    ages: { feudal: { workers: 20, from: 0 }, castle: { workers: 30, from: 0 }, imperial: { workers: 38, from: 0 } },
+    kinds: 2,
+    rethink: 20,
+    upgrades: 1,
+    rams: 4,
+    castle: true,
     all: true,
     careful: true,
   },

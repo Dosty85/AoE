@@ -1,12 +1,15 @@
-import { BUILDINGS } from '../../data/buildings'
 import { Cost } from '../../data/defs'
-import { UNITS, UnitKind } from '../../data/units'
-import { Entity, defOf, popCap, popUsed } from '../state'
+import { UnitKind } from '../../data/units'
 import { needsWork } from '../build'
+import { LOT, quote, tradeBlock } from '../market'
+import { Entity, GOODS, popCap, popUsed } from '../state'
+import { defFor } from '../stats'
+import { countLine, fighterOf, nowDef, trainable } from './choice'
 import { unsafe } from './ground'
-import { Wish, armyAt, fighterOf, trainable, workerGoal } from './plan'
-import { FIGHTERS, RESOURCES, WORKERS } from './roles'
-import { View, dist, queued, workerCount } from './view'
+import { armyAt, workerGoal } from './plan'
+import { RAMS, RESOURCES, WORKERS, isFighter } from './roles'
+import { View, queued, workerCount } from './view'
+import { Wish, crew } from './wish'
 
 type Purse = Required<Cost>
 
@@ -17,41 +20,42 @@ const WORN = 0.85 // opravuje se, co má méně zdraví
 const covers = (p: Purse, c: Cost): boolean => RESOURCES.every((r) => !c[r] || p[r] >= c[r])
 const take = (p: Purse, c: Cost): void => RESOURCES.forEach((r) => (p[r] -= c[r] ?? 0))
 
+/** Kolik vojáků má nejsilnější nepřítel. */
+function strongest(v: View): number {
+  const n = new Map<number, number>()
+  for (const f of v.foes) if (isFighter(f.kind)) n.set(f.owner, (n.get(f.owner) ?? 0) + 1)
+  return Math.max(0, ...n.values())
+}
+
 /** Postaví, na co má, a dá cvičit. Na důležitější věc, na kterou ještě nemá, si šetří. */
 export function spend(v: View, plan: readonly Wish[], threatened: boolean): void {
   const { wood, food, gold, stone } = v.player
   const purse: Purse = { wood, food, gold, stone }
-  const fighters = v.army.length + queued(v, (k) => FIGHTERS.includes(k))
+  const fighters = v.army.length + queued(v, isFighter)
   const room = v.profile.army - fighters
   if (threatened) trainFighters(v, purse, room)
-  for (const w of plan) {
-    const { cost } = BUILDINGS[w.kind]
-    if (covers(purse, cost)) {
-      const at = w.site()
-      if (at) {
-        const ids = crew(v, at, w.crew).map((e) => e.id)
-        if (ids.length) v.send({ type: 'build', player: v.me, ids, kind: w.kind, gx: at.x, gy: at.y })
-      } else continue // není kde, nemá smysl šetřit
-    }
-    take(purse, cost)
+  const settle = (list: readonly Wish[]): void => {
+    for (const w of list) if (!covers(purse, w.cost) || w.run()) take(purse, w.cost)
   }
+  const ready = plan.filter((w) => !threatened || !w.calm)
+  settle(ready.filter((w) => !w.late))
   const n = workerCount(v)
   const start = armyAt(v)
-  const enough = Math.max(0, n - start) * v.profile.armyShare
-  if (n >= start && fighters < enough) trainFighters(v, purse, Math.min(1, room))
+  // opatrný soupeř nenechá cizí vojsko přerůst to své
+  const rival = v.profile.careful ? strongest(v) : 0
+  const enough = Math.max(Math.max(0, n - start) * v.profile.armyShare, rival)
+  if (n >= start && fighters < enough) trainFighters(v, purse, Math.min(Math.ceil(enough - fighters), room))
   trainWorkers(v, purse)
-  if (n >= start) trainFighters(v, purse, room)
-}
-
-/** Nejbližší vesničané, kteří nestaví a nebojují. */
-function crew(v: View, at: { x: number; y: number }, n: number): Entity[] {
-  const free = v.workers.filter((w) => w.task !== 'build' && w.target === null)
-  return free.sort((a, b) => dist(a, at) - dist(b, at) || a.id - b.id).slice(0, Math.max(1, Math.min(n, Math.floor(free.length / 3))))
+  if (n >= start) {
+    trainRams(v, purse)
+    trainFighters(v, purse, room)
+  }
+  settle(ready.filter((w) => w.late))
 }
 
 function order(v: View, purse: Purse, b: Entity, kind: UnitKind): boolean {
   if (popUsed(v.state, v.me) >= popCap(v.state, v.me)) return false
-  const { cost } = UNITS[kind]
+  const { cost } = nowDef(v, kind)
   const ok = covers(purse, cost)
   take(purse, cost) // i když na něj nemá, ať to neutratí za něco míň důležitého
   if (ok) v.send({ type: 'train', buildingId: b.id, unit: kind })
@@ -63,6 +67,17 @@ function trainWorkers(v: View, purse: Purse): void {
   for (const b of v.centers) {
     const [kind] = trainable(v, b, WORKERS)
     while (kind && b.queue.length < v.profile.queue && workerCount(v) < goal) if (!order(v, purse, b, kind)) return
+  }
+}
+
+/** Beranidla na zbourání Town Center. Víc druhů se střídá. */
+function trainRams(v: View, purse: Purse): void {
+  const have = RAMS.reduce((n, k) => n + countLine(v, k), 0)
+  if (have >= v.profile.rams) return
+  for (const b of v.built) {
+    if (b.queue.length) continue
+    const [kind] = trainable(v, b, RAMS).sort((a, c) => countLine(v, a) - countLine(v, c))
+    if (kind) return void order(v, purse, b, kind)
   }
 }
 
@@ -88,9 +103,20 @@ export function tendBuildings(v: View): void {
   }
   const worn = v.built.find((b) => needsWork(b) && b.hp < b.maxHp * WORN && !unsafe(v, b))
   if (!worn || v.workers.some((w) => w.site === worn.id)) return
-  const { cost } = defOf(worn.kind)
+  const { cost } = defFor(v.state, worn)
   if (RESOURCES.some((r) => v.player[r] < (cost[r] ?? 0) * 0.3)) return
   const ids = crew(v, worn, REPAIR_CREW).map((w) => w.id)
   if (ids.length) v.send({ type: 'assist', ids, buildingId: worn.id })
 }
 
+const PLENTY = 500 // z tolika kusů se dá prodávat
+const SHORT = 100
+
+/** Na tržišti vymění, čeho má moc, za to, co chybí. */
+export function barter(v: View): void {
+  const { player, state, me } = v
+  const extra = GOODS.filter((g) => player[g] >= PLENTY + LOT).sort((a, b) => player[b] - player[a])[0]
+  if (player.gold < SHORT && extra && !tradeBlock(state, me, extra, false)) return v.send({ type: 'trade', player: me, goods: extra, buy: false })
+  const lacking = GOODS.find((g) => g !== 'stone' && player[g] < SHORT)
+  if (lacking && player.gold >= PLENTY + quote(state, lacking, true) && !tradeBlock(state, me, lacking, true)) v.send({ type: 'trade', player: me, goods: lacking, buy: true })
+}

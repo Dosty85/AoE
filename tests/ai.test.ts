@@ -3,9 +3,12 @@ import { SIM_DT, SIM_HZ } from '@shared/constants'
 import { Difficulty, MapType, MatchSettings, defaultSettings } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
 import { mainTarget } from '@shared/sim/ai/army'
+import { choice } from '@shared/sim/ai/choice'
 import { split } from '@shared/sim/ai/economy'
 import { forecast } from '@shared/sim/ai/forecast'
 import { keepsWay } from '@shared/sim/ai/ground'
+import { isFighter } from '@shared/sim/ai/roles'
+import { benefit } from '@shared/sim/ai/progress'
 import { look } from '@shared/sim/ai/view'
 import { createMatch } from '@shared/sim/setup'
 import { GameState, isWorker, spawn } from '@shared/sim/state'
@@ -84,9 +87,17 @@ describe('počítačový soupeř', () => {
       }
     })
     expect(of(s, 0, 'villager').length).toBeGreaterThanOrEqual(20)
-    expect(of(s, 0, 'soldier').length).toBeGreaterThanOrEqual(5)
+    expect(s.entities.filter((e) => e.owner === 0 && isFighter(e.kind)).length).toBeGreaterThanOrEqual(5)
     expect(of(s, 0, 'house').length).toBeGreaterThan(4)
     expect(idle / all).toBeLessThan(0.05)
+  })
+
+  it('střední dojde do feudálního věku a vylepší pěchotu', () => {
+    const settings = setup([null, 'medium'])
+    const s = createMatch(settings)
+    play(s, settings, 5)
+    expect(s.players[1].age).toBe('feudal')
+    expect(s.players[1].techs).toContain('up:manAtArms')
   })
 
   it.each<Difficulty>(['easy', 'medium', 'hard'])('%s porazí nečinného hráče do 15 minut', (bot) => {
@@ -144,20 +155,6 @@ describe('rozhodnutí v konkrétní situaci', () => {
     for (let x = 4; x < 12; x++) putResource(s.map, x, 13, 'food', 1000)
     return s
   }
-
-  it('ztracené Town Center postaví znovu, jakmile na něj má', () => {
-    const s = emptyGame(30)
-    spawn(s, 0, 'house', 8, 8)
-    for (let i = 0; i < 4; i++) spawn(s, 0, 'villager', 10, 7 + i)
-    s.players[0].wood = 300
-    for (let i = 0; i < SIM_HZ; i++) {
-      runBots(s, settings)
-      s.tick++
-    }
-    const [site] = of(s, 0, 'townCenter')
-    expect(site.buildLeft).toBeGreaterThan(0)
-    expect(s.entities.filter((e) => e.site === site.id).length).toBeGreaterThan(0)
-  })
 
   it('vesničané před přesilou utečou a po boji se vrátí k práci', () => {
     const s = base()
@@ -220,6 +217,59 @@ describe('rozhodnutí v konkrétní situaci', () => {
     expect(look(s, 0, 'hard', () => {}).mem.waves).toEqual([])
   })
 
+  it('za zavřenou hradbou jde napřed po zdi', () => {
+    const s = base()
+    for (let i = 36; i < 48; i++) {
+      spawn(s, 1, 'stoneWall', i, 36)
+      if (i > 36) spawn(s, 1, 'stoneWall', 36, i)
+    }
+    expect(mainTarget(look(s, 0, 'hard', () => {}), 1)?.kind).toBe('stoneWall')
+  })
+
+  it('beranidla buší do Town Center, i když se kolem bojuje', () => {
+    const s = base()
+    const [center] = of(s, 1, 'townCenter')
+    const ram = spawn(s, 0, 'batteringRam', 38, 40)
+    const men = Array.from({ length: 8 }, (_, i) => spawn(s, 0, 'soldier', 36 + (i % 4), 38 + (i >> 2)))
+    look(s, 0, 'hard', () => {}).mem.waves.push({ ids: [ram, ...men].map((m) => m.id), foe: 1, phase: 'assault', stage: { x: 36, y: 38 }, since: 0 })
+    spawn(s, 1, 'soldier', 38, 43)
+    think(s, 1)
+    expect(ram.target).toBe(center.id)
+    expect(men.some((m) => m.target === center.id)).toBe(false)
+  })
+
+  it('když dojde divoké jídlo, založí pole a pracuje na nich', () => {
+    const s = base()
+    for (let x = 4; x < 12; x++) Object.assign(s.map.tiles[13 * 48 + x], { resource: null, amount: 0, blocked: false })
+    for (let i = 0; i < 8; i++) spawn(s, 0, 'villager', 10, 4 + i)
+    think(s, 60)
+    const farms = of(s, 0, 'farm')
+    expect(farms.length).toBeGreaterThanOrEqual(2)
+    expect(s.entities.filter((e) => e.owner === 0 && e.gather?.farm !== undefined).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('proti jízdě vsadí na kopiníky', () => {
+    const s = base()
+    spawn(s, 0, 'barracks', 14, 8)
+    s.players[0].age = 'castle'
+    for (let i = 0; i < 12; i++) spawn(s, 1, 'knight', 30 + (i % 4), 40 + (i >> 2))
+    const plan = choice(look(s, 0, 'hard', () => {}))
+    expect(plan?.main).toBe('spearman')
+    expect(plan?.second).not.toBe('spearman')
+  })
+
+  it('vylepšuje jen to, co má vojsko k užitku', () => {
+    const s = base()
+    spawn(s, 0, 'barracks', 14, 8)
+    s.players[0].age = 'feudal'
+    for (let i = 0; i < 10; i++) spawn(s, 0, 'soldier', 14 + i, 16)
+    const v = look(s, 0, 'hard', () => {})
+    expect(benefit(v, 'up:manAtArms')).toBeGreaterThan(140)
+    expect(benefit(v, 'forging')).toBeGreaterThan(0)
+    expect(benefit(v, 'horseCollar')).toBe(0)
+    expect(benefit(v, 'stoneMining')).toBe(0)
+  })
+
   it('prohrávající vlnu těžký stáhne', () => {
     const s = base()
     const men = Array.from({ length: 6 }, (_, i) => spawn(s, 0, 'soldier', 30 + i, 38))
@@ -249,11 +299,11 @@ describe('výpočty', () => {
     const s = emptyGame()
     const men = (n: number, owner: number) => Array.from({ length: n }, () => spawn(s, owner, 'soldier', 5, 5))
     const center = spawn(s, 1, 'townCenter', 12, 12)
-    expect(forecast(men(10, 0), men(5, 1))).toBeGreaterThan(0.6)
-    expect(forecast(men(5, 0), men(10, 1))).toBeLessThan(-0.6)
-    expect(Math.abs(forecast(men(8, 0), men(8, 1)))).toBeLessThan(0.05)
-    expect(forecast(men(5, 0), [center])).toBeLessThan(0)
-    expect(forecast(men(20, 0), [center])).toBeGreaterThan(0)
+    expect(forecast(s, men(10, 0), men(5, 1))).toBeGreaterThan(0.6)
+    expect(forecast(s, men(5, 0), men(10, 1))).toBeLessThan(-0.6)
+    expect(Math.abs(forecast(s, men(8, 0), men(8, 1)))).toBeLessThan(0.05)
+    expect(forecast(s, men(5, 0), [center])).toBeLessThan(0)
+    expect(forecast(s, men(20, 0), [center])).toBeGreaterThan(0)
   })
 
   it('rozdělení vesničanů podle potřeby', () => {

@@ -1,18 +1,20 @@
-import { CARRY_CAP, GATHER_RATE } from '../../constants'
-import { UNITS } from '../../data/units'
 import { ResourceKind, tileAt } from '../../types'
-import { Entity, defOf, isDropoff, isUnit } from '../state'
+import { Entity, isDropoff, isUnit } from '../state'
+import { buildingDef, defFor, economyOf, unitDef } from '../stats'
 import { Source, Survey } from './memory'
 import { FAR, covered, walkField } from './ground'
 import { WORKERS } from './roles'
 import { View, once } from './view'
 
 const KEEP = 400 // kroků, po které platí přehled ložisek
+const FIELDS = 0.4 // jaký díl dřeva padne na pole
 const LISTED = 60 // kolik nejbližších dlaždic od každé suroviny si pamatuje
-const SPEED = UNITS[WORKERS[0]].speed
 
 /** Kolik za sekundu nanosí vesničan, který to má do skladu `cost` dlaždic. */
-export const yieldAt = (cost: number): number => CARRY_CAP / (CARRY_CAP / GATHER_RATE + (2 * cost) / SPEED)
+export function yieldAt(v: View, kind: ResourceKind, cost: number): number {
+  const { gather, carry } = economyOf(v.player)
+  return carry / (carry / gather[kind === 'food' ? 'berries' : kind] + (2 * cost) / unitDef(v.player, WORKERS[0]).speed)
+}
 
 function surveyOf(v: View, kind: ResourceKind): Survey {
   const { mem, state } = v
@@ -30,19 +32,27 @@ function surveyOf(v: View, kind: ResourceKind): Survey {
 export const sources = (v: View, kind: ResourceKind): Source[] =>
   once(v, `sources ${kind}`, () => surveyOf(v, kind).near.filter((s) => tileAt(v.state.map, s.gx, s.gy)?.resource === kind))
 
-/** Kolik suroviny je v zásobě a na mapě tam, kam se dá chodit. */
-export const supply = (v: View, kind: ResourceKind): number => v.player[kind] + surveyOf(v, kind).total
+/** Kolik suroviny je na mapě tam, kam se dá chodit. Dřevo se dá na polích proměnit v jídlo. */
+function onMap(v: View, kind: ResourceKind): number {
+  const lying = surveyOf(v, kind).total
+  if (kind !== 'food') return lying
+  const seed = buildingDef(v.player, 'farm').cost.wood ?? 1
+  return lying + ((surveyOf(v, 'wood').total * FIELDS) / seed) * economyOf(v.player).farmFood
+}
+
+/** Kolik suroviny je v zásobě a na mapě. */
+export const supply = (v: View, kind: ResourceKind): number => v.player[kind] + onMap(v, kind)
 
 /** Kolik suroviny na hráče připadá: zásoba a spravedlivý díl toho, co zbývá na mapě. */
 export const share = (v: View, kind: ResourceKind): number =>
-  v.player[kind] + surveyOf(v, kind).total / v.state.players.filter((p) => !p.out).length
+  v.player[kind] + onMap(v, kind) / v.state.players.filter((p) => !p.out).length
 
 /** Projde mapu od skladů ven, takže ložiska najde rovnou seřazená podle vzdálenosti. */
 function survey(v: View, kind: ResourceKind, drops: readonly Entity[], into: Survey): void {
   const { map } = v.state
   const { size, tiles } = map
   const { field, order } = walkField(map, drops)
-  const guns = v.foes.filter((f) => !isUnit(f.kind) && defOf(f.kind).attack)
+  const guns = v.foes.filter((f) => !isUnit(f.kind) && defFor(v.state, f).attack)
   const seen = new Uint8Array(size * size)
   for (const at of order) {
     const cx = at % size
@@ -52,7 +62,7 @@ function survey(v: View, kind: ResourceKind, drops: readonly Entity[], into: Sur
         const i = gy * size + gx
         if (tiles[i].resource !== kind || seen[i]) continue
         seen[i] = 1
-        if (covered(guns, { x: gx, y: gy })) continue
+        if (covered(v.state, guns, { x: gx, y: gy })) continue
         into.total += tiles[i].amount
         if (into.near.length < LISTED) into.near.push({ gx, gy, cost: field[at] })
       }

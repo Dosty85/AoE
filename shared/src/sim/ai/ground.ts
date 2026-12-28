@@ -2,7 +2,8 @@ import { BUILDINGS, BuildingKind } from '../../data/buildings'
 import { GameMap, tileAt } from '../../types'
 import { canPlace, siteFree } from '../commands'
 import { walkable } from '../pathfinding'
-import { Entity, Vec, defOf, footprintDist, isUnit } from '../state'
+import { Entity, GameState, Vec, footprintDist, isUnit } from '../state'
+import { defFor } from '../stats'
 import { View, once } from './view'
 
 export const FAR = 0xffff
@@ -80,13 +81,13 @@ export function reachable(v: View, e: Entity): boolean {
 
 /** Místo, kde by na vesničany mohl někdo útočit. */
 export const unsafe = (v: View, at: Vec): boolean =>
-  v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || covered(v.foes, at)
+  v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || covered(v.state, v.foes, at)
 
 /** Dostřelí sem některá z budov? */
-export const covered = (foes: readonly Entity[], at: Vec): boolean =>
+export const covered = (state: GameState, foes: readonly Entity[], at: Vec): boolean =>
   foes.some((f) => {
     if (isUnit(f.kind)) return false
-    const range = defOf(f.kind).attack?.range
+    const range = defFor(state, f).attack?.range
     return range !== undefined && footprintDist(f, at.x, at.y) < range + 3
   })
 

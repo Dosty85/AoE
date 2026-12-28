@@ -1,15 +1,14 @@
 import { SIM_HZ } from '../../constants'
-import { BUILDINGS } from '../../data/buildings'
-import { UNITS } from '../../data/units'
 import { ResourceKind } from '../../types'
 import { trainBlock } from '../availability'
 import { findPath } from '../pathfinding'
-import { Entity, Vec, defOf, entityById, footprintDist, isUnit, isWorker } from '../state'
+import { Entity, Vec, entityById, footprintDist, isUnit, isWorker } from '../state'
+import { buildingDef, defFor, hasUnit } from '../stats'
+import { nowDef, trainable } from './choice'
 import { forecast } from './forecast'
 import { Wave } from './memory'
 import { reachable } from './ground'
-import { trainable } from './plan'
-import { FIGHTERS, RESOURCES, WORKERS, isCenter, isFighter } from './roles'
+import { FIGHTERS, RESOURCES, WORKERS, isCenter, isFighter, isRam, isWall } from './roles'
 import { supply } from './sources'
 import { View, dist, isFree, middle, seconds } from './view'
 
@@ -18,7 +17,7 @@ const STAGE = 14 // kolik dlaždic před cílem se vlna seřadí
 const CLOSE = 10 // co je takhle blízko vlny, s tím bojuje
 const PATIENCE = 20 // s, jak dlouho se čeká na opozdilce
 const LOSING = -0.35 // odhad, při kterém se opatrný soupeř stáhne
-const WINNING = 0.15 // odhad, při kterém opatrný soupeř vyrazí
+const WINNING = 0.25 // odhad, při kterém opatrný soupeř vyrazí
 const RESERVE = 15 // na míň vojáků už suroviny nestačí: šetří se na jeden pořádný útok
 const HOPELESS = 60 // s bez jednotek a bez naděje na další, pak se vzdá
 const LAST_WAIT = 120 // s, jak dlouho se čeká na příznivější poslední útok
@@ -53,7 +52,7 @@ export function musterPoint(v: View): Vec {
 
 const shooters = (v: View, near: Vec): Entity[] =>
   v.built.filter((b) => {
-    const range = defOf(b.kind).attack?.range
+    const range = defFor(v.state, b).attack?.range
     return range !== undefined && footprintDist(b, near.x, near.y) <= range + 2
   })
 
@@ -63,7 +62,7 @@ export function defend(v: View, foes: Entity[]): void {
   if (!foes.length || !home.length) return
   const near = [...foes].sort((a, b) => dist(a, v.home) - dist(b, v.home) || a.id - b.id)[0]
   const pack = foes.filter((f) => dist(f, near) < CLOSE)
-  const brave = !v.profile.careful || forecast([...home, ...shooters(v, near)], pack) > -0.2
+  const brave = !v.profile.careful || forecast(v.state, [...home, ...shooters(v, near)], pack) > -0.2
   const to = brave ? near : v.home
   const ready = home.filter((e) => e.target === null && (e.task !== 'attackMove' || !e.dest || dist(e.dest, to) > 5) && dist(e, to) > 3)
   if (ready.length) v.send({ type: 'attackMove', ids: ids(ready), tx: Math.round(to.x), ty: Math.round(to.y) })
@@ -82,9 +81,10 @@ function canRaise(v: View, n: number): boolean {
   const workers = v.workers.length > 0 || v.centers.some((c) => WORKERS.some((k) => !trainBlock(v.state, c, k)))
   const left = Object.fromEntries(RESOURCES.map((r) => [r, workers ? supply(v, r) : v.player[r]])) as Record<ResourceKind, number>
   return FIGHTERS.some((k) => {
-    const { cost, trainedAt } = UNITS[k]
+    if (!hasUnit(v.player, k)) return false
+    const { cost, trainedAt } = nowDef(v, k)
     const ready = v.built.some((b) => trainable(v, b, [k]).length)
-    const first = ready ? {} : BUILDINGS[trainedAt].cost
+    const first = ready ? {} : buildingDef(v.player, trainedAt).cost
     if (!ready && !workers) return false
     return RESOURCES.every((r) => left[r] >= (cost[r] ?? 0) * n + (first[r] ?? 0))
   })
@@ -97,16 +97,16 @@ function pickFoe(v: View, force: Entity[]): { foe: number; odds: number } | null
     const theirs = v.foes.filter((f) => f.owner === foe)
     const goal = mainTarget(v, foe)
     if (!goal) continue
-    const odds = forecast(force, theirs.filter((f) => isFighter(f.kind) || (!isUnit(f.kind) && defOf(f.kind).attack && f.buildLeft <= 0)))
+    const odds = forecast(v.state, force, theirs.filter((f) => isFighter(f.kind) || (!isUnit(f.kind) && defFor(v.state, f).attack && f.buildLeft <= 0)))
     const score = odds - dist(v.home, goal) / v.state.map.size
     if (!best || score > best.score) best = { foe, odds, score }
   }
   return best
 }
 
-/** Co zbourat: hlavní budovu, pak ostatní, nakonec poslední jednotky. Jen to, kam se dá dojít. */
+/** Co zbourat: hlavní budovu. Když k ní nevede cesta, tak zeď, pak cokoli, kam se dá dojít. */
 export function mainTarget(v: View, foe: number, from: Vec = v.home): Entity | null {
-  const rank = (e: Entity): number => (isCenter(e.kind) ? (e.buildLeft > 0 ? 1 : 0) : isUnit(e.kind) ? 3 : 2)
+  const rank = (e: Entity): number => (isCenter(e.kind) && e.buildLeft <= 0 ? 0 : isWall(e.kind) ? 1 : isUnit(e.kind) ? 3 : 2)
   const all = v.foes.filter((f) => f.owner === foe)
   all.sort((a, b) => rank(a) - rank(b) || dist(a, from) - dist(b, from) || a.id - b.id)
   return all.find((f) => reachable(v, f)) ?? null
@@ -180,8 +180,8 @@ function lead(v: View, w: Wave, men: Entity[]): void {
   const around = v.foes.filter((f) => footprintDist(f, at.x, at.y) < CLOSE)
   const fighters = around.filter((f) => isFighter(f.kind))
   if (v.profile.careful && w.phase === 'assault' && fighters.length && v.mem.dry === null) {
-    const guns = around.filter((f) => !isUnit(f.kind) && f.buildLeft <= 0 && defOf(f.kind).attack)
-    if (forecast(men, [...fighters, ...guns]) < LOSING) {
+    const guns = around.filter((f) => !isUnit(f.kind) && f.buildLeft <= 0 && defFor(v.state, f).attack)
+    if (forecast(v.state, men, [...fighters, ...guns]) < LOSING) {
       enter(v, w, 'retreat')
       const to = musterPoint(v)
       v.send({ type: 'move', ids: w.ids, tx: to.x, ty: to.y })
@@ -202,11 +202,15 @@ function lead(v: View, w: Wave, men: Entity[]): void {
   assault(v, men, goal, fighters)
 }
 
-/** Napřed vojáci poblíž, pak hlavní budova. */
+/** Napřed vojáci poblíž, pak hlavní budova. Beranidla se nerozptylují a buší. */
 function assault(v: View, men: Entity[], goal: Entity, fighters: Entity[]): void {
+  const ordered = (e: Entity): boolean => e.target === goal.id
+  const rams = men.filter((e) => isRam(e.kind) && !ordered(e))
+  if (rams.length && !isUnit(goal.kind)) v.send({ type: 'attack', ids: ids(rams), targetId: goal.id })
+  const troops = men.filter((e) => !isRam(e.kind))
   if (fighters.length) {
     // kdo buší do budovy, otočí se proti vojákům
-    const busy = men.filter((e) => {
+    const busy = troops.filter((e) => {
       const foe = e.target === null ? undefined : entityById(v.state, e.target)
       return foe ? !isUnit(foe.kind) : e.task !== 'attackMove'
     })
@@ -215,8 +219,8 @@ function assault(v: View, men: Entity[], goal: Entity, fighters: Entity[]): void
     v.send({ type: 'attackMove', ids: ids(busy), tx: Math.round(near.x), ty: Math.round(near.y) })
     return
   }
-  const strays = men.filter((e) => {
-    if (e.target === goal.id) return false
+  const strays = troops.filter((e) => {
+    if (ordered(e)) return false
     const foe = e.target === null ? undefined : entityById(v.state, e.target)
     // rozdělaný souboj s jednotkou na dosah se dokončí
     return !foe || !isUnit(foe.kind) || dist(e, foe) > 3

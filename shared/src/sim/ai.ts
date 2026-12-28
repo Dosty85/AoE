@@ -5,7 +5,7 @@ import type { Command } from './step'
 import { defend, guards, launch, leadWaves, muster, threats } from './ai/army'
 import { assignWorkers } from './ai/economy'
 import { wishes } from './ai/plan'
-import { spend, tendBuildings } from './ai/production'
+import { barter, spend, tendBuildings } from './ai/production'
 import { protectWorkers } from './ai/villagers'
 import { PROFILES } from './ai/profile'
 import { View, look } from './ai/view'
@@ -40,6 +40,7 @@ function fight(v: View): void {
 
 function build(v: View): void {
   tendBuildings(v)
+  barter(v)
   spend(v, wishes(v), threats(v).length > 0)
 }
 

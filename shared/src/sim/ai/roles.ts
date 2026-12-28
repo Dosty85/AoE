@@ -6,20 +6,26 @@ import { ResourceKind } from '../../types'
 import { EntityKind, isUnit } from '../state'
 
 // Kdo je na co, podle vlastností v tabulkách. Nová jednotka nebo budova se zapojí sama.
+// Seznamy jmenují jen první stupně linií, vyšší za ně dosadí příkaz k výcviku.
 
 export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone']
 
 export const total = (c: Cost): number => RESOURCES.reduce((n, k) => n + (c[k] ?? 0), 0)
 
-/** Bojová jednotka, která dojde po souši. */
+/** Bojová jednotka, která dojde po souši, i s beranidly. */
 export const isFighter = (k: EntityKind): boolean => isUnit(k) && !UNITS[k].worker && !!UNITS[k].attack && UNITS[k].domain === 'land'
+/** Bije jen do budov. */
+export const isRam = (k: EntityKind): boolean => isUnit(k) && !!UNITS[k].siege
 
-export const WORKERS: readonly UnitKind[] = UNIT_KINDS.filter((k) => UNITS[k].worker)
-export const FIGHTERS: readonly UnitKind[] = UNIT_KINDS.filter(isFighter)
+const FIRST: readonly UnitKind[] = UNIT_KINDS.filter((k) => !UNITS[k].upgradeFrom)
+export const WORKERS: readonly UnitKind[] = FIRST.filter((k) => UNITS[k].worker)
+export const FIGHTERS: readonly UnitKind[] = FIRST.filter((k) => isFighter(k) && !isRam(k))
+export const RAMS: readonly UnitKind[] = FIRST.filter(isRam)
 
 /** Hlavní budova: cvičí vesničany. */
 export const isCenter = (k: EntityKind): boolean => !isUnit(k) && TRAINS[k].some((u) => UNITS[u].worker)
 export const CENTERS: readonly BuildingKind[] = BUILDING_KINDS.filter(isCenter)
+export const isWall = (k: EntityKind): boolean => !isUnit(k) && BUILDINGS[k].classes.includes('wall')
 
 const cheapest = (kinds: BuildingKind[], price: (k: BuildingKind) => number): BuildingKind[] => kinds.sort((a, b) => price(a) - price(b))
 

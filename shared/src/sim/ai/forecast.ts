@@ -1,8 +1,14 @@
+import { BUILDINGS } from '../../data/buildings'
+import { Attack, EntityDef } from '../../data/defs'
 import { damageTo } from '../combat'
-import { Entity, defOf, isUnit } from '../state'
+import { Entity, GameState, isUnit } from '../state'
+import { defFor } from '../stats'
+import { isRam } from './roles'
 
 interface Group {
   sample: Entity
+  def: EntityDef
+  shots: number // kolik střel letí najednou
   hp: number
   each: number // zdraví jednoho kusu
 }
@@ -10,18 +16,22 @@ interface Group {
 const STEP = 1 // s
 const LIMIT = 150 // s, delší boj se bere jako nerozhodný
 
-function groups(side: readonly Entity[]): Group[] {
+function groups(state: GameState, side: readonly Entity[]): Group[] {
   const out = new Map<string, Group>()
   for (const e of side) {
-    const g = out.get(e.kind)
+    const key = `${e.owner} ${e.kind}`
+    const g = out.get(key)
     if (g) g.hp += e.hp
-    else out.set(e.kind, { sample: e, hp: e.hp, each: e.maxHp })
+    else out.set(key, { sample: e, def: defFor(state, e), shots: isUnit(e.kind) ? 1 : BUILDINGS[e.kind].arrows, hp: e.hp, each: e.maxHp })
   }
   return [...out.values()]
 }
 
 const alive = (side: Group[]): Group[] => side.filter((g) => g.hp > 0)
 const sum = (side: Group[]): number => side.reduce((n, g) => n + Math.max(0, g.hp), 0)
+
+/** Jaký díl střel zasáhne. */
+export const hit = (a: Attack): number => a.accuracy ?? 1
 
 /** Poškození, které strana za krok rozdá. Napřed jdou na řadu jednotky, pak budovy. */
 function deal(from: Group[], to: Group[]): number[] {
@@ -32,10 +42,10 @@ function deal(from: Group[], to: Group[]): number[] {
     if (!front[i]) return 0
     let damage = 0
     for (const f of alive(from)) {
-      const { attack } = defOf(f.sample.kind)
-      // budovy střílejí jen po jednotkách
-      if (!attack || (!units && !isUnit(f.sample.kind))) continue
-      damage += (Math.ceil(f.hp / f.each) * damageTo(g.sample, attack) * STEP) / attack.reload
+      const { attack } = f.def
+      // budovy střílejí jen po jednotkách, beranidla buší jen do budov
+      if (!attack || (units ? isRam(f.sample.kind) : !isUnit(f.sample.kind))) continue
+      damage += (Math.ceil(f.hp / f.each) * f.shots * hit(attack) * damageTo(g.sample, attack, g.def) * STEP) / attack.reload
     }
     return (damage * front[i]) / all
   })
@@ -43,12 +53,12 @@ function deal(from: Group[], to: Group[]): number[] {
 
 /**
  * Odhad, jak dopadne střet: kolik zdraví zbyde nám minus kolik jim, od -1 (prohra) do 1 (výhra beze ztrát).
- * Počítá se z tabulek, takže zohlední brnění i bonusy proti třídám.
+ * Počítá se ze skutečných hodnot, takže zohlední brnění, vylepšení i bonusy proti třídám.
  */
-export function forecast(mine: readonly Entity[], theirs: readonly Entity[]): number {
+export function forecast(state: GameState, mine: readonly Entity[], theirs: readonly Entity[]): number {
   if (!theirs.length) return 1
   if (!mine.length) return -1
-  const [a, b] = [groups(mine), groups(theirs)]
+  const [a, b] = [groups(state, mine), groups(state, theirs)]
   const [sa, sb] = [sum(a), sum(b)]
   for (let t = 0; t < LIMIT && alive(a).length && alive(b).length; t += STEP) {
     const [da, db] = [deal(b, a), deal(a, b)]

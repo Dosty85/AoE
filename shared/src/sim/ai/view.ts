@@ -35,12 +35,15 @@ export const dist = (a: Vec, b: Vec): number => Math.sqrt((a.x - b.x) ** 2 + (a.
 
 export const seconds = (state: GameState): number => state.tick / SIM_HZ
 
+/** Je hráč `b` nepřítel hráče `a`? Jediné místo, kde se o tom rozhoduje. */
+export const isFoe = (state: GameState, a: number, b: number): boolean => b >= 0 && a !== b && !state.players[b].out
+
 /**
  * Všechno, co počítač ví o nepřátelích. Zatím vidí celou mapu. Až přijde mlha války,
  * stačí tady vracet jen to, co vidí nebo si pamatuje.
  */
 export function knownFoes(state: GameState, me: number): Entity[] {
-  return state.entities.filter((e) => e.owner >= 0 && e.owner !== me && e.hp > 0 && !state.players[e.owner].out)
+  return state.entities.filter((e) => e.hp > 0 && isFoe(state, me, e.owner))
 }
 
 export function look(state: GameState, me: number, level: Difficulty, send: (cmd: Command) => void): View {
@@ -72,7 +75,7 @@ export const isFree = (e: Entity): boolean => e.task === 'idle' && e.target === 
 
 /** Kolik jednotek splňujících podmínku se právě cvičí. */
 export const queued = (v: View, test: (k: UnitKind) => boolean): number =>
-  v.built.reduce((n, b) => n + b.queue.filter((q) => test(q.kind)).length, 0)
+  v.built.reduce((n, b) => n + b.queue.filter((q) => isUnit(q.kind) && test(q.kind)).length, 0)
 
 export const workerCount = (v: View): number => v.workers.length + queued(v, (k) => UNITS[k].worker)
 

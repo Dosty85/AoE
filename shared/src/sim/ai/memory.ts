@@ -1,3 +1,4 @@
+import { UnitKind } from '../../data/units'
 import { ResourceKind } from '../../types'
 import { GameState, Vec } from '../state'
 
@@ -24,6 +25,13 @@ export interface Survey {
   total: number
 }
 
+/** Z čeho se skládá vojsko. Jmenují se první stupně linií. */
+export interface Choice {
+  main: UnitKind
+  second: UnitKind | null
+  at: number // tick, kdy se rozhodl
+}
+
 export interface BotMemory {
   waves: Wave[]
   sent: number // kolik vln už vyslal
@@ -32,10 +40,11 @@ export interface BotMemory {
   sources: Partial<Record<ResourceKind, Survey>>
   land: { until: number; field: Uint16Array } | null // kam se dá z domova dojít
   dry: number | null // tick, od kdy už nejde nikoho vycvičit
+  choice: Choice | null
   shiftAt: number // tick, od kdy smí zase přesouvat vesničany mezi surovinami
 }
 
-const blank = (): BotMemory => ({ waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, shiftAt: 0 })
+const blank = (): BotMemory => ({ waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, choice: null, shiftAt: 0 })
 
 // Paměť visí na stavu zápasu: víc místností ani odveta se nepletou a se zápasem zmizí i ona.
 const memories = new WeakMap<GameState, Map<number, BotMemory>>()

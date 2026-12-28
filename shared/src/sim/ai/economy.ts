@@ -1,15 +1,18 @@
 import { ResourceKind } from '../../types'
 import { Entity, footprintDist } from '../state'
+import { freeFields } from './farming'
 import { unsafe } from './ground'
 import { Source } from './memory'
-import { Wish, demand } from './plan'
+import { demand } from './plan'
 import { RESOURCES } from './roles'
 import { sources } from './sources'
 import { View, dist, isFree } from './view'
+import { Wish } from './wish'
 
 const HORIZON = 60 // s, na jak dlouho dopředu se plánuje potřeba
 const CROWD = 2 // víc vesničanů na jednu dlaždici suroviny se neposílá, když je kam jinam
 const SHIFT_EVERY = 100 // kroků mezi přesuny vesničanů, kteří už pracují
+const FIELD = 4 // o kolik radši keře než pole, osít ho něco stojí
 const TOO_FAR = 5 // o kolik blíž musí být jiné ložisko, aby se k němu přešlo
 
 /** Rozdělí vesničany mezi suroviny podle potřeby, součet je přesně `n`. */
@@ -39,6 +42,13 @@ export function pickSource(v: View, w: Entity, kind: ResourceKind): Source | nul
     bs = score
     best = s
   }
+  if (kind !== 'food') return best
+  for (const f of freeFields(v)) {
+    const score = dist(w, f) * 0.5 + FIELD
+    if (load.has(`${f.x},${f.y}`) || score >= bs || unsafe(v, f)) continue
+    bs = score
+    best = { gx: f.x, gy: f.y, cost: 0 }
+  }
   return best
 }
 
@@ -53,10 +63,15 @@ function sendTo(v: View, w: Entity, kind: ResourceKind): boolean {
 export function assignWorkers(v: View, plan: readonly Wish[]): void {
   const need = demand(v, plan, HORIZON)
   // co se nedá těžit, na to se s lidmi nepočítá
-  for (const r of RESOURCES) if (!sources(v, r).length) need[r] = 0
+  const farmers = v.workers.filter((w) => w.task === 'gather' && w.gather?.farm !== undefined).length
+  const fields = farmers + freeFields(v).length
+  for (const r of RESOURCES) if (!sources(v, r).length && !(r === 'food' && fields)) need[r] = 0
   const gatherers = v.workers.filter((w) => w.task === 'gather' && w.gather)
   const idle = v.workers.filter(isFree)
-  const want = split(need, gatherers.length + idle.length)
+  const n = gatherers.length + idle.length
+  let want = split(need, n)
+  // na každém poli pracuje jen jeden, ostatní radši jinam
+  if (!sources(v, 'food').length && want.food > fields) want = { ...split({ ...need, food: 0 }, n - fields), food: fields }
   const have: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 }
   for (const w of gatherers) have[w.gather!.kind]++
   const byNeed = (): ResourceKind[] => [...RESOURCES].sort((a, b) => want[b] - have[b] - (want[a] - have[a]))
@@ -93,7 +108,7 @@ function closer(v: View, gatherers: Entity[]): void {
   let moved = 0
   for (const w of gatherers) {
     const { kind, gx, gy } = w.gather!
-    if (w.carry > 3) continue
+    if (w.carry > 3 || w.gather!.farm !== undefined) continue
     const best = pickSource(v, w, kind)
     const now = v.built.reduce((d, b) => Math.min(d, footprintDist(b, gx, gy)), Infinity)
     if (!best || now - best.cost < TOO_FAR) continue
