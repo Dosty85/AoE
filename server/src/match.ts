@@ -9,20 +9,39 @@ import { GameState } from '@shared/sim/state'
 import { applyCommand, Command, step } from '@shared/sim/step'
 import { authorize } from './authorize'
 
+const QUEUE = 40 // příkazů jednoho hráče, další se zahodí
+// Hledání cest pro stovky jednotek trvá desítky milisekund. Kdo svůj díl vyčerpá, toho příkazy počkají na další krok.
+const UNITS_PER_TICK = 30
+const UNITS_AT_ONCE = 600
+
+/** Kolik práce příkaz stojí, v jednotkách, které dostanou rozkaz. */
+const weight = (cmd: Command): number => ('ids' in cmd ? cmd.ids.length : 0) + 1
+
 /** Jeden běžící zápas. Neví nic o spojeních, jen o hráčích podle pořadí. */
 export class Match {
   readonly state: GameState
-  private queue: Command[] = []
+  private queue: { player: number; cmd: Command }[] = []
+  private credit: number[]
 
   constructor(readonly settings: MatchSettings) {
     this.state = createMatch(settings)
+    this.credit = this.state.players.map(() => UNITS_AT_ONCE)
   }
 
   /** Zařadí příkaz, když na něj hráč má právo. */
   command(player: number, cmd: Command): boolean {
+    if (cmd.type === 'resign') return this.resign(player)
     const safe = authorize(this.state, cmd, player)
-    if (safe) this.queue.push(safe)
-    return safe !== null
+    if (!safe || this.queue.filter((q) => q.player === player).length >= QUEUE) return false
+    this.queue.push({ player, cmd: safe })
+    return true
+  }
+
+  /** Vzdát se jde jen jednou a hned, co čekalo ve frontě, už nemá smysl. */
+  private resign(player: number): boolean {
+    if (!this.state.players[player] || this.state.players[player].out || this.queue.some((q) => q.player === player && q.cmd.type === 'resign')) return false
+    this.queue = [...this.queue.filter((q) => q.player !== player), { player, cmd: { type: 'resign', player } }]
+    return true
   }
 
   init(player: number): ServerMsg {
@@ -31,8 +50,17 @@ export class Match {
 
   /** Posune zápas o krok. */
   tick(): void {
-    for (const cmd of this.queue) applyCommand(this.state, cmd)
-    this.queue.length = 0
+    this.credit = this.credit.map((c) => Math.min(UNITS_AT_ONCE, c + UNITS_PER_TICK))
+    this.queue = this.queue.filter(({ player, cmd }) => {
+      if (this.credit[player] <= 0 && cmd.type !== 'resign') return true
+      // než na příkaz došlo, mohla jednotka změnit majitele
+      const safe = authorize(this.state, cmd, player)
+      if (safe) {
+        this.credit[player] -= weight(safe)
+        applyCommand(this.state, safe)
+      }
+      return false
+    })
     runBots(this.state, this.settings)
     answerOffers(this.state, this.settings)
     step(this.state, SIM_DT)

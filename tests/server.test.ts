@@ -9,7 +9,7 @@ import { MAX_SEED } from '@shared/lobby'
 import { ClientMsg, PROTOCOL, ServerMsg } from '@shared/protocol'
 import { matchMap } from '@shared/sim/setup'
 import { knownTo, seesTile } from '@shared/sim/sight'
-import { GameState, createState } from '@shared/sim/state'
+import { GameState, createState, spawn } from '@shared/sim/state'
 import { SnapshotDecoder } from '@shared/snapshot'
 import { Gateway, LIMITS } from '../server/src/gateway'
 import { parseMessage } from '../server/src/messages'
@@ -21,6 +21,7 @@ type Of<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>
 /** Hráč s náhradou WebSocketu. Mluví s bránou stejně jako prohlížeč. */
 class Player {
   readyState = 1
+  bufferedAmount = 0 // kolik bajtů si klient ještě nevyzvedl
   sent: ServerMsg[] = []
   readonly accepted: boolean
 
@@ -459,6 +460,127 @@ describe('po zápase', () => {
     expect(g.all('init')).toHaveLength(2)
     expect(g.last('snap')).toMatchObject({ full: true })
     expect(g.last('snap').over).toBe(undefined)
+  })
+})
+
+describe('rozbitý nebo zlomyslný klient', () => {
+  it('chyba při zpracování zprávy nechá server i ostatní zápasy běžet', () => {
+    const [a] = running()
+    const [b] = running()
+    stateOf(a).entities = null as never
+    a.say({ t: 'cmd', cmd: { type: 'stop', ids: [1] } })
+    expect(a.last('gone')).toBeTruthy()
+    gate.tick()
+    expect(b.all('snap')).toHaveLength(1)
+  })
+
+  it('vzdát se jde jednou, další pokusy nezahltí rozhovor', () => {
+    const h = host().say({ t: 'map', seed: 1 })
+    const rest = [guest(h, 'Petr'), guest(h, 'Jana')]
+    for (const p of rest) p.say({ t: 'me', ready: true })
+    h.say({ t: 'start' })
+    for (let i = 0; i < 10; i++) rest[0].say({ t: 'cmd', cmd: { type: 'resign', player: 0 } })
+    seconds(1)
+    rest[0].say({ t: 'cmd', cmd: { type: 'resign', player: 0 } })
+    expect(h.texts.filter((t) => t === 'Petr se vzdává.')).toHaveLength(1)
+    expect(stateOf(h).players.map((p) => p.out)).toEqual([false, true, false])
+  })
+
+  it('pomalému klientovi se změny sloučí, nakonec vidí totéž', () => {
+    const [h] = running()
+    seconds(1)
+    const before = h.all('snap').length
+    const id = stateOf(h).entities.find((e) => e.owner === 0 && e.kind === 'villager')!.id
+    h.say({ t: 'cmd', cmd: { type: 'move', ids: [id], tx: 24, ty: 24 } })
+    h.bufferedAmount = 200_000
+    seconds(3)
+    expect(h.all('snap')).toHaveLength(before)
+    h.bufferedAmount = 0
+    gate.tick()
+    expect(h.all('snap')).toHaveLength(before + 1)
+    const real = stateOf(h).entities.find((e) => e.id === id)!
+    expect(h.view.entities.find((e) => e.id === id)!.x).toBeCloseTo(real.x, 1)
+  })
+
+  it('výsledek zápasu dostane i pomalý klient', () => {
+    const [h, g] = running()
+    seconds(1)
+    h.bufferedAmount = 200_000
+    g.say({ t: 'cmd', cmd: { type: 'resign', player: 1 } })
+    seconds(1)
+    expect(h.last('snap').over).toBeTruthy()
+  })
+
+  it('kdo nic nečte, toho odpojí, ať zprávy nerostou v paměti', () => {
+    const p = player()
+    p.bufferedAmount = 50_000_000
+    p.say({ t: 'rooms' })
+    expect([p.readyState, p.all('rooms')]).toEqual([3, []])
+  })
+
+  it('zápasy nejde zakládat pořád dokola ani po novém připojení', () => {
+    let started = 0
+    for (let i = 0; i < 20; i++) {
+      const h = host('Eva', '7.7.7.7').say({ t: 'slot', index: 1, type: 'bot' }).say({ t: 'start' })
+      started += h.all('init').length
+      h.say({ t: 'leave' }).close()
+      gate.tick()
+    }
+    expect(started).toBeGreaterThan(3)
+    expect(started).toBeLessThan(10)
+    seconds(30)
+    expect(host('Eva', '7.7.7.7').say({ t: 'slot', index: 1, type: 'bot' }).say({ t: 'start' }).all('init')).toHaveLength(1)
+  })
+
+  it('velké rozkazy se rozloží do kroků, provedou se ale všechny a popořadě', () => {
+    const [h] = running()
+    const s = stateOf(h)
+    const { x, y } = s.map.starts[0]
+    const ids = Array.from({ length: 200 }, () => spawn(s, 0, 'soldier', x + 3, y + 3).id)
+    for (let i = 0; i < 30; i++) h.say({ t: 'cmd', cmd: { type: 'move', ids, tx: 10 + i, ty: 24 } })
+    gate.tick()
+    const waiting = matchOf(h).queue.length
+    expect(waiting).toBeGreaterThan(10)
+    expect(waiting).toBeLessThan(30)
+    seconds(20)
+    expect(matchOf(h).queue).toHaveLength(0)
+    const ends = ids.map((id) => s.entities.find((e) => e.id === id)!).map((e) => e.path.at(-1) ?? e)
+    expect(ends.reduce((sum, p) => sum + p.x, 0) / ends.length).toBeGreaterThan(33)
+  })
+
+  it('rozkaz, který počkal, už neplatí pro jednotku, která mezitím přešla jinam', () => {
+    const [h] = running()
+    const s = stateOf(h)
+    const man = s.entities.find((e) => e.owner === 0 && e.kind === 'villager')!
+    h.say({ t: 'cmd', cmd: { type: 'move', ids: [man.id], tx: 24, ty: 24 } })
+    man.owner = 1
+    gate.tick()
+    expect(man.path).toEqual([])
+  })
+})
+
+describe('zakladatel', () => {
+  it('když odejde, zatímco je druhý bez spojení, převezme místnost ten, kdo se vrátí', () => {
+    const h = host()
+    const g = guest(h)
+    const { token } = g.last('joined')
+    g.close()
+    h.say({ t: 'leave' })
+    const back = new Player(gate).hello(token)
+    seconds(1)
+    expect(back.room.host).toBe(1)
+  })
+
+  it('když se nevrací, převezme místnost i ten, kdo se připojil až po jeho lhůtě', () => {
+    const h = host()
+    const g = guest(h)
+    const { token } = g.last('joined')
+    h.close()
+    g.close()
+    seconds(15)
+    const back = new Player(gate).hello(token)
+    seconds(1)
+    expect(back.room.host).toBe(1)
   })
 })
 
