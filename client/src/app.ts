@@ -2,8 +2,9 @@ import { afterMatch, applyAction, LobbyAction, LobbyState, matchSettings, newLob
 import { MAPS } from '@shared/match'
 import { ChatLine, ServerMsg } from '@shared/protocol'
 import { LocalDriver, NetDriver, SimDriver } from './game/driver'
-import { GameSession, loadSprites } from './game/session'
+import { GameSession } from './game/session'
 import { Connection, Status } from './net/connection'
+import { preload } from './render/sprites'
 import { loadProfile, loadTicket, saveProfile, saveTicket } from './player'
 import { GameChat } from './ui/chat'
 import { h } from './ui/elements'
@@ -11,6 +12,7 @@ import { LobbyScreen } from './ui/lobby'
 import { Menu } from './ui/mainMenu'
 import { Banner, dialog, Toast } from './ui/notices'
 
+const PRELOAD_MS = 400 // kdo si prokliká národy, nestáhne je všechny
 const POLL_MS = 3000 // jak často se v menu obnovuje seznam místností
 
 /** Cesta hráče: menu → místnost → hra → zpátky do místnosti. Jediné místo, kde se obrazovky střídají. */
@@ -33,6 +35,7 @@ export class App {
   private room: LobbyState | null = null
   private you = 0
   private lines: ChatLine[] = []
+  private preloading?: ReturnType<typeof setTimeout>
 
   constructor(
     private mount: HTMLElement,
@@ -92,8 +95,18 @@ export class App {
     this.screen.replaceChildren(this.lobbyUi.root)
     this.lobbyUi.chat.reset(this.lines)
     this.lobbyUi.root.querySelector<HTMLElement>('.lobby-chat input, .primary')?.focus()
-    // ať se po startu nečeká na obrázky; případnou chybu ukáže až start hry
-    loadSprites(MAPS[this.room!.mapType].biome).catch(() => {})
+    this.preload()
+  }
+
+  /** Stáhne obrázky už v místnosti, ať se po startu nečeká. Případnou chybu ukáže až start hry. */
+  private preload(): void {
+    clearTimeout(this.preloading)
+    this.preloading = setTimeout(() => {
+      if (!this.lobbyUi || !this.room) return
+      const { mapType, slots } = this.room
+      const civs = slots.filter((s) => s.type === 'human' || s.type === 'bot').map((s) => s.civ)
+      preload({ biome: MAPS[mapType].biome, civs }).catch(() => {})
+    }, PRELOAD_MS)
   }
 
   private remember(patch: Partial<typeof this.profile>): void {
@@ -110,6 +123,7 @@ export class App {
     if (!this.local) return this.conn.send(a)
     applyAction(this.room!, this.you, a)
     this.lobbyUi?.update(this.room!, this.you)
+    this.preload()
   }
 
   private leaveRoom(): void {
@@ -283,8 +297,10 @@ export class App {
     this.room = room
     this.you = you
     this.updateBanner()
-    if (this.lobbyUi) this.lobbyUi.update(room, you)
-    else if (room.phase === 'lobby' && !this.game?.driver.state.over) this.showLobby() // i když zápas skončil, zatímco byl hráč pryč
+    if (this.lobbyUi) {
+      this.lobbyUi.update(room, you)
+      this.preload()
+    } else if (room.phase === 'lobby' && !this.game?.driver.state.over) this.showLobby() // i když zápas skončil, zatímco byl hráč pryč
   }
 
   /** Místnost zmizela: server se restartoval, nebo v ní dlouho nikdo nebyl. */

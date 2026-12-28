@@ -1,33 +1,59 @@
-import { Graphics } from 'pixi.js'
+import { Container, Sprite } from 'pixi.js'
 import { SIM_HZ } from '@shared/constants'
-import { Entity, GameState, isUnit } from '@shared/sim/state'
+import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
 import { arrowAt } from '../render/flight'
+import { Sprites } from '../render/sprites'
+import { EntityLayer } from './entities'
+import { showSprite } from './spriteKit'
 
-const LENGTH = 20
-const BOW = 34 // px nad zemí
-const TOWER = 110
+const HAND = 34 // px nad zemí
+const FROM_ROOF = 0.65 // v jaké části výšky budovy jsou střílny
+const SPIN = 14 // snímků za sekundu u točících se střel
 
-/** Letící šípy. Mezi kroky simulace se dopočítávají, ať neskáčou. */
+/** Letící střely. Mezi kroky simulace se dopočítávají, ať neskáčou. */
 export class ShotLayer {
-  readonly view = new Graphics()
+  readonly view = new Container()
+  private pool: Sprite[] = []
+  private frames = new Map<string, number>()
   private tick = 0
   private since = 0
+
+  constructor(
+    private art: Sprites,
+    private entities: EntityLayer,
+  ) {}
 
   update(state: GameState, dt: number): void {
     this.since = state.tick === this.tick ? Math.min(this.since + dt * SIM_HZ, 2) : 0
     this.tick = state.tick
-    this.view.clear()
-    if (!state.shots.length) return
-    const archers = new Map<number, Entity>(state.entities.map((e) => [e.id, e]))
+    const now = state.tick + this.since
+    let used = 0
     for (const shot of state.shots) {
-      const by = archers.get(shot.by)
-      const at = arrowAt(shot, state.tick + this.since, by && !isUnit(by.kind) ? TOWER : BOW)
+      const by = entityById(state, shot.by)
+      const at = arrowAt(shot, now, by && !isUnit(by.kind) ? this.roof(by) : HAND)
       if (!at) continue
-      const [cx, cy] = [Math.cos(at.angle), Math.sin(at.angle)]
-      const point = (d: number): [number, number] => [at.x - cx * d, at.y - cy * d]
-      this.view.moveTo(...point(LENGTH)).lineTo(...point(0)).stroke({ width: 2, color: 0x4a3520 })
-      this.view.moveTo(...point(4)).lineTo(...point(0)).stroke({ width: 3, color: 0xcfd6dc })
-      this.view.moveTo(...point(LENGTH)).lineTo(...point(LENGTH - 5)).stroke({ width: 4, color: 0xeee6d2 })
+      const s = (this.pool[used++] ??= this.view.addChild(new Sprite()))
+      const kind = this.count(shot.kind) ? shot.kind : 'arrow'
+      const frame = Math.floor(((now - shot.start) / SIM_HZ) * SPIN) % Math.max(1, this.count(kind))
+      showSprite(this.art, s, `shot_${kind}_${frame}`)
+      s.visible = true
+      s.position.set(at.x, at.y)
+      s.rotation = at.angle
     }
+    for (let i = used; i < this.pool.length; i++) this.pool[i].visible = false
+  }
+
+  private roof(e: Entity): number {
+    return this.art.get(this.entities.baseOf(e)).top * FROM_ROOF
+  }
+
+  /** Kolik snímků střela má, neznámá žádný. */
+  private count(kind: string): number {
+    let n = this.frames.get(kind)
+    if (n === undefined) {
+      for (n = 0; this.art.has(`shot_${kind}_${n}`); ) n++
+      this.frames.set(kind, n)
+    }
+    return n
   }
 }

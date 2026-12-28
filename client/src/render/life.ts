@@ -3,6 +3,9 @@ import { GameMap } from '@shared/types'
 import { Fauna, Rect } from './fauna'
 import { Sprites } from './sprites'
 
+/** Má hráč v systému omezené animace? Okrasné věci se pak nehýbou. */
+export const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
+
 /** Kreslí ptáky, ryby, motýly a padající listí. Kdo má v systému vypnuté animace, nevidí nic. */
 export class Life {
   readonly low = new Container({ isRenderGroup: true }) // stíny a ryby, pod jednotkami
@@ -15,7 +18,7 @@ export class Life {
     private art: Sprites,
   ) {
     this.fauna = new Fauna(map, map.size)
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (calm()) return
     for (const c of this.fauna.critters) {
       const s = new Sprite()
       this.sprites.push(s)
