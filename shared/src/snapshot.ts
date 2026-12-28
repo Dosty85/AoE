@@ -241,6 +241,14 @@ export class SnapshotDecoder {
     if (msg.news) state.news = msg.news
     msg.prices?.forEach((v, i) => (state.prices[GOODS[i]] = v))
 
+    // napřed zbořené, na jejich místě už může něco stát
+    if (msg.del) {
+      for (const id of msg.del) {
+        this.block(state, id, false)
+        this.byId.delete(id)
+      }
+      state.entities = state.entities.filter((e) => this.byId.has(e.id))
+    }
     for (const [id, owner, kind] of msg.add ?? []) {
       const e = createEntity(id, owner, KINDS[kind], 0, 0)
       this.byId.set(id, e)
@@ -256,13 +264,6 @@ export class SnapshotDecoder {
       })
     }
     for (const [id] of msg.add ?? []) this.block(state, id, true)
-    if (msg.del) {
-      for (const id of msg.del) {
-        this.block(state, id, false)
-        this.byId.delete(id)
-      }
-      state.entities = state.entities.filter((e) => this.byId.has(e.id))
-    }
     if (msg.shots) state.shots.push(...msg.shots.map(unpackShot))
     if (state.shots.length) state.shots = state.shots.filter((s) => s.land > state.tick)
   }
