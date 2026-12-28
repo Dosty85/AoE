@@ -349,7 +349,7 @@ describe('po zápase', () => {
     gate.tick()
     stateOf(h).entities = stateOf(h).entities.filter((e) => e.owner === 0)
     gate.tick()
-    expect(h.view).toMatchObject({ over: true, winner: 0 })
+    expect(h.view).toMatchObject({ over: true, winners: [0] })
     expect(h.texts.at(-1)).toBe('Zápas skončil, vítěz: Eva.')
     expect(h.room.phase).toBe('lobby')
     expect(h.room.seed).not.toBe(seed)

@@ -198,7 +198,7 @@ export class App {
       { label: 'Odveta', run: () => this.rematch() },
       { label: 'Zpět do místnosti', run: () => this.showLobby() },
     ]
-    const win = state.winner === me
+    const win = state.winners.includes(me)
     const [title, text] = win ? ['Vítězství', 'Soupeřovo město padlo.'] : ['Porážka', 'Tvoje město padlo.']
     this.cover.replaceChildren(dialog(win ? 'win' : 'loss', title, text, actions))
   }

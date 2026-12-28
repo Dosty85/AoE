@@ -117,7 +117,7 @@ describe('zboření a vzdání', () => {
     expect([...new Set(s.entities.map((e) => e.owner))]).toEqual([0, 2])
     applyCommand(s, { type: 'resign', player: 0 })
     run(s, 0.1)
-    expect([s.over, s.winner]).toEqual([true, 2])
+    expect([s.over, s.winners]).toEqual([true, [2]])
   })
 })
 

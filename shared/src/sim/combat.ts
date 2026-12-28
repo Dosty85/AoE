@@ -5,8 +5,10 @@ import { UNITS, UnitDef } from '../data/units'
 import { Entity, GameState, Vec, defOf, entityById, footprintDist, isUnit, isWorker, setBuildingBlocked } from './state'
 import { findPath, groundOf, walkable } from './pathfinding'
 import { payBounty } from './customs'
+import { allied, hostile } from './diplomacy'
 import { letOut } from './garrison'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
+import { countFall } from './score'
 import { onFreeTile, spotFinder } from './spots'
 import { defFor } from './stats'
 
@@ -35,7 +37,7 @@ function enemyInSight(state: GameState, e: Entity, sight: number, min = 0, walls
   let bd = Infinity
   for (const o of state.entities) {
     // většina je daleko, tu vyřadí jedno odečtení
-    if (Math.abs(o.x - e.x) > sight + o.radius || o.owner === e.owner || o.owner < 0 || o.hp <= 0) continue
+    if (Math.abs(o.x - e.x) > sight + o.radius || o.owner < 0 || o.hp <= 0 || !hostile(state, e.owner, o.owner)) continue
     const unit = isUnit(o.kind)
     if (unit && onlyBuildings) continue
     const wall = isWall(o)
@@ -71,10 +73,10 @@ function giveUp(state: GameState, e: Entity): void {
 const idle = (e: Entity): boolean => e.task === 'idle' && e.target === null && !e.path.length
 const aggressive = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].aggressive
 
-/** Napadená jednotka se brání a nečinní vojáci poblíž jí pomůžou. */
+/** Napadená jednotka se brání a nečinní vojáci poblíž jí pomůžou, i spojenečtí. Kdo je spojenec obou, zůstane stranou. */
 function alarm(state: GameState, victim: Entity, foe: Entity): void {
   for (const o of state.entities) {
-    if (o.owner !== victim.owner || !aggressive(o) || !idle(o) || o.pathCd > 0) continue
+    if (!allied(state, o.owner, victim.owner) || !hostile(state, o.owner, foe.owner) || !aggressive(o) || !idle(o) || o.pathCd > 0) continue
     if (o === victim || dist(o, victim) <= HELP_RANGE) engage(o, foe)
   }
   if (!isUnit(victim.kind) || victim.hp <= 0 || !defOf(victim.kind).attack) return
@@ -90,7 +92,7 @@ const hurt: Hurt = (state, target, damage, owner, by) => {
   target.hp -= damage
   target.hurtAt = state.tick
   target.hurtBy = owner
-  if (by && by.owner !== target.owner) alarm(state, target, by)
+  if (by && hostile(state, by.owner, target.owner)) alarm(state, target, by)
 }
 
 function strike(state: GameState, e: Entity, target: Entity, attack: Attack): void {
@@ -102,7 +104,7 @@ function strike(state: GameState, e: Entity, target: Entity, attack: Attack): vo
 function buildingFight(state: GameState, b: Entity, def: BuildingDef, attack: Attack): void {
   if (b.buildLeft > 0 || b.atkCd > 0) return
   let foe = b.target === null ? undefined : entityById(state, b.target)
-  if (!foe || foe.hp <= 0 || footprintDist(b, foe.x, foe.y) > attack.range) {
+  if (!foe || foe.hp <= 0 || !hostile(state, b.owner, foe.owner) || footprintDist(b, foe.x, foe.y) > attack.range) {
     foe = nearestAround(state, b, attack.range)
     b.target = foe?.id ?? null
   }
@@ -117,7 +119,7 @@ function nearestAround(state: GameState, b: Entity, range: number): Entity | und
   let best: Entity | undefined
   let bd = range
   for (const o of state.entities) {
-    if (Math.abs(o.x - b.x) > range + b.radius || o.owner === b.owner || o.owner < 0 || o.hp <= 0 || !isUnit(o.kind)) continue
+    if (Math.abs(o.x - b.x) > range + b.radius || o.owner < 0 || o.hp <= 0 || !isUnit(o.kind) || !hostile(state, b.owner, o.owner)) continue
     const d = footprintDist(b, o.x, o.y)
     if (d <= bd) {
       bd = d
@@ -161,7 +163,7 @@ function ready(e: Entity, def: UnitDef): boolean {
 function unitFight(state: GameState, e: Entity, def: UnitDef, attack: Attack): void {
   const sight = Math.max(def.sight, attack.range)
   let foe = e.target === null ? undefined : entityById(state, e.target)
-  if (e.target !== null && (!foe || foe.hp <= 0 || foe.owner === e.owner)) {
+  if (e.target !== null && (!foe || foe.hp <= 0 || !hostile(state, e.owner, foe.owner))) {
     endFight(e)
     foe = undefined
   }
@@ -253,5 +255,6 @@ export function removeDead(state: GameState): void {
   for (const e of dead) {
     if (e.garrison.length) letOut(state, e)
     payBounty(state, e)
+    countFall(state, e, e.hurtBy)
   }
 }
