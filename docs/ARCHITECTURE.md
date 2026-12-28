@@ -88,9 +88,13 @@ client/
   index.html
   src/main.ts                 # menu (single/multiplayer), bootstrap
   src/render/{iso,sprites,ground,groundMap,scatter,motion,scene,camera,orderMarks}.ts
-  src/input/{picking,orders,placement}.ts   # rozhodování o vstupu, bez PixiJS a testované
-  src/game/{view,driver}.ts
-  src/ui/{hud,minimap,cursor,blockText}.ts
+  src/settings.ts             # nastavení hráče v localStorage, subscribe pro změny
+  src/input/{picking,orders,placement,selection,groups,hotkeys,commandCard}.ts   # rozhodování o vstupu, bez PixiJS a testované
+  src/game/{view,driver}.ts   # view jen skládá vrstvy a řídí smyčku
+  src/game/{entities,decor,overlays,ghost,spriteKit}.ts   # kreslení
+  src/game/{controls,commander,picker,alerts,cleanup}.ts  # události, příkazy, upozornění, úklid
+  src/ui/{hud,cardPanel,selectionPanel,menu,minimap}.ts, hud.css   # panely (DOM)
+  src/ui/{names,players,selectionInfo,minimapView,cursor,blockText}.ts  # texty a výpočty bez DOM
   public/sprites/             # 3D-renderované PNG + manifest.json (commitnuté)
 server/src/{index,room,static}.ts
 tools/art/   # vlastní 3D modely → sprity (npm run art)

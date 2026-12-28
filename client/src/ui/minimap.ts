@@ -1,5 +1,7 @@
 import { GameMap } from '@shared/types'
 import { Entity, isUnit } from '@shared/sim/state'
+import { el } from './dom'
+import { miniToTile, tileToMini, viewOnMini } from './minimapView'
 
 const TERRAIN_COLOR: Record<string, string> = {
   grass: '#5aa045',
@@ -8,72 +10,122 @@ const TERRAIN_COLOR: Record<string, string> = {
   sand: '#d6bd76',
   water: '#3f7fc4',
 }
+const RESOURCE_COLOR = { wood: '#2f6b2a', gold: '#e0c020', stone: '#9aa0a6', food: '#c0392b' }
+const PING_TIME = 4 // s
+
+export interface MinimapCallbacks {
+  /** Levý klik nebo tažení. */
+  jump(gx: number, gy: number): void
+  /** Pravý klik, nebo levý, když příkaz čeká na cíl. */
+  order(gx: number, gy: number): void
+  wantsTarget(): boolean
+}
 
 export class Minimap {
-  private canvas = document.createElement('canvas')
-  private ctx: CanvasRenderingContext2D
-  private bg = document.createElement('canvas') // cache terénu
-  private px: number
-  private scale: number
+  readonly root = el('div', 'mini wood')
+  private canvas = el('canvas')
+  private ctx = this.canvas.getContext('2d')!
+  private bg = el('canvas') // terén, jeden px na dlaždici
+  private pings: { x: number; y: number; age: number }[] = []
+  private dragging = false
 
   constructor(
-    mapSize: number,
-    sizePx: number,
-    private onJump: (gx: number, gy: number) => void,
+    private map: GameMap,
+    private color: (owner: number) => string,
+    private cb: MinimapCallbacks,
   ) {
-    this.px = sizePx
-    this.scale = sizePx / mapSize
-    this.canvas.width = this.bg.width = sizePx
-    this.canvas.height = this.bg.height = sizePx
-    this.canvas.style.cssText =
-      'position:fixed;right:12px;bottom:12px;border:2px solid #6b5a3a;border-radius:6px;' +
-      'background:#111;z-index:10;cursor:pointer;'
-    this.ctx = this.canvas.getContext('2d')!
-    document.body.appendChild(this.canvas)
-    this.canvas.addEventListener('pointerdown', (e) => {
-      const r = this.canvas.getBoundingClientRect()
-      const gx = Math.floor(((e.clientX - r.left) / this.px) * mapSize)
-      const gy = Math.floor(((e.clientY - r.top) / this.px) * mapSize)
-      this.onJump(gx, gy)
-    })
+    this.bg.width = this.bg.height = map.size
+    this.root.append(this.canvas)
+    this.canvas.onpointerdown = (e) => this.press(e)
+    this.canvas.onpointermove = (e) => {
+      if (this.dragging) this.jumpTo(e)
+    }
+    this.canvas.onpointerup = this.canvas.onpointercancel = () => (this.dragging = false)
+    this.drawTerrain()
+  }
+
+  private press(e: PointerEvent): void {
+    const t = this.tileAt(e)
+    if (e.button === 2 || (e.button === 0 && this.cb.wantsTarget())) return this.cb.order(t.gx, t.gy)
+    if (e.button !== 0) return
+    this.dragging = true
+    this.canvas.setPointerCapture(e.pointerId)
+    this.jumpTo(e)
+  }
+
+  private jumpTo(e: PointerEvent): void {
+    const t = this.tileAt(e)
+    this.cb.jump(t.gx, t.gy)
+  }
+
+  private tileAt(e: PointerEvent): { gx: number; gy: number } {
+    const r = this.canvas.getBoundingClientRect()
+    return miniToTile(e.clientX - r.left, e.clientY - r.top, this.map.size, r.width)
+  }
+
+  ping(x: number, y: number): void {
+    this.pings.push({ x, y, age: 0 })
   }
 
   /** Vykreslí statický terén do cache (volá se jednou + po změnách terénu). */
-  drawTerrain(map: GameMap): void {
+  drawTerrain(): void {
+    const { size, tiles } = this.map
     const c = this.bg.getContext('2d')!
-    const s = this.scale
-    for (let gy = 0; gy < map.size; gy++) {
-      for (let gx = 0; gx < map.size; gx++) {
-        const t = map.tiles[gy * map.size + gx]
-        c.fillStyle =
-          t.resource === 'wood'
-            ? '#2f6b2a'
-            : t.resource === 'gold'
-              ? '#e0c020'
-              : t.resource === 'stone'
-              ? '#9aa0a6'
-              : t.resource === 'food'
-                ? '#c0392b'
-                : TERRAIN_COLOR[t.terrain] ?? '#444'
-        c.fillRect(Math.floor(gx * s), Math.floor(gy * s), Math.ceil(s), Math.ceil(s))
-      }
-    }
+    tiles.forEach((t, i) => {
+      c.fillStyle = t.resource ? RESOURCE_COLOR[t.resource] : (TERRAIN_COLOR[t.terrain] ?? '#444')
+      c.fillRect(i % size, Math.floor(i / size), 1, 1)
+    })
   }
 
-  /** Překreslí entity a značku kamery. */
-  update(entities: Entity[], me: number, camTile: { gx: number; gy: number }): void {
-    const ctx = this.ctx
-    const s = this.scale
-    ctx.clearRect(0, 0, this.px, this.px)
-    ctx.drawImage(this.bg, 0, 0)
-    for (const e of entities) {
-      ctx.fillStyle = e.owner === me ? '#46d65a' : e.owner < 0 ? '#aaaaaa' : '#e24a3a'
-      const r = isUnit(e.kind) ? 1.5 : 3
-      ctx.fillRect(e.x * s - r / 2, e.y * s - r / 2, r, r)
+  update(
+    entities: Entity[],
+    world: { x: number; y: number; scale: number },
+    screen: { width: number; height: number },
+    dt: number,
+  ): void {
+    const { ctx, canvas } = this
+    const { size } = this.map
+    const width = canvas.clientWidth
+    const dpr = window.devicePixelRatio || 1
+    if (canvas.width !== Math.round(width * dpr)) {
+      canvas.width = Math.round(width * dpr)
+      canvas.height = Math.round((width / 2) * dpr)
     }
-    // značka středu kamery
-    ctx.strokeStyle = '#ffffff'
-    ctx.lineWidth = 1
-    ctx.strokeRect(camTile.gx * s - 6, camTile.gy * s - 6, 12, 12)
+    // terén je čtverec, projekci mapy z něj udělá transformace
+    const k = canvas.width / (2 * size)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.setTransform(k, k / 2, -k, k / 2, canvas.width / 2, 0)
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(this.bg, 0, 0)
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    const unit = width / 90
+    for (const e of entities) {
+      const p = tileToMini(e.x, e.y, size, width)
+      const r = isUnit(e.kind) ? unit : unit * (1.3 + e.radius * 0.7)
+      ctx.fillStyle = 'rgba(0,0,0,.65)'
+      ctx.fillRect(p.x - r / 2 - 0.75, p.y - r / 2 - 0.75, r + 1.5, r + 1.5)
+      ctx.fillStyle = this.color(e.owner)
+      ctx.fillRect(p.x - r / 2, p.y - r / 2, r, r)
+    }
+
+    const v = viewOnMini(world, screen, size, width)
+    ctx.strokeStyle = '#fff'
+    ctx.lineWidth = 1.25
+    ctx.strokeRect(v.x + 0.6, v.y + 0.6, v.w - 1.2, v.h - 1.2)
+    this.drawPings(dt, width)
+  }
+
+  private drawPings(dt: number, width: number): void {
+    this.pings = this.pings.filter((p) => (p.age += dt) < PING_TIME)
+    this.ctx.strokeStyle = '#ff3b28'
+    this.ctx.lineWidth = 2
+    for (const p of this.pings) {
+      const at = tileToMini(p.x, p.y, this.map.size, width)
+      this.ctx.beginPath()
+      this.ctx.arc(at.x, at.y, width * 0.08 * (1 - (p.age % 1)) + 2, 0, Math.PI * 2)
+      this.ctx.stroke()
+    }
   }
 }

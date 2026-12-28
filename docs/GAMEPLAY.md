@@ -58,14 +58,20 @@ voda), shluky lesů, ložiska zlata, keře. Základny se rozmísťují do protil
 ## Ovládání
 | Akce | Ovládání |
 |------|----------|
-| Výběr | levý klik na jednotku nebo budovu / tažení rámečkem (jen vlastní jednotky), Shift přidá |
+| Výběr | levý klik na jednotku nebo budovu / tažení rámečkem (jen vlastní jednotky), Shift přidá nebo ubere. Dvojklik nebo Ctrl + klik vezme všechny stejné na obrazovce, rámeček dá přednost vojsku |
+| Skupiny | Ctrl nebo Alt + 1–9 uloží, Shift + číslo přidá, číslo vybere, dvakrát rychle přesune kameru |
+| Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V B` pole panelu, `Delete` smazat, mezerník poslední událost, `P` pauza (jen proti počítači), `F10` nabídka, `Esc` zrušit |
 | Pohyb | pravý klik na zem |
 | Těžba | pravý klik na zdroj (vesničan) |
 | Útok | pravý klik na nepřítele |
 | Výcvik / stavba | panel vlevo dole (dle vybrané budovy/vesničana), Shift + klik staví další, `Esc` nebo pravý klik zruší stavbu |
-| Kamera | WASD / šipky / okraje obrazovky / prostřední tlačítko |
+| Kamera | šipky (WASD jde zapnout v nastavení) / okraje obrazovky / prostřední tlačítko |
 | Zoom | kolečko |
 | Kurzor | ukazuje, co udělá pravý klik (jít, těžit, útočit, nelze) |
-| Minimapa | klik = přesun kamery |
+| Minimapa | klik nebo tažení = přesun kamery, pravý klik = rozkaz |
+| Útok za pochodu, stop | `Z` a klik na cíl, `X` |
+| Shromaždiště | pravý klik s vybranou budovou, která cvičí |
+| Pomoc se stavbou, oprava | pravý klik vesničanem na vlastní rozestavěnou nebo poškozenou budovu |
+| Fronta výcviku | Shift = pět najednou, klik na obrázek ve frontě výcvik zruší |
 
 Všechny hodnoty jsou v `shared/src/constants.ts` — snadné doladění balancu na jednom místě.

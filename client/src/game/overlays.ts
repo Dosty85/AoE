@@ -1,0 +1,112 @@
+import { Graphics } from 'pixi.js'
+import { Entity, GameState, isUnit } from '@shared/sim/state'
+import { OrderKind } from '../input/orders'
+import { Point } from '../input/picking'
+import { tileToWorld } from '../render/iso'
+import { OrderMarks } from '../render/orderMarks'
+import { Scene } from '../render/scene'
+import { Sprites } from '../render/sprites'
+import { EntityLayer } from './entities'
+
+const MARK_COLOR: Record<OrderKind, number> = {
+  move: 0x4cff5a,
+  gather: 0xffd24a,
+  attack: 0xff4433,
+  attackMove: 0xff9a2e,
+  assist: 0x7fd0ff,
+  rally: 0x7fd0ff,
+  none: 0xffffff,
+}
+
+/** Obrys půdorysu budovy. */
+export function footprint(g: Graphics, gx: number, gy: number, radius: number): Graphics {
+  const w = tileToWorld(gx, gy)
+  const [rx, ry] = [(radius * 2 + 1) * 64, (radius * 2 + 1) * 32]
+  return g.poly([w.x, w.y - ry, w.x + rx, w.y, w.x, w.y + ry, w.x - rx, w.y])
+}
+
+/** Značky přes mapu: výběr, zdraví, rozkazy, výběrový rámeček. */
+export class Overlays {
+  readonly ground = new Graphics()
+  readonly marks = new OrderMarks()
+  private flags = new Graphics()
+  private hp = new Graphics()
+  private orders = new Graphics()
+  private box = new Graphics()
+
+  constructor(
+    scene: Scene,
+    private art: Sprites,
+    private entities: EntityLayer,
+    private me: number,
+    private color: string,
+    private skin: (owner: number) => number,
+  ) {
+    scene.decals.addChild(this.ground)
+    scene.overlay.addChild(this.orders, this.flags, this.hp)
+    scene.ui.addChild(this.box)
+  }
+
+  drawSelection(selected: Entity[]): void {
+    this.ground.clear()
+    this.flags.clear()
+    for (const e of selected) {
+      if (e.rally) this.drawRally(e, e.rally)
+      if (isUnit(e.kind)) {
+        const at = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
+        this.ground.ellipse(at.x, at.y, 19, 9.5).stroke({ width: 2, color: 0xffffff, alpha: 0.95 })
+      } else {
+        footprint(this.ground, e.x, e.y, e.radius).stroke({ width: 2, color: 0xffffff, alpha: 0.95 })
+      }
+    }
+  }
+
+  /** Praporek na shromaždišti a čára k němu od budovy. */
+  private drawRally(from: Entity, rally: Point): void {
+    const a = tileToWorld(from.x, from.y)
+    const { x, y } = tileToWorld(rally.x, rally.y)
+    this.ground.moveTo(a.x, a.y).lineTo(x, y).stroke({ width: 2, color: 0xffffff, alpha: 0.45 })
+    this.ground.ellipse(x, y, 14, 7).stroke({ width: 2, color: 0xffffff, alpha: 0.8 })
+    this.flags.moveTo(x, y).lineTo(x, y - 52).stroke({ width: 5, color: 0x1d1209 })
+    this.flags.moveTo(x, y).lineTo(x, y - 52).stroke({ width: 2.5, color: 0xd9c08a })
+    this.flags.poly([x + 1, y - 52, x + 30, y - 43, x + 1, y - 33]).fill(this.color).stroke({ width: 1.5, color: 0x1d1209 })
+  }
+
+  drawHealth(state: GameState, selected: ReadonlySet<number>): void {
+    this.hp.clear()
+    for (const e of state.entities) {
+      if (e.hp >= e.maxHp && !selected.has(e.id)) continue
+      const w = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
+      const bw = isUnit(e.kind) ? 30 : 60 + e.radius * 60
+      const oy = this.art.get(Sprites.base(e.kind, this.skin(e.owner))).top + 8
+      const frac = Math.max(0, e.hp / e.maxHp)
+      const x = w.x - bw / 2
+      const y = w.y - oy
+      this.hp.rect(x - 1, y - 1, bw + 2, 6).fill({ color: 0x000000, alpha: 0.6 })
+      this.hp.rect(x, y, bw * frac, 4).fill(e.owner === this.me ? 0x46d65a : 0xe24a3a)
+    }
+  }
+
+  drawOrders(dt: number): void {
+    this.marks.tick(dt)
+    this.orders.clear()
+    for (const m of this.marks.visible()) {
+      this.orders.ellipse(m.x, m.y, m.rx, m.rx / 2).stroke({ width: 3, color: MARK_COLOR[m.kind], alpha: m.alpha })
+    }
+  }
+
+  /** Výběrový rámeček v pixelech obrazovky, null ho schová. */
+  drawBox(rect: { a: Point; b: Point } | null): void {
+    this.box.clear()
+    if (!rect) return
+    const { a, b } = rect
+    this.box
+      .rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y))
+      .fill({ color: 0x4cff5a, alpha: 0.12 })
+      .stroke({ width: 1.5, color: 0x4cff5a, alpha: 0.8 })
+  }
+
+  destroy(): void {
+    for (const g of [this.ground, this.flags, this.hp, this.orders, this.box]) g.destroy()
+  }
+}

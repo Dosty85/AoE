@@ -14,10 +14,10 @@ describe('umisťování', () => {
     expect(p.kind).toBe(null)
   })
 
-  it('klik vydá příkaz a skončí', () => {
+  it('klik pošle vybrané vesničany stavět a skončí', () => {
     const p = new Placement()
     p.start('house')
-    expect(p.confirm(emptyGame(), 0, 4, 5, false)).toEqual({ type: 'build', ids: [], player: 0, kind: 'house', gx: 4, gy: 5 })
+    expect(p.confirm(emptyGame(), 0, 4, 5, false, [7])).toEqual({ type: 'build', ids: [7], player: 0, kind: 'house', gx: 4, gy: 5 })
     expect(p.kind).toBe(null)
   })
 
@@ -26,10 +26,10 @@ describe('umisťování', () => {
     const p = new Placement()
     p.start('house')
     s.players[0].wood = BUILDING_COST.house.wood! * 2
-    expect(p.confirm(s, 0, 4, 5, true)).not.toBe(null)
+    expect(p.confirm(s, 0, 4, 5, true, [7])).not.toBe(null)
     expect(p.kind).toBe('house')
     s.players[0].wood = BUILDING_COST.house.wood!
-    expect(p.confirm(s, 0, 6, 5, true)).not.toBe(null)
+    expect(p.confirm(s, 0, 6, 5, true, [7])).not.toBe(null)
     expect(p.kind).toBe(null)
   })
 
@@ -38,7 +38,7 @@ describe('umisťování', () => {
     spawn(s, 0, 'house', 4, 5)
     const p = new Placement()
     p.start('house')
-    expect(p.confirm(s, 0, 4, 5, false)).toBe(null)
+    expect(p.confirm(s, 0, 4, 5, false, [7])).toBe(null)
     expect(p.kind).toBe('house')
   })
 })

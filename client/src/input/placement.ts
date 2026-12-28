@@ -11,7 +11,12 @@ export function canBuildAt(state: GameState, kind: BuildingKind, gx: number, gy:
   )
 }
 
-const twice = (c: Cost): Cost => ({ wood: 2 * (c.wood ?? 0), food: 2 * (c.food ?? 0), gold: 2 * (c.gold ?? 0) })
+const twice = (c: Cost): Cost => ({
+  wood: 2 * (c.wood ?? 0),
+  food: 2 * (c.food ?? 0),
+  gold: 2 * (c.gold ?? 0),
+  stone: 2 * (c.stone ?? 0),
+})
 
 /** Režim umisťování budovy. Vždy nejvýš jedna rozdělaná. */
 export class Placement {
@@ -26,10 +31,10 @@ export class Placement {
   }
 
   /** Potvrzení klikem. S `keep` (Shift) se pokračuje další stejnou budovou, pokud na ni zbude. */
-  confirm(state: GameState, me: number, gx: number, gy: number, keep: boolean): Command | null {
+  confirm(state: GameState, me: number, gx: number, gy: number, keep: boolean, builders: number[]): Command | null {
     const kind = this.kind
     if (!kind || !canBuildAt(state, kind, gx, gy)) return null
     if (!keep || !canAfford(state.players[me], twice(BUILDING_COST[kind]))) this.cancel()
-    return { type: 'build', ids: [], player: me, kind, gx, gy }
+    return { type: 'build', ids: builders, player: me, kind, gx, gy }
   }
 }
