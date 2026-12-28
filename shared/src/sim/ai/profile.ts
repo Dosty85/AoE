@@ -12,6 +12,7 @@ export interface Profile {
   firstAttack: number // s
   waveGap: number // s mezi vlnami
   wave: { first: number; growth: number; max: number } // počty vojáků
+  army: number // víc vojáků necvičí
   all: boolean // do vlny jdou všichni, ne jen potřebný počet
   careful: boolean // útočí, až když mu to vychází, a prohranou vlnu stáhne
 }
@@ -28,6 +29,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     firstAttack: 480,
     waveGap: 75,
     wave: { first: 6, growth: 3, max: 15 },
+    army: 18,
     all: false,
     careful: false,
   },
@@ -42,6 +44,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     firstAttack: 300,
     waveGap: 75,
     wave: { first: 10, growth: 4, max: 30 },
+    army: 45,
     all: true,
     careful: false,
   },
@@ -56,6 +59,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     firstAttack: 240,
     waveGap: 30,
     wave: { first: 14, growth: 3, max: 40 },
+    army: 200,
     all: true,
     careful: true,
   },

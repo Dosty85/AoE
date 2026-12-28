@@ -1,11 +1,14 @@
 import { SIM_HZ } from '../../constants'
+import { BUILDINGS } from '../../data/buildings'
+import { UNITS } from '../../data/units'
+import { ResourceKind, tileAt } from '../../types'
 import { findPath } from '../pathfinding'
 import { Entity, Vec, defOf, entityById, footprintDist, isUnit, isWorker } from '../state'
 import { forecast } from './forecast'
 import { Wave } from './memory'
+import { underFire } from './ground'
 import { trainable } from './plan'
 import { FIGHTERS, RESOURCES, isCenter, isFighter } from './roles'
-import { UNITS } from '../../data/units'
 import { sources } from './sources'
 import { View, dist, isFree, middle, seconds } from './view'
 
@@ -15,6 +18,8 @@ const CLOSE = 10 // co je takhle blízko vlny, s tím bojuje
 const PATIENCE = 20 // s, jak dlouho se čeká na opozdilce
 const LOSING = -0.35 // odhad, při kterém se opatrný soupeř stáhne
 const WINNING = 0.15 // odhad, při kterém opatrný soupeř vyrazí
+const RESERVE = 15 // na míň vojáků už suroviny nestačí: šetří se na jeden pořádný útok
+const LAST_WAIT = 120 // s, jak dlouho se čeká na příznivější poslední útok
 
 /** Nepřátelé, kteří jsou u mých budov nebo bijí moje lidi. */
 export function threats(v: View): Entity[] {
@@ -69,12 +74,19 @@ export function muster(v: View): void {
   if (lost.length) v.send({ type: 'attackMove', ids: ids(lost), tx: at.x, ty: at.y })
 }
 
-/** Už nejde vycvičit nikoho dalšího: suroviny nejsou v zásobě ani na mapě. */
-export function exhausted(v: View): boolean {
-  return !FIGHTERS.some((k) => {
-    const { cost } = UNITS[k]
-    if (!v.built.some((b) => trainable(v, b, [k]).length)) return false
-    return RESOURCES.every((r) => v.player[r] >= (cost[r] ?? 0) || sources(v, r).length > 0)
+/** Kolik kusů suroviny je v zásobě a na mapě, kam se dá bezpečně chodit. */
+const supply = (v: View, r: ResourceKind): number =>
+  sources(v, r).reduce((n, s) => n + (underFire(v, { x: s.gx, y: s.gy }) ? 0 : tileAt(v.state.map, s.gx, s.gy)!.amount), v.player[r])
+
+/** Vystačí suroviny ještě aspoň na `n` vojáků? */
+function canRaise(v: View, n: number): boolean {
+  const left = Object.fromEntries(RESOURCES.map((r) => [r, supply(v, r)])) as Record<ResourceKind, number>
+  return FIGHTERS.some((k) => {
+    const { cost, trainedAt } = UNITS[k]
+    const ready = v.built.some((b) => trainable(v, b, [k]).length)
+    const first = ready ? {} : BUILDINGS[trainedAt].cost
+    if (!ready && !v.workers.length) return false
+    return RESOURCES.every((r) => left[r] >= (cost[r] ?? 0) * n + (first[r] ?? 0))
   })
 }
 
@@ -103,20 +115,36 @@ export function mainTarget(v: View, foe: number, from: Vec = v.home): Entity | n
 export function launch(v: View): void {
   const { mem, profile, state } = v
   if (seconds(state) < profile.firstAttack || state.tick < mem.nextWave) return
+  if (canRaise(v, 1)) mem.dry = null
+  else mem.dry ??= state.tick
+  if (mem.dry !== null) return lastWave(v, mem.dry)
   const force = guards(v)
   const size = Math.min(profile.wave.max, profile.wave.first + profile.wave.growth * mem.sent)
-  const last = exhausted(v)
-  if (!force.length || (force.length < size && !last)) return
+  if (force.length < size) return
   const pick = pickFoe(v, force)
-  if (!pick || (profile.careful && pick.odds < WINNING && force.length < profile.wave.max && !last)) return
-  const goal = mainTarget(v, pick.foe)!
+  if (!pick) return
+  // opatrně i ten, komu docházejí suroviny: další vojsko už nemusí být z čeho postavit
+  const wary = (profile.careful && force.length < profile.wave.max) || !canRaise(v, RESERVE)
+  if (wary && pick.odds < WINNING) return
+  sendWave(v, profile.all ? force : force.slice(0, size), pick.foe)
+}
+
+/** Vojsko už nejde doplnit: jdou všichni i s vesničany, jakmile to vychází, nejpozději po chvíli čekání. */
+function lastWave(v: View, since: number): void {
+  const all = [...guards(v), ...v.workers]
+  const pick = all.length ? pickFoe(v, all) : null
+  if (pick && (pick.odds > 0 || v.state.tick - since > LAST_WAIT * SIM_HZ)) sendWave(v, all, pick.foe)
+}
+
+function sendWave(v: View, men: Entity[], foe: number): void {
+  const { mem, profile, state } = v
+  const goal = mainTarget(v, foe)!
   const path = findPath(state.map, v.home.x, v.home.y, goal.x, goal.y)
   const stage = path[Math.max(0, path.length - STAGE)] ?? v.home
-  const chosen = profile.all ? force : force.slice(0, size)
-  mem.waves.push({ ids: ids(chosen), foe: pick.foe, phase: 'march', stage, since: state.tick })
+  mem.waves.push({ ids: ids(men), foe, phase: 'march', stage, since: state.tick })
   mem.sent++
   mem.nextWave = state.tick + profile.waveGap * SIM_HZ
-  v.send({ type: 'attackMove', ids: ids(chosen), tx: stage.x, ty: stage.y })
+  v.send({ type: 'attackMove', ids: ids(men), tx: stage.x, ty: stage.y })
 }
 
 /** Vede rozeslané vlny. */
@@ -148,7 +176,7 @@ function lead(v: View, w: Wave, men: Entity[]): void {
   }
   const around = v.foes.filter((f) => footprintDist(f, at.x, at.y) < CLOSE)
   const fighters = around.filter((f) => isFighter(f.kind))
-  if (v.profile.careful && w.phase === 'assault' && fighters.length && !exhausted(v)) {
+  if (v.profile.careful && w.phase === 'assault' && fighters.length && v.mem.dry === null) {
     const guns = around.filter((f) => !isUnit(f.kind) && f.buildLeft <= 0 && defOf(f.kind).attack)
     if (forecast(men, [...fighters, ...guns]) < LOSING) {
       enter(v, w, 'retreat')
@@ -191,11 +219,4 @@ function assault(v: View, men: Entity[], goal: Entity, fighters: Entity[]): void
     return !foe || !isUnit(foe.kind) || dist(e, foe) > 3
   })
   if (strays.length) v.send({ type: 'attack', ids: ids(strays), targetId: goal.id })
-}
-
-/** Poslední možnost: nikdo už nemá co těžit, do útoku jdou i vesničané. */
-export function lastStand(v: View, jobless: Entity[]): void {
-  if (!jobless.length || !exhausted(v)) return
-  const goal = v.foes.length ? mainTarget(v, v.foes[0].owner) : null
-  if (goal) v.send({ type: 'attack', ids: ids(jobless), targetId: goal.id })
 }

@@ -15,7 +15,7 @@ export interface View {
   profile: Profile
   mem: BotMemory
   send: (cmd: Command) => void
-  workers: Entity[]
+  workers: Entity[] // bez těch, kdo šli do posledního útoku
   army: Entity[]
   built: Entity[]
   sites: Entity[]
@@ -40,15 +40,17 @@ export function look(state: GameState, me: number, level: Difficulty, send: (cmd
   const mine = state.entities.filter((e) => e.owner === me && e.hp > 0)
   const built = mine.filter((e) => !isUnit(e.kind) && e.buildLeft <= 0)
   const centers = built.filter((e) => isCenter(e.kind))
+  const mem = memoryOf(state, me)
+  const away = new Set(mem.waves.flatMap((w) => w.ids))
   const { x, y } = centers[0] ?? built[0] ?? mine[0] ?? state.map.starts[me]
   return {
     state,
     me,
     player: state.players[me],
     profile: PROFILES[level],
-    mem: memoryOf(state, me),
+    mem,
     send,
-    workers: mine.filter(isWorker),
+    workers: mine.filter((e) => isWorker(e) && !away.has(e.id)),
     army: mine.filter((e) => isFighter(e.kind)),
     built,
     sites: mine.filter((e) => !isUnit(e.kind) && e.buildLeft > 0),

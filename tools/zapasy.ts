@@ -70,7 +70,7 @@ function main(): void {
   let worst = 0
   for (let i = k - 1; i < Number(count); i += of) {
     // každý zápas začíná jiný hráč na prvním místě
-    const turn = Math.floor(i / of) % who.length
+    const turn = i % who.length
     const order = who.map((_, p) => (p + turn) % who.length)
     const settings = setup(i, order.map((p) => who[p]))
     const r = play(settings)

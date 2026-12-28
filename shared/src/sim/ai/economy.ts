@@ -49,8 +49,8 @@ function sendTo(v: View, w: Entity, kind: ResourceKind): boolean {
   return w.task === 'gather'
 }
 
-/** Dá práci nečinným a občas přesune někoho tam, kde je víc potřeba. Vrací, kdo nemá co dělat. */
-export function assignWorkers(v: View, plan: readonly Wish[]): Entity[] {
+/** Dá práci nečinným a občas přesune někoho tam, kde je víc potřeba. */
+export function assignWorkers(v: View, plan: readonly Wish[]): void {
   const need = demand(v, plan, HORIZON)
   // co se nedá těžit, na to se s lidmi nepočítá
   for (const r of RESOURCES) if (!sources(v, r).length) need[r] = 0
@@ -61,17 +61,14 @@ export function assignWorkers(v: View, plan: readonly Wish[]): Entity[] {
   for (const w of gatherers) have[w.gather!.kind]++
   const byNeed = (): ResourceKind[] => [...RESOURCES].sort((a, b) => want[b] - have[b] - (want[a] - have[a]))
 
-  const lost: Entity[] = []
   for (const w of idle) {
     const kind = byNeed().find((r) => sendTo(v, w, r))
     if (kind) have[kind]++
-    else lost.push(w)
   }
   if (v.state.tick >= v.mem.shiftAt && !idle.length) {
     v.mem.shiftAt = v.state.tick + SHIFT_EVERY
     if (!shift(v, gatherers, want, have, byNeed())) closer(v, gatherers)
   }
-  return lost
 }
 
 /** Přesune pár lidí z přebytku do nedostatku. Napřed ty, kdo nic nenesou. */

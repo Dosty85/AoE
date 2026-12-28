@@ -2,7 +2,7 @@ import { MatchSettings } from '../match'
 import { applyCommand } from './commands'
 import { GameState } from './state'
 import type { Command } from './step'
-import { defend, lastStand, launch, leadWaves, muster, threats } from './ai/army'
+import { defend, launch, leadWaves, muster, threats } from './ai/army'
 import { assignWorkers } from './ai/economy'
 import { wishes } from './ai/plan'
 import { spend, tendBuildings } from './ai/production'
@@ -44,5 +44,5 @@ function build(v: View): void {
 }
 
 function work(v: View): void {
-  lastStand(v, assignWorkers(v, wishes(v)))
+  assignWorkers(v, wishes(v))
 }

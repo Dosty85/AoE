@@ -22,10 +22,11 @@ export interface BotMemory {
   nextWave: number // tick, dřív další vlnu nepošle
   danger: { x: number; y: number; until: number }[] // kde na vesničany někdo útočil
   sources: { until: number; drops: number; of: Record<ResourceKind, Source[]> } | null
+  dry: number | null // tick, od kdy už nejde nikoho vycvičit
   shiftAt: number // tick, od kdy smí zase přesouvat vesničany mezi surovinami
 }
 
-const blank = (): BotMemory => ({ waves: [], sent: 0, nextWave: 0, danger: [], sources: null, shiftAt: 0 })
+const blank = (): BotMemory => ({ waves: [], sent: 0, nextWave: 0, danger: [], sources: null, dry: null, shiftAt: 0 })
 
 // Paměť visí na stavu zápasu: víc místností ani odveta se nepletou a se zápasem zmizí i ona.
 const memories = new WeakMap<GameState, Map<number, BotMemory>>()

@@ -13,14 +13,17 @@ type Purse = Required<Cost>
 const REPAIR_CREW = 3
 const WORN = 0.85 // opravuje se, co má méně zdraví
 
-const covers = (p: Purse, c: Cost): boolean => RESOURCES.every((r) => p[r] >= (c[r] ?? 0))
+// rezerva může jít do minusu, proto se ptá jen na suroviny, které cena opravdu má
+const covers = (p: Purse, c: Cost): boolean => RESOURCES.every((r) => !c[r] || p[r] >= c[r])
 const take = (p: Purse, c: Cost): void => RESOURCES.forEach((r) => (p[r] -= c[r] ?? 0))
 
 /** Postaví, na co má, a dá cvičit. Na důležitější věc, na kterou ještě nemá, si šetří. */
 export function spend(v: View, plan: readonly Wish[], threatened: boolean): void {
   const { wood, food, gold, stone } = v.player
   const purse: Purse = { wood, food, gold, stone }
-  if (threatened) trainFighters(v, purse, Infinity)
+  const fighters = v.army.length + queued(v, (k) => FIGHTERS.includes(k))
+  const room = v.profile.army - fighters
+  if (threatened) trainFighters(v, purse, room)
   for (const w of plan) {
     const { cost } = BUILDINGS[w.kind]
     if (covers(purse, cost)) {
@@ -32,12 +35,11 @@ export function spend(v: View, plan: readonly Wish[], threatened: boolean): void
     }
     take(purse, cost)
   }
-  const fighters = v.army.length + queued(v, (k) => FIGHTERS.includes(k))
   const n = workerCount(v)
   const enough = Math.max(0, n - v.profile.armyAt) * v.profile.armyShare
-  if (n >= v.profile.armyAt && fighters < enough) trainFighters(v, purse, 1)
+  if (n >= v.profile.armyAt && fighters < enough) trainFighters(v, purse, Math.min(1, room))
   trainWorkers(v, purse)
-  if (n >= v.profile.armyAt) trainFighters(v, purse, Infinity)
+  if (n >= v.profile.armyAt) trainFighters(v, purse, room)
 }
 
 /** Nejbližší vesničané, kteří nestaví a nebojují. */

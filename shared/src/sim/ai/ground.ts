@@ -61,8 +61,11 @@ export function keepsWay(map: GameMap, cx: number, cy: number, radius: number): 
 }
 
 /** Místo, kde by na vesničany mohl někdo útočit. */
-export function unsafe(v: View, at: Vec): boolean {
-  if (v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81)) return true
+export const unsafe = (v: View, at: Vec): boolean =>
+  v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || underFire(v, at)
+
+/** Dostřelí sem nepřátelská budova? */
+export function underFire(v: View, at: Vec): boolean {
   return v.foes.some((f) => {
     if (isUnit(f.kind)) return false
     const range = defOf(f.kind).attack?.range
