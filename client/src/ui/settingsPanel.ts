@@ -62,6 +62,7 @@ function sections(inGame: boolean): HTMLElement[] {
       toggle('muteMusic', 'Ztlumit hudbu'),
       slider('volumeMaster', 'Celková hlasitost'),
       slider('volumeEffects', 'Zvuky hry'),
+      slider('volumeAlert', 'Poplach a vzkazy'),
       slider('volumeAmbient', 'Zvuky přírody'),
       slider('volumeMusic', 'Hudba'),
     ),
@@ -81,7 +82,7 @@ function sections(inGame: boolean): HTMLElement[] {
       choice('palette', 'Barvy hráčů', [['normal', 'Běžné'], ['safe', 'Pro barvoslepé']], !inGame),
       ...(inGame ? [note('Barvy hráčů jde změnit v menu nebo v místnosti.')] : []),
     ),
-    section('Příkazy', toggle('confirmDemolish', 'Ptát se před zbořením a rozpuštěním')),
+    section('Příkazy', toggle('confirmDemolish', 'Ptát se před zbořením a rozpuštěním skupiny')),
   ]
 }
 

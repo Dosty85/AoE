@@ -15,6 +15,7 @@ export interface Settings {
   muteMusic: boolean
   volumeMaster: number // hlasitosti 0–1
   volumeEffects: number
+  volumeAlert: number // poplach při útoku a vzkazy spoluhráčů
   volumeAmbient: number
   volumeMusic: number
 }
@@ -38,6 +39,7 @@ export const DEFAULTS: Readonly<Settings> = {
   muteMusic: false,
   volumeMaster: 0.8,
   volumeEffects: 0.8,
+  volumeAlert: 0.8,
   volumeAmbient: 0.5,
   volumeMusic: 0,
 }
@@ -51,6 +53,7 @@ export const RANGE = {
   uiSize: [0.85, 1.3],
   volumeMaster: [0, 1],
   volumeEffects: [0, 1],
+  volumeAlert: [0, 1],
   volumeAmbient: [0, 1],
   volumeMusic: [0, 1],
 } as const
@@ -65,10 +68,11 @@ export type SwitchKey = (typeof SWITCHES)[number]
 const MUSIC_START = 0.4 // hudba je na začátku na nule, zapnutí tlačítkem musí být slyšet
 
 /** Slyšitelné hlasitosti, už i se ztlumením. */
-export function volumes(s: Readonly<Settings>): Record<'master' | 'effects' | 'ambient' | 'music', number> {
+export function volumes(s: Readonly<Settings>): Record<'master' | 'effects' | 'alert' | 'ambient' | 'music', number> {
   return {
     master: s.muteAll ? 0 : s.volumeMaster,
     effects: s.volumeEffects,
+    alert: s.volumeAlert,
     ambient: s.volumeAmbient,
     music: s.muteMusic ? 0 : s.volumeMusic,
   }

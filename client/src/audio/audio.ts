@@ -28,8 +28,11 @@ export interface Listened {
   selected: ReadonlySet<number>
 }
 
-type Bus = 'effects' | 'ambient' | 'music'
+type Bus = 'effects' | 'alert' | 'ambient' | 'music'
 const UI: ReadonlySet<SoundName> = new Set(['click', 'denied', 'chat', 'victory', 'defeat', 'horn'])
+
+/** Upozornění mají vlastní hlasitost. */
+const ALERTS: ReadonlySet<SoundName> = new Set(['horn', 'chat'])
 
 /**
  * Zvuk hry. Použití:
@@ -81,7 +84,7 @@ class GameAudio {
       const w = tileToWorld(at.x, at.y)
       place = hear(this.ear(this.game), w.x, w.y)
     }
-    this.start(name, this.buses.effects, place.gain, place.pan)
+    this.start(name, ALERTS.has(name) ? this.buses.alert : this.buses.effects, place.gain, place.pan)
   }
 
   attach(game: Listened): () => void {
@@ -157,7 +160,7 @@ class GameAudio {
         g.connect(limiter)
         return g
       }
-      this.buses = { effects: bus(), ambient: bus(), music: bus() }
+      this.buses = { effects: bus(), alert: bus(), ambient: bus(), music: bus() }
       this.applyVolumes()
       this.begin()
     }
