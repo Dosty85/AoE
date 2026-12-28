@@ -1,7 +1,7 @@
 import { CIVS } from '@shared/civs'
 import { MAX_SEED } from '@shared/lobby'
-import { MAP_SIZES, MAPS, MAX_PLAYERS, PLAYER_COLORS } from '@shared/match'
-import { ClientMsg } from '@shared/protocol'
+import { MAP_SIZES, MAPS, MAX_PLAYERS, MODES, PLAYER_COLORS, TEAMS } from '@shared/match'
+import { CHANNELS, ClientMsg } from '@shared/protocol'
 import { parseCommand } from './validate'
 
 // Vše od klienta je nedůvěryhodné. Zpráva se skládá jen ze známých polí, jedno vadné ji zahodí celou.
@@ -20,6 +20,8 @@ const maybe = (check: Check): Check => (v) => v === undefined || check(v)
 const civ = maybe(keyOf(CIVS))
 const color = maybe(whole(PLAYER_COLORS.length - 1))
 
+const team = maybe((v) => v === null || TEAMS.includes(v as 1))
+
 const SHAPES: Record<Exclude<ClientMsg['t'], 'cmd'>, Shape> = {
   hello: { v: text, token: maybe(text) },
   rooms: {},
@@ -27,13 +29,15 @@ const SHAPES: Record<Exclude<ClientMsg['t'], 'cmd'>, Shape> = {
   join: { code: text, name: text, civ, color },
   leave: {},
   start: {},
-  chat: { text },
-  me: { name: maybe(text), civ, color, ready: maybe(flag) },
+  chat: { text, channel: maybe(oneOf(...CHANNELS)) },
+  me: { name: maybe(text), civ, color, team, ready: maybe(flag) },
   map: {
     mapType: maybe(keyOf(MAPS)),
     size: maybe((v) => typeof v === 'number' && Object.hasOwn(MAP_SIZES, v)),
     seed: maybe(whole(MAX_SEED)),
     listed: maybe(flag),
+    mode: maybe(keyOf(MODES)),
+    victory: maybe(oneOf('shared', 'single')),
   },
   slot: {
     index: whole(MAX_PLAYERS - 1),
@@ -41,6 +45,7 @@ const SHAPES: Record<Exclude<ClientMsg['t'], 'cmd'>, Shape> = {
     level: maybe(oneOf('easy', 'medium', 'hard')),
     civ,
     color,
+    team,
   },
 }
 

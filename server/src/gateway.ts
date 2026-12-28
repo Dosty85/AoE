@@ -111,7 +111,7 @@ export class Gateway {
       case 'start':
         return room?.start(ws)
       case 'chat':
-        if (s.chat.take()) room?.talk(ws, msg.text)
+        if (s.chat.take()) room?.talk(ws, msg.text, msg.channel)
         else send(ws, { t: 'error', text: 'Píšeš moc rychle, chvíli počkej.' })
         return
       case 'cmd':

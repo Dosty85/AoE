@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { UNITS, UNIT_KINDS, UnitKind } from '@shared/data/units'
+import type { NewsKind } from '@shared/sim/state'
+import { capture, soundEvents } from '../client/src/audio/events'
 import { blowSound, buildingSound, collapseSound, impactSound, launchSound, matterOf, voiceOf } from '../client/src/audio/kinds'
 import { isAlert } from '../client/src/audio/mix'
 import { newsSound } from '../client/src/audio/news'
+import { emptyGame } from './helpers'
 
 describe('jak který druh zní', () => {
   it('hlas jednotky plyne z jejích tříd, žerty mají vlastní', () => {
@@ -70,6 +73,20 @@ describe('zprávy ze hry', () => {
     expect([0, 1, 2].map((me) => hear(me, offer))).toEqual([null, 'ally_offer', null])
     expect([0, 1, 2].map((me) => hear(me, { kind: 'ally', other: 1 }))).toEqual(['ally', 'ally', 'ally'])
     expect([0, 1, 2].map((me) => hear(me, { kind: 'war', other: 1 }))).toEqual(['war', 'war', 'war'])
+  })
+
+  it('každý druh zprávy se svému hráči ozve právě jednou, věk hlásí stav hráčů', () => {
+    const KINDS: Record<NewsKind, number> = {
+      bells: 0, apostles: 0, marble: 0, marbleTaken: 0, bounty: 0, migrants: 0, derby: 0, age: 0, wonder: 0, wonderLost: 0,
+      offer: 1, declined: 1, expired: 1, ally: 1, ending: 1, dissolved: 1, war: 1, out: 1, resigned: 1, gift: 1,
+    }
+    for (const [kind, me] of Object.entries(KINDS)) {
+      const s = emptyGame()
+      const before = capture(s)
+      if (kind === 'age') s.players[0].age = 'feudal'
+      s.news.push({ id: 5, tick: 1, kind: kind as NewsKind, player: 0, other: 1 })
+      expect(soundEvents(before, capture(s), me).length, kind).toBe(1)
+    }
   })
 
   it('zpráva pro někoho jiného a neznámý druh mlčí', () => {

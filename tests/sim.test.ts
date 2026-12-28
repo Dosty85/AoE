@@ -125,6 +125,6 @@ describe('boj a konec hry', () => {
     const s = newMatch()
     s.entities.find((e) => e.owner === 1 && e.kind === 'townCenter')!.hp = 0
     step(s, 0.05)
-    expect([s.over, s.winner]).toEqual([true, 0])
+    expect([s.over, s.winners]).toEqual([true, [0]])
   })
 })

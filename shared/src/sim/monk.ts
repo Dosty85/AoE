@@ -1,8 +1,10 @@
 import { Entity, GameState, clearOrders, defOf, entityById, isUnit } from './state'
 import { UNITS, UnitKind } from '../data/units'
+import { allied, hostile } from './diplomacy'
 import { letOut } from './garrison'
 import { refresh } from './research'
 import { roll } from './rng'
+import { countFall } from './score'
 import { dist } from './shots'
 import { spotFinder } from './spots'
 
@@ -26,8 +28,9 @@ export function convertible(e: Entity): boolean {
   return isUnit(e.kind) && !classes.includes('siege') && !classes.includes('heavySiege') && !classes.includes('monk')
 }
 
-/** Komu mnich na rozkaz pomůže nebo ublíží. */
-export const monkTarget = (e: Entity, o: Entity): boolean => o !== e && (o.owner === e.owner ? wounded(o) : convertible(o))
+/** Komu mnich na rozkaz pomůže nebo ublíží. Léčí i spojence. */
+export const monkTarget = (state: GameState, e: Entity, o: Entity): boolean =>
+  o !== e && (allied(state, e.owner, o.owner) ? wounded(o) : hostile(state, e.owner, o.owner) && convertible(o))
 
 function convert(state: GameState, monk: Entity, victim: Entity): void {
   monk.atkCd = RECHARGE
@@ -38,6 +41,7 @@ function convert(state: GameState, monk: Entity, victim: Entity): void {
     return
   }
   letOut(state, victim)
+  countFall(state, victim, monk.owner)
   clearOrders(victim)
   victim.owner = monk.owner
   refresh(state, victim)
@@ -60,7 +64,7 @@ function patient(state: GameState, e: Entity): Entity | null {
   let best: Entity | null = null
   let bd = HEAL_RANGE
   for (const o of state.entities) {
-    if (o === e || o.owner !== e.owner || !wounded(o)) continue
+    if (o === e || !allied(state, e.owner, o.owner) || !wounded(o)) continue
     const d = dist(o, e)
     if (d > bd || (best && d === bd)) continue
     bd = d
@@ -77,12 +81,12 @@ export function monkSystem(state: GameState, dt: number): void {
       continue
     }
     const o = entityById(state, e.target)
-    if (!o || o.hp <= 0 || !monkTarget(e, o)) {
+    if (!o || o.hp <= 0 || !monkTarget(state, e, o)) {
       clearOrders(e)
       e.chant = 0
       continue
     }
-    const heals = o.owner === e.owner
+    const heals = allied(state, e.owner, o.owner)
     const range = heals ? HEAL_RANGE : UNITS[e.kind as UnitKind].reach!
     if (dist(e, o) <= range) {
       e.path = []

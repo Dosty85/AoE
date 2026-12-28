@@ -54,7 +54,7 @@ describe('N-07: první vážný útok', () => {
     }
     expect(ready).toBeGreaterThan(3 * 60)
     expect(ready).toBeLessThan(6 * 60)
-    expect(s.winner).toBe(0)
+    expect(s.winners).toEqual([0])
     expect(s.entities.filter((e) => isUnit(e.kind)).length).toBeGreaterThan(0)
   })
 })

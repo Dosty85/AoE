@@ -39,6 +39,55 @@ describe('odmítnuté akce', () => {
     expect(sent).toEqual([])
   })
 
+  it('zeď se táhne a na co nejsou suroviny, to řekne', () => {
+    const { state, sent, refused, commander, vil } = setup()
+    state.players[0].wood = 6
+    commander.select([vil.id])
+    commander.runSlot(13, false)
+    commander.runSlot(13, false)
+    commander.runSlot(0, false)
+    commander.placement.from = { gx: 6, gy: 6 }
+    commander.place(10, 6, false)
+    expect(sent).toEqual([{ type: 'buildLine', ids: [vil.id], player: 0, kind: 'palisadeWall', gx: 6, gy: 6, tx: 10, ty: 6 }])
+    commander.placement.start('palisadeWall')
+    state.players[0].wood = 0
+    commander.place(12, 6, false)
+    expect(refused).toEqual(['Na zeď nejsou suroviny'])
+  })
+
+  it('schování: zamíří se klikem, mimo budovu se odmítne, posádka se pustí ven', () => {
+    const { state, sent, refused, commander, vil } = setup()
+    const tc = spawn(state, 0, 'townCenter', 12, 12)
+    const hover = (own: typeof tc | null) => ({ own, enemy: null, resource: null, ground: { gx: 12, gy: 12 } })
+    commander.select([vil.id])
+    commander.runSlot(12, false)
+    expect(commander.aim).toBe('garrison')
+    commander.issue(hover(null))
+    expect(refused).toEqual(['Tam se schovat nejde'])
+    commander.issue(hover(tc), true)
+    expect(sent).toEqual([{ type: 'garrison', ids: [vil.id], targetId: tc.id }])
+    tc.garrison.push(vil)
+    commander.select([tc.id])
+    commander.runSlot(12, false)
+    expect(sent[1]).toEqual({ type: 'ungarrison', id: tc.id })
+  })
+
+  it('kdo se schoval, zůstane ve své skupině', () => {
+    const { state, commander, vil } = setup()
+    const tc = spawn(state, 0, 'townCenter', 12, 12)
+    commander.select([vil.id])
+    commander.runKey({ type: 'group', op: 'set', n: 1 })
+    state.entities = [tc]
+    tc.garrison.push(vil)
+    commander.select([])
+    commander.runKey({ type: 'group', op: 'recall', n: 1 })
+    expect(commander.selected.size).toBe(0)
+    tc.garrison = []
+    state.entities = [vil, tc]
+    commander.runKey({ type: 'group', op: 'recall', n: 1 })
+    expect([...commander.selected]).toEqual([vil.id])
+  })
+
   it('výběr je pořád tentýž objekt, zvuky si ho drží', () => {
     const { commander, vil } = setup()
     const { selected } = commander

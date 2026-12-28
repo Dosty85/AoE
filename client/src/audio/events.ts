@@ -1,15 +1,16 @@
 import { DROP_RANGE } from '@shared/constants'
 import type { Age } from '@shared/data/ages'
 import { TECHS, TechId } from '@shared/data/techs'
-import { EntityKind, GameState, Shot, defOf, isDropoff, isGate, isUnit } from '@shared/sim/state'
+import { allied } from '@shared/sim/diplomacy'
+import { EntityKind, GameState, Shot, isDropoff, isGate, isUnit } from '@shared/sim/state'
 import { ResourceKind, tileAt } from '@shared/types'
+import { insideIds } from '../game/entering'
 import type { SoundName } from './bank'
 import { AGE_SOUND, FALLEN, TRAINED, collapseSound, impactSound, launchSound, voiceOf } from './kinds'
 import { Told, newsSound } from './news'
 
 const STOCK: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 const GATE_REACH = 1.6 // jako v game/entities.ts, ať brána vrzne, když se otevře
-const DOOR = 2 // blíž u budovy cizí jednotka nejspíš vešla, neumřela
 const HEAL_REACH = 4.5
 const HIT = 0.8 // jak daleko od místa dopadu ještě stojí zasažený
 
@@ -49,24 +50,24 @@ export interface Moment {
   news: readonly Told[]
   over: boolean
   winners: readonly number[]
+  truce: boolean
+  friends: (a: number, b: number) => boolean // stejný hráč nebo spojenec
 }
 
 export function capture(s: GameState): Moment {
   const ents = new Map<number, Seen>()
-  const inside = new Set<number>()
   const gates: Seen[] = []
   for (const e of s.entities) {
     const { id, owner, kind, x, y, hp, maxHp, radius, act } = e
     const seen = { id, owner, kind, x, y, hp, maxHp, radius, act, chant: e.chant > 0, site: e.buildLeft > 0 }
     ents.set(id, seen)
-    for (const g of e.garrison) inside.add(g.id)
     if (!seen.site && isGate(e)) gates.push(seen)
   }
   const open = new Set<number>()
   for (const g of gates) for (const e of ents.values()) if (e.owner === g.owner && isUnit(e.kind) && Math.hypot(e.x - g.x, e.y - g.y) < GATE_REACH) open.add(g.id)
   return {
     ents,
-    inside,
+    inside: insideIds(s),
     open,
     shots: new Map(s.shots.map((shot) => [shot.id, shot])),
     trees: Uint8Array.from(s.map.tiles, (t) => (t.resource === 'wood' ? 1 : 0)),
@@ -77,7 +78,9 @@ export function capture(s: GameState): Moment {
     techs: s.players.map((p) => [...p.techs]),
     news: [...s.news],
     over: s.over,
-    winners: s.winner === null ? [] : [s.winner],
+    winners: s.winners,
+    truce: s.truce,
+    friends: (a, b) => allied(s, a, b),
   }
 }
 
@@ -94,7 +97,7 @@ export function soundEvents(prev: Moment, next: Moment, me: number): SoundEvent[
   departures(prev, next, me, out)
   economy(prev, next, me, out)
   progress(prev, next, me, out)
-  if (next.over && !prev.over) out.push({ name: next.winners.includes(me) ? 'victory' : 'defeat' })
+  if (next.over && !prev.over) out.push({ name: next.truce ? 'ally' : next.winners.includes(me) ? 'victory' : 'defeat' })
   return out
 }
 
@@ -104,9 +107,8 @@ function arrivals(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
     const old = prev.ents.get(e.id)
     const mine = e.owner === me
     if (!old) {
-      if (!mine) continue
-      if (prev.inside.has(e.id)) say(out, 'door', e)
-      else if (e.site) say(out, 'place', e)
+      if (!mine || prev.inside.has(e.id)) continue // vyšel z úkrytu
+      if (e.site) say(out, 'place', e)
       else if (isUnit(e.kind)) say(out, TRAINED[voiceOf(e.kind)], e)
       continue
     }
@@ -125,7 +127,7 @@ function arrivals(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
 /** Mnich, který stojí u léčeného. Drak a budovy se léčí i bez něj. */
 function healerOf(m: Moment, patient: Seen): Seen | undefined {
   for (const e of m.ents.values()) {
-    if (e.owner === patient.owner && e.act === 'idle' && e !== patient && isUnit(e.kind) && voiceOf(e.kind) === 'monk' && Math.hypot(e.x - patient.x, e.y - patient.y) < HEAL_REACH) return e
+    if (m.friends(e.owner, patient.owner) && e.act === 'idle' && e !== patient && isUnit(e.kind) && voiceOf(e.kind) === 'monk' && Math.hypot(e.x - patient.x, e.y - patient.y) < HEAL_REACH) return e
   }
 }
 
@@ -141,21 +143,10 @@ function shooting(prev: Moment, next: Moment, out: SoundEvent[]): void {
 
 function departures(prev: Moment, next: Moment, me: number, out: SoundEvent[]): void {
   for (const e of prev.ents.values()) {
-    if (next.ents.has(e.id)) continue
-    const mine = e.owner === me
-    if (next.inside.has(e.id)) {
-      if (mine) say(out, 'door', e)
-      continue
-    }
-    // zdravý cizí jen zmizel z dohledu, raněný u vlastních dveří vešel dovnitř
-    if (!mine && (e.hp >= e.maxHp || (isUnit(e.kind) && atDoor(next, e)))) continue
+    if (next.ents.has(e.id) || next.inside.has(e.id)) continue // schovaný neumřel
+    if (e.owner !== me && e.hp >= e.maxHp) continue // zdravý cizí jen zmizel z dohledu
     say(out, isUnit(e.kind) ? FALLEN[voiceOf(e.kind)] : collapseSound(e.kind), e)
   }
-}
-
-function atDoor(m: Moment, e: Seen): boolean {
-  for (const h of m.ents.values()) if (h.owner === e.owner && !h.site && defOf(h.kind).garrison > 0 && gapTo(h, e.x, e.y) <= DOOR) return true
-  return false
 }
 
 function economy(prev: Moment, next: Moment, me: number, out: SoundEvent[]): void {

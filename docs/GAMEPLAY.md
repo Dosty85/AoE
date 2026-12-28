@@ -79,7 +79,26 @@ Zrušení výcviku vrátí celou cenu.
 
 ## Konec hry
 Kdo přijde o poslední hotové Town Center nebo se vzdá, prohrál a jeho jednotky zmizí. Ostatní hrají dál, poslední vyhrává.
+Když jsou všichni živí navzájem spojenci, vyhráli společně. V pevném týmu vyhrává i ten, kdo už padl.
 Když má zápas zapnuté `wonders`, vyhraje i ten, kdo postaví div a 5 minut ho ubrání.
+
+## Spojenci
+Režim se volí v místnosti: každý sám, 2 na 2, lidé proti počítačům, vlastní týmy, volná diplomacie. Vztahy se za hry mění jen
+ve volné diplomacii (panel F4).
+
+- Spojenectví vzniká souhlasem obou, nabídka platí 30 s, po odmítnutí jde zopakovat za minutu.
+- Zrušení dá 45 s výpovědi: ještě se neútočí a brány jsou průchozí, ale už si nepomáhají. Po začátku války jde nová dohoda za 2 minuty.
+- Spojenci na sebe neútočí, projdou si branami, brání se, léčí se a opravují si budovy. Kameny zraní i spojence.
+- S tržištěm jde spojenci poslat 100 nebo 500 surovin, odesílatel platí 30 % navíc.
+- Dohoda, po které nezbude nepřítel, končí smírem. S volbou „jen jeden hráč“ poslední spojenci dostanou výpověď.
+
+## Skóre
+Ceny jsou prosté součty surovin. O vítězi skóre nerozhoduje, soupeřovo je vidět až po zápase.
+
+- **Boj**: 0,2 × cena zničených nebo přetažených nepřátel, počítá se poslední zásah.
+- **Ekonomika**: 0,1 × suroviny donesené do skladu.
+- **Aktivita**: 0,2 × cena technologií a věků + 0,1 × cena postavených budov bez vlastnoručně zbořených + 1 za minutu práce vesničana
+  + 10 za procento prozkoumané mapy (nula, dokud není mlha války).
 
 ## Brňané a Pražáci
 Zvláštnosti, které nejsou jen číslo v tabulce, jsou v `shared/src/sim/customs.ts`: zvony každých 11 minut, kulička z orloje,
@@ -102,16 +121,21 @@ Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čty�
 | Skupiny | Ctrl nebo Alt + 1–9 uloží, Shift + číslo přidá, číslo vybere, dvakrát rychle přesune kameru |
 | Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V B` pole panelu, `Delete` smazat, mezerník poslední událost, `P` pauza (jen proti počítači), `F10` nabídka, `Esc` zrušit |
 | Pohyb | pravý klik na zem |
-| Těžba | pravý klik na zdroj (vesničan) |
+| Těžba | pravý klik vesničanem na zdroj nebo vlastní pole |
 | Útok | pravý klik na nepřítele |
-| Výcvik / stavba | panel vlevo dole (dle vybrané budovy/vesničana), Shift + klik staví další, `Esc` nebo pravý klik zruší stavbu |
+| Výcvik, výzkum, stavba | panel vlevo dole, každá věc má pevné pole. `V` listuje stavbami: hospodářské, vojenské, hradby. Shift + klik staví další, `Esc` nebo pravý klik zruší |
+| Zdi | tah myší odkud kam, náhled ukáže počet dílků a cenu. Brána jde postavit do vlastní zdi, pole se samo přisune k mlýnu |
 | Kamera | šipky (WASD jde zapnout v nastavení) / okraje obrazovky / prostřední tlačítko |
 | Zoom | kolečko |
-| Kurzor | ukazuje, co udělá pravý klik (jít, těžit, útočit, nelze) |
+| Kurzor | ukazuje, co udělá pravý klik (těžit, útočit, opravit, schovat, léčit, přemluvit, nelze) |
 | Minimapa | klik nebo tažení = přesun kamery, pravý klik = rozkaz |
 | Útok za pochodu, stop | `Z` a klik na cíl, `X` |
 | Shromaždiště | pravý klik s vybranou budovou, která cvičí |
-| Pomoc se stavbou, oprava | pravý klik vesničanem na vlastní rozestavěnou nebo poškozenou budovu |
-| Fronta výcviku | Shift = pět najednou, klik na obrázek ve frontě výcvik zruší |
+| Pomoc se stavbou, oprava | pravý klik vesničanem na vlastní rozestavěnou nebo poškozenou budovu nebo na Golema |
+| Posádka | pravý klik na Town Center, věž, hrad nebo vůz, do ostatních budov Alt + pravý klik. `C` zamíří schování nebo vypustí všechny ven |
+| Mnich | pravý klik na vlastního zraněného léčí, na cizí jednotku přemlouvá |
+| Tržiště | horní řada kupuje, prostřední prodává po stovce, se Shiftem pětkrát |
+| Věk | tlačítko nahoře ukazuje postup, klik vybere Town Center |
+| Fronta | jednotky i výzkumy, Shift = pět jednotek najednou, klik na obrázek zruší a vrátí cenu |
 
 Jednotky a budovy jsou v tabulkách `shared/src/data/units.ts` a `buildings.ts`, ostatní čísla v `shared/src/constants.ts`.

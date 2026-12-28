@@ -5,8 +5,9 @@ import { BUILDINGS, BuildingKind } from '../data/buildings'
 import { Cost, EntityDef, ShotKind } from '../data/defs'
 import type { TechId } from '../data/techs'
 import { UNITS, UnitKind } from '../data/units'
-import type { CivId } from '../match'
+import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
+import { Mark, Sample, Score, Summary, Tally, freshTally, noScore } from './score'
 import { buildingDef, defFor, economyOf } from './stats'
 
 export type { BuildingKind } from '../data/buildings'
@@ -90,6 +91,7 @@ export interface Entity {
   food: number // zbývající jídlo na poli
   chant: number // jak dlouho mnich přetahuje, sekundy
   stun: number // zbývající sekundy ochromení
+  trip: number // jak dlouho jde vesničan za prací, sekundy
   ejectAt: number // tick, od kdy smí znovu někoho vyhodit z budovy
   garrison: Entity[] // schovaní uvnitř, v `entities` nejsou
 }
@@ -127,6 +129,7 @@ export type Goods = (typeof GOODS)[number]
 
 /** Zprávy pro hráče. Text si k nim dá rozhraní. */
 export type NewsKind = 'bells' | 'apostles' | 'marble' | 'marbleTaken' | 'bounty' | 'migrants' | 'derby' | 'age' | 'wonder' | 'wonderLost'
+  | 'offer' | 'declined' | 'expired' | 'ally' | 'ending' | 'dissolved' | 'war' | 'out' | 'resigned' | 'gift'
 
 export interface News {
   id: number
@@ -135,6 +138,27 @@ export interface News {
   player: number // koho se týká
   x?: number
   y?: number
+  other?: number // druhý z dvojice
+  to?: number[] // kdo ji smí vidět, chybí = všichni
+  goods?: ResourceKind // co přišlo darem
+  amount?: number
+}
+
+/** Vztah dvojice, a < b. Výpověď (`ending`) končí válkou. */
+export interface Pact {
+  a: number
+  b: number
+  state: 'war' | 'ending' | 'ally'
+  until: number // krok, kdy výpověď skončí, nebo do kdy po začátku války nejde nová dohoda
+  broke: number // kdo spojenectví naposled zrušil, -1 = nikdo
+}
+
+/** Nabídka spojenectví. Odmítnutá zůstává, dokud nejde nabídnout znovu. */
+export interface Offer {
+  from: number
+  to: number
+  until: number
+  refused: boolean
 }
 
 /** Věc na zemi, kterou sebere první vesničan. */
@@ -160,35 +184,42 @@ export interface GameState {
   wonder: { id: number; player: number; until: number } | null // stojící div a tick, kdy vyhraje
   prices: Record<Goods, number> // zlato za stovku na tržišti
   rng: number // stav generátoru náhody, viz roll()
+  // --- vztahy ---
+  teams: (number | null)[] // týmy ze začátku zápasu
+  diplomacy: NonNullable<MatchSettings['diplomacy']>
+  victory: NonNullable<MatchSettings['victory']>
+  pacts: Pact[] // každá dvojice jednou, hledá se přes pactOf
+  offers: Offer[]
+  // --- skóre ---
+  tallies: Tally[]
+  scores: Score[] // přepočítává se jednou za sekundu; klient zná jen svoje a spojenců
+  timeline: Sample[][] // vzorky po deseti sekundách, podle hráčů
+  marks: Mark[]
+  // --- konec ---
   over: boolean
-  winner: number | null
+  winners: number[] // prázdné = remíza nebo smír
+  truce: boolean
+  summary: Summary | null // čísla všech hráčů, až po konci
 }
 
 export function createState(map: GameMap, seed = 1): GameState {
   const prices = { wood: 100, food: 100, stone: 130 }
-  return { map, entities: [], players: [], shots: [], items: [], news: [], wonders: false, wonder: null, nextId: 1, tick: 0, prices, rng: seed, over: false, winner: null }
-}
-
-const holdsTownCenter = (state: GameState, p: number): boolean =>
-  state.entities.some((e) => e.owner === p && e.kind === 'townCenter' && e.buildLeft <= 0)
-
-/** Kdo přijde o poslední hotové Town Center, prohrál. Ostatní hrají dál, poslední vyhrává. */
-export function checkVictory(state: GameState): void {
-  if (state.over || state.players.length < 2) return
-  for (const p of state.players) p.out ||= !holdsTownCenter(state, p.id)
-  const alive = state.players.filter((p) => !p.out)
-  if (alive.length <= 1) {
-    state.over = true
-    state.winner = alive[0]?.id ?? null
-  } else if (alive.length < state.players.length) {
-    for (const e of state.entities) if (state.players[e.owner]?.out) e.hp = 0
+  return {
+    map, entities: [], players: [], shots: [], items: [], news: [], wonders: false, wonder: null, nextId: 1, tick: 0, prices, rng: seed,
+    teams: [], diplomacy: 'locked', victory: 'shared', pacts: [], offers: [],
+    tallies: [], scores: [], timeline: [], marks: [],
+    over: false, winners: [], truce: false, summary: null,
   }
 }
 
 export function addPlayer(state: GameState, civ: CivId = ''): Player {
   const p: Player = { id: state.players.length, ...START, out: false, civ, age: 'dark', techs: [] }
   p.food += economyOf(p).food
+  for (let a = 0; a < p.id; a++) state.pacts.push({ a, b: p.id, state: 'war', until: 0, broke: -1 })
   state.players.push(p)
+  state.tallies.push(freshTally())
+  state.scores.push(noScore())
+  state.timeline.push([])
   return p
 }
 
@@ -278,6 +309,7 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     food: 0,
     chant: 0,
     stun: 0,
+    trip: 0,
     ejectAt: 0,
     garrison: [],
   }

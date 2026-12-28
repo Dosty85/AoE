@@ -1,18 +1,20 @@
 import { GameMap, MapTile, tileAt } from '../types'
 import { Vec } from './state'
 
-/** Mapa očima hráče: vlastní brány jsou průchozí. Bez `owner` jsou zavřené všechny. */
-export type Ground = GameMap & { owner?: number }
+/** Mapa očima hráče: vlastní a spojenecké brány jsou průchozí. Bez `pass` jsou zavřené všechny. */
+export type Ground = GameMap & { pass?: number }
 
 const views = new WeakMap<GameMap, Ground[]>()
 
 export function groundOf(map: GameMap, owner: number): Ground {
   let all = views.get(map)
   if (!all) views.set(map, (all = []))
-  return (all[owner] ??= { ...map, owner })
+  const view = (all[owner] ??= { ...map })
+  view.pass = map.gatePass?.[owner] ?? (owner < 0 ? 0 : 1 << owner)
+  return view
 }
 
-const closed = (map: Ground, t: MapTile): boolean => t.blocked && (t.gate === undefined || t.gate !== map.owner)
+const closed = (map: Ground, t: MapTile): boolean => t.blocked && (t.gate === undefined || !((map.pass ?? 0) & (1 << t.gate)))
 
 export function walkable(map: Ground, gx: number, gy: number): boolean {
   const t = tileAt(map, gx, gy)

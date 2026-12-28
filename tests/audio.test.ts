@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UNITS, UNIT_KINDS } from '@shared/data/units'
+import { pactOf } from '@shared/sim/diplomacy'
 import { Entity, GameState, spawn } from '@shared/sim/state'
 import type { SoundName } from '../client/src/audio/bank'
 import { capture, soundEvents } from '../client/src/audio/events'
@@ -105,16 +106,18 @@ describe('zvuky z rozdílu dvou stavů', () => {
     const tc = spawn(s, 0, 'townCenter', 8, 8)
     const v = spawn(s, 0, 'villager', 5, 8)
     v.hp = 3
-    expect(names(s, () => (kill(s, v), tc.garrison.push(v)))).toEqual(['door'])
-    expect(names(s, () => (tc.garrison.pop(), s.entities.push(v)))).toEqual(['door'])
+    expect(names(s, () => (kill(s, v), tc.garrison.push(v)))).toEqual([])
+    expect(names(s, () => (tc.garrison.pop(), s.entities.push(v)))).toEqual([])
   })
 
-  it('raněný soupeř u vlastních dveří se schoval, v poli padl', () => {
+  it('mnich spojence léčí taky, nepřítelův ne', () => {
     const s = emptyGame()
-    spawn(s, 1, 'townCenter', 8, 8)
-    const [near, out] = [spawn(s, 1, 'villager', 5, 8), spawn(s, 1, 'villager', 16, 16)]
-    near.hp = out.hp = 3
-    expect(names(s, () => (kill(s, near), kill(s, out)))).toEqual(['death'])
+    spawn(s, 1, 'monk', 5, 5)
+    const hurt = spawn(s, 0, 'soldier', 6, 5)
+    hurt.hp = 10
+    expect(names(s, () => hurt.hp++)).toEqual([])
+    pactOf(s, 0, 1)!.state = 'ally'
+    expect(names(s, () => hurt.hp++)).toEqual(['chant_heal'])
   })
 
   it('brána vrzne, když se k ní přiblíží vlastní, a zavře se za ním', () => {
@@ -155,11 +158,13 @@ describe('zvuky z rozdílu dvou stavů', () => {
 
   it('konec zápasu: vítězství nebo porážka, jen jednou', () => {
     const s = emptyGame()
-    const end = () => Object.assign(s, { over: true, winner: 0 })
+    const end = () => Object.assign(s, { over: true, winners: [0] })
     expect(names(s, end)).toEqual(['victory'])
     expect(names(s, end)).toEqual([])
     s.over = false
     expect(names(s, end, 1)).toEqual(['defeat'])
+    s.over = false
+    expect(names(s, () => Object.assign(s, { over: true, winners: [], truce: true }))).toEqual(['ally'])
   })
 })
 

@@ -24,11 +24,11 @@ await page.evaluate(() => {
 })
 await page.waitForTimeout(1200)
 
-const after = await page.evaluate(() => ({ over: window.__aoe.state.over, winner: window.__aoe.state.winner, me: window.__aoe.me }))
+const after = await page.evaluate(() => ({ over: window.__aoe.state.over, winners: window.__aoe.state.winners, me: window.__aoe.me }))
 const overlay = await page.locator('text=Vítězství').count()
 console.log('po sražení TC:', JSON.stringify(after), '| overlay Vítězství:', overlay)
 
 await page.screenshot({ path: 'shot_win.png' })
-const ok = after.over && after.winner === after.me && overlay === 1
+const ok = after.over && after.winners.includes(after.me) && overlay === 1
 console.log(ok ? 'PASS' : 'FAIL')
 await browser.close()

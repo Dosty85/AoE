@@ -1,3 +1,4 @@
+import { hostile } from '@shared/sim/diplomacy'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
 import type { Mood } from './compose'
 
@@ -19,7 +20,7 @@ export class MoodMeter {
     for (const e of s.entities) {
       const fights = e.act === 'fight'
       if (e.owner !== me) {
-        if (fights && e.owner >= 0) foes.push(e)
+        if (fights && e.owner >= 0 && hostile(s, me, e.owner)) foes.push(e)
       } else if (fights) fighting++
       else if (!isUnit(e.kind)) homes.push(e)
     }

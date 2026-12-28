@@ -1,3 +1,4 @@
+import { hostile } from '@shared/sim/diplomacy'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
 import { UNITS } from '@shared/data/units'
 import { tileAt } from '@shared/types'
@@ -95,7 +96,7 @@ export class Rhythm {
   /** Koho jednotka bije. Cíl po síti nechodí, vezme se nejbližší cizí. */
   private victim(s: GameState, e: Entity): Entity | null {
     const known = e.target === null ? undefined : s.entities.find((o) => o.id === e.target)
-    return known ?? this.nearest(s, e, (o) => o.owner !== e.owner && o.owner >= 0)
+    return known ?? this.nearest(s, e, (o) => o.owner >= 0 && hostile(s, e.owner, o.owner))
   }
 
   private nearest(s: GameState, e: Entity, fits: (o: Entity) => boolean): Entity | null {

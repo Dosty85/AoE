@@ -85,6 +85,6 @@ describe('I-11: div světa', () => {
     run(s, 299)
     expect(s.over).toBe(false)
     run(s, 2)
-    expect([s.over, s.winner]).toEqual([true, 1])
+    expect([s.over, s.winners]).toEqual([true, [1]])
   })
 })

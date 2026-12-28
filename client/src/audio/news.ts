@@ -9,8 +9,8 @@ export interface Told {
   to?: readonly number[] // kdo ji smí vidět, chybí = všichni
 }
 
-/** Všichni slyší všechno, `mine` jen ten, komu patří, `involved` oba z dvojice, `other` jen druhý z dvojice. */
-type Who = 'all' | 'mine' | 'involved' | 'other'
+/** Všichni slyší všechno, `mine` jen ten, komu patří, `other` jen druhý z dvojice. */
+type Who = 'all' | 'mine' | 'other'
 
 const NEWS: Record<string, { name: SoundName; who: Who }> = {
   bells: { name: 'bells_brno', who: 'all' },
@@ -24,7 +24,7 @@ const NEWS: Record<string, { name: SoundName; who: Who }> = {
   wonderLost: { name: 'wonder_lost', who: 'all' },
   // diplomacie: `player` nabízí, odmítá nebo vypovídá, `other` je protějšek
   offer: { name: 'ally_offer', who: 'other' },
-  declined: { name: 'ally_declined', who: 'involved' },
+  declined: { name: 'ally_declined', who: 'other' },
   expired: { name: 'ally_declined', who: 'all' },
   ally: { name: 'ally', who: 'all' },
   ending: { name: 'ally_ending', who: 'all' },
@@ -39,6 +39,6 @@ const NEWS: Record<string, { name: SoundName; who: Who }> = {
 export function newsSound(n: Told, me: number): SoundName | null {
   const rule = NEWS[n.kind]
   if (!rule || (n.to && !n.to.includes(me))) return null
-  const hears = { all: true, mine: n.player === me, other: n.other === me, involved: n.player === me || n.other === me }
+  const hears = { all: true, mine: n.player === me, other: n.other === me }
   return hears[rule.who] ? rule.name : null
 }

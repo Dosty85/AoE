@@ -242,8 +242,60 @@
 .game-chat .chat-log { max-height: 180px; overflow: hidden; }
 .game-chat .chat-line { transition: opacity 0.6s; }
 .game-chat .chat-line.old { display: none; }
-.game-chat .field { visibility: hidden; margin-top: 6px; text-shadow: none; }
+.game-chat .field { text-shadow: none; }
 .game-chat.writing { pointer-events: auto; padding: 8px; border-radius: 6px; background: rgba(25, 16, 7, 0.75); }
 .game-chat.writing .chat-log { overflow-y: auto; }
 .game-chat.writing .chat-line.old { display: block; }
-.game-chat.writing .field { visibility: visible; }
+.chat-write { display: flex; align-items: center; gap: 8px; margin-top: 6px; visibility: hidden; }
+.game-chat.writing .chat-write { visibility: visible; }
+#ui .chat-to { flex: none; padding: 7px 8px; border: 1px solid var(--edge); border-radius: 4px; background: #6b4a1e; color: var(--cream); font: 600 14px Georgia, serif; cursor: pointer; }
+.game-chat[data-to='allies'] .chat-to { background: #2a5a86 !important; }
+.game-chat[data-to='foes'] .chat-to { background: #8a3220 !important; }
+.chat-note { color: #ffb9a3; font-size: 14px; }
+.chat-tag { margin-right: 7px; padding: 0 5px; border-radius: 3px; background: #6b4a1e; font-size: 13px; }
+.to-allies .chat-tag { background: #2a5a86; }
+.to-foes .chat-tag { background: #8a3220; }
+
+/* ---------- souhrn po zápase ---------- */
+.result { display: flex; flex-direction: column; gap: 9px; width: min(980px, 96vw); max-height: 97vh; padding: 12px 24px 14px; overflow: auto; }
+.result > * { flex: none; }
+.result header { text-align: center; }
+#ui .result h1 { font-size: 34px; line-height: 1.15; }
+#ui .result h1 + p { font-size: 17px; }
+.result-tabs { display: flex; gap: 6px; }
+#ui .result-tabs .btn[aria-selected='true'] { background: var(--paper); color: var(--ink); text-shadow: none; font-weight: 600; }
+.result-body { min-height: 190px; }
+.result-table { width: 100%; border-collapse: collapse; border-radius: 5px; background: var(--paper); color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums lining-nums; }
+.result-table :is(th, td) { padding: 6px 10px; text-align: right; white-space: nowrap; }
+.result-table thead th { font-size: 14px; line-height: 1.15; color: #5a3d16; vertical-align: bottom; white-space: normal; }
+.result-table :is(th, td):first-child { text-align: left; }
+.result-table tbody tr { border-top: 1px solid rgba(90, 55, 15, 0.3); }
+.result-table .is-me { background: rgba(255, 250, 225, 0.5); }
+.result-table small { margin-left: 9px; font-weight: 400; color: #6b4a1e; }
+.result-table tbody th span { display: inline-block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+:is(.result-table, .timeline-readout) i { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 1px solid #1d1209; border-radius: 50%; vertical-align: -2px; }
+.result-foot { justify-content: flex-end; }
+.result-foot .note { margin-right: auto; }
+.timeline { padding: 10px 12px; border-radius: 5px; background: rgba(0, 0, 0, 0.45); }
+.timeline-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.timeline-pick { display: flex; gap: 5px; }
+.timeline-pick .choice { padding: 3px 10px; font-size: 14px; }
+.timeline-top .note { white-space: pre-wrap; }
+.timeline svg { display: block; width: 100%; height: auto; margin: 6px 0; }
+.timeline svg text { fill: var(--muted); font: 12px Georgia, serif; }
+.timeline-grid { stroke: rgba(251, 238, 203, 0.16); }
+.timeline-cursor { stroke: rgba(251, 238, 203, 0.7); }
+.timeline-shade { fill: none; stroke: #120c05; stroke-width: 5; stroke-linejoin: round; }
+.timeline-line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.timeline svg .timeline-mark { font-size: 14px; font-weight: 600; paint-order: stroke; stroke: #120c05; stroke-width: 3px; }
+.timeline-readout { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 15px; font-variant-numeric: tabular-nums lining-nums; }
+.timeline-time { min-width: 44px; color: var(--gold); }
+
+/* ---------- kdo s kým ---------- */
+.mode-row { display: flex; align-items: center; gap: 10px; }
+.mode-row h2 { margin-right: auto !important; }
+.mode-row label { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+#ui .mode-row .field { width: auto; height: 34px; }
+.with-teams .slot { grid-template-columns: 30px minmax(0, 1fr) 84px 150px 92px; gap: 10px; }
+.local .with-teams .slot { grid-template-columns: 30px minmax(0, 1fr) 84px 200px; }
+.slot-team { font-size: 15px; }
