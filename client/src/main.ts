@@ -6,9 +6,10 @@ import { LocalDriver, NetDriver, SimDriver } from './game/driver'
 const mount = document.getElementById('app')!
 
 async function startGame(makeDriver: () => Promise<SimDriver> | SimDriver): Promise<void> {
+  // spojení napřed: když selže, zůstane menu a dá se to zkusit znovu
+  const driver = await makeDriver()
   const scene = await Scene.create(mount)
   const art = await buildArtSet(scene.app.renderer)
-  const driver = await makeDriver()
   new GameView(scene, art, driver)
 }
 

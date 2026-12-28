@@ -97,6 +97,13 @@ function fromSnap(es: EntitySnap): Entity {
   }
 }
 
+function clearDepleted(map: GameState['map'], depleted: number[]): void {
+  for (const idx of depleted) {
+    const t = map.tiles[idx]
+    if (t) Object.assign(t, { resource: null, amount: 0, blocked: false })
+  }
+}
+
 export class NetDriver implements SimDriver {
   readonly state: GameState
   readonly me: number
@@ -118,7 +125,10 @@ export class NetDriver implements SimDriver {
         if (msg.t === 'init') {
           const map = generateMap(msg.seed, msg.size)
           clearBaseAreas(map, msg.players) // sjednoť terén základen se serverem
+          clearDepleted(map, msg.depleted)
           resolve(new NetDriver(ws, createState(map), msg.you))
+        } else if (msg.t === 'full') {
+          reject(new Error('Hra je plná, zkus to později.'))
         }
       }
     })
@@ -132,14 +142,7 @@ export class NetDriver implements SimDriver {
     this.state.players = msg.players.map((p, i) => ({ id: i, wood: p.wood, food: p.food, gold: p.gold }))
     this.state.over = msg.over
     this.state.winner = msg.winner
-    for (const idx of msg.depleted) {
-      const t = this.state.map.tiles[idx]
-      if (t) {
-        t.resource = null
-        t.amount = 0
-        t.blocked = false
-      }
-    }
+    clearDepleted(this.state.map, msg.depleted)
   }
 
   command(c: Command): void {

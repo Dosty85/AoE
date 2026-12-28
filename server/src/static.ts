@@ -20,7 +20,13 @@ const MIME: Record<string, string> = {
 export function createStaticHandler(dir: string) {
   const root = resolve(dir)
   return (req: IncomingMessage, res: ServerResponse): void => {
-    const urlPath = decodeURIComponent((req.url || '/').split('?')[0])
+    let urlPath: string
+    try {
+      urlPath = decodeURIComponent((req.url || '/').split('?')[0])
+    } catch {
+      res.writeHead(400).end('Bad request')
+      return
+    }
     let file = resolve(root, '.' + urlPath)
     // ochrana proti path traversal
     if (file !== root && !file.startsWith(root + sep)) {

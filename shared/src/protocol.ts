@@ -21,9 +21,9 @@ export interface PlayerSnap {
 }
 
 export type ServerMsg =
-  | { t: 'init'; seed: number; size: number; you: number; players: number }
+  | { t: 'init'; seed: number; size: number; you: number; players: number; depleted: number[] }
   | { t: 'snap'; tick: number; players: PlayerSnap[]; ents: EntitySnap[]; depleted: number[]; over: boolean; winner: number | null }
-  | { t: 'full' } // placeholder pro budoucí delta sync
+  | { t: 'full' } // hra už má oba hráče, server spojení zavře
 
 export type ClientMsg = { t: 'cmd'; cmd: Command }
 

@@ -65,5 +65,6 @@ Klient se na `wss` přepne sám (`client/src/main.ts` volí `wss` podle `locatio
 změna kódu. Stačí, aby doména mířila na server.
 
 ## Omezení
-- **Jedna místnost pro 2 hráče** (sdílený stav). Třetí připojený sdílí slot hráče 0. Pro víc paralelních
+- **Jedna místnost pro 2 hráče** (sdílený stav). Třetího server odmítne, že je plno.
+  Opuštěná hra počká minutu na návrat, po dohraném zápasu začne příchozí novou. Pro víc paralelních
   zápasů by bylo potřeba lobby s místnostmi (`server/src/room.ts` → správce místností).
