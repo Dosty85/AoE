@@ -1,11 +1,16 @@
-import { BuildingKind, GameState, UnitKind, checkVictory } from './state'
+import type { TechId } from '../data/techs'
+import { BuildingKind, GameState, Goods, UnitKind, checkVictory } from './state'
 import { buildSystem } from './build'
 import { gatherSystem, trainSystem } from './economy'
 import { activitySystem } from './activity'
 import { attackMoveSystem, combatSystem, removeDead } from './combat'
+import { garrisonSystem } from './garrison'
+import { customsSystem } from './customs'
+import { monkSystem } from './monk'
+import { wonderSystem } from './wonder'
 import { moveSystem } from './movement'
 
-export { applyCommand, canAfford, canPlace, siteFree } from './commands'
+export { applyCommand, canAfford, canPlace, lineTiles, siteFree } from './commands'
 
 export type Command =
   | { type: 'move'; ids: number[]; tx: number; ty: number }
@@ -15,8 +20,13 @@ export type Command =
   | { type: 'attack'; ids: number[]; targetId: number }
   | { type: 'attackMove'; ids: number[]; tx: number; ty: number }
   | { type: 'stop'; ids: number[] }
-  | { type: 'assist'; ids: number[]; buildingId: number } // pomoz stavět nebo oprav
-  | { type: 'cancelTrain'; buildingId: number; index: number }
+  | { type: 'assist'; ids: number[]; buildingId: number } // pomoz stavět, oprav, mnich vyléčí
+  | { type: 'research'; buildingId: number; tech: TechId } // věk, vylepšení linie nebo technologie
+  | { type: 'cancelTrain'; buildingId: number; index: number } // výcvik i výzkum
+  | { type: 'buildLine'; player: number; ids: number[]; kind: BuildingKind; gx: number; gy: number; tx: number; ty: number } // zeď od–do
+  | { type: 'garrison'; ids: number[]; targetId: number } // schovat do vlastní budovy nebo vozu
+  | { type: 'ungarrison'; id: number } // vypustit všechny ven
+  | { type: 'trade'; player: number; goods: Goods; buy: boolean } // stovka suroviny za zlato
   | { type: 'rally'; buildingId: number; gx: number; gy: number }
   | { type: 'demolish'; id: number } // vlastní jednotka nebo budova
   | { type: 'resign'; player: number }
@@ -28,9 +38,13 @@ export function step(state: GameState, dt: number): void {
   gatherSystem(state, dt)
   buildSystem(state, dt)
   trainSystem(state, dt)
+  garrisonSystem(state)
+  customsSystem(state)
   combatSystem(state, dt)
+  monkSystem(state, dt)
   attackMoveSystem(state)
   removeDead(state)
   activitySystem(state)
+  wonderSystem(state)
   checkVictory(state)
 }

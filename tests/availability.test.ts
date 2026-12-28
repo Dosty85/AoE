@@ -15,7 +15,7 @@ describe('proč nejde cvičit', () => {
     Object.assign(s.players[0], { food: 45.9, gold: 0 })
     expect(trainBlock(s, spawn(s, 0, 'barracks', 5, 5), 'soldier')).toEqual({
       why: 'resources',
-      missing: { food: 15, gold: 20 },
+      missing: { food: 5, gold: 20 },
     })
   })
 

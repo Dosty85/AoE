@@ -1,5 +1,6 @@
-import { BUILDING_COST, Cost } from '@shared/constants'
+import { Cost } from '@shared/constants'
 import { BuildingKind, GameState } from '@shared/sim/state'
+import { buildingDef } from '@shared/sim/stats'
 import { Command, canAfford, siteFree } from '@shared/sim/step'
 
 const twice = (c: Cost): Cost => ({
@@ -25,7 +26,7 @@ export class Placement {
   confirm(state: GameState, me: number, gx: number, gy: number, keep: boolean, builders: number[]): Command | null {
     const kind = this.kind
     if (!kind || !siteFree(state, me, kind, gx, gy)) return null
-    if (!keep || !canAfford(state.players[me], twice(BUILDING_COST[kind]))) this.cancel()
+    if (!keep || !canAfford(state.players[me], twice(buildingDef(state.players[me], kind).cost))) this.cancel()
     return { type: 'build', ids: builders, player: me, kind, gx, gy }
   }
 }

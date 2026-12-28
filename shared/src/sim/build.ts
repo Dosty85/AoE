@@ -1,14 +1,20 @@
 import { BUILD_RANGE, Cost, EXTRA_BUILDER, REPAIR_COST, REPAIR_SLOWDOWN } from '../constants'
 import { BUILDINGS } from '../data/buildings'
+import { UNITS } from '../data/units'
 import { ResourceKind, tileAt } from '../types'
-import { Entity, GameState, Player, buildHpRate, defOf, entityById, footprintDist, isUnit } from './state'
+import { Entity, GameState, Player, buildHpRate, entityById, footprintDist, isUnit } from './state'
+import { zeal } from './customs'
 import { startGathering } from './economy'
+import { fieldTarget, isFarm } from './farm'
 import { onFreeTile, spotFinder } from './spots'
+import { defFor } from './stats'
 
 const NEXT_SITE = 12 // jak daleko půjde stavitel sám na další staveniště
 const NEXT_RESOURCE = 8 // jak daleko od nového skladu hledá práci
 
-export const needsWork = (b: Entity): boolean => !isUnit(b.kind) && (b.buildLeft > 0 || b.hp < b.maxHp)
+/** Dá se na tom pracovat? Z jednotek opravují vesničané jen Golema. */
+export const needsWork = (b: Entity): boolean =>
+  isUnit(b.kind) ? !!UNITS[b.kind].repair && b.hp < b.maxHp : b.buildLeft > 0 || b.hp < b.maxHp
 
 /** Pošle vesničana stavět nebo opravovat. False = nedostane se tam. */
 export function startBuilding(state: GameState, e: Entity, b: Entity): boolean {
@@ -45,7 +51,7 @@ function nextJob(state: GameState, e: Entity, done: Entity | undefined): void {
     .filter(({ d }) => d <= NEXT_SITE)
     .sort((p, q) => p.d - q.d)
   if (sites.some(({ b }) => startBuilding(state, e, b))) return
-  const job = (done && resourceNear(state, done)) ?? e.gather
+  const job = (done && (isFarm(done) ? fieldTarget(done) : resourceNear(state, done))) ?? e.gather
   if (job) startGathering(state, e, job)
 }
 
@@ -58,15 +64,16 @@ function payPart(p: Player, cost: Cost, part: number): boolean {
 }
 
 function work(state: GameState, b: Entity, builders: number, dt: number): boolean {
-  const def = defOf(b.kind)
-  const seconds = (1 + (builders - 1) * EXTRA_BUILDER) * dt
+  const def = defFor(state, b)
+  const seconds = (1 + (builders - 1) * EXTRA_BUILDER) * zeal(state, state.players[b.owner]) * dt
   if (b.buildLeft > 0) {
     b.hp += buildHpRate(b) * Math.min(seconds, b.buildLeft)
     b.buildLeft = Math.max(0, b.buildLeft - seconds)
     if (b.buildLeft < 1e-9) b.buildLeft = 0
   } else {
     const part = seconds / (def.time * REPAIR_SLOWDOWN)
-    if (!payPart(state.players[b.owner], def.cost, part * REPAIR_COST)) return false
+    const cost = isUnit(b.kind) ? UNITS[b.kind].repair! : def.cost
+    if (!payPart(state.players[b.owner], cost, isUnit(b.kind) ? part : part * REPAIR_COST)) return false
     b.hp += b.maxHp * part
   }
   if (b.hp > b.maxHp - 0.01) b.hp = b.maxHp

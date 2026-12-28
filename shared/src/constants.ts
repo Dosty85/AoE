@@ -17,7 +17,6 @@ export const SIM_DT = 1 / SIM_HZ
 
 // ---- ekonomika ----
 export const CARRY_CAP = 10 // kolik unese vesničan
-export const GATHER_RATE = 1.3 // surovin za sekundu
 export const GATHER_RANGE = 1.6 // vzdálenost ke zdroji pro těžbu
 export const DROP_RANGE = 1.8 // vzdálenost k budově pro odložení
 export const BASE_POP = 5
@@ -34,7 +33,6 @@ export const REPAIR_COST = 0.5 // oprava z nuly stojí tuhle část ceny
 export const LEASH = 12 // jak daleko voják sám od sebe pronásleduje
 export const WORKER_LEASH = 4 // napadený vesničan se od práce moc nevzdálí
 export const HELP_RANGE = 9 // odkud přijdou nečinní vojáci na pomoc
-export const SHOT_SPEED = 9 // dlaždic za sekundu
 
 // ---- pohledy do tabulek v data/, jména a čísla se mění jen tam ----
 const pick = <K extends string, V>(kinds: readonly K[], f: (k: K) => V) =>
@@ -45,7 +43,7 @@ export const TRAIN_TIME: Record<UnitKind, number> = pick(UNIT_KINDS, (k) => UNIT
 export const BUILDING_COST: Record<BuildingKind, Cost> = pick(BUILDING_KINDS, (k) => BUILDINGS[k].cost)
 export const BUILD_TIME: Record<BuildingKind, number> = pick(BUILDING_KINDS, (k) => BUILDINGS[k].time)
 export const BUILDING_RADIUS: Record<BuildingKind, number> = pick(BUILDING_KINDS, (k) => BUILDINGS[k].radius)
-/** Co která budova cvičí. */
+/** Co která budova cvičí. Jen první stupně linií, vyšší z nich dělá výzkum. */
 export const TRAINS: Record<BuildingKind, readonly UnitKind[]> = pick(BUILDING_KINDS, (b) =>
-  UNIT_KINDS.filter((u) => UNITS[u].trainedAt === b),
+  UNIT_KINDS.filter((u) => UNITS[u].trainedAt === b && !UNITS[u].upgradeFrom),
 )

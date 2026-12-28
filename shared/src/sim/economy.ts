@@ -1,9 +1,15 @@
 import { ResourceKind, tileAt } from '../types'
-import { CARRY_CAP, GATHER_RATE, GATHER_RANGE, DROP_RANGE } from '../constants'
-import { Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isWorker, spawn } from './state'
-import { nearestWalkable, pathWithin, walkable } from './pathfinding'
+import { GATHER_RANGE, DROP_RANGE } from '../constants'
+import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isUnit, isWorker, spawn } from './state'
+import { TECHS } from '../data/techs'
+import { tell, welcomeMigrants, zeal } from './customs'
+import { exitOf } from './exits'
+import { FARM_RANGE, farmOf, fieldTarget, freeFarms, gatherAt, loadOf, ripe, sourceOf } from './farm'
+import { groundOf, pathWithin } from './pathfinding'
 import { groupMove } from './movement'
 import { onFreeTile, spotFinder } from './spots'
+import { buildingDef, economyOf } from './stats'
+import { gainTech } from './research'
 
 const SEARCH_RADIUS = 12 // jak daleko od původního zdroje hledat náhradu
 
@@ -11,7 +17,7 @@ const SEARCH_RADIUS = 12 // jak daleko od původního zdroje hledat náhradu
 function pathToDropoff(state: GameState, e: Entity, kind: ResourceKind): Vec[] | null {
   const drops = dropoffs(state, e, kind)
   for (const b of drops) {
-    const path = pathWithin(state.map, e.x, e.y, DROP_RANGE, (x, y) => footprintDist(b, x, y))
+    const path = pathWithin(groundOf(state.map, e.owner), e.x, e.y, DROP_RANGE, (x, y) => footprintDist(b, x, y))
     if (path) return path
   }
   return null
@@ -23,11 +29,24 @@ function dropoffs(state: GameState, e: Entity, kind: ResourceKind): Entity[] {
     .sort((a, b) => footprintDist(a, e.x, e.y) - footprintDist(b, e.x, e.y))
 }
 
+/** Pošle vesničana na vybrané pole, nebo na nejbližší jiné volné. */
+function startFarming(state: GameState, e: Entity, want: GatherTarget): void {
+  const find = spotFinder(state, e)
+  for (const farm of freeFarms(state, e, want)) {
+    const path = find(farm, FARM_RANGE)
+    if (!path) continue
+    Object.assign(e, { task: 'gather', gather: fieldTarget(farm), path })
+    return
+  }
+  Object.assign(e, { task: 'idle', gather: null, path: [] })
+}
+
 /**
  * Pošle vesničana těžit na volné místo u zdroje. Když je plno, nedá se tam dojít nebo zdroj došel,
  * vezme nejbližší dostupný stejného druhu. Bez náhrady zůstane volný.
  */
 export function startGathering(state: GameState, e: Entity, want: GatherTarget): void {
+  if (want.farm !== undefined) return startFarming(state, e, want)
   const { map } = state
   const find = spotFinder(state, e)
   const candidates: { gx: number; gy: number; away: number }[] = []
@@ -43,7 +62,7 @@ export function startGathering(state: GameState, e: Entity, want: GatherTarget):
     const path = find({ x: gx, y: gy, radius: 0 }, GATHER_RANGE)
     if (!path) continue
     // s plným nákladem stejné suroviny se jde nejdřív do skladu
-    const full = e.carry >= CARRY_CAP && e.carryKind === want.kind
+    const full = e.carry >= economyOf(state.players[e.owner]).carry && e.carryKind === want.kind
     Object.assign(e, { task: 'gather', gather: { gx, gy, kind: want.kind }, path: full ? [] : path })
     return
   }
@@ -52,11 +71,13 @@ export function startGathering(state: GameState, e: Entity, want: GatherTarget):
 
 function villagerGather(state: GameState, e: Entity, dt: number): void {
   const tgt = e.gather!
+  const farm = farmOf(state, tgt)
   const tile = tileAt(state.map, tgt.gx, tgt.gy)
-  const depleted = !tile || tile.resource !== tgt.kind || tile.amount <= 0
+  const gone = tgt.farm !== undefined ? !farm : !tile || tile.resource !== tgt.kind || tile.amount <= 0
+  const load = loadOf(state, e)
 
   // plný náklad nebo zdroj došel a něco nesu → odnést do dropoffu
-  if (e.carry >= CARRY_CAP || (depleted && e.carry > 0)) {
+  if (e.carry >= load || (gone && e.carry > 0)) {
     if (e.path.length) return // je na cestě
     const kind = e.carryKind ?? tgt.kind
     if (dropoffs(state, e, kind).some((b) => footprintDist(b, e.x, e.y) <= DROP_RANGE)) {
@@ -71,26 +92,31 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
     return
   }
 
-  if (depleted) {
+  if (gone) {
     startGathering(state, e, tgt)
     return
   }
 
   if (e.path.length) return // ke zdroji dojde až na své místo
-  if (Math.hypot(e.x - tgt.gx, e.y - tgt.gy) <= GATHER_RANGE && onFreeTile(state, e)) {
-    if (e.carryKind !== tgt.kind) {
-      e.carryKind = tgt.kind
-      e.carry = 0 // jiná surovina: starý náklad se zahodí
-    }
-    const gained = Math.min(GATHER_RATE * dt, CARRY_CAP - e.carry, tile.amount)
-    e.carry += gained
-    tile.amount -= gained
-    if (tile.amount <= 0) {
-      tile.resource = null
-      tile.blocked = false
-    }
-  } else {
+  const near = farm ? footprintDist(farm, e.x, e.y) <= FARM_RANGE : Math.hypot(e.x - tgt.gx, e.y - tgt.gy) <= GATHER_RANGE
+  if (!near || !onFreeTile(state, e)) {
     startGathering(state, e, tgt)
+    return
+  }
+  if (e.carryKind !== tgt.kind) {
+    e.carryKind = tgt.kind
+    e.carry = 0 // jiná surovina: starý náklad se zahodí
+  }
+  if (farm && !ripe(state, farm)) return // čeká na dřevo na nové osetí
+  const { gather, amount } = economyOf(state.players[e.owner])
+  const stock = farm ? farm.food : tile!.amount
+  const gained = Math.min(gather[sourceOf(tgt)] * zeal(state, state.players[e.owner]) * dt, load - e.carry, stock * amount)
+  e.carry += gained
+  const left = stock - gained / amount
+  if (farm) farm.food = left
+  else {
+    tile!.amount = left
+    if (left <= 0) Object.assign(tile!, { resource: null, blocked: false })
   }
 }
 
@@ -100,38 +126,31 @@ export function gatherSystem(state: GameState, dt: number): void {
   }
 }
 
-/** Volná dlaždice u budovy na straně, kam má jednotka jít. */
-function exitOf(state: GameState, b: Entity): Vec {
-  const to = b.rally ?? { x: b.x, y: b.y + 100 }
-  const r = b.radius + 1
-  let best: Vec | null = null
-  let bd = Infinity
-  for (let y = b.y - r; y <= b.y + r; y++) {
-    for (let x = b.x - r; x <= b.x + r; x++) {
-      if (!walkable(state.map, x, y)) continue
-      const d = (x - to.x) ** 2 + (y - to.y) ** 2
-      if (d < bd) {
-        bd = d
-        best = { x, y }
-      }
-    }
-  }
-  return best ?? nearestWalkable(state.map, b.x, b.y) ?? b
-}
-
 function release(state: GameState, b: Entity, kind: UnitKind): void {
-  const { x, y } = exitOf(state, b)
+  const { x, y } = exitOf(state, b, b.rally ?? undefined)
   const e = spawn(state, b.owner, kind, x, y)
   if (!b.rally) return
   const { x: gx, y: gy, resource } = b.rally
-  if (resource && isWorker(e)) startGathering(state, e, { gx, gy, kind: resource })
+  const field = resource ? { gx, gy, kind: resource } : gatherAt(state, b.owner, gx, gy)
+  if (field && isWorker(e)) startGathering(state, e, field)
   else groupMove(state, [e], gx, gy)
 }
 
 export function trainSystem(state: GameState, dt: number): void {
   for (const b of [...state.entities]) {
     if (b.buildLeft > 0 || !b.queue.length) continue
-    b.queue[0].left -= dt
-    if (b.queue[0].left <= 0) release(state, b, b.queue.shift()!.kind)
+    const { kind } = b.queue[0]
+    const p = state.players[b.owner]
+    b.queue[0].left -= isUnit(kind) ? dt * buildingDef(p, b.kind as BuildingKind).trainSpeed : dt
+    if (b.queue[0].left > 0) continue
+    b.queue.shift()
+    if (isUnit(kind)) release(state, b, kind)
+    else {
+      gainTech(state, p, kind)
+      if (TECHS[kind].advances) {
+        tell(state, 'age', p.id)
+        welcomeMigrants(state, p, b)
+      }
+    }
   }
 }

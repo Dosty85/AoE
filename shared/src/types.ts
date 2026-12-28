@@ -14,6 +14,10 @@ export interface MapTile {
   amount: number
   /** Neprůchodná (voda, zdroj, budova) — pro pathfinding. */
   blocked: boolean
+  /** Brána tohoto hráče: jemu neprůchodná není. */
+  gate?: number
+  /** Leží tu pole. Chodit po něm jde, stavět ne. */
+  farm?: boolean
 }
 
 /** Místo pro základnu. `turn` = o kolik čtvrtotáček je natočená, ať mají všichni totéž okolí. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
-import { GameState, createState, spawn } from '@shared/sim/state'
+import { GameState, addPlayer, createState, spawn } from '@shared/sim/state'
 import { applyCommand, step } from '@shared/sim/step'
 import { emptyGame, newMatch, putResource, run } from './helpers'
 
@@ -10,7 +10,7 @@ function client(server: GameState, me: number) {
   for (const t of map.tiles) if (!t.resource && t.terrain !== 'water') t.blocked = false
   const state = createState(map)
   const encoder = new SnapshotEncoder(me)
-  const decoder = new SnapshotDecoder()
+  const decoder = new SnapshotDecoder(me)
   return {
     state,
     sync(depleted: number[] = []): number {
@@ -61,6 +61,58 @@ describe('N-12: změnový snapshot', () => {
     const [fb, fw] = foe.state.entities
     expect([fb.queue, fb.rally, fw.task, fw.carryKind]).toEqual([[], null, 'idle', 'gold'])
     expect(foe.state.players[0].food).toBe(0)
+  })
+
+  it('vylepšení změní druh i u klienta, technologie soupeře zůstanou tajné', () => {
+    const s = createState(emptyGame().map)
+    addPlayer(s, 'franks')
+    addPlayer(s, 'mayans')
+    s.players[0].age = 'castle'
+    const b = spawn(s, 0, 'stable', 5, 5)
+    spawn(s, 0, 'townCenter', 14, 14)
+    const k = spawn(s, 0, 'knight', 9, 9)
+    const [own, foe] = [client(s, 0), client(s, 1)]
+    own.sync()
+    foe.sync()
+    expect(foe.state.entities[2].maxHp).toBe(120)
+    s.players[0].age = 'imperial'
+    Object.assign(s.players[0], { food: 999, gold: 999 })
+    applyCommand(s, { type: 'research', buildingId: b.id, tech: 'up:cavalier' })
+    own.sync()
+    expect(own.state.entities[0].queue).toEqual([{ kind: 'up:cavalier', left: 24, total: 24 }])
+    run(s, 25)
+    own.sync()
+    foe.sync()
+    for (const c of [own, foe]) {
+      expect(c.state.players.map((p) => [p.civ, p.age])).toEqual([['franks', 'imperial'], ['mayans', 'dark']])
+      expect([c.state.entities[2].kind, c.state.entities[2].maxHp]).toEqual(['cavalier', k.maxHp])
+    }
+    expect([own.state.players[0].techs, foe.state.players[0].techs]).toEqual([['up:cavalier'], []])
+  })
+
+  it('schovaná jednotka zmizí a vrátí se, posádku a zásobu pole vidí jen majitel', () => {
+    const s = emptyGame()
+    const tower = spawn(s, 0, 'watchTower', 10, 10)
+    const man = spawn(s, 0, 'archer', 10, 12)
+    spawn(s, 0, 'farm', 4, 4)
+    spawn(s, 0, 'stoneWall', 15, 15)
+    const [own, foe] = [client(s, 0), client(s, 1)]
+    own.sync()
+    foe.sync()
+    applyCommand(s, { type: 'garrison', ids: [man.id], targetId: tower.id })
+    run(s, 1)
+    own.sync()
+    foe.sync()
+    expect(own.state.entities[0].garrison.map((e) => [e.id, e.kind])).toEqual([[man.id, 'archer']])
+    expect(foe.state.entities[0].garrison).toEqual([])
+    expect([own.state.entities[1].food, foe.state.entities[1].food]).toEqual([180, 0])
+    applyCommand(s, { type: 'ungarrison', id: tower.id })
+    Object.assign(s.players[0], { wood: 99, age: 'feudal', stone: 99, out: false })
+    applyCommand(s, { type: 'build', player: 0, ids: [man.id], kind: 'gate', gx: 15, gy: 15 })
+    own.sync()
+    expect(own.state.map.tiles[15 * 20 + 15]).toMatchObject({ blocked: true, gate: 0 })
+    expect(own.state.entities.map((e) => e.id)).toEqual(s.entities.map((e) => e.id))
+    expect(own.state.map.tiles.map((t) => [t.gate, !!t.farm])).toEqual(s.map.tiles.map((t) => [t.gate, !!t.farm]))
   })
 
   it('stavba posílá průběh, dostavěná je hotová', () => {

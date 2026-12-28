@@ -1,31 +1,32 @@
-import { GameMap, ResourceKind, tileAt } from '../types'
-import { BUILDING_COST, BUILDING_RADIUS, BUILD_TIME, Cost, TRAIN_TIME, UNIT_COST } from '../constants'
-import { BuildingKind, Entity, GameState, Player, buildProgress, clearOrders, entityById, isUnit, isWorker, spawn } from './state'
-import { buildBlock, trainBlock } from './availability'
+import { GameMap, tileAt } from '../types'
+import { BUILDING_RADIUS, Cost } from '../constants'
+import { BUILDINGS } from '../data/buildings'
+import { BuildingKind, Entity, GameState, Player, TrainItem, buildProgress, clearOrders, defOf, entityById, isGate, isUnit, isWorker, spawn } from './state'
+import { buildBlock, researchBlock, trainBlock } from './availability'
 import { needsWork, startBuilding } from './build'
 import { startGathering } from './economy'
+import { gatherAt } from './farm'
+import { letOut, startHiding } from './garrison'
+import { trade } from './market'
+import { isMonk, monkTarget } from './monk'
 import { groupMove, halt, rerouteAround } from './movement'
+import { settle } from './purse'
 import { forgetSurvey } from './spots'
+import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
 const AUTO_CREW = 3
+const MAX_LINE = 60 // dílků zdi na jeden příkaz
 
-export function canAfford(p: Player, c: Cost): boolean {
-  return p.wood >= (c.wood ?? 0) && p.food >= (c.food ?? 0) && p.gold >= (c.gold ?? 0) && p.stone >= (c.stone ?? 0)
-}
-
-/** Přičte k zásobám násobek ceny (záporný = zaplatí). Vrací se jen celé kusy. */
-function settle(p: Player, c: Cost, times: number): void {
-  for (const [k, v] of Object.entries(c) as [ResourceKind, number][]) p[k] += Math.floor(v * times)
-}
+export { canAfford } from './purse'
 
 /** Lze na (cx,cy) s daným poloměrem postavit budovu? Jednotky neřeší, viz siteFree. */
 export function canPlace(map: GameMap, cx: number, cy: number, radius: number): boolean {
   for (let dy = -radius; dy <= radius; dy++) {
     for (let dx = -radius; dx <= radius; dx++) {
       const t = tileAt(map, cx + dx, cy + dy)
-      if (!t || t.blocked || t.terrain === 'water' || t.terrain === 'shallow') return false
+      if (!t || t.blocked || t.farm || t.terrain === 'water' || t.terrain === 'shallow') return false
     }
   }
   return true
@@ -34,9 +35,14 @@ export function canPlace(map: GameMap, cx: number, cy: number, radius: number): 
 const standsOn = (e: Entity, gx: number, gy: number, radius: number): boolean =>
   isUnit(e.kind) && Math.max(Math.abs(Math.round(e.x) - gx), Math.abs(Math.round(e.y) - gy)) <= radius
 
+/** Vlastní dílek zdi, který může nahradit brána. */
+const ownWall = (state: GameState, player: number, gx: number, gy: number): Entity | undefined =>
+  state.entities.find((e) => e.x === gx && e.y === gy && e.owner === player && defOf(e.kind).classes.includes('wall') && !isGate(e))
+
 /** Volné místo pro budovu i s ohledem na jednotky: cizí překáží, vlastní uhnou. */
 export function siteFree(state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean {
   const radius = BUILDING_RADIUS[kind]
+  if (BUILDINGS[kind].gate && ownWall(state, player, gx, gy)) return true
   return canPlace(state.map, gx, gy, radius) && !state.entities.some((e) => e.owner !== player && standsOn(e, gx, gy, radius))
 }
 
@@ -55,17 +61,26 @@ function pickBuilders(state: GameState, player: number, gx: number, gy: number):
   return (idle.length ? idle : all.slice(0, 1)).map((c) => c.e)
 }
 
-function build(state: GameState, cmd: Extract<Command, { type: 'build' }>): void {
-  const { player, kind, gx, gy } = cmd
+/** Založí staveniště, když je kde a za co. Brána nahradí vlastní dílek zdi. */
+function place(state: GameState, player: number, wanted: BuildingKind, gx: number, gy: number): Entity | null {
   const p = state.players[player]
-  if (!p || p.out || !siteFree(state, player, kind, gx, gy) || buildBlock(state, player, kind)) return
-  const chosen = workers(state, cmd.ids).filter((e) => e.owner === player)
-  const crew = chosen.length ? chosen : pickBuilders(state, player, gx, gy)
-  settle(p, BUILDING_COST[kind], -1)
-  const site = spawn(state, player, kind, gx, gy, BUILD_TIME[kind])
+  if (!p || p.out) return null
+  const kind = currentKind(p, wanted)
+  if (!siteFree(state, player, kind, gx, gy) || buildBlock(state, player, kind)) return null
+  const wall = BUILDINGS[kind].gate ? ownWall(state, player, gx, gy) : undefined
+  if (wall) state.entities = state.entities.filter((e) => e !== wall)
+  const { cost, time } = buildingDef(p, kind)
+  settle(p, cost, -1)
+  const site = spawn(state, player, kind, gx, gy, time)
   forgetSurvey(state)
   rerouteAround(state, gx, gy, site.radius)
-  for (const e of crew) {
+  return site
+}
+
+/** Pošle na stavbu vybrané vesničany, a když hráč nikoho nevybral, někoho najde. */
+function sendCrew(state: GameState, player: number, ids: number[], site: Entity): void {
+  const chosen = workers(state, ids).filter((e) => e.owner === player)
+  for (const e of chosen.length ? chosen : pickBuilders(state, player, site.x, site.y)) {
     const { gather } = e
     clearOrders(e)
     halt(state, e)
@@ -75,12 +90,30 @@ function build(state: GameState, cmd: Extract<Command, { type: 'build' }>): void
   }
 }
 
+/** Dílky zdi od–do: šikmo a pak rovně. Šikmá řada je neprůchozí stejně jako rovná. */
+export function lineTiles(gx: number, gy: number, tx: number, ty: number): { gx: number; gy: number }[] {
+  const n = Math.min(MAX_LINE, Math.max(Math.abs(tx - gx), Math.abs(ty - gy)))
+  return Array.from({ length: n + 1 }, (_, i) => ({
+    gx: gx + Math.sign(tx - gx) * Math.min(i, Math.abs(tx - gx)),
+    gy: gy + Math.sign(ty - gy) * Math.min(i, Math.abs(ty - gy)),
+  }))
+}
+
+function buildLine(state: GameState, cmd: Extract<Command, { type: 'buildLine' }>): void {
+  const { classes, gate } = BUILDINGS[cmd.kind]
+  if (!classes.includes('wall') || gate) return
+  const sites = lineTiles(cmd.gx, cmd.gy, cmd.tx, cmd.ty).map((t) => place(state, cmd.player, cmd.kind, t.gx, t.gy))
+  const first = sites.find((s) => s !== null)
+  if (first) sendCrew(state, cmd.player, cmd.ids, first)
+}
+
 function demolish(state: GameState, id: number): void {
   const e = entityById(state, id)
   if (!e) return
   // za nedostavěné se vrátí část ceny, za nezačaté všechno
-  if (e.buildLeft > 0 && !isUnit(e.kind)) settle(state.players[e.owner], BUILDING_COST[e.kind], 1 - buildProgress(e))
+  if (e.buildLeft > 0 && !isUnit(e.kind)) settle(state.players[e.owner], buildingDef(state.players[e.owner], e.kind).cost, 1 - buildProgress(e))
   e.hp = 0
+  e.hurtBy = -1 // za vlastní demolici odměna není
 }
 
 function rally(state: GameState, id: number, gx: number, gy: number): void {
@@ -90,6 +123,11 @@ function rally(state: GameState, id: number, gx: number, gy: number): void {
   // shromaždiště na budově samotné = zrušit
   const self = Math.max(Math.abs(gx - b.x), Math.abs(gy - b.y)) <= b.radius
   b.rally = self ? null : { x: gx, y: gy, resource: tile.resource }
+}
+
+function enqueue(p: Player, b: Entity, kind: TrainItem['kind'], { cost, time }: { cost: Cost; time: number }): void {
+  settle(p, cost, -1)
+  b.queue.push({ kind, left: time, total: time, paid: cost })
 }
 
 export function applyCommand(state: GameState, cmd: Command): void {
@@ -116,6 +154,7 @@ export function applyCommand(state: GameState, cmd: Command): void {
       if (!foe) break
       for (const e of units(state, cmd.ids)) {
         if (e.id === foe.id || e.owner === foe.owner) continue
+        if (isMonk(e) && !monkTarget(e, foe)) continue
         clearOrders(e)
         e.target = foe.id
       }
@@ -128,17 +167,23 @@ export function applyCommand(state: GameState, cmd: Command): void {
       }
       break
     case 'gather': {
-      const tile = tileAt(state.map, cmd.gx, cmd.gy)
-      if (!tile?.resource || tile.amount <= 0) break
       for (const e of workers(state, cmd.ids)) {
+        const want = gatherAt(state, e.owner, cmd.gx, cmd.gy)
+        if (!want) continue
         clearOrders(e)
-        startGathering(state, e, { gx: cmd.gx, gy: cmd.gy, kind: tile.resource })
+        startGathering(state, e, want)
       }
       break
     }
     case 'assist': {
       const b = entityById(state, cmd.buildingId)
-      if (!b || !needsWork(b)) break
+      if (!b) break
+      for (const e of units(state, cmd.ids)) {
+        if (!isMonk(e) || e.owner !== b.owner || !monkTarget(e, b)) continue
+        clearOrders(e)
+        e.target = b.id
+      }
+      if (!needsWork(b)) break
       for (const e of workers(state, cmd.ids)) {
         if (e.owner !== b.owner) continue
         clearOrders(e)
@@ -149,18 +194,44 @@ export function applyCommand(state: GameState, cmd: Command): void {
     case 'train': {
       const b = entityById(state, cmd.buildingId)
       if (!b || trainBlock(state, b, cmd.unit)) break
-      settle(state.players[b.owner], UNIT_COST[cmd.unit], -1)
-      b.queue.push({ kind: cmd.unit, left: TRAIN_TIME[cmd.unit], total: TRAIN_TIME[cmd.unit] })
+      const p = state.players[b.owner]
+      const kind = currentKind(p, cmd.unit)
+      enqueue(p, b, kind, unitDef(p, kind))
+      break
+    }
+    case 'research': {
+      const b = entityById(state, cmd.buildingId)
+      if (!b || researchBlock(state, b, cmd.tech)) break
+      const p = state.players[b.owner]
+      enqueue(p, b, cmd.tech, techDef(p, cmd.tech))
       break
     }
     case 'cancelTrain': {
       const b = entityById(state, cmd.buildingId)
       const [item] = b && cmd.index >= 0 ? b.queue.splice(cmd.index, 1) : []
-      if (b && item) settle(state.players[b.owner], UNIT_COST[item.kind], 1)
+      if (b && item?.paid) settle(state.players[b.owner], item.paid, 1)
       break
     }
-    case 'build':
-      build(state, cmd)
+    case 'build': {
+      const site = place(state, cmd.player, cmd.kind, cmd.gx, cmd.gy)
+      if (site) sendCrew(state, cmd.player, cmd.ids, site)
+      break
+    }
+    case 'buildLine':
+      buildLine(state, cmd)
+      break
+    case 'garrison': {
+      const host = entityById(state, cmd.targetId)
+      if (host) startHiding(state, units(state, cmd.ids), host)
+      break
+    }
+    case 'ungarrison': {
+      const host = entityById(state, cmd.id)
+      if (host) letOut(state, host)
+      break
+    }
+    case 'trade':
+      trade(state, cmd.player, cmd.goods, cmd.buy)
       break
     case 'rally':
       rally(state, cmd.buildingId, cmd.gx, cmd.gy)

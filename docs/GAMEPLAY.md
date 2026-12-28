@@ -13,35 +13,35 @@ Zjednodušená obdoba AoE2. Cíl: **zničit nepřátelský Town Center**. Ztrát
 | zlato | 400 |
 | kámen | 250 |
 
+| pole | 175 jídla, pak se samo oseje za 60 dřeva |
+
 Vesničan těží do plného nákladu a nosí ho do nejbližšího skladu, který tu surovinu bere. Pak se vrací.
 Když zdroj dojde nebo je kolem něj plno, vezme si nejbližší stejného druhu.
 
 | Konstanta | Hodnota | Význam |
 |-----------|---------|--------|
 | `CARRY_CAP` | 10 | kolik vesničan unese |
-| `GATHER_RATE` | 1.3 / s | rychlost těžby |
+| `GATHER` ve `stats.ts` | dřevo 1.3, zlato 1.27, kámen 1.2, bobule 1.03, pole 1.07 / s | rychlost těžby |
 | `GATHER_RANGE` | 1.6 | dosah k těžbě |
 | `DROP_RANGE` | 1.8 | dosah k odložení do budovy |
 
-## Jednotky
-| | Cena | Čas | HP | Rychlost | Útok | Dosah | Úder za | Brnění (zblízka / střely) | Dohled |
-|--|--|--|--|--|--|--|--|--|--|
-| Vesničan | 50 jídla | 6 s | 40 | 2.6 | 3 | 1.2 | 1.3 s | 0 / 0 | 4 |
-| Voják | 60 jídla, 20 zlata | 8 s | 70 | 2.2 | 11 | 1.3 | 1 s | 0 / 1 | 7 |
+## Tabulky
+Jednotky, budovy, technologie a národy jsou v `shared/src/data/`. Řádky mají původní čísla z `docs/plan/09` až `12`,
+na naše tempo je převádí `tempo.ts` (výcvik × 0.25, stavba a výzkum × 0.3, rychlost × 2.5, doba mezi údery × 0.5).
+Skutečné hodnoty hráče i s národem a technologiemi počítá jen `shared/src/sim/stats.ts`.
 
-## Budovy
-Čas platí pro jednoho stavitele. Půdorys je vždy lichý čtverec.
+Odchylky od dokumentů: vesničan chodí 2.6, vojáci vidí aspoň na 7 dlaždic, Town Center má brnění proti úderu 2 místo 3,
+dům stojí 30 a kasárna 150 dřeva. `soldier` je domobrana, první stupeň pěchoty.
 
-| | Cena | Čas | HP | Brnění | Půdorys | K čemu |
+| | Cena | Čas | HP | Útok | Dosah | Úder za |
 |--|--|--|--|--|--|--|
-| Town Center | 275 dřeva, 100 kamene | 60 s | 2400 | 8 / 10 | 3×3 | cvičí vesničany, sklad na všechno, střílí |
-| Dům | 30 dřeva | 8 s | 400 | 5 / 8 | 1×1 | +5 populace |
-| Kasárna | 150 dřeva | 20 s | 1000 | 6 / 9 | 3×3 | cvičí vojáky |
-| Sklad dřeva | 100 dřeva | 12 s | 500 | 5 / 8 | 1×1 | dřevo |
-| Důl | 100 dřeva | 12 s | 500 | 5 / 8 | 1×1 | zlato a kámen |
-| Mlýn | 100 dřeva | 12 s | 500 | 5 / 8 | 1×1 | jídlo |
+| Vesničan | 50 jídla | 6 s | 25 | 3 | 1.3 | 1 s |
+| Domobrana | 50 jídla, 20 zlata | 5 s | 40 | 4 | 1.3 | 1 s |
 
-Sklady, důl a mlýn zatím nejsou v rozhraní, chybí jim grafika.
+## Věky a výzkum
+- Čtyři věky. Do dalšího jsou potřeba dvě různé budovy z předchozího (`AGE_NEEDS`), do posledního stačí i hrad.
+- Zkoumá se ve frontě budovy vedle výcviku, zrušení vrátí celou cenu. Totéž nejde zkoumat dvakrát.
+- Vylepšení linie změní i jednotky, které už stojí nebo čekají ve frontě. Poměr zdraví zůstane, stejně u věží a zdí.
 
 ### Stavění a opravy
 - Staví vesničani, bez nich stavba stojí. Každý další stavitel přidá třetinu rychlosti.
@@ -51,8 +51,15 @@ Sklady, důl a mlýn zatím nejsou v rozhraní, chybí jim grafika.
 - Oprava trvá čtyřikrát déle než stavba a z nuly stojí polovinu ceny. Když dojdou suroviny, zastaví se.
 - Na cizí jednotku se stavět nedá, vlastní uhnou. Komu vede cesta přes novou budovu, ten ji obejde.
 
+### Pole, zdi, brány a posádka
+- Pole je průchozí a pracuje na něm jeden vesničan. Prázdné se oseje samo, bez dřeva sedlák počká.
+- Zeď se staví po řadě, i šikmá je neprůchozí. Brána je 1×1, pustí jen majitele a dá se postavit místo dílku vlastní zdi.
+- Do budov s posádkou se schová kdokoli kromě strojů, do beranidla a šaliny jen pěší. Každý schovaný přidá věži, hradu
+  nebo Town Center jeden šíp. Po zboření všichni vyjdou ven.
+- Tržiště mění po stovkách za zlato s přirážkou 30 %. Každý obchod cenu posune o 3, ceny jsou společné všem.
+
 ## Populace
-5 základ + 5 za každý hotový dům, strop `MAX_POP = 200`. Počítají se i jednotky ve frontě.
+5 základ + 5 za každý hotový dům, strop `MAX_POP = 200`. Počítají se i jednotky ve frontě a schované.
 Zrušení výcviku vrátí celou cenu.
 
 ## Boj
@@ -62,11 +69,21 @@ Zrušení výcviku vrátí celou cenu.
 - Napadený se brání. Vesničan se od práce vzdálí nejvýš 4 dlaždice a pak se k ní vrátí. Nečinní vojáci do 9 dlaždic přijdou na pomoc.
 - Kdo jde na rozkaz, útoku si nevšímá. Útok za pochodu cestou bojuje a pak pokračuje.
 - Každý bojující má u cíle vlastní místo. Na koho nezbylo, čeká opodál.
-- **Town Center střílí**: 12 poškození za sekundu na 6 dlaždic. Poškození dopadne až se šípem.
+- Střela letí na místo, kde cíl byl, takže se jí dá uhnout. S balistikou míří před něj. Náhoda je součást stavu hry.
+- Kameny zraní všechny kolem, ke kraji o polovinu méně, a i vlastní. Šíp škorpionu projde celou řadou.
+- Kdo má minimální dosah, od bližšího nepřítele ustoupí. Trebuchet střílí jen rozložený.
+- Beranidla a trebuchety si samy vybírají jen budovy. Zdi napadnou vojáci až jako poslední, nebo když stojí v cestě.
+- **Mnich** léčí kolem sebe a přetahuje cizí jednotky na 9 dlaždic: od 4. sekundy čtvrtinová šance každou sekundu, v 10. jistě.
+- **Town Center střílí**: šíp za 5 poškození každou sekundu na 6 dlaždic. Poškození dopadne až se šípem.
 - Pět úvodních jednotek ho nezboří. Osmnáct vojáků, které slušný hráč nacvičí kolem 5. minuty, už ano.
 
 ## Konec hry
 Kdo přijde o poslední hotové Town Center nebo se vzdá, prohrál a jeho jednotky zmizí. Ostatní hrají dál, poslední vyhrává.
+Když má zápas zapnuté `wonders`, vyhraje i ten, kdo postaví div a 5 minut ho ubrání.
+
+## Brňané a Pražáci
+Zvláštnosti, které nejsou jen číslo v tabulce, jsou v `shared/src/sim/customs.ts`: zvony každých 11 minut, kulička z orloje,
+rozkopaný štatl, turisté, náplava, apoštolové každých 10 minut, vyhazování z budov a derby. Čísla jsou v `docs/plan/11` a `12`.
 
 ## Mapy
 Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čtyři hráči. Recepty jsou v `shared/src/data/maps.ts`.

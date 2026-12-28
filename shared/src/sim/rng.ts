@@ -1,3 +1,11 @@
+/** Další náhodné číslo 0–1 zápasu. Stav generátoru je součást stavu hry. */
+export function roll(state: { rng: number }): number {
+  const next = (state.rng + 0x6d2b79f5) | 0
+  const value = new RNG(state.rng).next()
+  state.rng = next
+  return value
+}
+
 // Deterministický RNG (mulberry32) — stejný seed => stejná mapa na klientu i serveru.
 export class RNG {
   private s: number

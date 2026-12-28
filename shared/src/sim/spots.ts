@@ -1,6 +1,6 @@
 import { GameMap } from '../types'
-import { Entity, GameState, Vec, footprintDist, isUnit } from './state'
-import { explore, labelRegions, nearestWalkable, walkable } from './pathfinding'
+import { Entity, GameState, Vec, footprintDist, isGate, isUnit } from './state'
+import { explore, groundOf, labelRegions, nearestWalkable, walkable } from './pathfinding'
 
 // Místa k stání: každá dlaždice má čtyři, po půl dlaždici. Kdo pracuje nebo bojuje, má svoje,
 // takže se skupina rozestoupí kolem cíle a nestojí na jedné hromadě.
@@ -32,7 +32,8 @@ const spotsIn = (gx: number, gy: number): Vec[] => [
 
 interface Survey {
   tick: number
-  region: Uint16Array // oblast dosažitelnosti každé dlaždice
+  regions: Map<number, Uint16Array> // oblast dosažitelnosti každé dlaždice podle hráče, -1 = stejná pro všechny
+  gates: boolean // bez bran vidí mapu všichni stejně
   taken: Uint8Array // kolik jednotek si dělá nárok na místo
   held: Map<number, number[]> // místa podle jednotky
 }
@@ -43,7 +44,7 @@ const surveys = new WeakMap<GameState, Survey>()
 function surveyOf(state: GameState): Survey {
   let s = surveys.get(state)
   if (s?.tick === state.tick) return s
-  s = { tick: state.tick, region: labelRegions(state.map), taken: new Uint8Array(4 * state.map.size ** 2), held: new Map() }
+  s = { tick: state.tick, regions: new Map(), gates: state.entities.some(isGate), taken: new Uint8Array(4 * state.map.size ** 2), held: new Map() }
   for (const e of state.entities) if (isUnit(e.kind)) hold(s, e.id, spotsOf(state.map, e))
   surveys.set(state, s)
   return s
@@ -55,12 +56,19 @@ function hold({ taken, held }: Survey, id: number, spots: number[]): void {
   held.set(id, spots)
 }
 
+function regionsFor(state: GameState, { regions, gates }: Survey, owner: number): Uint16Array {
+  const key = gates ? owner : -1
+  let label = regions.get(key)
+  if (!label) regions.set(key, (label = labelRegions(groundOf(state.map, key))))
+  return label
+}
+
 export function forgetSurvey(state: GameState): void {
   surveys.delete(state)
 }
 
 /** Stojí jednotka na místě, kde se dá zůstat? Uvnitř staveniště ne. */
-export const onFreeTile = (state: GameState, e: Entity): boolean => walkable(state.map, Math.round(e.x), Math.round(e.y))
+export const onFreeTile = (state: GameState, e: Entity): boolean => walkable(groundOf(state.map, e.owner), Math.round(e.x), Math.round(e.y))
 
 /** Volné místo v dosahu cíle na jedné dlaždici, co nejblíž k cíli. */
 function freeSpot(map: GameMap, free: (spot: number) => boolean, goal: Goal, range: number, gx: number, gy: number): Vec | null {
@@ -82,9 +90,10 @@ export type SpotFinder = (goal: Goal, range: number) => Vec[] | null
  * Nalezené místo si hned zabere. Jde zkusit víc cílů po sobě.
  */
 export function spotFinder(state: GameState, e: Entity): SpotFinder {
-  const { map } = state
+  const map = groundOf(state.map, e.owner)
   const survey = surveyOf(state)
-  const { region: label, taken } = survey
+  const label = regionsFor(state, survey, e.owner)
+  const { taken } = survey
   const mine = survey.held.get(e.id) ?? []
   const free = (i: number): boolean => taken[i] - (mine.includes(i) ? 1 : 0) === 0
   const standing = onFreeTile(state, e)

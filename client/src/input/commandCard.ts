@@ -1,6 +1,7 @@
-import { BUILDING_COST, Cost, TRAINS, UNIT_COST } from '@shared/constants'
+import { Cost, TRAINS } from '@shared/constants'
 import { Block, buildBlock, trainBlock } from '@shared/sim/availability'
 import { BuildingKind, Entity, GameState, UnitKind, isUnit } from '@shared/sim/state'
+import { buildingDef, unitDef } from '@shared/sim/stats'
 import { describeBlock } from '../ui/blockText'
 import { KIND_TEXT } from '../ui/names'
 import { isMilitary } from './selection'
@@ -9,7 +10,9 @@ import { isMilitary } from './selection'
 export const CARD_SIZE = 15
 const OFFER = 10
 
+// jen to, co už má grafiku
 const BUILDABLE: readonly BuildingKind[] = ['house', 'barracks']
+const TRAINABLE: readonly UnitKind[] = ['villager', 'soldier']
 
 export type CardAction =
   | { type: 'train'; unit: UnitKind }
@@ -49,7 +52,7 @@ const buildItem = (state: GameState, me: number, kind: BuildingKind): CardItem =
   icon: kind,
   label: KIND_TEXT[kind].name,
   hint: KIND_TEXT[kind].hint,
-  cost: BUILDING_COST[kind],
+  cost: buildingDef(state.players[me], kind).cost,
   blocked: why(buildBlock(state, me, kind)),
   action: { type: 'build', kind },
 })
@@ -59,7 +62,7 @@ const trainItem = (state: GameState, trainer: Entity, unit: UnitKind): CardItem 
   icon: unit,
   label: KIND_TEXT[unit].name,
   hint: KIND_TEXT[unit].hint,
-  cost: UNIT_COST[unit],
+  cost: unitDef(state.players[trainer.owner], unit).cost,
   blocked: why(trainBlock(state, trainer, unit)),
   action: { type: 'train', unit },
 })
@@ -114,7 +117,7 @@ export function commandCard(state: GameState, me: number, selection: Entity[], p
     return layoutCard(offer, orders, page)
   }
 
-  const units = [...new Set(selection.flatMap((e) => (isUnit(e.kind) ? [] : TRAINS[e.kind])))]
+  const units = [...new Set(selection.flatMap((e) => (isUnit(e.kind) ? [] : TRAINS[e.kind])))].filter((u) => TRAINABLE.includes(u))
   const offer = units.map((u) => trainItem(state, pickTrainer(selection, u)!, u))
   return layoutCard(offer, [{ at: 4, item: DEMOLISH }], page)
 }

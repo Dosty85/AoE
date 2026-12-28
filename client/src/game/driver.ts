@@ -61,7 +61,7 @@ export class NetDriver implements SimDriver {
   readonly settings: MatchSettings
   readonly state: GameState
   readonly me: number
-  private snapshots = new SnapshotDecoder()
+  private snapshots: SnapshotDecoder
 
   constructor(
     { settings, you, depleted }: Extract<ServerMsg, { t: 'init' }>,
@@ -70,6 +70,7 @@ export class NetDriver implements SimDriver {
     this.settings = settings
     this.state = createState(matchMap(settings))
     this.me = you
+    this.snapshots = new SnapshotDecoder(you)
     this.resume(depleted)
   }
 

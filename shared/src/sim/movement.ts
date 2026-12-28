@@ -1,14 +1,29 @@
 import { UNITS } from '../data/units'
-import { GameMap } from '../types'
 import { Entity, GameState, UnitKind, Vec, isUnit } from './state'
-import { explore, findPath, nearestWalkable, straightPath, walkable } from './pathfinding'
+import { Ground, explore, findPath, groundOf, nearestWalkable, straightPath, walkable } from './pathfinding'
+import { slowZones, slowed } from './customs'
 import { onFreeTile } from './spots'
+import { unitDef } from './stats'
 
-const speedOf = (e: Entity): number => UNITS[e.kind as UnitKind].speed
+const speedOf = (state: GameState, e: Entity): number => unitDef(state.players[e.owner], e.kind as UnitKind).speed
 const bodyOf = (e: Entity): number => UNITS[e.kind as UnitKind].body
 
-function moveAlong(e: Entity, dt: number): void {
-  let remaining = speedOf(e) * dt
+/** Trebuchet se před cestou složí. False = teď jet nemůže. */
+function packUp(e: Entity, dt: number): boolean {
+  if (e.modeCd > 0) {
+    e.modeCd = Math.max(0, e.modeCd - dt)
+    if (e.modeCd > 0) return false
+    e.mode = e.mode === 'unpacking' ? 'unpacked' : 'packed'
+  }
+  if (e.mode === 'unpacked' && e.path.length) {
+    e.mode = 'packing'
+    e.modeCd = UNITS[e.kind as UnitKind].unpacked!.time
+  }
+  return e.mode === 'packed'
+}
+
+function moveAlong(state: GameState, e: Entity, dt: number): void {
+  let remaining = speedOf(state, e) * dt
   while (remaining > 0 && e.path.length) {
     const wp = e.path[0]
     // průchozí dlaždice stačí dosáhnout, na střed se jde až v cíli; sousední volné dlaždice tvoří
@@ -34,7 +49,11 @@ function moveAlong(e: Entity, dt: number): void {
 }
 
 export function moveSystem(state: GameState, dt: number): void {
-  for (const e of state.entities) if (e.path.length) moveAlong(e, dt)
+  const zones = slowZones(state)
+  for (const e of state.entities) {
+    if (e.stun > 0 || (e.mode !== 'packed' && !packUp(e, dt)) || !e.path.length) continue
+    moveAlong(state, e, zones.length ? dt * slowed(zones, e) : dt)
+  }
   spread(state)
 }
 
@@ -103,7 +122,7 @@ function nudge(state: GameState, e: Entity, dx: number, dy: number): void {
   const [tx, ty] = [Math.round(e.x), Math.round(e.y)]
   const ok = (x: number, y: number): boolean => {
     const [nx, ny] = [Math.round(x), Math.round(y)]
-    return (nx === tx && ny === ty) || (!e.path.length && walkable(state.map, nx, ny))
+    return (nx === tx && ny === ty) || (!e.path.length && walkable(groundOf(state.map, e.owner), nx, ny))
   }
   if (ok(e.x + dx, e.y)) e.x += dx
   if (ok(e.x, e.y + dy)) e.y += dy
@@ -115,7 +134,8 @@ function nudge(state: GameState, e: Entity, dx: number, dy: number): void {
  * jen poslední kousek má každý svůj. Kdo se k cíli nedostane, dojde co nejblíž.
  */
 export function groupMove(state: GameState, units: Entity[], tx: number, ty: number): void {
-  const { map } = state
+  if (!units.length) return
+  const map = groundOf(state.map, units[0].owner)
   const clamp = (v: number): number => Math.max(0, Math.min(map.size - 1, Math.round(v)))
   tx = clamp(tx)
   ty = clamp(ty)
@@ -153,7 +173,7 @@ export function groupMove(state: GameState, units: Entity[], tx: number, ty: num
  * Z cesty jednotky k cíli odbočí na její vlastní místo: rovně, jakmile je na dohled,
  * nejpozději tam, kde se cesta potká s cestou od toho místa. Obě cesty končí v cíli.
  */
-function branch(map: GameMap, route: Vec[], fromSpot: Vec[], near: number): Vec[] {
+function branch(map: Ground, route: Vec[], fromSpot: Vec[], near: number): Vec[] {
   const spot = fromSpot[0]
   const joins = new Map(fromSpot.map((p, i) => [p.y * map.size + p.x, i]))
   for (let i = 0; i < route.length; i++) {
@@ -170,13 +190,13 @@ const at = (size: number, i: number): Vec => ({ x: i % size, y: Math.floor(i / s
 
 /** Dlaždice, ze které jednotka vychází. */
 function tileOf({ map }: GameState, e: Entity): number {
-  const from = nearestWalkable(map, Math.round(e.x), Math.round(e.y))!
+  const from = nearestWalkable(groundOf(map, e.owner), Math.round(e.x), Math.round(e.y))!
   return from.y * map.size + from.x
 }
 
 /** Zastaví jednotku. Uvnitř staveniště ji nejdřív vyvede ven. */
 export function halt(state: GameState, e: Entity): void {
-  const out = onFreeTile(state, e) ? null : nearestWalkable(state.map, Math.round(e.x), Math.round(e.y))
+  const out = onFreeTile(state, e) ? null : nearestWalkable(groundOf(state.map, e.owner), Math.round(e.x), Math.round(e.y))
   e.path = out ? [out] : []
 }
 
@@ -192,6 +212,6 @@ export function rerouteAround(state: GameState, cx: number, cy: number, radius: 
     const end = e.path[e.path.length - 1]
     // pracující a bojující si cestu najdou samy, ví, kam potřebují
     if (e.target !== null || e.task === 'gather' || e.task === 'build') halt(state, e)
-    else e.path = findPath(state.map, e.x, e.y, end.x, end.y)
+    else e.path = findPath(groundOf(state.map, e.owner), e.x, e.y, end.x, end.y)
   }
 }
