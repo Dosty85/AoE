@@ -1,14 +1,17 @@
 import { afterMatch, applyAction, LobbyAction, LobbyState, matchSettings, newLobby, randomSeed, seat, startBlock } from '@shared/lobby'
+import { DEFAULT_CIV } from '@shared/civs'
 import { MAPS } from '@shared/match'
 import { ChatLine, ServerMsg } from '@shared/protocol'
 import { LocalDriver, NetDriver, SimDriver } from './game/driver'
 import { GameSession, loadSprites } from './game/session'
 import { Connection, Status } from './net/connection'
+import { settings } from './settings'
 import { loadProfile, loadTicket, saveProfile, saveTicket } from './player'
 import { GameChat } from './ui/chat'
 import { h } from './ui/elements'
 import { LobbyScreen } from './ui/lobby'
 import { Menu } from './ui/mainMenu'
+import { openOverview } from './ui/overview'
 import { Banner, dialog, Toast } from './ui/notices'
 
 const POLL_MS = 3000 // jak často se v menu obnovuje seznam místností
@@ -38,6 +41,12 @@ export class App {
     private mount: HTMLElement,
     wsUrl: string,
   ) {
+    const applySize = () => document.documentElement.style.setProperty('--ui-size', String(settings.get().uiSize))
+    applySize()
+    settings.subscribe(() => {
+      applySize()
+      if (this.room) this.lobbyUi?.update(this.room, this.you) // barvy hráčů
+    })
     this.ui.id = 'ui'
     this.ui.append(this.screen, this.cover, this.banner.root, this.toast.root)
     document.body.append(this.ui)
@@ -72,12 +81,19 @@ export class App {
       name: (name) => this.remember({ name }),
       single: () => this.playLocal(),
       create: () => this.conn.send({ t: 'create', ...this.profile }),
+      civs: () => this.showCivs(),
       join: (code) => this.conn.send({ t: 'join', code, ...this.profile }),
     })
     this.screen.replaceChildren(this.menu.root)
     this.menu.setOnline(this.online)
     this.conn.open()
     this.conn.send({ t: 'rooms' })
+  }
+
+  /** Přehled národů z menu, výběr si hráč odnese do příští místnosti. */
+  private showCivs(): void {
+    const { civ = DEFAULT_CIV, color = 0 } = this.profile
+    openOverview(this.menu!.root, { civ, color, pick: (c) => this.remember({ civ: c }) })
   }
 
   private showLobby(): void {
@@ -300,6 +316,7 @@ export class App {
   }
 
   private showFull(title: string, text: string, label: string, run: () => void): void {
+    this.screen.querySelector('dialog')?.close() // jinak by zprávu zakrylo
     this.cover.replaceChildren(dialog('', title, text, [{ label, run }]))
   }
 }
