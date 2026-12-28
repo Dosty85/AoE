@@ -1,5 +1,6 @@
-import { CARRY_CAP, COMBAT, GATHER_RANGE } from '../constants'
+import { BUILD_RANGE, CARRY_CAP, GATHER_RANGE } from '../constants'
 import { ResourceKind } from '../types'
+import { inReach } from './combat'
 import { Entity, GameState, entityById, footprintDist, isUnit } from './state'
 
 /** Co jednotka právě dělá, podle toho se vybírá animace. */
@@ -15,11 +16,13 @@ export function facing(dx: number, dy: number): number {
 function current(state: GameState, e: Entity): { act: Activity; to: { x: number; y: number } | null } {
   if (e.path.length) return { act: 'walk', to: e.path[0] }
   const foe = e.target === null ? undefined : entityById(state, e.target)
-  if (foe && isUnit(e.kind) && footprintDist(foe, e.x, e.y) <= COMBAT[e.kind].range) return { act: 'fight', to: foe }
+  if (foe && inReach(e, foe)) return { act: 'fight', to: foe }
   const g = e.gather
   if (e.task === 'gather' && g && e.carry < CARRY_CAP && Math.hypot(e.x - g.gx, e.y - g.gy) <= GATHER_RANGE) {
     return { act: WORK[g.kind], to: { x: g.gx, y: g.gy } }
   }
+  const site = e.task === 'build' && e.site !== null ? entityById(state, e.site) : undefined
+  if (site && footprintDist(site, e.x, e.y) <= BUILD_RANGE) return { act: 'chop', to: site }
   return { act: 'idle', to: null }
 }
 

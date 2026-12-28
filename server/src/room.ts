@@ -5,7 +5,8 @@ import { runBots } from '@shared/sim/ai'
 import { GameState } from '@shared/sim/state'
 import { applyCommand, Command, step } from '@shared/sim/step'
 import { createMatch } from '@shared/sim/setup'
-import { makeSnapshot, ServerMsg } from '@shared/protocol'
+import { ServerMsg } from '@shared/protocol'
+import { SnapshotEncoder } from '@shared/snapshot'
 import { authorize } from './authorize'
 import { parseCommand } from './validate'
 
@@ -14,6 +15,7 @@ const ABANDON_TICKS = 60 * SIM_HZ
 interface Client {
   ws: WebSocket
   player: number
+  snapshots: SnapshotEncoder // co už tenhle klient ví
 }
 
 export class Room {
@@ -57,7 +59,7 @@ export class Room {
       ws.close()
       return null
     }
-    this.clients.push({ ws, player })
+    this.clients.push({ ws, player, snapshots: new SnapshotEncoder(player) })
     this.emptyTicks = 0
     this.send(ws, {
       t: 'init',
@@ -120,9 +122,9 @@ export class Room {
   }
 
   private broadcast(): void {
-    const msg = JSON.stringify(makeSnapshot(this.state, this.collectDepleted()))
+    const depleted = this.collectDepleted()
     for (const c of this.clients) {
-      if (c.ws.readyState === 1) c.ws.send(msg)
+      if (c.ws.readyState === 1) this.send(c.ws, c.snapshots.encode(this.state, depleted))
     }
   }
 }

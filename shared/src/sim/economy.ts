@@ -1,89 +1,73 @@
-import { tileAt } from '../types'
+import { ResourceKind, tileAt } from '../types'
 import { CARRY_CAP, GATHER_RATE, GATHER_RANGE, DROP_RANGE } from '../constants'
-import { Entity, GameState, GatherTarget, footprintDist, isDropoff, isUnit, spawn } from './state'
-import { explore, nearestWalkable, pathWithin } from './pathfinding'
+import { Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isWorker, spawn } from './state'
+import { nearestWalkable, pathWithin, walkable } from './pathfinding'
+import { groupMove } from './movement'
+import { onFreeTile, spotFinder } from './spots'
 
 const SEARCH_RADIUS = 12 // jak daleko od původního zdroje hledat náhradu
 
-function nearestDropoff(state: GameState, owner: number, x: number, y: number): Entity | null {
-  let best: Entity | null = null
-  let bd = Infinity
-  for (const e of state.entities) {
-    if (e.owner !== owner || !isDropoff(e.kind) || e.buildLeft > 0) continue
-    const d = Math.hypot(e.x - x, e.y - y)
-    if (d < bd) {
-      bd = d
-      best = e
-    }
+/** Cesta k nejbližšímu skladu, do kterého se dá dojít. */
+function pathToDropoff(state: GameState, e: Entity, kind: ResourceKind): Vec[] | null {
+  const drops = dropoffs(state, e, kind)
+  for (const b of drops) {
+    const path = pathWithin(state.map, e.x, e.y, DROP_RANGE, (x, y) => footprintDist(b, x, y))
+    if (path) return path
   }
-  return best
+  return null
+}
+
+function dropoffs(state: GameState, e: Entity, kind: ResourceKind): Entity[] {
+  return state.entities
+    .filter((b) => b.owner === e.owner && b.buildLeft <= 0 && isDropoff(b.kind, kind))
+    .sort((a, b) => footprintDist(a, e.x, e.y) - footprintDist(b, e.x, e.y))
 }
 
 /**
- * Pošle vesničana těžit. Když se ke zdroji nedá dojít nebo už došel, vezme nejbližší
- * dostupný stejného druhu. Bez náhrady zůstane volný.
+ * Pošle vesničana těžit na volné místo u zdroje. Když je plno, nedá se tam dojít nebo zdroj došel,
+ * vezme nejbližší dostupný stejného druhu. Bez náhrady zůstane volný.
  */
 export function startGathering(state: GameState, e: Entity, want: GatherTarget): void {
   const { map } = state
-  const wanted = tileAt(map, want.gx, want.gy)
-  if (wanted?.resource === want.kind && wanted.amount > 0) {
-    const path = pathWithin(map, e.x, e.y, GATHER_RANGE, (x, y) => Math.hypot(x - want.gx, y - want.gy))
-    if (path) {
-      Object.assign(e, { task: 'gather', gather: want, path })
-      return
-    }
-  }
-
-  const reach = explore(map, e.x, e.y)
-  let best: { target: GatherTarget; stand: number; away: number; cost: number } | null = null
+  const find = spotFinder(state, e)
+  const candidates: { gx: number; gy: number; away: number }[] = []
   for (let gy = want.gy - SEARCH_RADIUS; gy <= want.gy + SEARCH_RADIUS; gy++) {
     for (let gx = want.gx - SEARCH_RADIUS; gx <= want.gx + SEARCH_RADIUS; gx++) {
       const t = tileAt(map, gx, gy)
       if (t?.resource !== want.kind || t.amount <= 0) continue
-      const away = Math.hypot(gx - want.gx, gy - want.gy)
-      for (let sy = gy - 1; sy <= gy + 1; sy++) {
-        for (let sx = gx - 1; sx <= gx + 1; sx++) {
-          if (!tileAt(map, sx, sy)) continue
-          const stand = sy * map.size + sx
-          const cost = reach.cost[stand]
-          if (cost === Infinity) continue
-          if (!best || away < best.away || (away === best.away && cost < best.cost)) {
-            best = { target: { gx, gy, kind: want.kind }, stand, away, cost }
-          }
-        }
-      }
+      candidates.push({ gx, gy, away: (gx - want.gx) ** 2 + (gy - want.gy) ** 2 })
     }
   }
-  if (best) Object.assign(e, { task: 'gather', gather: best.target, path: reach.pathTo(best.stand) })
-  else Object.assign(e, { task: 'idle', gather: null, path: [] })
+  candidates.sort((a, b) => a.away - b.away)
+  for (const { gx, gy } of candidates) {
+    const path = find({ x: gx, y: gy, radius: 0 }, GATHER_RANGE)
+    if (!path) continue
+    // s plným nákladem stejné suroviny se jde nejdřív do skladu
+    const full = e.carry >= CARRY_CAP && e.carryKind === want.kind
+    Object.assign(e, { task: 'gather', gather: { gx, gy, kind: want.kind }, path: full ? [] : path })
+    return
+  }
+  Object.assign(e, { task: 'idle', gather: null, path: [] })
 }
 
 function villagerGather(state: GameState, e: Entity, dt: number): void {
-  const tgt = e.gather
-  if (!tgt) {
-    e.task = 'idle'
-    return
-  }
+  const tgt = e.gather!
   const tile = tileAt(state.map, tgt.gx, tgt.gy)
   const depleted = !tile || tile.resource !== tgt.kind || tile.amount <= 0
 
   // plný náklad nebo zdroj došel a něco nesu → odnést do dropoffu
   if (e.carry >= CARRY_CAP || (depleted && e.carry > 0)) {
-    const drop = nearestDropoff(state, e.owner, e.x, e.y)
-    if (!drop) {
-      e.task = 'idle'
-      return
-    }
-    if (footprintDist(drop, e.x, e.y) <= DROP_RANGE) {
-      const pl = state.players[e.owner]
-      if (pl && e.carryKind) pl[e.carryKind] += Math.floor(e.carry)
+    if (e.path.length) return // je na cestě
+    const kind = e.carryKind ?? tgt.kind
+    if (dropoffs(state, e, kind).some((b) => footprintDist(b, e.x, e.y) <= DROP_RANGE)) {
+      state.players[e.owner][kind] += Math.floor(e.carry)
       e.carry = 0
       startGathering(state, e, tgt)
-    } else if (!e.path.length) {
-      const path = pathWithin(state.map, e.x, e.y, DROP_RANGE, (x, y) => footprintDist(drop, x, y))
-      if (path) e.path = path
-      else e.task = 'idle'
+      return
     }
+    const path = pathToDropoff(state, e, kind)
+    if (path) e.path = path
+    else e.task = 'idle'
     return
   }
 
@@ -92,9 +76,8 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
     return
   }
 
-  // u zdroje → těž; jinak jdi k němu
-  if (Math.hypot(e.x - tgt.gx, e.y - tgt.gy) <= GATHER_RANGE) {
-    e.path = []
+  if (e.path.length) return // ke zdroji dojde až na své místo
+  if (Math.hypot(e.x - tgt.gx, e.y - tgt.gy) <= GATHER_RANGE && onFreeTile(state, e)) {
     if (e.carryKind !== tgt.kind) {
       e.carryKind = tgt.kind
       e.carry = 0 // jiná surovina: starý náklad se zahodí
@@ -106,37 +89,49 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
       tile.resource = null
       tile.blocked = false
     }
-  } else if (!e.path.length) {
+  } else {
     startGathering(state, e, tgt)
   }
 }
 
 export function gatherSystem(state: GameState, dt: number): void {
   for (const e of state.entities) {
-    if (isUnit(e.kind) && e.task === 'gather') villagerGather(state, e, dt)
+    if (e.task === 'gather' && e.target === null) villagerGather(state, e, dt)
   }
+}
+
+/** Volná dlaždice u budovy na straně, kam má jednotka jít. */
+function exitOf(state: GameState, b: Entity): Vec {
+  const to = b.rally ?? { x: b.x, y: b.y + 100 }
+  const r = b.radius + 1
+  let best: Vec | null = null
+  let bd = Infinity
+  for (let y = b.y - r; y <= b.y + r; y++) {
+    for (let x = b.x - r; x <= b.x + r; x++) {
+      if (!walkable(state.map, x, y)) continue
+      const d = (x - to.x) ** 2 + (y - to.y) ** 2
+      if (d < bd) {
+        bd = d
+        best = { x, y }
+      }
+    }
+  }
+  return best ?? nearestWalkable(state.map, b.x, b.y) ?? b
+}
+
+function release(state: GameState, b: Entity, kind: UnitKind): void {
+  const { x, y } = exitOf(state, b)
+  const e = spawn(state, b.owner, kind, x, y)
+  if (!b.rally) return
+  const { x: gx, y: gy, resource } = b.rally
+  if (resource && isWorker(e)) startGathering(state, e, { gx, gy, kind: resource })
+  else groupMove(state, [e], gx, gy)
 }
 
 export function trainSystem(state: GameState, dt: number): void {
-  for (const b of state.entities) {
-    if (isUnit(b.kind) || b.buildLeft > 0 || !b.queue.length) continue
-    const item = b.queue[0]
-    item.left -= dt
-    if (item.left <= 0) {
-      const stand = nearestWalkable(state.map, Math.round(b.x), Math.round(b.y))
-      const px = stand ? stand.x : Math.round(b.x)
-      const py = stand ? stand.y : Math.round(b.y)
-      spawn(state, b.owner, item.kind, px, py)
-      b.queue.shift()
-    }
-  }
-}
-
-export function constructionSystem(state: GameState, dt: number): void {
-  for (const b of state.entities) {
-    if (b.buildLeft > 0) {
-      b.buildLeft -= dt
-      if (b.buildLeft < 0) b.buildLeft = 0
-    }
+  for (const b of [...state.entities]) {
+    if (b.buildLeft > 0 || !b.queue.length) continue
+    b.queue[0].left -= dt
+    if (b.queue[0].left <= 0) release(state, b, b.queue.shift()!.kind)
   }
 }

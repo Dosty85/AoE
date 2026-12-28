@@ -9,7 +9,7 @@ export type Block =
   | { why: 'unfinished' }
   | { why: 'wrongBuilding' }
 
-const KINDS: ResourceKind[] = ['wood', 'food', 'gold']
+const KINDS: ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 
 function costBlock(p: Player, cost: Cost): Block | null {
   const missing: Cost = {}

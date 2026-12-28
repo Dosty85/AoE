@@ -1,10 +1,11 @@
 import { SIM_DT } from '@shared/constants'
 import { defaultSettings, MatchSettings } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
-import { createState, Entity, GameState } from '@shared/sim/state'
+import { createState, GameState } from '@shared/sim/state'
 import { applyCommand, Command, step } from '@shared/sim/step'
-import { EntitySnap, ServerMsg } from '@shared/protocol'
-import { createMatch } from '@shared/sim/setup'
+import { ServerMsg } from '@shared/protocol'
+import { SnapshotDecoder } from '@shared/snapshot'
+import { createMatch, matchMap } from '@shared/sim/setup'
 
 const MAX_CATCH_UP = 0.25 // s; po delším záseku se hra nedohání skokem
 
@@ -48,35 +49,6 @@ export class LocalDriver implements SimDriver {
 }
 
 // ---------------- SÍŤOVÝ (autoritativní server) ----------------
-function fromSnap(es: EntitySnap): Entity {
-  return {
-    id: es.id,
-    owner: es.owner,
-    kind: es.kind,
-    x: es.x,
-    y: es.y,
-    hp: es.hp,
-    maxHp: es.maxHp,
-    speed: 0,
-    path: [],
-    task: 'idle',
-    gather: null,
-    carry: 0,
-    carryKind: null,
-    harvestT: 0,
-    target: null,
-    atkCd: 0,
-    pathCd: 0,
-    aggro: false,
-    queue: [],
-    rally: null,
-    buildLeft: es.buildLeft,
-    radius: es.radius,
-    act: es.act,
-    face: es.face,
-  }
-}
-
 function clearDepleted(map: GameState['map'], depleted: number[]): void {
   for (const idx of depleted) {
     const t = map.tiles[idx]
@@ -88,6 +60,7 @@ export class NetDriver implements SimDriver {
   readonly state: GameState
   readonly me: number
   private ws: WebSocket
+  private snapshots = new SnapshotDecoder()
 
   private constructor(ws: WebSocket, state: GameState, me: number) {
     this.ws = ws
@@ -103,7 +76,7 @@ export class NetDriver implements SimDriver {
       ws.onmessage = (ev) => {
         const msg: ServerMsg = JSON.parse(ev.data as string)
         if (msg.t === 'init') {
-          const { map } = createMatch(msg.settings)
+          const map = matchMap(msg.settings)
           clearDepleted(map, msg.depleted)
           resolve(new NetDriver(ws, createState(map), msg.you))
         } else if (msg.t === 'full') {
@@ -115,13 +88,7 @@ export class NetDriver implements SimDriver {
 
   private onMessage(data: string): void {
     const msg: ServerMsg = JSON.parse(data)
-    if (msg.t !== 'snap') return
-    this.state.tick = msg.tick
-    this.state.entities = msg.ents.map(fromSnap)
-    this.state.players = msg.players.map((p, i) => ({ id: i, wood: p.wood, food: p.food, gold: p.gold, stone: p.stone }))
-    this.state.over = msg.over
-    this.state.winner = msg.winner
-    clearDepleted(this.state.map, msg.depleted)
+    if (msg.t === 'snap') this.snapshots.apply(this.state, msg)
   }
 
   command(c: Command): void {

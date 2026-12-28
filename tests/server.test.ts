@@ -5,9 +5,10 @@ import { Room } from '../server/src/room'
 import { parseCommand, parseMessage } from '../server/src/validate'
 import { createStaticHandler } from '../server/src/static'
 import { ServerMsg } from '@shared/protocol'
-import { GameState } from '@shared/sim/state'
-
-type Snap = Extract<ServerMsg, { t: 'snap' }>
+import { SnapshotDecoder } from '@shared/snapshot'
+import { Entity, GameState, createState } from '@shared/sim/state'
+import { matchMap } from '@shared/sim/setup'
+import { defaultSettings } from '@shared/match'
 
 class FakeSocket {
   readyState = 1
@@ -19,8 +20,12 @@ class FakeSocket {
   send(data: string): void {
     this.sent.push(JSON.parse(data))
   }
-  get last(): Snap {
-    return this.sent.filter((m): m is Snap => m.t === 'snap').at(-1)!
+  /** Stav, který si klient složil ze všech zpráv. */
+  get last(): { ents: Entity[]; over: boolean } {
+    const state = createState(matchMap(defaultSettings({ seed: 1 })))
+    const decoder = new SnapshotDecoder()
+    for (const m of this.sent) if (m.t === 'snap') decoder.apply(state, m)
+    return { ents: state.entities, over: state.over }
   }
 }
 

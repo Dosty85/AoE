@@ -20,6 +20,7 @@ export function authorize(state: GameState, cmd: Command, player: number): Comma
       const ids = ownUnits(cmd.ids)
       if (!ids.length) return null
       if (cmd.type === 'attack' && own(cmd.targetId)) return null
+      if (cmd.type === 'assist' && !own(cmd.buildingId)) return null
       return { ...cmd, ids }
     }
   }

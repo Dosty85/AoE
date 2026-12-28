@@ -1,3 +1,9 @@
+import { BUILDINGS, BUILDING_KINDS, BuildingKind } from './data/buildings'
+import { Cost } from './data/defs'
+import { UNITS, UNIT_KINDS, UnitKind } from './data/units'
+
+export type { Cost } from './data/defs'
+
 // Izometrická dlaždice: poměr 2:1
 export const TILE_W = 128
 export const TILE_H = 64
@@ -15,50 +21,31 @@ export const GATHER_RATE = 1.3 // surovin za sekundu
 export const GATHER_RANGE = 1.6 // vzdálenost ke zdroji pro těžbu
 export const DROP_RANGE = 1.8 // vzdálenost k budově pro odložení
 export const BASE_POP = 5
-export const POP_PER_HOUSE = 5
 export const MAX_POP = 200
+export const START = { wood: 200, food: 200, gold: 100, stone: 200 } as const
 
-export type Cost = { wood?: number; food?: number; gold?: number; stone?: number }
-
-export const UNIT_COST: Record<'villager' | 'soldier', Cost> = {
-  villager: { food: 50 },
-  soldier: { food: 60, gold: 20 },
-}
-// co která budova cvičí
-export const TRAINS: Record<'townCenter' | 'house' | 'barracks', readonly ('villager' | 'soldier')[]> = {
-  townCenter: ['villager'],
-  house: [],
-  barracks: ['soldier'],
-}
-export const TRAIN_TIME: Record<'villager' | 'soldier', number> = {
-  villager: 6,
-  soldier: 8,
-}
-export const BUILDING_COST: Record<'townCenter' | 'house' | 'barracks', Cost> = {
-  townCenter: { wood: 350 },
-  house: { wood: 30 },
-  barracks: { wood: 150 },
-}
-export const BUILD_TIME: Record<'townCenter' | 'house' | 'barracks', number> = {
-  townCenter: 30,
-  house: 8,
-  barracks: 14,
-}
-// půdorys budovy (poloměr v dlaždicích kolem středu, 0 = 1×1)
-export const BUILDING_RADIUS: Record<'townCenter' | 'house' | 'barracks', number> = {
-  townCenter: 1,
-  house: 0,
-  barracks: 1,
-}
+// ---- stavění ----
+export const BUILD_RANGE = 1.5 // vzdálenost stavitele od půdorysu
+export const EXTRA_BUILDER = 1 / 3 // o kolik zrychlí stavbu každý další stavitel
+export const REPAIR_SLOWDOWN = 4 // oprava z nuly trvá kolikrát déle než stavba
+export const REPAIR_COST = 0.5 // oprava z nuly stojí tuhle část ceny
 
 // ---- boj ----
-export interface CombatStat {
-  damage: number
-  range: number // dosah útoku v dlaždicích
-  cooldown: number // sekundy mezi útoky
-  sight: number // poloměr automatického zaměření
-}
-export const COMBAT: Record<'villager' | 'soldier', CombatStat> = {
-  villager: { damage: 3, range: 1.2, cooldown: 1.3, sight: 4 },
-  soldier: { damage: 11, range: 1.3, cooldown: 1.0, sight: 7 },
-}
+export const LEASH = 12 // jak daleko voják sám od sebe pronásleduje
+export const WORKER_LEASH = 4 // napadený vesničan se od práce moc nevzdálí
+export const HELP_RANGE = 9 // odkud přijdou nečinní vojáci na pomoc
+export const SHOT_SPEED = 9 // dlaždic za sekundu
+
+// ---- pohledy do tabulek v data/, jména a čísla se mění jen tam ----
+const pick = <K extends string, V>(kinds: readonly K[], f: (k: K) => V) =>
+  Object.fromEntries(kinds.map((k) => [k, f(k)])) as Record<K, V>
+
+export const UNIT_COST: Record<UnitKind, Cost> = pick(UNIT_KINDS, (k) => UNITS[k].cost)
+export const TRAIN_TIME: Record<UnitKind, number> = pick(UNIT_KINDS, (k) => UNITS[k].time)
+export const BUILDING_COST: Record<BuildingKind, Cost> = pick(BUILDING_KINDS, (k) => BUILDINGS[k].cost)
+export const BUILD_TIME: Record<BuildingKind, number> = pick(BUILDING_KINDS, (k) => BUILDINGS[k].time)
+export const BUILDING_RADIUS: Record<BuildingKind, number> = pick(BUILDING_KINDS, (k) => BUILDINGS[k].radius)
+/** Co která budova cvičí. */
+export const TRAINS: Record<BuildingKind, readonly UnitKind[]> = pick(BUILDING_KINDS, (b) =>
+  UNIT_KINDS.filter((u) => UNITS[u].trainedAt === b),
+)
