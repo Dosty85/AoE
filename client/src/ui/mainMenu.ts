@@ -1,12 +1,14 @@
 import { MAPS, MAX_NAME } from '@shared/match'
 import { RoomInfo } from '@shared/protocol'
 import { button, h, setText } from './elements'
+import { openSettings } from './settingsPanel'
 
 export interface MenuActions {
   name(name: string): void
   single(): void
   create(): void
   join(code: string): void
+  civs(): void
 }
 
 /** Úvodní obrazovka: jméno, hra proti počítači, založení a hledání místnosti. */
@@ -57,8 +59,9 @@ export class Menu {
     }
     this.online.push(create, enter)
     const rooms = [h('h2', '', 'Připojit se ke hře'), form, h('h3', '', 'Veřejné místnosti'), this.list, this.status]
+    const more = h('div', 'row', button('Přehled národů', 'btn', on.civs), button('Nastavení', 'btn', () => openSettings(this.root)))
     const title = h('header', 'title', h('h1', '', 'AoE RTS'), h('p', '', 'Postav osadu, vycvič armádu a dobyj soupeřovo město'))
-    this.root.append(title, h('div', 'menu-columns', left, h('section', 'panel menu-rooms', ...rooms)))
+    this.root.append(title, h('div', 'menu-columns', left, h('section', 'panel menu-rooms', ...rooms)), more)
     this.setRooms([])
     this.setOnline(false)
   }

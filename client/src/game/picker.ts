@@ -1,5 +1,6 @@
+import { hostile } from '@shared/sim/diplomacy'
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
-import { Hover } from '../input/orders'
+import { Hover, isAlly } from '../input/orders'
 import { PickTarget, Point, pickTarget } from '../input/picking'
 import { worldToTile } from '../render/iso'
 import { Scene } from '../render/scene'
@@ -37,7 +38,7 @@ export class Picker {
     for (const e of this.state.entities) {
       const s = this.entities.spriteOf(e.id)
       if (!s || !keep(e)) continue
-      const mask = this.art.mask(e.buildLeft > 0 ? `site_${e.radius}` : Sprites.base(e.kind, e.owner))
+      const mask = this.art.mask(this.entities.baseOf(e))
       out.push({ id: e.id, x: s.x, y: s.y, order: s.zIndex, unit: isUnit(e.kind), radius: e.radius, mask })
     }
     return out
@@ -56,7 +57,8 @@ export class Picker {
   hoverAt(p: Point): Hover {
     return {
       own: this.ownAt(p),
-      enemy: this.entityAt(p, (e) => e.owner !== this.me && e.owner >= 0),
+      enemy: this.entityAt(p, (e) => e.owner >= 0 && hostile(this.state, this.me, e.owner)),
+      ally: this.entityAt(p, (e) => isAlly(this.state, this.me, e)),
       resource: this.resourceAt(p),
       ground: this.tileAt(p),
     }

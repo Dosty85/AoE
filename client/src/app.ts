@@ -1,16 +1,24 @@
 import { afterMatch, applyAction, LobbyAction, LobbyState, matchSettings, newLobby, randomSeed, seat, startBlock } from '@shared/lobby'
+import { DEFAULT_CIV } from '@shared/civs'
 import { MAPS } from '@shared/match'
 import { ChatLine, ServerMsg } from '@shared/protocol'
+import { winningSide } from '@shared/sim/victory'
 import { LocalDriver, NetDriver, SimDriver } from './game/driver'
-import { GameSession, loadSprites } from './game/session'
+import { GameSession } from './game/session'
 import { Connection, Status } from './net/connection'
+import { settings } from './settings'
+import { preload } from './render/sprites'
 import { loadProfile, loadTicket, saveProfile, saveTicket } from './player'
-import { GameChat } from './ui/chat'
+import { GameChat, channelsFor } from './ui/chat'
 import { h } from './ui/elements'
 import { LobbyScreen } from './ui/lobby'
 import { Menu } from './ui/mainMenu'
+import { mutes } from './ui/mutes'
+import { openOverview } from './ui/overview'
 import { Banner, dialog, Toast } from './ui/notices'
+import { summaryScreen } from './ui/summary'
 
+const PRELOAD_MS = 400 // kdo si prokliká národy, nestáhne je všechny
 const POLL_MS = 3000 // jak často se v menu obnovuje seznam místností
 
 /** Cesta hráče: menu → místnost → hra → zpátky do místnosti. Jediné místo, kde se obrazovky střídají. */
@@ -33,11 +41,18 @@ export class App {
   private room: LobbyState | null = null
   private you = 0
   private lines: ChatLine[] = []
+  private preloading?: ReturnType<typeof setTimeout>
 
   constructor(
     private mount: HTMLElement,
     wsUrl: string,
   ) {
+    const applySize = () => document.documentElement.style.setProperty('--ui-size', String(settings.get().uiSize))
+    applySize()
+    settings.subscribe(() => {
+      applySize()
+      if (this.room) this.lobbyUi?.update(this.room, this.you) // barvy hráčů
+    })
     this.ui.id = 'ui'
     this.ui.append(this.screen, this.cover, this.banner.root, this.toast.root)
     document.body.append(this.ui)
@@ -72,12 +87,19 @@ export class App {
       name: (name) => this.remember({ name }),
       single: () => this.playLocal(),
       create: () => this.conn.send({ t: 'create', ...this.profile }),
+      civs: () => this.showCivs(),
       join: (code) => this.conn.send({ t: 'join', code, ...this.profile }),
     })
     this.screen.replaceChildren(this.menu.root)
     this.menu.setOnline(this.online)
     this.conn.open()
     this.conn.send({ t: 'rooms' })
+  }
+
+  /** Přehled národů z menu, výběr si hráč odnese do příští místnosti. */
+  private showCivs(): void {
+    const { civ = DEFAULT_CIV, color = 0 } = this.profile
+    openOverview(this.menu!.root, { civ, color, pick: (c) => this.remember({ civ: c }) })
   }
 
   private showLobby(): void {
@@ -92,8 +114,18 @@ export class App {
     this.screen.replaceChildren(this.lobbyUi.root)
     this.lobbyUi.chat.reset(this.lines)
     this.lobbyUi.root.querySelector<HTMLElement>('.lobby-chat input, .primary')?.focus()
-    // ať se po startu nečeká na obrázky; případnou chybu ukáže až start hry
-    loadSprites(MAPS[this.room!.mapType].biome).catch(() => {})
+    this.preload()
+  }
+
+  /** Stáhne obrázky už v místnosti, ať se po startu nečeká. Případnou chybu ukáže až start hry. */
+  private preload(): void {
+    clearTimeout(this.preloading)
+    this.preloading = setTimeout(() => {
+      if (!this.lobbyUi || !this.room) return
+      const { mapType, slots } = this.room
+      const civs = slots.filter((s) => s.type === 'human' || s.type === 'bot').map((s) => s.civ)
+      preload({ biome: MAPS[mapType].biome, civs }).catch(() => {})
+    }, PRELOAD_MS)
   }
 
   private remember(patch: Partial<typeof this.profile>): void {
@@ -110,6 +142,7 @@ export class App {
     if (!this.local) return this.conn.send(a)
     applyAction(this.room!, this.you, a)
     this.lobbyUi?.update(this.room!, this.you)
+    this.preload()
   }
 
   private leaveRoom(): void {
@@ -146,15 +179,18 @@ export class App {
     this.closeGame()
     this.menu = this.lobbyUi = null
     this.screen.replaceChildren(h('div', 'cover loading', h('p', '', 'Připravuji mapu…')))
-    if (!this.local) {
-      this.gameChat = new GameChat((text) => this.conn.send({ t: 'chat', text }))
-      this.ui.prepend(this.gameChat.root)
-      this.conn.expectTraffic(true)
-    }
+    mutes.clear()
+    const chat = (this.gameChat = new GameChat({
+      send: this.local ? null : (text, channel) => this.conn.send({ t: 'chat', text, channel }),
+      channels: () => channelsFor(driver.state, driver.me),
+    }))
+    this.ui.prepend(chat.root)
+    this.conn.expectTraffic(!this.local)
     const game = (this.game = new GameSession(driver, this.mount, {
       over: () => this.showResult(),
       out: () => this.showOut(),
       leave: () => this.quit(),
+      news: (text) => chat.add({ from: null, text }),
     }))
     game.start().then(
       () => this.game === game && this.screen.replaceChildren(),
@@ -183,24 +219,25 @@ export class App {
   }
 
   private showOut(): void {
+    const { state, me } = this.game!.driver
     const actions = [
       { label: 'Dívat se dál', run: () => this.cover.replaceChildren() },
       { label: 'Odejít', run: () => this.quit() },
     ]
-    this.cover.replaceChildren(dialog('loss', 'Porážka', 'Tvoje město padlo, ostatní ještě hrají.', actions))
+    // v zamčeném týmu ještě není konec, spojenec může vyhrát za oba
+    const hope = state.diplomacy === 'locked' && winningSide(state, me).some((p) => !state.players[p].out)
+    const [title, text] = hope
+      ? ['Tvoje město padlo', 'Tvůj tým hraje dál. Když vyhraje, vyhráváš s ním.']
+      : ['Porážka', 'Tvoje město padlo, ostatní ještě hrají.']
+    this.cover.replaceChildren(dialog('loss', title, text, actions))
   }
 
   private showResult(): void {
-    const { state, me } = this.game!.driver
+    const { state, settings, me } = this.game!.driver
     if (this.local) afterMatch(this.room!, randomSeed())
     this.conn.expectTraffic(false)
-    const actions = [
-      { label: 'Odveta', run: () => this.rematch() },
-      { label: 'Zpět do místnosti', run: () => this.showLobby() },
-    ]
-    const win = state.winner === me
-    const [title, text] = win ? ['Vítězství', 'Soupeřovo město padlo.'] : ['Porážka', 'Tvoje město padlo.']
-    this.cover.replaceChildren(dialog(win ? 'win' : 'loss', title, text, actions))
+    const actions = { rematch: () => this.rematch(), room: () => this.showLobby() }
+    this.cover.replaceChildren(summaryScreen(state, settings, me, actions))
   }
 
   /** Odveta: zpátky v místnosti a rovnou připravený. Když už není na koho čekat, hra hned začne. */
@@ -283,8 +320,10 @@ export class App {
     this.room = room
     this.you = you
     this.updateBanner()
-    if (this.lobbyUi) this.lobbyUi.update(room, you)
-    else if (room.phase === 'lobby' && !this.game?.driver.state.over) this.showLobby() // i když zápas skončil, zatímco byl hráč pryč
+    if (this.lobbyUi) {
+      this.lobbyUi.update(room, you)
+      this.preload()
+    } else if (room.phase === 'lobby' && !this.game?.driver.state.over) this.showLobby() // i když zápas skončil, zatímco byl hráč pryč
   }
 
   /** Místnost zmizela: server se restartoval, nebo v ní dlouho nikdo nebyl. */
@@ -300,6 +339,7 @@ export class App {
   }
 
   private showFull(title: string, text: string, label: string, run: () => void): void {
+    this.screen.querySelector('dialog')?.close() // jinak by zprávu zakrylo
     this.cover.replaceChildren(dialog('', title, text, [{ label, run }]))
   }
 }

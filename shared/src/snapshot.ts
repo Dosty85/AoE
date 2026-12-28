@@ -4,7 +4,10 @@ import { AGES } from './data/ages'
 import { TechId } from './data/techs'
 import { UNIT_KINDS } from './data/units'
 import { CivId } from './match'
-import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, setBuildingBlocked } from './sim/state'
+import { allied, openGates } from './sim/diplomacy'
+import { NEWS_KEPT } from './sim/customs'
+import { Summary, noScore } from './sim/score'
+import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, setBuildingBlocked } from './sim/state'
 
 // Server drží pro každého klienta, co mu naposledy poslal, a posílá jen rozdíly. Spojení zachovává pořadí,
 // takže potvrzování není potřeba.
@@ -68,6 +71,14 @@ const same = (a: Value, b: Value): boolean => a === b || (typeof a === 'object' 
 /** Hráč v pořadí: dřevo, jídlo, zlato, kámen, prohrál, věk. Zásoby soupeřů se neposílají. */
 type PlayerRow = [number, number, number, number, 0 | 1, number]
 
+const RELATIONS: readonly Pact['state'][] = ['war', 'ending', 'ally']
+/** Vztah dvojice v pořadí `pacts`: stav a krok, do kdy platí. Vztahy jsou veřejné. */
+type PactRow = [number, number]
+/** Nabídka: od koho, komu, do kdy, odmítnutá. Vidí ji jen ti dva. */
+type OfferRow = [number, number, number, 0 | 1]
+/** Skóre moje a spojenců: kdo, boj, ekonomika, aktivita, celkem. O soupeřích server do konce mlčí. */
+type ScoreRow = [number, number, number, number, number]
+
 /** Střela: id, druh, odkud x a y, kam x a y, cíl, výstřel, dopad, poškození, kdo, majitel, druh střelce. */
 type ShotRow = [number, ShotKind, number, number, number, number, number, number, number, number, number, number, number]
 
@@ -105,6 +116,10 @@ export interface SnapMsg {
   players?: PlayerRow[]
   civs?: CivId[] // jen v první zprávě
   wonders?: true // hraje se i na div, jen v první zprávě
+  rules?: Pick<GameState, 'teams' | 'diplomacy' | 'victory'> // jen v první zprávě
+  pacts?: PactRow[]
+  offers?: OfferRow[]
+  scores?: ScoreRow[]
   techs?: TechId[] // moje technologie, všechny
   prices?: number[] // tržiště: dřevo, jídlo, kámen
   add?: [number, number, number][] // nové entity: id, majitel, druh
@@ -115,7 +130,7 @@ export interface SnapMsg {
   items?: Item[] // všechny věci na zemi, když se něco změní
   news?: News[] // nové zprávy
   depleted?: number[] // nově vytěžené dlaždice
-  over?: { winner: number | null }
+  over?: { winners: number[]; truce: boolean; summary: Summary }
 }
 
 /** Jeden na klienta. První zpráva nese všechno, další jen změny. */
@@ -128,6 +143,7 @@ export class SnapshotEncoder {
   private lastNews = 0
   private items = ''
   private wonder: GameState['wonder'] = null
+  private seen: Partial<Record<'pacts' | 'offers' | 'scores', string>> = {}
   private started = false
 
   constructor(private readonly me: number) {}
@@ -138,6 +154,7 @@ export class SnapshotEncoder {
       msg.full = true
       if (state.wonders) msg.wonders = true
       msg.civs = state.players.map((p) => p.civ)
+      msg.rules = { teams: state.teams, diplomacy: state.diplomacy, victory: state.victory }
     }
     this.started = true
 
@@ -145,6 +162,9 @@ export class SnapshotEncoder {
     const text = JSON.stringify(players)
     if (text !== this.players) msg.players = players
     this.players = text
+    this.changed(msg, 'pacts', state.pacts.map((p): PactRow => [RELATIONS.indexOf(p.state), p.until]))
+    this.changed(msg, 'offers', state.offers.filter((o) => this.concerns(o)).map((o): OfferRow => [o.from, o.to, o.until, o.refused ? 1 : 0]))
+    this.changed(msg, 'scores', state.scores.flatMap((s, id): ScoreRow[] => (allied(state, this.me, id) ? [[id, s.combat, s.economy, s.activity, s.total]] : [])))
     const techs = state.players[this.me]?.techs ?? []
     if (techs.length !== this.techs) msg.techs = [...techs]
     this.techs = techs.length
@@ -186,7 +206,7 @@ export class SnapshotEncoder {
     const items = JSON.stringify(state.items)
     if (items !== (this.items || '[]')) msg.items = state.items
     this.items = items
-    const news = state.news.filter((n) => n.id > this.lastNews)
+    const news = state.news.filter((n) => n.id > this.lastNews && (!n.to || n.to.includes(this.me)))
     if (news.length) this.lastNews = news[news.length - 1].id
 
     if (news.length) msg.news = news
@@ -195,8 +215,20 @@ export class SnapshotEncoder {
     if (del.length) msg.del = del
     if (shots.length) msg.shots = shots.map(packShot)
     if (depleted.length) msg.depleted = depleted
-    if (state.over) msg.over = { winner: state.winner }
+    if (state.over && state.summary) msg.over = { winners: state.winners, truce: state.truce, summary: state.summary }
     return msg
+  }
+
+  /** Přidá do zprávy pole, jen když je jiné než minule. */
+  private changed<K extends 'pacts' | 'offers' | 'scores'>(msg: SnapMsg, key: K, rows: NonNullable<SnapMsg[K]>): void {
+    const text = JSON.stringify(rows)
+    if (text !== (this.seen[key] ?? '[]')) msg[key] = rows as SnapMsg[K]
+    this.seen[key] = text
+  }
+
+  /** Nabídka mně, nebo ode mě. Odmítnutou zná jen ten, kdo ji poslal. */
+  private concerns(o: Offer): boolean {
+    return o.from === this.me || (o.to === this.me && !o.refused)
   }
 
   private row(p: Player): PlayerRow {
@@ -225,20 +257,34 @@ export class SnapshotDecoder {
       this.byId.clear()
       state.entities = []
       state.shots = []
+      state.news = []
+      state.offers = []
+      Object.assign(state, msg.rules)
     }
     state.tick = msg.tick
     state.over = !!msg.over
-    state.winner = msg.over?.winner ?? null
+    state.winners = msg.over?.winners ?? []
+    state.truce = !!msg.over?.truce
+    state.summary = msg.over?.summary ?? null
     if (msg.civs) {
       state.players = msg.civs.map((civ, id) => ({ id, wood: 0, food: 0, gold: 0, stone: 0, out: false, civ, age: 'dark', techs: [] }))
+      state.pacts = msg.civs.flatMap((_, b) => Array.from({ length: b }, (_, a): Pact => ({ a, b, state: 'war', until: 0, broke: -1 })))
     }
     msg.players?.forEach(([wood, food, gold, stone, out, age], id) => {
       Object.assign(state.players[id], { wood, food, gold, stone, out: out === 1, age: AGES[age] })
     })
+    msg.pacts?.forEach(([rel, until], i) => Object.assign(state.pacts[i], { state: RELATIONS[rel], until }))
+    if (msg.pacts) openGates(state)
+    if (msg.offers) state.offers = msg.offers.map(([from, to, until, refused]) => ({ from, to, until, refused: refused === 1 }))
+    if (msg.scores) {
+      state.scores = state.players.map(noScore)
+      for (const [id, combat, economy, activity, total] of msg.scores) state.scores[id] = { combat, economy, activity, total }
+    }
     if (msg.techs) state.players[this.me].techs = msg.techs
     if (msg.wonder !== undefined) state.wonder = msg.wonder
     if (msg.items) state.items = msg.items
-    if (msg.news) state.news = msg.news
+    // rozhraní čte zprávy, až když kreslí, mezitím jich mohlo přijít víc
+    if (msg.news) state.news = [...state.news, ...msg.news].filter((n) => state.tick - n.tick < NEWS_KEPT)
     msg.prices?.forEach((v, i) => (state.prices[GOODS[i]] = v))
 
     // napřed zbořené, na jejich místě už může něco stát

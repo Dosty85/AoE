@@ -1,10 +1,10 @@
-import { EntityKind, isUnit } from '@shared/sim/state'
+import { BUILDINGS } from '@shared/data/buildings'
+import { BuildingKind, EntityKind } from '@shared/sim/state'
 import { ResourceKind } from '@shared/types'
 import { Sprites } from '../render/sprites'
 import { spriteUrl } from '../render/spriteUrl'
 import { recolor } from '../render/teamColor'
 import { image } from './dom'
-import { KIND_TEXT } from './names'
 
 const svg = (body: string): string =>
   `data:image/svg+xml,${encodeURIComponent(
@@ -13,6 +13,11 @@ const svg = (body: string): string =>
 
 const outlined = (d: string, color: string, width: number): string =>
   `<path d="${d}" stroke="#1d1209" stroke-width="${width + 3}"/><path d="${d}" stroke="${color}" stroke-width="${width}"/>`
+
+const SPEAKER = '<path d="M5 18h8l12-10v32L13 30H5z" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/>'
+const NOTE =
+  outlined('M18 35V11l20-4v24', '#fbeecb', 4) +
+  '<ellipse cx="13" cy="36" rx="6" ry="5" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/><ellipse cx="33" cy="32" rx="6" ry="5" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/>'
 
 const DRAWN: Record<string, string> = {
   attackMove: svg(
@@ -30,6 +35,10 @@ const DRAWN: Record<string, string> = {
   ),
   page: svg(outlined('M12 12l12 12-12 12M25 12l12 12-12 12', '#fbeecb', 5)),
   menu: svg(outlined('M10 14h28M10 24h28M10 34h28', '#fbeecb', 4)),
+  sound: svg(SPEAKER + outlined('M31 17c4 4 4 10 0 14M36 11c8 8 8 18 0 26', '#fbeecb', 3)),
+  soundOff: svg(SPEAKER + outlined('M32 18l12 12M44 18L32 30', '#ff9a7c', 4)),
+  music: svg(NOTE),
+  musicOff: svg(NOTE + outlined('M7 7l34 34', '#ff9a7c', 4)),
   pause: svg(outlined('M17 12v24M31 12v24', '#fbeecb', 6)),
   play: svg('<path d="M15 9l24 15-24 15z" fill="#fbeecb" stroke="#1d1209" stroke-width="3"/>'),
   stone: svg(
@@ -38,7 +47,7 @@ const DRAWN: Record<string, string> = {
   ),
 }
 
-/** Obrázky pro panely. Jednotky a budovy bere rovnou z herních spritů v barvě hráče, nová tedy ikonu nepotřebuje. */
+/** Obrázky pro panely v barvě hráče. Jednotky mají v sadě portréty, budovy se berou z atlasu národa. */
 export class Icons {
   private portraits = new Map<string, string>()
 
@@ -64,34 +73,36 @@ export class Icons {
   private portrait(kind: EntityKind): string {
     let src = this.portraits.get(kind)
     if (src === undefined) {
-      src = kind in KIND_TEXT ? this.draw(kind) : ''
+      src = this.draw(kind)
       this.portraits.set(kind, src)
     }
     return src
   }
 
+  /** Jednotka má hotový portrét, budova se vejde celá. Neznámé jméno je bez obrázku. */
   private draw(kind: EntityKind): string {
-    const name = Sprites.base(kind, this.player)
-    const { texture, scale, anchorX, anchorY } = this.art.get(name)
-    const { bounds: b } = this.art.mask(name)
-    const f = texture.frame
-    const px = (v: number): number => v / scale // world px -> px atlasu
-    const w = px(b.x1 - b.x0)
-    // u postavy stačí horní část těla, budova se vejde celá
-    const h = px(b.y1 - b.y0) * (isUnit(kind) ? 0.62 : 1)
-    const side = Math.max(w, h) * 1.04
-    const x = f.x + anchorX * f.width + px(b.x0) + (w - side) / 2
-    const y = f.y + anchorY * f.height + px(b.y0) + (isUnit(kind) ? 0 : (h - side) / 2)
     const c = document.createElement('canvas')
     c.width = c.height = 128
     const ctx = c.getContext('2d')!
     ctx.imageSmoothingQuality = 'high'
-    // výřez nesmí sáhnout na sousední sprite v atlasu
-    const k = 128 / side
-    ctx.beginPath()
-    ctx.rect((f.x - x) * k, (f.y - y) * k, f.width * k, f.height * k)
-    ctx.clip()
-    ctx.drawImage(texture.source.resource as ImageBitmap, x, y, side, side, 0, 0, 128, 128)
+    const unit = this.art.portrait(kind, this.player)
+    if (unit) {
+      const { texture } = this.art.get(unit)
+      const { x, y, width, height } = texture.frame
+      ctx.drawImage(texture.source.resource as ImageBitmap, x, y, width, height, 0, 0, 128, 128)
+    } else {
+      if (!(kind in BUILDINGS)) return ''
+      const { parts, base } = this.art.building(kind as BuildingKind, this.player)
+      const { bounds: b } = this.art.mask(base)
+      const k = 128 / (Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1.04)
+      for (const name of parts) {
+        const { texture, scale, anchorX, anchorY } = this.art.get(name)
+        const { x, y, width, height } = texture.frame
+        const [w, h] = [width * scale * k, height * scale * k]
+        const [cx, cy] = [64 - ((b.x0 + b.x1) / 2) * k, 64 - ((b.y0 + b.y1) / 2) * k]
+        ctx.drawImage(texture.source.resource as ImageBitmap, x, y, width, height, cx - anchorX * w, cy - anchorY * h, w, h)
+      }
+    }
     const image = ctx.getImageData(0, 0, 128, 128)
     recolor(image.data, this.art.colors[this.player])
     ctx.putImageData(image, 0, 0)

@@ -1,4 +1,5 @@
 import { Graphics } from 'pixi.js'
+import { hostile } from '@shared/sim/diplomacy'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
 import { OrderKind } from '../input/orders'
 import { Point } from '../input/picking'
@@ -6,6 +7,8 @@ import { tileToWorld } from '../render/iso'
 import { OrderMarks } from '../render/orderMarks'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
+import { healthColor } from '../palette'
+import { settings, showsHealth } from '../settings'
 import { EntityLayer } from './entities'
 
 const MARK_COLOR: Record<OrderKind, number> = {
@@ -53,7 +56,9 @@ export class Overlays {
       if (e.rally) this.drawRally(e, e.rally)
       if (isUnit(e.kind)) {
         const at = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
-        this.ground.ellipse(at.x, at.y, 19, 9.5).stroke({ width: 2, color: 0xffffff, alpha: 0.95 })
+        const { x0, x1 } = this.art.mask(this.entities.baseOf(e)).bounds
+        const rx = Math.max(19, (x1 - x0) * 0.42) // vůz a loď mají větší kruh než člověk
+        this.ground.ellipse(at.x, at.y, rx, rx / 2).stroke({ width: 2, color: 0xffffff, alpha: 0.95 })
       } else {
         footprint(this.ground, e.x, e.y, e.radius).stroke({ width: 2, color: 0xffffff, alpha: 0.95 })
       }
@@ -73,16 +78,17 @@ export class Overlays {
 
   drawHealth(state: GameState, selected: ReadonlySet<number>): void {
     this.hp.clear()
+    const { healthBars } = settings.get()
     for (const e of state.entities) {
-      if (e.hp >= e.maxHp && !selected.has(e.id)) continue
+      if (!showsHealth(healthBars, e.hp < e.maxHp, selected.has(e.id))) continue
       const w = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
       const bw = isUnit(e.kind) ? 30 : 60 + e.radius * 60
-      const oy = this.art.get(Sprites.base(e.kind, e.owner)).top + 8
+      const oy = this.art.get(this.entities.baseOf(e)).top + 8
       const frac = Math.max(0, e.hp / e.maxHp)
       const x = w.x - bw / 2
       const y = w.y - oy
       this.hp.rect(x - 1, y - 1, bw + 2, 6).fill({ color: 0x000000, alpha: 0.6 })
-      this.hp.rect(x, y, bw * frac, 4).fill(e.owner === this.me ? 0x46d65a : 0xe24a3a)
+      this.hp.rect(x, y, bw * frac, 4).fill(healthColor(e.owner === this.me ? 'mine' : hostile(state, this.me, e.owner) ? 'foe' : 'ally'))
     }
   }
 

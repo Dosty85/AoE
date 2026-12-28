@@ -72,7 +72,7 @@ const ALL: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 const rows = {
   townCenter: { name: 'Town Center', age: 'castle', cost: { wood: 275, stone: 100 }, time: 100, hp: 2400, armour: [2, 5], damage: 5, range: 6, reload: 2, classes: ['building', 'standardBuilding'], garrison: 15, radius: 1, sight: 9, drops: ALL, arrows: 1, maxArrows: 10 },
   house: { name: 'Dům', age: 'dark', cost: { wood: 30 }, time: 25, hp: 550, armour: [-2, 7], classes: ['building', 'standardBuilding'], pop: 5 },
-  mill: { name: 'Mlýn', age: 'dark', cost: { wood: 100 }, time: 35, hp: 600, armour: [0, 7], classes: ['building', 'standardBuilding'], drops: ['food'] },
+  mill: { name: 'Mlýn', age: 'dark', cost: { wood: 100 }, time: 35, hp: 600, armour: [0, 7], classes: ['building', 'standardBuilding'], drops: ['food'], radius: 1 },
   lumberCamp: { name: 'Sklad dřeva', age: 'dark', cost: { wood: 100 }, time: 35, hp: 600, armour: [0, 7], classes: ['building', 'standardBuilding'], drops: ['wood'] },
   miningCamp: { name: 'Důl', age: 'dark', cost: { wood: 100 }, time: 35, hp: 600, armour: [0, 7], classes: ['building', 'standardBuilding'], drops: ['gold', 'stone'] },
   farm: { name: 'Farma', age: 'dark', cost: { wood: 60 }, time: 15, hp: 480, armour: [0, 0], classes: ['building', 'standardBuilding'], radius: 1, farm: true },

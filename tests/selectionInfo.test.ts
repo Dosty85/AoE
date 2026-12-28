@@ -1,33 +1,79 @@
 import { describe, expect, it } from 'vitest'
 import { defaultSettings } from '@shared/match'
-import { spawn } from '@shared/sim/state'
+import { gainTech } from '@shared/sim/research'
+import { Entity, GameState, createEntity, spawn } from '@shared/sim/state'
+import { groupKinds } from '../client/src/input/selection'
 import { playerColor, playerName } from '../client/src/ui/players'
 import { unitInfo } from '../client/src/ui/selectionInfo'
 import { emptyGame } from './helpers'
 
 describe('panel výběru', () => {
-  it('u jednotky ukáže zdraví, boj a náklad', () => {
-    const v = spawn(emptyGame(), 0, 'villager', 2, 2)
+  const stats = (s: GameState, e: Entity) => Object.fromEntries(unitInfo(s, e).stats.map((x) => [x.label, x.value]))
+
+  it('u jednotky ukáže zdraví, boj, náklad a co dělá', () => {
+    const s = emptyGame()
+    const v = spawn(s, 0, 'villager', 2, 2)
     v.hp = 12.4
-    expect(unitInfo(v).load).toBe(null)
+    expect(unitInfo(s, v).load).toBe(null)
     v.carry = 6.7
     v.carryKind = 'wood'
-    const info = unitInfo(v)
-    expect(info).toMatchObject({ name: 'Vesničan', hp: 13, maxHp: 25, load: { kind: 'wood', amount: 6 } })
-    expect(info.stats.map((s) => s.label)).toEqual(['Útok', 'Dosah'])
-    expect(unitInfo(spawn(emptyGame(), 0, 'townCenter', 5, 5)).stats[0]).toEqual({ label: 'Útok', value: '5' })
+    expect(unitInfo(s, v)).toMatchObject({ name: 'Vesničan', hp: 13, maxHp: 25, load: { kind: 'wood', amount: 6, max: 10 }, notes: ['Nemá co dělat'] })
+    expect(stats(s, v)).toEqual({ Útok: '3', Brnění: '0 / 0' })
+    Object.assign(v, { task: 'gather', act: 'chop' })
+    expect(unitInfo(s, v).notes).toEqual(['Kácí strom'])
+  })
+
+  it('vylepšení připočte k základu, takže je vidět, co přidalo', () => {
+    const s = emptyGame()
+    const a = spawn(s, 0, 'archer', 2, 2)
+    const p = s.players[0]
+    gainTech(s, p, 'fletching')
+    gainTech(s, p, 'paddedArcherArmor')
+    expect(stats(s, a)).toEqual({ Útok: '4+1', Brnění: '0+1 / 0+1', Dosah: '4+1' })
   })
 
   it('zdraví živé jednotky nikdy neukáže nulu', () => {
-    const v = spawn(emptyGame(), 0, 'villager', 2, 2)
+    const s = emptyGame()
+    const v = spawn(s, 0, 'villager', 2, 2)
     v.hp = 0.2
-    expect(unitInfo(v).hp).toBe(1)
+    expect(unitInfo(s, v).hp).toBe(1)
   })
 
-  it('u rozestavěné budovy řekne, že se staví', () => {
+  it('u budovy řekne, co je na ní zvláštní', () => {
     const s = emptyGame()
-    expect(unitInfo(spawn(s, 0, 'house', 2, 2, 6)).note).toBe('Staví se: 25 %')
-    expect(unitInfo(spawn(s, 0, 'house', 6, 2)).note).toBe('Populace +5')
+    expect(unitInfo(s, spawn(s, 0, 'house', 2, 2, 6)).notes).toEqual(['Staví se: 25 %'])
+    expect(unitInfo(s, spawn(s, 0, 'house', 6, 2)).notes).toEqual(['Populace +5'])
+    const farm = spawn(s, 0, 'farm', 10, 10)
+    farm.food = 90
+    expect(unitInfo(s, farm).notes).toEqual(['Zbývá jídla: 90 z 175'])
+    const tc = spawn(s, 0, 'townCenter', 15, 15)
+    tc.garrison.push(createEntity(99, 0, 'villager', 0, 0), createEntity(98, 0, 'villager', 0, 0))
+    expect(unitInfo(s, tc).notes).toEqual(['Šípů najednou: 3'])
+  })
+
+  it('trebuchet řekne, jestli je složený, a mnich, jestli léčí nebo přemlouvá', () => {
+    const s = emptyGame()
+    const t = spawn(s, 0, 'trebuchet', 2, 2)
+    expect(unitInfo(s, t).notes).toEqual(['Složený, může jet'])
+    t.mode = 'unpacked'
+    expect(unitInfo(s, t).notes).toEqual(['Rozložený, může střílet'])
+    const m = spawn(s, 0, 'monk', 4, 4)
+    Object.assign(m, { act: 'fight', target: t.id })
+    expect(unitInfo(s, m).notes).toEqual(['Léčí'])
+    m.target = spawn(s, 1, 'soldier', 5, 5).id
+    expect(unitInfo(s, m).notes).toEqual(['Přemlouvá'])
+  })
+
+  it('víc jednotek rozdělí podle druhu', () => {
+    const s = emptyGame()
+    const a = spawn(s, 0, 'archer', 2, 2)
+    const k = spawn(s, 0, 'knight', 3, 2)
+    const b = spawn(s, 0, 'archer', 4, 2)
+    b.hp = 15
+    expect(groupKinds([a, k, b])).toEqual([
+      { kind: 'archer', ids: [a.id, b.id], health: 0.75 },
+      { kind: 'knight', ids: [k.id], health: 1 },
+    ])
   })
 })
 

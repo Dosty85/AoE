@@ -35,6 +35,9 @@ if (unknown.length) throw new Error(`Neznámá část: ${unknown.join(', ')}. Na
 
 mkdirSync(OUT + 'icons', { recursive: true })
 const manifest = args.length ? old : { units: {}, atlases: {}, grounds: {} }
+// co už se nevyrábí, ze sady zmizí
+for (const [k, a] of Object.entries(manifest.atlases)) if (!all.some(([name]) => name === a.job)) delete manifest.atlases[k]
+for (const k of Object.keys(manifest.units)) if (!(k in units)) delete manifest.units[k]
 
 const store = {
   renderAtlas(name, sheets) {

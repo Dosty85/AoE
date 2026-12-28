@@ -1,15 +1,22 @@
 import { Container, Sprite } from 'pixi.js'
 import { Entity, isUnit } from '@shared/sim/state'
+import { GameMap } from '@shared/types'
 import { frameAt, unitFrame } from '../render/frames'
 import { Ground } from '../render/ground'
 import { depth, tileToWorld } from '../render/iso'
+import { calm } from '../render/life'
+import { animOf, Around, drawnAs, Look, lookOf, rubbleOf, SHADOW, Site, spin, wallTiles } from '../render/looks'
 import { Motion } from '../render/motion'
 import { Sprites } from '../render/sprites'
 import { Undergrowth } from '../render/undergrowth'
 import { makeSprite, showSprite } from './spriteKit'
 
+const GATE_REACH = 1.6 // dlaždic od středu, kdy se brána otevře svým
+
 interface EntityView {
   sprite: Sprite
+  extra: Sprite[] // další dílky zdi a jejich stíny, lopatky mlýna
+  look: Look | null // jen u budov
   motion: Motion
   act: Entity['act']
   since: number // jak dlouho dělá totéž
@@ -27,6 +34,11 @@ interface Remains {
 export class EntityLayer {
   private views = new Map<number, EntityView>()
   private remains: Remains[] = []
+  private entities: Entity[] = []
+  private walls = new Set<string>()
+  private time = 0
+  private still = calm()
+  readonly around: Around
 
   constructor(
     private art: Sprites,
@@ -34,22 +46,40 @@ export class EntityLayer {
     private objects: Container,
     private litter: Container,
     private undergrowth: Undergrowth,
-  ) {}
+    map: GameMap,
+  ) {
+    this.around = {
+      map,
+      wall: (gx, gy) => this.walls.has(`${gx},${gy}`),
+      passing: (gate) => this.entities.some((e) => e.owner === gate.owner && isUnit(e.kind) && Math.hypot(e.x - gate.x, e.y - gate.y) < GATE_REACH),
+    }
+  }
 
   /** Kde je entita právě nakreslená. */
   spriteOf(id: number): Sprite | undefined {
     return this.views.get(id)?.sprite
   }
 
-  update(entities: Entity[], dt: number): void {
+  /** Obrázek, podle kterého se do entity kliká a měří její výška. */
+  baseOf(e: Entity): string {
+    return isUnit(e.kind) ? this.art.unitBase(e.kind, e.owner, e.id) : (this.views.get(e.id)?.look?.base ?? SHADOW)
+  }
+
+  /** `entered` = kdo zmizel, protože se schoval dovnitř. */
+  update(entities: Entity[], dt: number, entered: ReadonlySet<number>): void {
+    this.entities = entities
+    this.time += dt
+    this.walls = wallTiles(entities)
     const alive = new Set<number>()
     for (const e of entities) {
       alive.add(e.id)
       this.sync(e, this.views.get(e.id) ?? this.add(e), dt)
+      if (e.queue.length) this.art.need(e.queue.map((q) => q.kind))
     }
     for (const [id, v] of this.views) {
       if (alive.has(id)) continue
-      this.leaveRemains(v)
+      if (entered.has(id)) for (const s of [v.sprite, ...v.extra]) s.destroy()
+      else this.leaveRemains(v)
       this.views.delete(id)
     }
   }
@@ -65,11 +95,13 @@ export class EntityLayer {
     })
   }
 
-  /** Jaký obrázek entita právě má. Jednotky animuje činnost ze simulace. */
-  private spriteName(e: Entity, since: number): string {
-    if (!isUnit(e.kind)) return e.buildLeft > 0 ? `site_${e.radius}` : `${e.kind}_${e.owner}`
-    const a = this.art.units[e.kind][e.act]
-    return unitFrame(e.kind, e.owner, e.act, e.face, frameAt(since, a.frames, a.time, a.once))
+  /** Jednotky animuje činnost ze simulace. */
+  private unitSprite(e: Entity, since: number): string {
+    const unit = drawnAs(this.art, e.kind, e.id)
+    if (!unit) return SHADOW
+    const anim = animOf(e, this.art.units[unit])
+    const a = this.art.units[unit][anim]
+    return unitFrame(unit, e.owner, anim, e.face, frameAt(since, a.frames, a.time, a.once))
   }
 
   private add(e: Entity): EntityView {
@@ -77,9 +109,10 @@ export class EntityLayer {
     const sprite = new Sprite()
     this.objects.addChild(sprite)
     // posun začátku, ať skupina nepochoduje jako jeden muž
-    const v = { sprite, motion: new Motion(w.x, w.y), act: e.act, since: (e.id * 0.37) % 1, last: e }
+    const v = { sprite, extra: [], look: null, motion: new Motion(w.x, w.y), act: e.act, since: (e.id * 0.37) % 1, last: e }
     this.views.set(e.id, v)
-    if (!isUnit(e.kind)) {
+    if (isUnit(e.kind)) this.art.need([e.kind], e.id)
+    else {
       this.ground.tread(Math.round(e.x), Math.round(e.y), e.radius)
       this.undergrowth.clear(Math.round(e.x), Math.round(e.y), e.radius)
     }
@@ -87,31 +120,53 @@ export class EntityLayer {
   }
 
   private sync(e: Entity, v: EntityView, dt: number): void {
+    v.last = e
+    if (!isUnit(e.kind)) return this.syncBuilding(e, v)
     const w = tileToWorld(e.x, e.y)
     v.motion.to(w.x, w.y)
     const at = v.motion.advance(dt)
     v.sprite.position.set(at.x, at.y)
-    v.sprite.zIndex = depth(e.x, e.y) * 100 + (isUnit(e.kind) ? 10 : 5)
+    v.sprite.zIndex = depth(e.x, e.y) * 100 + 10
     v.since += dt
     if (v.act !== e.act) {
       v.act = e.act
       v.since = 0
     }
-    v.last = e
-    showSprite(this.art, v.sprite, this.spriteName(e, v.since))
+    showSprite(this.art, v.sprite, this.unitSprite(e, v.since))
+  }
+
+  private syncBuilding(e: Entity, v: EntityView): void {
+    const look = (v.look = lookOf(this.art, e as Site & Entity, this.around))
+    const at = tileToWorld(e.x, e.y)
+    const layers = [...look.parts, ...look.shades]
+    while (v.extra.length < layers.length - 1) v.extra.push(this.objects.addChild(new Sprite()))
+    while (v.extra.length > layers.length - 1) v.extra.pop()!.destroy()
+    layers.forEach((name, i) => {
+      const s = i ? v.extra[i - 1] : v.sprite
+      s.position.set(at.x, at.y)
+      s.zIndex = buildingOrder(e, look) + i * 0.001 - (i < look.parts.length ? 0 : UNDER)
+      showSprite(this.art, s, name.includes('_sails_') ? spin(name, this.still ? 0 : this.time + e.id * 0.7) : name)
+    })
   }
 
   /** Padlá jednotka se skácí a zmizí, po budově zbudou trosky. */
-  private leaveRemains({ sprite, last }: EntityView): void {
+  private leaveRemains({ sprite, extra, last }: EntityView): void {
     const { x, y } = sprite
-    sprite.destroy()
-    const unit = isUnit(last.kind)
+    for (const s of [sprite, ...extra]) s.destroy()
+    const unit = isUnit(last.kind) ? drawnAs(this.art, last.kind, last.id) : null
+    if (isUnit(last.kind) && !unit) return
     const name = (t: number): string => {
-      if (!unit) return `rubble_${last.radius}`
-      const a = this.art.units[last.kind].die
-      return unitFrame(last.kind, last.owner, 'die', last.face, frameAt(t, a.frames, a.time, true))
+      if (!unit) return rubbleOf(this.art, last.radius)
+      const a = this.art.units[unit].die
+      return a ? unitFrame(unit, last.owner, 'die', last.face, frameAt(t, a.frames, a.time, true)) : SHADOW
     }
     const s = this.litter.addChild(makeSprite(this.art, name(0), x, y))
     this.remains.push({ sprite: s, name, age: 0, stay: unit ? 6 : 25 })
   }
 }
+
+const UNDER = 1e5 // o kolik níž je to, co leží na zemi
+
+/** Pořadí kreslení budovy. Pole leží pode vším, dílky zdi ve stejné hloubce jdou zleva doprava. */
+export const buildingOrder = (e: Pick<Entity, 'x' | 'y'>, look: Look): number =>
+  depth(e.x, e.y) * 100 + 5 + (e.x - e.y) * 0.01 - (look.flat ? UNDER * 2 : 0)

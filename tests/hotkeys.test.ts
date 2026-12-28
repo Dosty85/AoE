@@ -13,6 +13,7 @@ describe('zkratky', () => {
     ['Escape', { type: 'cancel' }],
     ['Delete', { type: 'demolish' }],
     ['KeyP', { type: 'pause' }],
+    ['F4', { type: 'diplomacy' }],
     ['F10', { type: 'menu' }],
     ['KeyQ', { type: 'slot', index: 0, many: false }],
     ['KeyG', { type: 'slot', index: 9, many: false }],

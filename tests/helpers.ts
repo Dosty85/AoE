@@ -2,11 +2,11 @@ import { MAP_SIZE, SIM_DT } from '@shared/constants'
 import { GameMap, MapTile, ResourceKind } from '@shared/types'
 import { generateMap } from '@shared/sim/mapgen'
 import { initMatch } from '@shared/sim/setup'
-import { GameState, addPlayer, createState } from '@shared/sim/state'
-import { step } from '@shared/sim/step'
+import { GameState, addPlayer, createState, spawn } from '@shared/sim/state'
+import { applyCommand, step } from '@shared/sim/step'
 
-/** Prázdná travnatá mapa se dvěma hráči. */
-export function emptyGame(size = 20): GameState {
+/** Prázdná travnatá mapa, bez dalšího se dvěma hráči. */
+export function emptyGame(size = 20, players = 2): GameState {
   const tiles: MapTile[] = Array.from({ length: size * size }, () => ({
     terrain: 'grass',
     resource: null,
@@ -14,8 +14,7 @@ export function emptyGame(size = 20): GameState {
     blocked: false,
   }))
   const state = createState({ size, biome: 'temperate', tiles, starts: [] })
-  addPlayer(state)
-  addPlayer(state)
+  for (let i = 0; i < players; i++) addPlayer(state)
   return state
 }
 
@@ -33,4 +32,20 @@ export function newMatch(seed = 12345): GameState {
 export function run(state: GameState, seconds: number): void {
   const n = Math.round(seconds / SIM_DT)
   for (let i = 0; i < n; i++) step(state, SIM_DT)
+}
+
+/** Volná diplomacie: každý hráč má Town Center v rohu, ať nikdo nevypadne. */
+export function freeGame(players = 4, size = 40): GameState {
+  const state = emptyGame(size, players)
+  state.diplomacy = 'free'
+  const far = size - 4
+  const corners = [[3, 3], [far, 3], [far, far], [3, far]]
+  for (let i = 0; i < players; i++) spawn(state, i, 'townCenter', corners[i][0], corners[i][1])
+  return state
+}
+
+/** Dva hráči se rovnou domluví. */
+export function befriend(state: GameState, a: number, b: number): void {
+  applyCommand(state, { type: 'diplomacy', player: a, to: b, act: 'offer' })
+  applyCommand(state, { type: 'diplomacy', player: b, to: a, act: 'accept' })
 }
