@@ -16,7 +16,7 @@ export interface CivDef {
   rival?: { civ: string; attack: number }
 }
 
-// Lov a ovce ve hře nejsou, jejich bonusy (Britoni, Mongolové) platí na bobule. Bonusy lodí přijdou s loděmi.
+// Lov a ovce ve hře nejsou, jejich bonusy (Britoni, Mongolové) platí na bobule.
 export const CIV_DEFS: Record<string, CivDef> = {
   britons: {
     architecture: 'westernEuropean',
@@ -42,20 +42,22 @@ export const CIV_DEFS: Record<string, CivDef> = {
   },
   vikings: {
     architecture: 'northernEuropean',
-    disabledUnits: ['halberdier', 'cavalryArcher', 'heavyCavalryArcher', 'handCannoneer', 'hussar', 'paladin', 'camelRider', 'heavyCamelRider', 'siegeOnager', 'bombardCannon'],
+    disabledUnits: ['halberdier', 'cavalryArcher', 'heavyCavalryArcher', 'handCannoneer', 'hussar', 'paladin', 'camelRider', 'heavyCamelRider', 'siegeOnager', 'bombardCannon', 'fastFireShip', 'demolitionRaft', 'demolitionShip', 'heavyDemolitionShip', 'cannonGalleon'],
     disabledTechs: ['bloodlines', 'stoneShaftMining', 'plateBardingArmor', 'husbandry', 'keepTech', 'bombardTowerTech'],
     disabledBuildings: ['keep', 'bombardTower'],
     effects: [
+      { stat: 'cost', op: 'mul', groups: ['warship'], byAge: { feudal: 0.9, castle: 0.85, imperial: 0.8 } },
       { stat: 'hp', op: 'mul', value: 1.2, groups: ['infantry'], fromAge: 'feudal' },
       { stat: 'cost', op: 'mul', value: 0, techs: ['wheelbarrow', 'handCart'] },
     ],
   },
   byzantines: {
     architecture: 'mediterranean',
-    disabledUnits: ['siegeOnager', 'heavyScorpion'],
+    disabledUnits: ['siegeOnager', 'heavyScorpion', 'cannonGalleon'],
     disabledTechs: ['bloodlines', 'blastFurnace', 'masonry', 'architecture', 'siegeEngineers'],
     disabledBuildings: [],
     effects: [
+      { stat: 'attackSpeed', op: 'mul', value: 1.25, groups: ['fireLine'] },
       { stat: 'hp', op: 'mul', buildings: ['*'], byAge: { dark: 1.1, feudal: 1.2, castle: 1.3, imperial: 1.4 } },
       { stat: 'cost', op: 'mul', value: 0.75, groups: ['spearmanLine', 'skirmisherLine', 'camelLine'] },
       { stat: 'cost', op: 'mul', value: 0.67, techs: ['imperialAge'] },
@@ -63,10 +65,13 @@ export const CIV_DEFS: Record<string, CivDef> = {
   },
   saracens: {
     architecture: 'middleEastern',
-    disabledUnits: ['halberdier', 'cavalier', 'paladin', 'heavyScorpion'],
+    disabledUnits: ['halberdier', 'cavalier', 'paladin', 'heavyScorpion', 'fastFireShip'],
     disabledTechs: ['cropRotation', 'stoneShaftMining', 'architecture', 'bombardTowerTech'],
     disabledBuildings: ['bombardTower'],
     effects: [
+      { stat: 'attackSpeed', op: 'mul', value: 1.25, groups: ['galleyLine'] },
+      { stat: 'hp', op: 'mul', value: 2, units: ['transportShip'] },
+      { stat: 'garrison', op: 'add', value: 20, units: ['transportShip'] },
       { stat: 'hp', op: 'mul', value: 1.25, groups: ['camelLine', 'mamelukeLine'] },
     ],
   },
@@ -83,7 +88,7 @@ export const CIV_DEFS: Record<string, CivDef> = {
   },
   mayans: {
     architecture: 'mesoamerican',
-    disabledUnits: ['champion', 'cavalryArcher', 'heavyCavalryArcher', 'handCannoneer', 'scoutCavalry', 'lightCavalry', 'hussar', 'knight', 'cavalier', 'paladin', 'camelRider', 'heavyCamelRider', 'siegeOnager', 'bombardCannon'],
+    disabledUnits: ['champion', 'cavalryArcher', 'heavyCavalryArcher', 'handCannoneer', 'scoutCavalry', 'lightCavalry', 'hussar', 'knight', 'cavalier', 'paladin', 'camelRider', 'heavyCamelRider', 'siegeOnager', 'bombardCannon', 'cannonGalleon'],
     disabledTechs: ['scaleBardingArmor', 'bloodlines', 'goldShaftMining', 'chainBardingArmor', 'plateBardingArmor', 'husbandry', 'siegeEngineers', 'bombardTowerTech'],
     disabledBuildings: ['stable', 'bombardTower'],
     effects: [
@@ -95,7 +100,7 @@ export const CIV_DEFS: Record<string, CivDef> = {
   },
   bohemians: {
     architecture: 'easternEuropean',
-    disabledUnits: ['cavalryArcher', 'heavyCavalryArcher', 'hussar', 'paladin', 'camelRider', 'heavyCamelRider', 'siegeRam', 'siegeOnager'],
+    disabledUnits: ['cavalryArcher', 'heavyCavalryArcher', 'hussar', 'paladin', 'camelRider', 'heavyCamelRider', 'siegeRam', 'siegeOnager', 'fastFireShip', 'heavyDemolitionShip'],
     disabledTechs: ['bloodlines', 'cropRotation', 'plateBardingArmor', 'hoardings'],
     disabledBuildings: [],
     effects: [
@@ -107,10 +112,11 @@ export const CIV_DEFS: Record<string, CivDef> = {
   },
   brnane: {
     architecture: 'centralEuropean',
-    disabledUnits: ['cavalryArcher', 'camelRider'],
+    disabledUnits: ['cavalryArcher', 'camelRider', 'galleon'],
     disabledTechs: [],
     disabledBuildings: [],
     effects: [
+      { stat: 'cost', op: 'mul', value: 1.2, groups: ['warship'] },
       { stat: 'hp', op: 'mul', value: 1.15, buildings: ['townCenter', 'watchTower', 'castle'] },
       { stat: 'popProvided', op: 'add', value: 1, buildings: ['house'] },
     ],

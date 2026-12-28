@@ -113,6 +113,7 @@ function adjust<D extends EntityDef>(base: D, t: Tally): D {
     cost: t.cost(base.cost),
     age: t.age(base.age),
     hp: Math.round(t.apply('hp', base.hp)),
+    garrison: t.apply('garrison', base.garrison),
     armour: { melee: t.apply('meleeArmor', base.armour.melee), pierce: t.apply('pierceArmor', base.armour.pierce) },
   }
   const shield = t.byClass('classArmor', 0)

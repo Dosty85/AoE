@@ -14,7 +14,8 @@ import { settle } from './purse'
 import { forgetSurvey } from './spots'
 import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
-import { onShore, shoreFree } from './water'
+import { startUnloading } from './transport'
+import { afloat, onShore, shoreFree } from './water'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
 const AUTO_CREW = 3
@@ -156,7 +157,7 @@ export function applyCommand(state: GameState, cmd: Command): void {
       if (!foe) break
       for (const e of units(state, cmd.ids)) {
         if (e.id === foe.id || e.owner === foe.owner) continue
-        if (isMonk(e) && !monkTarget(e, foe)) continue
+        if (isMonk(e) ? !monkTarget(e, foe) : !defOf(e.kind).attack) continue
         clearOrders(e)
         e.target = foe.id
       }
@@ -232,6 +233,9 @@ export function applyCommand(state: GameState, cmd: Command): void {
       if (host) letOut(state, host)
       break
     }
+    case 'unload':
+      for (const e of units(state, cmd.ids)) if (afloat(e.kind) && e.garrison.length) startUnloading(state, e, { x: cmd.tx, y: cmd.ty })
+      break
     case 'trade':
       trade(state, cmd.player, cmd.goods, cmd.buy)
       break

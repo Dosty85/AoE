@@ -9,7 +9,7 @@ import { letOut } from './garrison'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { onFreeTile, spotFinder } from './spots'
 import { defFor } from './stats'
-import { groundFor } from './water'
+import { afloat, groundFor } from './water'
 
 export { damageTo } from './shots'
 
@@ -39,6 +39,7 @@ function enemyInSight(state: GameState, e: Entity, sight: number, min = 0, walls
     if (Math.abs(o.x - e.x) > sight + o.radius || o.owner === e.owner || o.owner < 0 || o.hp <= 0) continue
     const unit = isUnit(o.kind)
     if (unit && onlyBuildings) continue
+    if (outOfReach(e, o)) continue
     const wall = isWall(o)
     if (walls && !wall) continue
     const d = footprintDist(o, e.x, e.y)
@@ -50,6 +51,13 @@ function enemyInSight(state: GameState, e: Entity, sight: number, min = 0, walls
     }
   }
   return best
+}
+
+/** Na cizí loď z břehu nebo na břeh z lodi má smysl mířit, jen když je to kousek. Bez toho by čekal na nedostupný cíl. */
+function outOfReach(e: Entity, o: Entity): boolean {
+  if (!isUnit(e.kind) || afloat(e.kind) === afloat(o.kind)) return false
+  const range = UNITS[e.kind].attack?.range ?? 0
+  return footprintDist(o, e.x, e.y) > (range < 2 ? range + REACH_SLACK : range + WAIT_RANGE)
 }
 
 /** Pustí se do cíle sám od sebe. Úkol mu zůstane, vrátí se k němu po boji. */
@@ -95,9 +103,11 @@ const hurt: Hurt = (state, target, damage, owner, by) => {
 }
 
 function strike(state: GameState, e: Entity, target: Entity, attack: Attack): void {
+  if (attack.selfDestruct && e.hp <= 0) return // potopená už nevybuchne
   e.atkCd = attack.reload
   if (attack.shot) launch(state, e, target, attack)
   else smash(state, e, target, attack, hurt)
+  if (attack.selfDestruct) Object.assign(e, { hp: 0, hurtBy: -1 })
 }
 
 function buildingFight(state: GameState, b: Entity, def: BuildingDef, attack: Attack): void {
@@ -252,7 +262,7 @@ export function removeDead(state: GameState): void {
   const dead = state.entities.filter((e) => e.hp <= 0)
   state.entities = state.entities.filter((e) => e.hp > 0)
   for (const e of dead) {
-    if (e.garrison.length) letOut(state, e)
+    if (e.garrison.length && !afloat(e.kind)) letOut(state, e) // kdo byl na potopené lodi, utopí se s ní
     payBounty(state, e)
   }
 }

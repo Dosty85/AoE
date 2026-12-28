@@ -7,6 +7,7 @@ import { attackMoveSystem, combatSystem, removeDead } from './combat'
 import { garrisonSystem } from './garrison'
 import { customsSystem } from './customs'
 import { monkSystem } from './monk'
+import { transportSystem } from './transport'
 import { wonderSystem } from './wonder'
 import { moveSystem } from './movement'
 
@@ -26,6 +27,7 @@ export type Command =
   | { type: 'buildLine'; player: number; ids: number[]; kind: BuildingKind; gx: number; gy: number; tx: number; ty: number } // zeď od–do
   | { type: 'garrison'; ids: number[]; targetId: number } // schovat do vlastní budovy nebo vozu
   | { type: 'ungarrison'; id: number } // vypustit všechny ven
+  | { type: 'unload'; ids: number[]; tx: number; ty: number } // transport přistane co nejblíž a vyloží náklad
   | { type: 'trade'; player: number; goods: Goods; buy: boolean } // stovka suroviny za zlato
   | { type: 'rally'; buildingId: number; gx: number; gy: number }
   | { type: 'demolish'; id: number } // vlastní jednotka nebo budova
@@ -39,6 +41,7 @@ export function step(state: GameState, dt: number): void {
   buildSystem(state, dt)
   trainSystem(state, dt)
   garrisonSystem(state)
+  transportSystem(state)
   customsSystem(state)
   combatSystem(state, dt)
   monkSystem(state, dt)

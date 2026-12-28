@@ -41,6 +41,8 @@ export function parseCommand(c: unknown): Command | null {
       return isIds(c.ids) && isId(c.targetId) ? { type: 'garrison', ids: c.ids, targetId: c.targetId } : null
     case 'ungarrison':
       return isId(c.id) ? { type: 'ungarrison', id: c.id } : null
+    case 'unload':
+      return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'unload', ids: c.ids, tx: c.tx, ty: c.ty } : null
     case 'trade':
       return oneOf(GOODS, c.goods) && typeof c.buy === 'boolean' ? { type: 'trade', player: -1, goods: c.goods, buy: c.buy } : null
     case 'attackMove':

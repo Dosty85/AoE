@@ -29,7 +29,7 @@ export interface Vec {
  * Trvalý úkol jednotky. Boj na obranu ho jen přeruší (viz `target`), pak se k němu jednotka vrátí.
  * Obyčejný přesun je 'idle' s cestou.
  */
-export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'garrison'
+export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'garrison' | 'unload'
 
 /** Trebuchet jezdí jen složený a střílí jen rozložený. */
 export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
@@ -70,7 +70,7 @@ export interface Entity {
   carry: number
   carryKind: ResourceKind | null
   site: number | null // id budovy, kterou staví nebo opravuje, nebo kam se jde schovat
-  dest: Vec | null // kam jde útok za pochodu
+  dest: Vec | null // kam jde útok za pochodu, nebo kde má loď vyložit
   // --- boj ---
   target: number | null // id zaměřeného nepřítele
   home: Vec | null // odkud se samo pustilo do boje, null = cíl určil hráč

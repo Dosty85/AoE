@@ -20,10 +20,10 @@ export const isMonk = (e: Entity): boolean => defOf(e.kind).classes.includes('mo
 
 const wounded = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].healable && e.hp > 0 && e.hp < e.maxHp
 
-/** Dá se cizí jednotka přetáhnout? Budovy, stroje a jiní mniši ne. Golem se jen zastaví. */
+/** Dá se cizí jednotka přetáhnout? Budovy, stroje, jiní mniši a loď s nákladem ne. Golem se jen zastaví. */
 export function convertible(e: Entity): boolean {
   const { classes } = defOf(e.kind)
-  return isUnit(e.kind) && !classes.includes('siege') && !classes.includes('heavySiege') && !classes.includes('monk')
+  return isUnit(e.kind) && !(classes.includes('ship') && e.garrison.length) && !classes.includes('siege') && !classes.includes('heavySiege') && !classes.includes('monk')
 }
 
 /** Komu mnich na rozkaz pomůže nebo ublíží. */
