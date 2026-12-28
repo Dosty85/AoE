@@ -41,7 +41,9 @@ PORT=8080 STATIC_DIR=dist node dist-server/server.cjs
 | `render:sprites` | Blender re‑render spritů (viz [GRAPHICS.md](GRAPHICS.md)) |
 
 ## Testy
-- **Jednotkové (sim):** `npm test` (vitest) — čistá simulace se testuje bez renderu.
+- **Jednotkové:** `npm test` (vitest) — testy v `tests/` ověřují simulaci, server a vstup bez prohlížeče.
+  Známé chyby jsou v `tests/known-bugs.test.ts` jako `it.fails`; po opravě se přepnou na `it`.
+- **CI:** každý pull request projde `npm test` a `npm run build:all` (`.github/workflows/ci.yml`).
 - **Interakční/E2E (Playwright):** skripty `test_*.mjs` v rootu ovládají hru přes headless Chromium
   a ověřují chování (pohyb, ekonomika, boj, vítězství, server, multiplayer, produkční běh, live server).
   Vyžadují běžící klient/server podle testu. Playwright je instalovaný mimo `package.json`

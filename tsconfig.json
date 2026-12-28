@@ -15,5 +15,5 @@
       "@shared/*": ["shared/src/*"]
     }
   },
-  "include": ["client/src", "shared/src", "server/src"]
+  "include": ["client/src", "shared/src", "server/src", "tests"]
 }
