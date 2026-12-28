@@ -1,12 +1,13 @@
 import { KEY, RES, pack, shoot, trim } from './studio.js'
 import * as buildings from './buildings.js'
 import { creatures } from './life.js'
-import { ANIMS, unit } from './units.js'
+import { PROJECTILES, UNITS } from './units/index.js'
 import { BIOMES, GREEN, landscape, oak, stoneMine } from './nature.js'
 import { GROUNDS, ground, isShared } from './ground.js'
 
 const BLUE = 0x2456c8 // ikony v panelu
 const RED = 0xc4261d
+const KINDS = { ...UNITS, soldier: UNITS.manAtArms } // `soldier` = jméno z první verze hry
 const UNIT_RES = 1.5 // jednotek jsou stovky snímků, dvojnásobek by zabral moc paměti
 const url = (c, q = 0.9) => c.toDataURL('image/webp', q)
 
@@ -55,17 +56,23 @@ for (const biome of BIOMES)
     for (const [name, model, box, reach] of landscape(biome)) f[name] = snap(model, box, { reach })
     return f
   }]
-for (const kind of Object.keys(ANIMS))
+/** Snímek jednotky nebo střely, `i` = pořadí v animaci. */
+const frame = (u, anim, i, d) => {
+  const { frames, once } = u.anims[anim]
+  return snap(u.build(KEY, anim, i / (once ? Math.max(1, frames - 1) : frames), d), u.box, { passes: 30, reach: u.reach, ground: u.ground !== false, res: UNIT_RES, faint: 24 })
+}
+for (const [kind, u] of Object.entries(KINDS))
   ATLASES[kind] = ['units', { team: true, resolution: UNIT_RES }, () => {
     const f = {}
-    for (const [anim, { frames, once }] of Object.entries(ANIMS[kind]))
-      for (let d = 0; d < 8; d++)
-        for (let i = 0; i < frames; i++) {
-          const g = unit(kind, KEY, anim, i / (once ? frames - 1 : frames), d)
-          f[`${kind}_${anim}_${d}_${i}`] = snap(g, { x0: -75, x1: 95, y0: -105, y1: 60 }, { passes: 30, reach: 1.1, res: UNIT_RES, faint: 24 })
-        }
+    for (const anim of Object.keys(u.anims)) for (let d = 0; d < 8; d++) for (let i = 0; i < u.anims[anim].frames; i++) f[`${kind}_${anim}_${d}_${i}`] = frame(u, anim, i, d)
     return f
   }]
+// střely letí doprava, hra je natočí: shot_arrow_0
+ATLASES.projectiles = ['projectiles', { resolution: UNIT_RES }, () => {
+  const f = {}
+  for (const [name, u] of Object.entries(PROJECTILES)) for (let i = 0; i < u.anims.fly.frames; i++) f[`shot_${name}_${i}`] = frame(u, 'fly', i, 0)
+  return f
+}]
 
 window.renderAtlas = (name) => {
   const [, opt, frames] = ATLASES[name]
@@ -94,9 +101,9 @@ window.renderIcons = () => {
     food: icon(buildings.foodBasket(), sq(0, -9, 24)),
     gold: icon(buildings.goldPile(), sq(0, -7, 22)),
     stone: icon(buildings.stonePile(), sq(0, -10, 33)),
-    pop: icon(unit('villager', BLUE, 'idle', 0, 0), sq(0, -54, 13), { ground: false }),
-    villager: icon(unit('villager', BLUE, 'idle', 0, 0), sq(0, -45, 22), { ground: false }),
-    soldier: icon(unit('soldier', BLUE, 'idle', 0, 0), sq(2, -45, 22), { ground: false }),
+    pop: icon(KINDS.villager.build(BLUE, 'idle', 0, 0), sq(0, -54, 13), { ground: false }),
+    villager: icon(KINDS.villager.build(BLUE, 'idle', 0, 0), sq(0, -45, 22), { ground: false }),
+    soldier: icon(KINDS.soldier.build(BLUE, 'idle', 0, 0), sq(2, -45, 22), { ground: false }),
     house: icon(buildings.house(BLUE), sq(4, -48, 80)),
     barracks: icon(buildings.barracks(BLUE), sq(0, -45, 185), { reach: 3.4 }),
   }
@@ -109,7 +116,7 @@ window.overview = () => ({
     ...BIOMES.map((b) => [`grounds_${b}`, 'grounds', 'renderGrounds', b]),
     ['icons', 'icons', 'renderIcons'],
   ],
-  units: Object.fromEntries(Object.entries(ANIMS).map(([k, a]) => [k, Object.fromEntries(Object.entries(a).map(([n, { frames, time, once }]) => [n, { frames, time, once: !!once }]))])),
+  units: Object.fromEntries(Object.entries(KINDS).map(([k, u]) => [k, Object.fromEntries(Object.entries(u.anims).map(([n, { frames, time, once }]) => [n, { frames, time, once: !!once }]))])),
 })
 
 /** Náhled vybraných modelů vedle sebe: `npm run art -- --preview`. */
@@ -128,8 +135,8 @@ window.preview = () => {
     snap(buildings.house(BLUE), LARGE, { reach: 1.6 }),
     snap(oak(11, 0, { greens: GREEN }), { x0: -90, x1: 210, y0: -230, y1: 70 }, { reach: 2.4 }),
     snap(stoneMine(15), tile, { reach: 1 }),
-    snap(unit('villager', BLUE, 'chop', 0.3, 7), tile, { reach: 1.1 }),
-    snap(unit('soldier', RED, 'fight', 0.3, 1), tile, { reach: 1.1 }),
+    snap(KINDS.villager.build(BLUE, 'chop', 0.3, 7), tile, { reach: 1.1 }),
+    snap(KINDS.soldier.build(RED, 'fight', 0.3, 1), tile, { reach: 1.1 }),
   ]
   for (const s of shots) {
     ctx.drawImage(s.canvas, x, c.height - 10 - s.canvas.height)

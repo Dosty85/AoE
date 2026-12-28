@@ -30,7 +30,7 @@ Zbytek sady zůstane, jak byl. Naráz běží dva prohlížeče, `ART_JOBS=6` ji
 | `buildings.js` | budovy, staveniště, trosky, předměty na ikony |
 | `nature.js` | krajiny (`LANDS`): stromy, zlato, kámen, keře, podrost |
 | `life.js` | ptáci, ryby, motýli, listí a vločky |
-| `units.js` | postavy, kostra a pózy animací |
+| `units/` | jednotky, zvířata, lodě a střely, seznam je v `units/index.js` |
 | `ground.js` | navazující povrchy každé krajiny: tráva, louka, les, hlína, písek |
 | `render.mjs` | spustí všechno a zapíše sadu |
 
@@ -69,8 +69,23 @@ leží sníh.
   `fight`. Server ji posílá ve snapshotu spolu se směrem.
 - **Pohyb** mezi kroky simulace dopočítá `render/motion.ts`, stejně rychle při jakémkoli FPS.
 
+## Jednotky
+
+`UNITS[id]` má `anims` (počet snímků, délka cyklu, `once`, `hit` = v kolikátině cyklu dopadne úder nebo vyletí střela),
+výřez `box`, dosah stínu `reach` a `build(barva, animace, čas 0–1, směr)`. Délka chůze je spočtená z rychlosti v datech
+(×2,5 dlaždice za sekundu), jinak by chodidla klouzala. Úplnost proti datům a výřezy hlídá `tests/unit-models.test.ts`.
+
+```bash
+node tools/art/units/sheet.mjs arch.png --units knight,archer --anims walk,fight --dirs 7,1 --frames all
+node tools/art/units/sheet.mjs --area --units knight    # odhad velikosti atlasu
+```
+
+- Trebuchet: `idle` a `walk` složený, `unpack` rozkládání (sbalení je pozpátku), `ready` a `fight` rozložený.
+- Mnich: `heal`, `convert`, `relic` a `relicIdle`. Vesničan i vesničanka (`villagerWoman`) mají `carryWood` a další.
+- Střely (`PROJECTILES`) letí na snímku doprava, hra je natáčí. V atlasu jsou jako `shot_arrow_0`.
+
 ## Nová jednotka nebo budova
 
-1. Přidat model do `units.js` nebo `buildings.js`, jednotce animace do `ANIMS`, budově řádek do `BUILDINGS` v `main.js`.
+1. Přidat model: jednotku do souboru ve `tools/art/units/`, budovu do `buildings.js` a řádek do `BUILDINGS` v `main.js`.
 2. `npm run art -- jméno` (budovy jsou v jednom atlasu `buildings`), `npm test`.
 3. Ve hře se snímek jmenuje s číslem hráče: `lucistnik_2_walk_0_1`, `mlyn_0`. V atlasu je jen jednou, bez čísla.
