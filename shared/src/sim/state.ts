@@ -88,6 +88,7 @@ export interface Entity {
   buildLeft: number // zbývající sekundy stavby jedním vesničanem, 0 = hotovo
   radius: number // půdorys (poloměr v dlaždicích)
   food: number // zbývající jídlo na poli
+  chant: number // jak dlouho mnich přetahuje, sekundy
   stun: number // zbývající sekundy ochromení
   ejectAt: number // tick, od kdy smí znovu někoho vyhodit z budovy
   garrison: Entity[] // schovaní uvnitř, v `entities` nejsou
@@ -125,7 +126,7 @@ export const GOODS = ['wood', 'food', 'stone'] as const
 export type Goods = (typeof GOODS)[number]
 
 /** Zprávy pro hráče. Text si k nim dá rozhraní. */
-export type NewsKind = 'bells' | 'apostles' | 'marble' | 'marbleTaken' | 'bounty' | 'migrants' | 'derby' | 'age'
+export type NewsKind = 'bells' | 'apostles' | 'marble' | 'marbleTaken' | 'bounty' | 'migrants' | 'derby' | 'age' | 'wonder' | 'wonderLost'
 
 export interface News {
   id: number
@@ -155,6 +156,8 @@ export interface GameState {
   tick: number
   items: Item[]
   news: News[] // posledních pár sekund
+  wonders: boolean // dá se vyhrát divem
+  wonder: { id: number; player: number; until: number } | null // stojící div a tick, kdy vyhraje
   prices: Record<Goods, number> // zlato za stovku na tržišti
   rng: number // stav generátoru náhody, viz roll()
   over: boolean
@@ -163,7 +166,7 @@ export interface GameState {
 
 export function createState(map: GameMap, seed = 1): GameState {
   const prices = { wood: 100, food: 100, stone: 130 }
-  return { map, entities: [], players: [], shots: [], items: [], news: [], nextId: 1, tick: 0, prices, rng: seed, over: false, winner: null }
+  return { map, entities: [], players: [], shots: [], items: [], news: [], wonders: false, wonder: null, nextId: 1, tick: 0, prices, rng: seed, over: false, winner: null }
 }
 
 const holdsTownCenter = (state: GameState, p: number): boolean =>
@@ -273,6 +276,7 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     buildLeft: 0,
     radius: isUnit(kind) ? 0 : BUILDINGS[kind].radius,
     food: 0,
+    chant: 0,
     stun: 0,
     ejectAt: 0,
     garrison: [],

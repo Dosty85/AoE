@@ -8,6 +8,7 @@ import { startGathering } from './economy'
 import { gatherAt } from './farm'
 import { letOut, startHiding } from './garrison'
 import { trade } from './market'
+import { isMonk, monkTarget } from './monk'
 import { groupMove, halt, rerouteAround } from './movement'
 import { settle } from './purse'
 import { forgetSurvey } from './spots'
@@ -153,6 +154,7 @@ export function applyCommand(state: GameState, cmd: Command): void {
       if (!foe) break
       for (const e of units(state, cmd.ids)) {
         if (e.id === foe.id || e.owner === foe.owner) continue
+        if (isMonk(e) && !monkTarget(e, foe)) continue
         clearOrders(e)
         e.target = foe.id
       }
@@ -175,7 +177,13 @@ export function applyCommand(state: GameState, cmd: Command): void {
     }
     case 'assist': {
       const b = entityById(state, cmd.buildingId)
-      if (!b || !needsWork(b)) break
+      if (!b) break
+      for (const e of units(state, cmd.ids)) {
+        if (!isMonk(e) || e.owner !== b.owner || !monkTarget(e, b)) continue
+        clearOrders(e)
+        e.target = b.id
+      }
+      if (!needsWork(b)) break
       for (const e of workers(state, cmd.ids)) {
         if (e.owner !== b.owner) continue
         clearOrders(e)

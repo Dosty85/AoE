@@ -39,6 +39,7 @@ export interface MatchSettings {
   mapType: MapType
   size: MapSize
   players: PlayerSetup[] // pořadí = index hráče ve hře
+  wonders?: boolean // dá se vyhrát i divem světa
 }
 
 export const PLAYER_COLORS = [0x2456c8, 0xc4261d, 0x2f9e44, 0xe8c11c, 0x18a5a5, 0x8e3bb8, 0x8a8f98, 0xe8751a] as const
