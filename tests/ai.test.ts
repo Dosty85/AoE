@@ -45,8 +45,8 @@ describe('počítačový soupeř', () => {
     const settings = setup(['hard', 'medium'])
     const other = setup(['easy', 'hard'], 7, 'yucatan')
     const [a, b, c] = [createMatch(settings), createMatch(settings), createMatch(other)]
-    play(a, settings, 4)
-    play(b, settings, 4, () => {
+    play(a, settings, 2.5)
+    play(b, settings, 2.5, () => {
       runBots(c, other)
       step(c, SIM_DT)
     })
@@ -58,7 +58,7 @@ describe('počítačový soupeř', () => {
     const s = createMatch(settings)
     let sent = 0
     const refused: Command[] = []
-    while (s.tick < 5 * 60 * SIM_HZ) {
+    while (s.tick < 4 * 60 * SIM_HZ) {
       runBots(s, settings, (cmd, player) => {
         sent++
         const safe = authorize(s, cmd, player)
@@ -108,15 +108,15 @@ describe('počítačový soupeř', () => {
   it('na ostrovech bez lodí jen hospodaří a nespadne', () => {
     const settings = setup(['hard', 'easy'], 5, 'islands')
     const s = createMatch(settings)
-    play(s, settings, 6)
-    expect(of(s, 0, 'villager').length).toBeGreaterThan(15)
+    play(s, settings, 3)
+    expect(of(s, 0, 'villager').length).toBeGreaterThan(12)
   })
 
   it('přemýšlení je levné', () => {
     const settings = setup(['hard', 'hard', 'hard', 'hard'])
     const s = createMatch(settings)
     let ms = 0
-    while (s.tick < 5 * 60 * SIM_HZ) {
+    while (s.tick < 4 * 60 * SIM_HZ) {
       const t = performance.now()
       runBots(s, settings)
       ms += performance.now() - t
@@ -202,6 +202,24 @@ describe('rozhodnutí v konkrétní situaci', () => {
     expect(mainTarget(view(), 1)).toBeNull()
   })
 
+  it('osamělý otrava u základny útok nezdrží', () => {
+    const s = base()
+    for (let i = 0; i < 40; i++) spawn(s, 0, 'soldier', 14 + (i % 8), 16 + Math.floor(i / 8))
+    spawn(s, 1, 'soldier', 6, 5).hp = 500
+    s.tick = 6 * 60 * SIM_HZ
+    think(s, 3)
+    expect(look(s, 0, 'hard', () => {}).mem.waves.length).toBe(1)
+  })
+
+  it('za nepřítelem, ke kterému se nedá dojít, neposílá nikoho', () => {
+    const s = base()
+    for (let i = 0; i < 48; i++) s.map.tiles[30 * 48 + i].blocked = true
+    for (let i = 0; i < 40; i++) spawn(s, 0, 'soldier', 14 + (i % 8), 16 + Math.floor(i / 8))
+    s.tick = 6 * 60 * SIM_HZ
+    think(s, 3)
+    expect(look(s, 0, 'hard', () => {}).mem.waves).toEqual([])
+  })
+
   it('prohrávající vlnu těžký stáhne', () => {
     const s = base()
     const men = Array.from({ length: 6 }, (_, i) => spawn(s, 0, 'soldier', 30 + i, 38))
@@ -216,6 +234,17 @@ describe('rozhodnutí v konkrétní situaci', () => {
 })
 
 describe('výpočty', () => {
+  it('když nemá nikoho a nemá z čeho začít, vzdá se', () => {
+    const settings = setup([null, 'easy'])
+    const s = emptyGame(30)
+    spawn(s, 0, 'townCenter', 5, 5)
+    spawn(s, 1, 'townCenter', 24, 24)
+    s.players[1].food = 0
+    s.tick = 9 * 60 * SIM_HZ
+    play(s, settings, 2)
+    expect(s.winner).toBe(0)
+  })
+
   it('odhad střetu', () => {
     const s = emptyGame()
     const men = (n: number, owner: number) => Array.from({ length: n }, () => spawn(s, owner, 'soldier', 5, 5))

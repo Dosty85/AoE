@@ -2,7 +2,7 @@ import { MatchSettings } from '../match'
 import { applyCommand } from './commands'
 import { GameState } from './state'
 import type { Command } from './step'
-import { defend, launch, leadWaves, muster, threats } from './ai/army'
+import { defend, guards, launch, leadWaves, muster, threats } from './ai/army'
 import { assignWorkers } from './ai/economy'
 import { wishes } from './ai/plan'
 import { spend, tendBuildings } from './ai/production'
@@ -33,9 +33,9 @@ function fight(v: View): void {
   protectWorkers(v, foes)
   defend(v, foes)
   leadWaves(v)
-  if (foes.length) return
-  launch(v)
-  muster(v)
+  // pár otravů u základny útok nezdrží
+  if (foes.length * 4 <= guards(v).length) launch(v)
+  if (!foes.length) muster(v)
 }
 
 function build(v: View): void {

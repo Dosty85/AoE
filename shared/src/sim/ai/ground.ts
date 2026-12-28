@@ -67,6 +67,17 @@ export function keepsWay(map: GameMap, cx: number, cy: number, radius: number): 
   return edges === 2 || (edges === 0 && free[0])
 }
 
+const LAND_KEEP = 100 // kroků, po které platí přehled dostupných míst
+
+/** Dá se k tomu z domova dojít po souši? */
+export function reachable(v: View, e: Entity): boolean {
+  const { mem, state } = v
+  if (!mem.land || mem.land.until <= state.tick) mem.land = { until: state.tick + LAND_KEEP, field: homeField(v) }
+  const { field } = mem.land
+  const { size } = state.map
+  return ring(Math.round(e.x), Math.round(e.y), e.radius).some(([x, y]) => x >= 0 && y >= 0 && x < size && y < size && field[y * size + x] !== FAR)
+}
+
 /** Místo, kde by na vesničany mohl někdo útočit. */
 export const unsafe = (v: View, at: Vec): boolean =>
   v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || covered(v.foes, at)

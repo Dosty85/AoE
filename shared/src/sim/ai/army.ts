@@ -7,6 +7,7 @@ import { findPath } from '../pathfinding'
 import { Entity, Vec, defOf, entityById, footprintDist, isUnit, isWorker } from '../state'
 import { forecast } from './forecast'
 import { Wave } from './memory'
+import { reachable } from './ground'
 import { trainable } from './plan'
 import { FIGHTERS, RESOURCES, WORKERS, isCenter, isFighter } from './roles'
 import { supply } from './sources'
@@ -96,18 +97,19 @@ function pickFoe(v: View, force: Entity[]): { foe: number; odds: number } | null
     const theirs = v.foes.filter((f) => f.owner === foe)
     const goal = mainTarget(v, foe)
     if (!goal) continue
-    const odds = forecast(force, theirs.filter((f) => isFighter(f.kind) || (isUnit(f.kind) ? false : defOf(f.kind).attack && f.buildLeft <= 0)))
+    const odds = forecast(force, theirs.filter((f) => isFighter(f.kind) || (!isUnit(f.kind) && defOf(f.kind).attack && f.buildLeft <= 0)))
     const score = odds - dist(v.home, goal) / v.state.map.size
     if (!best || score > best.score) best = { foe, odds, score }
   }
   return best
 }
 
-/** Co zbourat: hlavní budovu, pak ostatní, nakonec poslední jednotky. */
+/** Co zbourat: hlavní budovu, pak ostatní, nakonec poslední jednotky. Jen to, kam se dá dojít. */
 export function mainTarget(v: View, foe: number, from: Vec = v.home): Entity | null {
   const rank = (e: Entity): number => (isCenter(e.kind) ? (e.buildLeft > 0 ? 1 : 0) : isUnit(e.kind) ? 3 : 2)
   const all = v.foes.filter((f) => f.owner === foe)
-  return all.sort((a, b) => rank(a) - rank(b) || dist(a, from) - dist(b, from) || a.id - b.id)[0] ?? null
+  all.sort((a, b) => rank(a) - rank(b) || dist(a, from) - dist(b, from) || a.id - b.id)
+  return all.find((f) => reachable(v, f)) ?? null
 }
 
 /** Vyšle vlnu, když je čas a dost lidí. */
