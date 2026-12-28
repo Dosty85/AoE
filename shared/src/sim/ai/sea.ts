@@ -31,7 +31,7 @@ const SEA: Record<Difficulty, SeaProfile> = {
   medium: { dockAt: 12, docks: 1, fishers: 5, navy: 4, transports: 2, scoutAt: 210, raids: false },
   hard: { dockAt: 10, docks: 2, fishers: 10, navy: 8, transports: 2, scoutAt: 150, raids: true },
 }
-export const seaProfile = (v: View): SeaProfile => ({ ...SEA[v.level], ...(globalThis as any).AB?.[v.me] })
+export const seaProfile = (v: View): SeaProfile => SEA[v.level]
 
 // ---- lodě ----
 export const isFisher = (k: EntityKind): boolean => isUnit(k) && !!UNITS[k].fisher

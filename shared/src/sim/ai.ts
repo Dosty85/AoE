@@ -11,6 +11,7 @@ import { wishes } from './ai/plan'
 import { barter, spend, tendBuildings } from './ai/production'
 import { scout } from './ai/scout'
 import { shelter } from './ai/shelter'
+import { bless, noteAttack } from './ai/support'
 import { protectWorkers } from './ai/villagers'
 import { PROFILES, temperOf } from './ai/profile'
 import { View, look } from './ai/view'
@@ -39,7 +40,9 @@ function fight(v: View): void {
   seaScout(v)
   shelter(v)
   protectWorkers(v, foes)
+  noteAttack(v, foes)
   defend(v, foes)
+  bless(v)
   leadVoyage(v)
   leadWaves(v)
   patrol(v)

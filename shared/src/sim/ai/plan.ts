@@ -12,6 +12,7 @@ import { FAR, findSite, homeField, terrain, unsafe } from './ground'
 import { advance, improve } from './progress'
 import { CENTERS, FIGHTERS, HOUSES, RAMS, RESOURCES, WORKERS, campsFor, isCenter, total } from './roles'
 import { haul, reachOf, scarce, share, sources, yieldAt } from './sources'
+import { clergy, tower } from './support'
 import { View, dist, once, workerCount } from './view'
 import { Wish, allowed, raise } from './wish'
 
@@ -171,6 +172,8 @@ export const wishes = (v: View): Wish[] =>
       ...advance(v, workerGoal(v), (k) => neededSite(v, k)),
       improve(v),
       ...extras(v),
+      tower(v),
+      clergy(v),
       center(v),
       camp(v, 'stone'),
     ]

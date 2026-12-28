@@ -137,13 +137,13 @@ describe('počítačový soupeř', () => {
     expect(betrayals).toBe(0)
   })
 
-  it('na ostrovech bez lodí jen hospodaří a nespadne', () => {
+  it('na ostrovech hospodaří a vojsko mu neuvázne na břehu', () => {
     const settings = setup(['hard', 'easy'], 5, 'islands')
     const s = createMatch(settings)
     play(s, settings, 3)
     expect(of(s, 0, 'villager').length).toBeGreaterThan(12)
     play(s, settings, 5)
-    expect(look(s, 0, 'hard', () => {}).army.length).toBeLessThanOrEqual(12) // nemá kam jít
+    expect(of(s, 0, 'transportShip').length + s.entities.filter((e) => e.owner === 0 && e.x > s.map.size / 2 && e.y > s.map.size / 2).length).toBeGreaterThan(0)
   })
 
   it('přemýšlení je levné', () => {
