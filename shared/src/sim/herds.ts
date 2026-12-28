@@ -2,7 +2,7 @@ import type { AnimalKind } from '../data/animals'
 import { HERDS, WOLVES } from '../data/maps'
 import type { MapType } from '../match'
 import { imagesOf, rotate } from './mapgen'
-import { labelRegions } from './pathfinding'
+import { groundOf, labelRegions } from './pathfinding'
 import { RNG } from './rng'
 import { GameState, footprintDist, spawn } from './state'
 
@@ -17,7 +17,7 @@ export function populate(state: GameState, seed: number, type: MapType): void {
   const { size, starts } = map
   const step = size / 24 - 2
   const rng = new RNG(seed ^ 0x5eed)
-  const label = labelRegions(map)
+  const labels = starts.map((_, k) => labelRegions(groundOf(map, k))) // vlastními branami se projde
   const used = new Set<number>()
   for (const e of state.entities) for (let y = e.y - e.radius; y <= e.y + e.radius; y++) for (let x = e.x - e.radius; x <= e.x + e.radius; x++) used.add(y * size + x)
 
@@ -40,7 +40,7 @@ export function populate(state: GameState, seed: number, type: MapType): void {
       if (d < near || d > far) continue
       const spots = starts.map(({ x, y, turn }) => CLUSTER.slice(0, count).map(([a, b]) => rotate([ox + a, oy + b], turn)).map(([a, b]) => [x + a, y + b]))
       const fits = spots.every((herd, k) =>
-        herd.every(([x, y]) => free(x, y) && label[y * size + x] === label[starts[k].y * size + starts[k].x + 2] && starts.every((_, j) => j === k || away(x, y, j) > away(x, y, k))),
+        herd.every(([x, y]) => free(x, y) && labels[k][y * size + x] === labels[k][starts[k].y * size + starts[k].x + 2] && starts.every((_, j) => j === k || away(x, y, j) > away(x, y, k))),
       )
       if (!fits) continue
       for (const herd of spots) for (const [x, y] of herd) put(kind, x, y)

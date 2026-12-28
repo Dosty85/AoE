@@ -1,5 +1,5 @@
 import { CivId, MatchSettings } from '../match'
-import { GameMap } from '../types'
+import { GameMap, tileAt } from '../types'
 import { populate } from './herds'
 import { generateMap, rotate } from './mapgen'
 import { EntityKind, GameState, addPlayer, createState, spawn } from './state'
@@ -33,12 +33,33 @@ export function createMatch(s: MatchSettings): GameState {
     state,
     s.players.map((p) => p.civ),
   )
+  if (s.mapType === 'arena') wallIn(state)
   populate(state, s.seed, s.mapType)
   state.teams = [...(s.teams ?? [])]
   state.diplomacy = s.diplomacy ?? 'locked'
   state.victory = s.victory ?? 'shared'
   joinTeams(state)
   return state
+}
+
+const WALL_AT = 12 // dlaždic od Town Center, uvnitř prstence lesa
+/** Brány směrem do středu mapy a do boku. Bok bývá jen jeden, druhý zakrývá les. */
+const GATES: readonly [number, number][] = [[9, 8], [WALL_AT, 0], [0, WALL_AT]]
+
+/** Aréna: mezery v lesním prstenci kolem základny zavře hradba s branami. */
+function wallIn(state: GameState): void {
+  const { map } = state
+  map.starts.forEach((s, owner) => {
+    const gates = GATES.map((g) => rotate([...g], s.turn))
+    for (let dy = -WALL_AT; dy <= WALL_AT; dy++) {
+      for (let dx = -WALL_AT; dx <= WALL_AT; dx++) {
+        if (Math.round(Math.sqrt(dx * dx + dy * dy)) !== WALL_AT) continue
+        const [x, y] = [s.x + dx, s.y + dy]
+        if (!tileAt(map, x, y) || tileAt(map, x, y)!.blocked) continue
+        spawn(state, owner, gates.some(([gx, gy]) => gx === dx && gy === dy) ? 'gate' : 'stoneWall', x, y)
+      }
+    }
+  })
 }
 
 /** Výchozí základna: co kde stojí vůči Town Center. Pootočí se podle rohu mapy. */

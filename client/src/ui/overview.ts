@@ -16,7 +16,7 @@ import { spriteUrl } from '../render/spriteUrl'
 export interface OverviewOptions {
   civ: CivId // za koho hráč hraje
   color: number
-  pick(civ: CivId): void
+  pick?(civ: CivId): void // chybí = jen ke čtení, hra už běží
 }
 
 const TYPE_TEXT = { unit: 'jednotka', building: 'budova', tech: 'technologie' }
@@ -26,7 +26,7 @@ const list = (items: string[]): HTMLElement => h('ul', '', ...items.map((t) => h
 
 /** Přehled národů přes celou obrazovku: seznam, strom národa nebo porovnání dvou a podrobnosti vpravo. */
 class Overview {
-  private dialog: HTMLDialogElement
+  readonly dialog: HTMLDialogElement
   private body = h('div', 'cv-body')
   private aside = h('aside', 'cv-detail')
   private take: HTMLButtonElement
@@ -46,6 +46,7 @@ class Overview {
     this.versus.append(...options([['', 'nikým'], ...Object.entries(CIVS).map(([id, c]): [string, string] => [id, c.name])]))
     this.versus.onchange = () => this.render()
     const compare = h('label', 'cv-versus', 'Porovnat s', this.versus)
+    this.take.hidden = !opt.pick
     const close = button('Zavřít', 'btn', () => this.dialog.close())
     this.aside.setAttribute('aria-live', 'polite')
     this.aside.setAttribute('aria-label', 'Podrobnosti')
@@ -87,7 +88,7 @@ class Overview {
 
   private choose(): void {
     this.mine = this.civ
-    this.opt.pick(this.civ)
+    this.opt.pick?.(this.civ)
     this.showTake()
   }
 
@@ -271,4 +272,4 @@ class Overview {
   }
 }
 
-export const openOverview = (parent: HTMLElement, opt: OverviewOptions): void => void new Overview(parent, opt)
+export const openOverview = (parent: HTMLElement, opt: OverviewOptions): HTMLDialogElement => new Overview(parent, opt).dialog
