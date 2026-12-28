@@ -1,0 +1,243 @@
+import { describe, expect, it } from 'vitest'
+import { SIM_DT, SIM_HZ } from '@shared/constants'
+import { Difficulty, MapType, MatchSettings, defaultSettings } from '@shared/match'
+import { runBots } from '@shared/sim/ai'
+import { mainTarget } from '@shared/sim/ai/army'
+import { split } from '@shared/sim/ai/economy'
+import { forecast } from '@shared/sim/ai/forecast'
+import { keepsWay } from '@shared/sim/ai/ground'
+import { look } from '@shared/sim/ai/view'
+import { createMatch } from '@shared/sim/setup'
+import { GameState, isWorker, spawn } from '@shared/sim/state'
+import { Command, applyCommand, step } from '@shared/sim/step'
+import { authorize } from '../server/src/authorize'
+import { emptyGame, putResource } from './helpers'
+
+type Who = Difficulty | null
+
+function setup(bots: Who[], seed = 1000, mapType: MapType = 'arabia'): MatchSettings {
+  const players = bots.map((bot, i) => ({ name: `Hráč ${i + 1}`, civ: 'britons', color: i, bot }))
+  return defaultSettings({ seed, mapType, players })
+}
+
+function play(state: GameState, settings: MatchSettings, minutes: number, each?: () => void): void {
+  const end = state.tick + minutes * 60 * SIM_HZ
+  while (!state.over && state.tick < end) {
+    runBots(state, settings)
+    step(state, SIM_DT)
+    each?.()
+  }
+}
+
+const of = (s: GameState, owner: number, kind: string) => s.entities.filter((e) => e.owner === owner && e.kind === kind)
+const print = (s: GameState): string => JSON.stringify([s.tick, s.players, s.entities])
+
+describe('počítačový soupeř', () => {
+  it('za člověka nehraje', () => {
+    const settings = setup([null, 'hard'])
+    const s = createMatch(settings)
+    play(s, settings, 1)
+    expect(s.players[0]).toMatchObject({ wood: 200, food: 200 })
+    expect(of(s, 1, 'villager').length).toBeGreaterThan(8)
+  })
+
+  it('stejný zápas dopadne vždy stejně, i když vedle běží jiný', () => {
+    const settings = setup(['hard', 'medium'])
+    const other = setup(['easy', 'hard'], 7, 'yucatan')
+    const [a, b, c] = [createMatch(settings), createMatch(settings), createMatch(other)]
+    play(a, settings, 4)
+    play(b, settings, 4, () => {
+      runBots(c, other)
+      step(c, SIM_DT)
+    })
+    expect(print(a)).toBe(print(b))
+  })
+
+  it('posílá jen příkazy, které by server dovolil i člověku', () => {
+    const settings = setup(['hard', 'medium'])
+    const s = createMatch(settings)
+    let sent = 0
+    const refused: Command[] = []
+    while (s.tick < 5 * 60 * SIM_HZ) {
+      runBots(s, settings, (cmd, player) => {
+        sent++
+        const safe = authorize(s, cmd, player)
+        if (JSON.stringify(safe) !== JSON.stringify(cmd)) refused.push(cmd)
+        applyCommand(s, cmd)
+      })
+      step(s, SIM_DT)
+    }
+    expect(sent).toBeGreaterThan(100)
+    expect(refused).toEqual([])
+  })
+
+  it('rozjede hospodářství a vesničané se neflákají', () => {
+    const settings = setup(['medium', null])
+    const s = createMatch(settings)
+    let idle = 0
+    let all = 0
+    play(s, settings, 4, () => {
+      for (const e of s.entities) {
+        if (!isWorker(e) || e.owner !== 0) continue
+        all++
+        if (e.task === 'idle' && !e.path.length) idle++
+      }
+    })
+    expect(of(s, 0, 'villager').length).toBeGreaterThanOrEqual(20)
+    expect(of(s, 0, 'soldier').length).toBeGreaterThanOrEqual(5)
+    expect(of(s, 0, 'house').length).toBeGreaterThan(4)
+    expect(idle / all).toBeLessThan(0.05)
+  })
+
+  it.each<Difficulty>(['easy', 'medium', 'hard'])('%s porazí nečinného hráče do 15 minut', (bot) => {
+    const settings = setup([null, bot])
+    const s = createMatch(settings)
+    play(s, settings, 15)
+    expect(s.winner).toBe(1)
+  })
+
+  it('střední porazí lehkého a těžký středního', () => {
+    for (const [bots, winner] of [[['medium', 'easy'], 0], [['medium', 'hard'], 1]] as [Who[], number][]) {
+      const settings = setup(bots, 8919, 'rivers')
+      const s = createMatch(settings)
+      play(s, settings, 25)
+      expect(s.winner).toBe(winner)
+    }
+  })
+
+  it('na ostrovech bez lodí jen hospodaří a nespadne', () => {
+    const settings = setup(['hard', 'easy'], 5, 'islands')
+    const s = createMatch(settings)
+    play(s, settings, 6)
+    expect(of(s, 0, 'villager').length).toBeGreaterThan(15)
+  })
+
+  it('přemýšlení je levné', () => {
+    const settings = setup(['hard', 'hard', 'hard', 'hard'])
+    const s = createMatch(settings)
+    let ms = 0
+    while (s.tick < 5 * 60 * SIM_HZ) {
+      const t = performance.now()
+      runBots(s, settings)
+      ms += performance.now() - t
+      step(s, SIM_DT)
+    }
+    expect(ms / s.tick).toBeLessThan(0.9) // cíl je 0,3 ms, zbytek je rezerva na vytížený stroj
+  })
+})
+
+describe('rozhodnutí v konkrétní situaci', () => {
+  const settings = setup(['hard', null])
+  const think = (s: GameState, secs: number): void => {
+    for (let i = 0; i < secs * SIM_HZ; i++) {
+      runBots(s, settings)
+      step(s, SIM_DT)
+    }
+  }
+
+  /** Základna počítače vlevo nahoře a cizí Town Center v protějším rohu. */
+  function base(): GameState {
+    const s = emptyGame(48)
+    spawn(s, 0, 'townCenter', 8, 8)
+    spawn(s, 1, 'townCenter', 42, 42)
+    for (let y = 4; y < 12; y++) putResource(s.map, 3, y, 'wood', 1000)
+    for (let x = 4; x < 12; x++) putResource(s.map, x, 13, 'food', 1000)
+    return s
+  }
+
+  it('ztracené Town Center postaví znovu, jakmile na něj má', () => {
+    const s = emptyGame(30)
+    spawn(s, 0, 'house', 8, 8)
+    for (let i = 0; i < 4; i++) spawn(s, 0, 'villager', 10, 7 + i)
+    s.players[0].wood = 300
+    for (let i = 0; i < SIM_HZ; i++) {
+      runBots(s, settings)
+      s.tick++
+    }
+    const [site] = of(s, 0, 'townCenter')
+    expect(site.buildLeft).toBeGreaterThan(0)
+    expect(s.entities.filter((e) => e.site === site.id).length).toBeGreaterThan(0)
+  })
+
+  it('vesničané před přesilou utečou a po boji se vrátí k práci', () => {
+    const s = base()
+    putResource(s.map, 20, 30, 'food', 1000)
+    const crew = [0, 1].map((i) => spawn(s, 0, 'villager', 20 + i, 28))
+    const raid = [0, 1, 2, 3].map((i) => spawn(s, 1, 'soldier', 24 + (i % 2), 28 + i))
+    think(s, 1)
+    for (const w of crew) {
+      const end = w.path[w.path.length - 1]
+      expect(Math.hypot(end.x - 24, end.y - 28)).toBeGreaterThan(8)
+    }
+    for (const r of raid) r.hp = 0
+    think(s, 20)
+    expect(crew.every((w) => w.task === 'gather' || w.task === 'build')).toBe(true)
+  })
+
+  it('na osamělého vojáka se vesničané sejdou', () => {
+    const s = base()
+    for (let i = 0; i < 10; i++) spawn(s, 0, 'villager', 20 + (i % 5), 24 + Math.floor(i / 5))
+    const lone = spawn(s, 1, 'soldier', 24, 28)
+    think(s, 1)
+    expect(s.entities.filter((e) => e.owner === 0 && e.target === lone.id).length).toBeGreaterThanOrEqual(8)
+  })
+
+  it('vojsko běží bránit základnu', () => {
+    const s = base()
+    const men = [0, 1, 2, 3, 4, 5].map((i) => spawn(s, 0, 'soldier', 14 + i, 16))
+    spawn(s, 1, 'soldier', 5, 5)
+    think(s, 1)
+    expect(men.every((m) => m.task === 'attackMove' || m.target !== null)).toBe(true)
+  })
+
+  it('jde napřed po Town Center, pak po zbytku až do poslední budovy', () => {
+    const s = base()
+    const hidden = spawn(s, 1, 'house', 2, 45)
+    const view = () => look(s, 0, 'hard', () => {})
+    const [center] = of(s, 1, 'townCenter')
+    expect(mainTarget(view(), 1)).toBe(center)
+    center.hp = 0
+    expect(mainTarget(view(), 1)).toBe(hidden)
+    hidden.hp = 0
+    expect(mainTarget(view(), 1)).toBeNull()
+  })
+
+  it('prohrávající vlnu těžký stáhne', () => {
+    const s = base()
+    const men = Array.from({ length: 6 }, (_, i) => spawn(s, 0, 'soldier', 30 + i, 38))
+    const v = look(s, 0, 'hard', () => {})
+    v.mem.waves.push({ ids: men.map((m) => m.id), foe: 1, phase: 'assault', stage: { x: 32, y: 38 }, since: 0 })
+    for (let i = 0; i < 20; i++) spawn(s, 1, 'soldier', 34 + (i % 5), 42 + (i % 3))
+    think(s, 1)
+    const alive = men.filter((m) => m.hp > 0)
+    expect(alive.every((m) => m.task === 'idle' && m.path.length > 0)).toBe(true)
+    expect(v.mem.waves[0].phase).toBe('retreat')
+  })
+})
+
+describe('výpočty', () => {
+  it('odhad střetu', () => {
+    const s = emptyGame()
+    const men = (n: number, owner: number) => Array.from({ length: n }, () => spawn(s, owner, 'soldier', 5, 5))
+    const center = spawn(s, 1, 'townCenter', 12, 12)
+    expect(forecast(men(10, 0), men(5, 1))).toBeGreaterThan(0.6)
+    expect(forecast(men(5, 0), men(10, 1))).toBeLessThan(-0.6)
+    expect(Math.abs(forecast(men(8, 0), men(8, 1)))).toBeLessThan(0.05)
+    expect(forecast(men(5, 0), [center])).toBeLessThan(0)
+    expect(forecast(men(20, 0), [center])).toBeGreaterThan(0)
+  })
+
+  it('rozdělení vesničanů podle potřeby', () => {
+    expect(split({ food: 300, wood: 100, gold: 0, stone: 0 }, 8)).toEqual({ food: 6, wood: 2, gold: 0, stone: 0 })
+    const s = split({ food: 1, wood: 1, gold: 1, stone: 0 }, 10)
+    expect(s.food + s.wood + s.gold + s.stone).toBe(10)
+  })
+
+  it('budova nezahradí průchod', () => {
+    const { map } = emptyGame(9)
+    expect(keepsWay(map, 4, 4, 0)).toBe(true)
+    for (let y = 0; y < 9; y++) if (y !== 4) putResource(map, 4, y, 'wood')
+    expect(keepsWay(map, 4, 4, 0)).toBe(false) // jediná díra v lese
+    expect(keepsWay(map, 3, 6, 0)).toBe(true) // u kraje lesa
+  })
+})

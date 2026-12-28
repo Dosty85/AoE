@@ -2,44 +2,62 @@ import { CARRY_CAP, GATHER_RATE } from '../../constants'
 import { BUILDINGS } from '../../data/buildings'
 import { UNITS } from '../../data/units'
 import { ResourceKind, tileAt } from '../../types'
-import { isDropoff, isUnit } from '../state'
-import { Source } from './memory'
-import { FAR, walkField } from './ground'
+import { Entity, defOf, isDropoff, isUnit } from '../state'
+import { Source, Survey } from './memory'
+import { FAR, covered, walkField } from './ground'
 import { RESOURCES, WORKERS } from './roles'
-import { View } from './view'
+import { View, once } from './view'
 
-const KEEP = 100 // kroků, po které platí přehled ložisek
+const KEEP = 200 // kroků, po které platí přehled ložisek
 const LISTED = 60 // kolik nejbližších dlaždic od každé suroviny si pamatuje
 const SPEED = UNITS[WORKERS[0]].speed
 
 /** Kolik za sekundu nanosí vesničan, který to má do skladu `cost` dlaždic. */
 export const yieldAt = (cost: number): number => CARRY_CAP / (CARRY_CAP / GATHER_RATE + (2 * cost) / SPEED)
 
-/** Dostupné dlaždice suroviny od nejbližší ke skladu. */
-export function sources(v: View, kind: ResourceKind): Source[] {
+function surveyOf(v: View): Survey {
   const { mem, state } = v
   const drops = v.built.filter((b) => !isUnit(b.kind) && BUILDINGS[b.kind].drops.length)
   const key = drops.reduce((n, b) => n + b.id, 0)
   if (!mem.sources || mem.sources.until <= state.tick || mem.sources.drops !== key) {
-    const of = Object.fromEntries(RESOURCES.map((r) => [r, survey(v, r)])) as Record<ResourceKind, Source[]>
-    mem.sources = { until: state.tick + KEEP, drops: key, of }
+    mem.sources = { until: state.tick + KEEP, drops: key, of: { food: [], wood: [], gold: [], stone: [] }, total: { food: 0, wood: 0, gold: 0, stone: 0 } }
+    const guns = v.foes.filter((f) => !isUnit(f.kind) && defOf(f.kind).attack)
+    for (const r of RESOURCES) survey(v, r, mem.sources, guns)
   }
-  return mem.sources.of[kind].filter((s) => tileAt(state.map, s.gx, s.gy)?.resource === kind)
+  return mem.sources
 }
 
-function survey(v: View, kind: ResourceKind): Source[] {
+/** Dostupné dlaždice suroviny od nejbližší ke skladu, bez těch na dostřel nepřátelské budovy. */
+export const sources = (v: View, kind: ResourceKind): Source[] =>
+  once(v, `sources ${kind}`, () => surveyOf(v).of[kind].filter((s) => tileAt(v.state.map, s.gx, s.gy)?.resource === kind))
+
+/** Kolik suroviny je v zásobě a na mapě tam, kam se dá chodit. */
+export const supply = (v: View, kind: ResourceKind): number => v.player[kind] + surveyOf(v).total[kind]
+
+/** Kolik suroviny na hráče připadá: zásoba a spravedlivý díl toho, co zbývá na mapě. */
+export const share = (v: View, kind: ResourceKind): number =>
+  v.player[kind] + surveyOf(v).total[kind] / v.state.players.filter((p) => !p.out).length
+
+/** Projde mapu od skladů ven, takže ložiska najde rovnou seřazená podle vzdálenosti. */
+function survey(v: View, kind: ResourceKind, into: Survey, guns: readonly Entity[]): void {
   const { map } = v.state
   const { size, tiles } = map
-  const field = walkField(map, v.built.filter((b) => isDropoff(b.kind, kind)))
-  const out: Source[] = []
-  for (let gy = 0; gy < size; gy++) {
-    for (let gx = 0; gx < size; gx++) {
-      if (tiles[gy * size + gx].resource !== kind) continue
-      const cost = reachOf(field, size, gx, gy)
-      if (cost !== FAR) out.push({ gx, gy, cost })
+  const { field, order } = walkField(map, v.built.filter((b) => isDropoff(b.kind, kind)))
+  const seen = new Uint8Array(size * size)
+  for (const at of order) {
+    const cx = at % size
+    const cy = (at - cx) / size
+    for (let gy = Math.max(0, cy - 1); gy <= Math.min(size - 1, cy + 1); gy++) {
+      for (let gx = Math.max(0, cx - 1); gx <= Math.min(size - 1, cx + 1); gx++) {
+        const i = gy * size + gx
+        if (tiles[i].resource !== kind || seen[i]) continue
+        seen[i] = 1
+        if (covered(guns, { x: gx, y: gy })) continue
+        into.total[kind] += tiles[i].amount
+        if (into.of[kind].length < LISTED) into.of[kind].push({ gx, gy, cost: field[at] })
+      }
     }
   }
-  return out.sort((a, b) => a.cost - b.cost || a.gy - b.gy || a.gx - b.gx).slice(0, LISTED)
 }
 
 /** Nejmenší hodnota pole na sousední dlaždici. */

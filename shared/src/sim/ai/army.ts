@@ -1,15 +1,15 @@
 import { SIM_HZ } from '../../constants'
 import { BUILDINGS } from '../../data/buildings'
 import { UNITS } from '../../data/units'
-import { ResourceKind, tileAt } from '../../types'
+import { ResourceKind } from '../../types'
+import { trainBlock } from '../availability'
 import { findPath } from '../pathfinding'
 import { Entity, Vec, defOf, entityById, footprintDist, isUnit, isWorker } from '../state'
 import { forecast } from './forecast'
 import { Wave } from './memory'
-import { underFire } from './ground'
 import { trainable } from './plan'
-import { FIGHTERS, RESOURCES, isCenter, isFighter } from './roles'
-import { sources } from './sources'
+import { FIGHTERS, RESOURCES, WORKERS, isCenter, isFighter } from './roles'
+import { supply } from './sources'
 import { View, dist, isFree, middle, seconds } from './view'
 
 const GUARD = 9 // jak daleko od budovy už nepřítel ohrožuje základnu
@@ -19,6 +19,7 @@ const PATIENCE = 20 // s, jak dlouho se čeká na opozdilce
 const LOSING = -0.35 // odhad, při kterém se opatrný soupeř stáhne
 const WINNING = 0.15 // odhad, při kterém opatrný soupeř vyrazí
 const RESERVE = 15 // na míň vojáků už suroviny nestačí: šetří se na jeden pořádný útok
+const HOPELESS = 60 // s bez jednotek a bez naděje na další, pak se vzdá
 const LAST_WAIT = 120 // s, jak dlouho se čeká na příznivější poslední útok
 
 /** Nepřátelé, kteří jsou u mých budov nebo bijí moje lidi. */
@@ -27,7 +28,7 @@ export function threats(v: View): Entity[] {
   return v.foes.filter((f) => {
     if (!isUnit(f.kind)) return false
     if (isWorker(f) && f.act !== 'fight') return false
-    return mine.some((b) => footprintDist(b, f.x, f.y) < GUARD) || v.workers.some((w) => dist(w, f) < 5)
+    return mine.some((b) => Math.abs(b.x - f.x) < GUARD + b.radius && footprintDist(b, f.x, f.y) < GUARD) || v.workers.some((w) => dist(w, f) < 5)
   })
 }
 
@@ -74,18 +75,16 @@ export function muster(v: View): void {
   if (lost.length) v.send({ type: 'attackMove', ids: ids(lost), tx: at.x, ty: at.y })
 }
 
-/** Kolik kusů suroviny je v zásobě a na mapě, kam se dá bezpečně chodit. */
-const supply = (v: View, r: ResourceKind): number =>
-  sources(v, r).reduce((n, s) => n + (underFire(v, { x: s.gx, y: s.gy }) ? 0 : tileAt(v.state.map, s.gx, s.gy)!.amount), v.player[r])
-
 /** Vystačí suroviny ještě aspoň na `n` vojáků? */
 function canRaise(v: View, n: number): boolean {
-  const left = Object.fromEntries(RESOURCES.map((r) => [r, supply(v, r)])) as Record<ResourceKind, number>
+  // bez vesničanů zbývá jen to, co je ve skladu
+  const workers = v.workers.length > 0 || v.centers.some((c) => WORKERS.some((k) => !trainBlock(v.state, c, k)))
+  const left = Object.fromEntries(RESOURCES.map((r) => [r, workers ? supply(v, r) : v.player[r]])) as Record<ResourceKind, number>
   return FIGHTERS.some((k) => {
     const { cost, trainedAt } = UNITS[k]
     const ready = v.built.some((b) => trainable(v, b, [k]).length)
     const first = ready ? {} : BUILDINGS[trainedAt].cost
-    if (!ready && !v.workers.length) return false
+    if (!ready && !workers) return false
     return RESOURCES.every((r) => left[r] >= (cost[r] ?? 0) * n + (first[r] ?? 0))
   })
 }
@@ -132,6 +131,8 @@ export function launch(v: View): void {
 /** Vojsko už nejde doplnit: jdou všichni i s vesničany, jakmile to vychází, nejpozději po chvíli čekání. */
 function lastWave(v: View, since: number): void {
   const all = [...guards(v), ...v.workers]
+  // nemá nikoho a nikdo už nepřibude: vzdá se, ať zápas nestojí
+  if (!v.workers.length && !v.army.length && v.state.tick - since > HOPELESS * SIM_HZ) return v.send({ type: 'resign', player: v.me })
   const pick = all.length ? pickFoe(v, all) : null
   if (pick && (pick.odds > 0 || v.state.tick - since > LAST_WAIT * SIM_HZ)) sendWave(v, all, pick.foe)
 }

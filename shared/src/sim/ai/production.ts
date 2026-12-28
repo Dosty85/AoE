@@ -4,7 +4,7 @@ import { UNITS, UnitKind } from '../../data/units'
 import { Entity, defOf, popCap, popUsed } from '../state'
 import { needsWork } from '../build'
 import { unsafe } from './ground'
-import { Wish, bestFighter, trainable } from './plan'
+import { Wish, armyAt, fighterOf, trainable, workerGoal } from './plan'
 import { FIGHTERS, RESOURCES, WORKERS } from './roles'
 import { View, dist, queued, workerCount } from './view'
 
@@ -36,10 +36,11 @@ export function spend(v: View, plan: readonly Wish[], threatened: boolean): void
     take(purse, cost)
   }
   const n = workerCount(v)
-  const enough = Math.max(0, n - v.profile.armyAt) * v.profile.armyShare
-  if (n >= v.profile.armyAt && fighters < enough) trainFighters(v, purse, Math.min(1, room))
+  const start = armyAt(v)
+  const enough = Math.max(0, n - start) * v.profile.armyShare
+  if (n >= start && fighters < enough) trainFighters(v, purse, Math.min(1, room))
   trainWorkers(v, purse)
-  if (n >= v.profile.armyAt) trainFighters(v, purse, room)
+  if (n >= start) trainFighters(v, purse, room)
 }
 
 /** Nejbližší vesničané, kteří nestaví a nebojují. */
@@ -58,9 +59,10 @@ function order(v: View, purse: Purse, b: Entity, kind: UnitKind): boolean {
 }
 
 function trainWorkers(v: View, purse: Purse): void {
+  const goal = workerGoal(v)
   for (const b of v.centers) {
     const [kind] = trainable(v, b, WORKERS)
-    while (kind && b.queue.length < v.profile.queue && workerCount(v) < v.profile.workers) if (!order(v, purse, b, kind)) return
+    while (kind && b.queue.length < v.profile.queue && workerCount(v) < goal) if (!order(v, purse, b, kind)) return
   }
 }
 
@@ -69,7 +71,7 @@ function trainFighters(v: View, purse: Purse, limit: number): void {
     for (const b of v.built) {
       if (limit <= 0) return
       if (b.queue.length !== depth) continue
-      const kind = bestFighter(v, trainable(v, b, FIGHTERS))
+      const kind = fighterOf(v, b)
       if (!kind) continue
       if (!order(v, purse, b, kind)) return
       limit--

@@ -16,12 +16,20 @@ export interface Source {
   cost: number
 }
 
+/** Nejbližší dostupné dlaždice každé suroviny a kolik jí je na mapě celkem. */
+export interface Survey {
+  until: number
+  drops: number // podle skladů se pozná, že přehled zastaral
+  of: Record<ResourceKind, Source[]>
+  total: Record<ResourceKind, number>
+}
+
 export interface BotMemory {
   waves: Wave[]
   sent: number // kolik vln už vyslal
   nextWave: number // tick, dřív další vlnu nepošle
   danger: { x: number; y: number; until: number }[] // kde na vesničany někdo útočil
-  sources: { until: number; drops: number; of: Record<ResourceKind, Source[]> } | null
+  sources: Survey | null
   dry: number | null // tick, od kdy už nejde nikoho vycvičit
   shiftAt: number // tick, od kdy smí zase přesouvat vesničany mezi surovinami
 }

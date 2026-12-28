@@ -22,6 +22,13 @@ export interface View {
   centers: Entity[] // hotové
   home: Vec
   foes: Entity[]
+  known: Map<string, unknown> // co už se při tomhle rozhodnutí spočítalo, viz once()
+}
+
+/** Výsledek, který během jednoho rozhodnutí stačí spočítat jednou. */
+export function once<T>(v: View, key: string, compute: () => T): T {
+  if (!v.known.has(key)) v.known.set(key, compute())
+  return v.known.get(key) as T
 }
 
 export const dist = (a: Vec, b: Vec): number => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2)
@@ -57,6 +64,7 @@ export function look(state: GameState, me: number, level: Difficulty, send: (cmd
     centers,
     home: { x, y },
     foes: knownFoes(state, me),
+    known: new Map(),
   }
 }
 

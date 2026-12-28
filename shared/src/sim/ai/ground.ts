@@ -3,12 +3,17 @@ import { GameMap, tileAt } from '../../types'
 import { canPlace, siteFree } from '../commands'
 import { walkable } from '../pathfinding'
 import { Entity, Vec, defOf, footprintDist, isUnit } from '../state'
-import { View } from './view'
+import { View, once } from './view'
 
 export const FAR = 0xffff
 
-/** Vzdálenost každé dlaždice pochodem od nejbližší z budov, zhruba v dlaždicích. */
-export function walkField(map: GameMap, from: readonly { x: number; y: number; radius: number }[]): Uint16Array {
+export interface WalkField {
+  field: Uint16Array // vzdálenost každé dlaždice pochodem, zhruba v dlaždicích
+  order: number[] // dostupné dlaždice od nejbližší
+}
+
+/** Jak daleko je to pochodem od nejbližší z budov. */
+export function walkField(map: GameMap, from: readonly { x: number; y: number; radius: number }[]): WalkField {
   const { size, tiles } = map
   const field = new Uint16Array(size * size).fill(FAR)
   const queue: number[] = []
@@ -24,23 +29,25 @@ export function walkField(map: GameMap, from: readonly { x: number; y: number; r
       }
     }
   }
-  const free = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < size && y < size && !tiles[y * size + x].blocked
   for (let k = 0; k < queue.length; k++) {
     const i = queue[k]
     const x = i % size
     const y = (i - x) / size
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = y ? -1 : 0; dy <= (y < size - 1 ? 1 : 0); dy++) {
+      for (let dx = x ? -1 : 0; dx <= (x < size - 1 ? 1 : 0); dx++) {
         const n = i + dy * size + dx
-        if (!free(x + dx, y + dy) || field[n] !== FAR) continue
-        if (dx && dy && (!free(x + dx, y) || !free(x, y + dy))) continue
+        if (field[n] !== FAR || tiles[n].blocked) continue
+        if (dx && dy && (tiles[i + dx].blocked || tiles[i + dy * size].blocked)) continue
         field[n] = field[i] + 1
         queue.push(n)
       }
     }
   }
-  return field
+  return { field, order: queue }
 }
+
+/** Jak je kam daleko z domova. */
+export const homeField = (v: View): Uint16Array => once(v, 'home', () => walkField(v.state.map, [{ ...v.home, radius: 1 }]).field)
 
 /** Dlaždice těsně kolem půdorysu, popořadě dokola. */
 function ring(cx: number, cy: number, radius: number): [number, number][] {
@@ -62,16 +69,15 @@ export function keepsWay(map: GameMap, cx: number, cy: number, radius: number): 
 
 /** Místo, kde by na vesničany mohl někdo útočit. */
 export const unsafe = (v: View, at: Vec): boolean =>
-  v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || underFire(v, at)
+  v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || covered(v.foes, at)
 
-/** Dostřelí sem nepřátelská budova? */
-export function underFire(v: View, at: Vec): boolean {
-  return v.foes.some((f) => {
+/** Dostřelí sem některá z budov? */
+export const covered = (foes: readonly Entity[], at: Vec): boolean =>
+  foes.some((f) => {
     if (isUnit(f.kind)) return false
     const range = defOf(f.kind).attack?.range
     return range !== undefined && footprintDist(f, at.x, at.y) < range + 3
   })
-}
 
 const dist2 = (a: Vec, b: Vec): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 
@@ -79,7 +85,7 @@ const dist2 = (a: Vec, b: Vec): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 export function findSite(v: View, kind: BuildingKind, near: Vec, reach: number, byResource = false): Vec | null {
   const { map } = v.state
   const { radius } = BUILDINGS[kind]
-  const field = walkField(map, [{ ...v.home, radius: 1 }])
+  const field = homeField(v)
   const [nx, ny] = [Math.round(near.x), Math.round(near.y)]
   const found: { x: number; y: number; score: number }[] = []
   for (let y = ny - reach; y <= ny + reach; y++) {

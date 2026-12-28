@@ -19,7 +19,7 @@ export interface Profile {
 
 export const PROFILES: Record<Difficulty, Profile> = {
   easy: {
-    think: 40,
+    think: 50,
     workers: 14,
     queue: 1,
     centers: 1,
@@ -34,7 +34,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     careful: false,
   },
   medium: {
-    think: 20,
+    think: 30,
     workers: 26,
     queue: 1,
     centers: 1,
@@ -49,7 +49,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     careful: false,
   },
   hard: {
-    think: 10,
+    think: 20,
     workers: 42,
     queue: 2,
     centers: 2,
