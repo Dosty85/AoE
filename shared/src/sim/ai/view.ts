@@ -77,7 +77,7 @@ export const isFree = (e: Entity): boolean => e.task === 'idle' && e.target === 
 export const queued = (v: View, test: (k: UnitKind) => boolean): number =>
   v.built.reduce((n, b) => n + b.queue.filter((q) => isUnit(q.kind) && test(q.kind)).length, 0)
 
-export const workerCount = (v: View): number => v.workers.length + queued(v, (k) => UNITS[k].worker)
+export const workerCount = (v: View): number => v.workers.length + v.built.reduce((n, b) => n + b.garrison.filter(isWorker).length, 0) + queued(v, (k) => UNITS[k].worker)
 
 export const middle = (es: readonly Vec[]): Vec => ({
   x: es.reduce((n, e) => n + e.x, 0) / es.length,

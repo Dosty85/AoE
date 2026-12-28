@@ -16,11 +16,11 @@ export function protectWorkers(v: View, foes: Entity[]): void {
   const { mem, state } = v
   mem.danger = mem.danger.filter((d) => d.until > state.tick)
   const raiders = foes.filter((f) => !isWorker(f) || f.act === 'fight')
-  const scared = v.workers.filter((w) => raiders.some((f) => dist(w, f) < ALERT))
+  const scared = v.workers.filter((w) => w.task !== 'garrison' && raiders.some((f) => dist(w, f) < ALERT))
   if (!scared.length) return
   const near = raiders.filter((f) => scared.some((w) => dist(w, f) < TOGETHER))
   const at = middle(near)
-  const crowd = v.workers.filter((w) => near.some((f) => dist(w, f) < TOGETHER))
+  const crowd = v.workers.filter((w) => w.task !== 'garrison' && near.some((f) => dist(w, f) < TOGETHER))
   const guns = v.built.filter((b) => footprintDist(b, at.x, at.y) <= (defFor(state, b).attack?.range ?? -1))
   const help = v.army.filter((e) => dist(e, at) < TOGETHER)
   if (forecast(state, [...crowd, ...help, ...guns], near) > EASY_WIN) {

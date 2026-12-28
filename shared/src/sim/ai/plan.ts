@@ -10,7 +10,7 @@ import { field } from './farming'
 import { FAR, findSite, homeField, unsafe } from './ground'
 import { advance, improve } from './progress'
 import { CENTERS, FIGHTERS, HOUSES, RAMS, RESOURCES, WORKERS, campsFor, isCenter, total } from './roles'
-import { haul, reachOf, share, sources, yieldAt } from './sources'
+import { haul, reachOf, scarce, share, sources, yieldAt } from './sources'
 import { View, dist, once, workerCount } from './view'
 import { Wish, allowed, raise } from './wish'
 
@@ -130,11 +130,11 @@ function single(v: View, kind: BuildingKind): Wish | null {
 /** Kovárna k vylepšením, dílna na beranidla, tržiště bez zlata a hrad kvůli zvláštní jednotce. */
 function extras(v: View): (Wish | null)[] {
   if (v.army.length < TROOP) return []
-  const { profile, player } = v
+  const { profile } = v
   return [
     profile.upgrades ? single(v, 'blacksmith') : null,
     profile.rams ? single(v, UNITS[RAMS[0]].trainedAt) : null,
-    profile.kinds > 1 && player.gold < 200 && !sources(v, 'gold').length ? single(v, 'market') : null,
+    profile.kinds > 1 && scarce(v, 'gold') ? single(v, 'market') : null,
     profile.castle ? single(v, 'castle') : null,
   ]
 }

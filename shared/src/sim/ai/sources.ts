@@ -93,3 +93,9 @@ export function haul(v: View, kind: ResourceKind, amount: number): number {
   }
   return (cost + left * NOTHING) / amount
 }
+
+const AFAR = 20 // tak daleko se už pro surovinu běžně nechodí
+
+/** Dochází surovina? Není jí na dosah ani v zásobě. */
+export const scarce = (v: View, kind: ResourceKind): boolean =>
+  once(v, `scarce ${kind}`, () => v.player[kind] < 400 && haul(v, kind, 400) > AFAR)

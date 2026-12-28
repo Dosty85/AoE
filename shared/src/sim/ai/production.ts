@@ -1,3 +1,4 @@
+import { SIM_HZ } from '../../constants'
 import { Cost } from '../../data/defs'
 import { UnitKind } from '../../data/units'
 import { needsWork } from '../build'
@@ -14,6 +15,7 @@ import { Wish, crew } from './wish'
 type Purse = Required<Cost>
 
 const REPAIR_CREW = 3
+const BEHIND = 0.7 // s menším dílem cizího vojska už je zle
 const WORN = 0.85 // opravuje se, co má méně zdraví
 
 // rezerva může jít do minusu, proto se ptá jen na suroviny, které cena opravdu má
@@ -37,12 +39,13 @@ export function spend(v: View, plan: readonly Wish[], threatened: boolean): void
   const settle = (list: readonly Wish[]): void => {
     for (const w of list) if (!covers(purse, w.cost) || w.run()) take(purse, w.cost)
   }
-  const ready = plan.filter((w) => !threatened || !w.calm)
+  // opatrný soupeř nenechá cizí vojsko přerůst to své, výzkum zatím počká
+  const rival = v.profile.careful ? strongest(v) : 0
+  const pressed = threatened || fighters < rival * BEHIND
+  const ready = plan.filter((w) => !pressed || !w.calm)
   settle(ready.filter((w) => !w.late))
   const n = workerCount(v)
   const start = armyAt(v)
-  // opatrný soupeř nenechá cizí vojsko přerůst to své
-  const rival = v.profile.careful ? strongest(v) : 0
   const enough = Math.max(Math.max(0, n - start) * v.profile.armyShare, rival)
   if (n >= start && fighters < enough) trainFighters(v, purse, Math.min(Math.ceil(enough - fighters), room))
   trainWorkers(v, purse)
@@ -62,11 +65,15 @@ function order(v: View, purse: Purse, b: Entity, kind: UnitKind): boolean {
   return ok
 }
 
+/** Smí se do fronty přidat? Kdo řadí dopředu, dělá to až těsně před koncem, ať suroviny neleží ve frontě. */
+const free = (v: View, b: Entity): boolean =>
+  !b.queue.length || (b.queue.length < v.profile.queue && b.queue[0].left * SIM_HZ <= v.profile.think * 1.5)
+
 function trainWorkers(v: View, purse: Purse): void {
   const goal = workerGoal(v)
   for (const b of v.centers) {
     const [kind] = trainable(v, b, WORKERS)
-    while (kind && b.queue.length < v.profile.queue && workerCount(v) < goal) if (!order(v, purse, b, kind)) return
+    if (kind && free(v, b) && workerCount(v) < goal && !order(v, purse, b, kind)) return
   }
 }
 
@@ -82,15 +89,12 @@ function trainRams(v: View, purse: Purse): void {
 }
 
 function trainFighters(v: View, purse: Purse, limit: number): void {
-  for (let depth = 0; depth < v.profile.queue; depth++) {
-    for (const b of v.built) {
-      if (limit <= 0) return
-      if (b.queue.length !== depth) continue
-      const kind = fighterOf(v, b)
-      if (!kind) continue
-      if (!order(v, purse, b, kind)) return
-      limit--
-    }
+  for (const b of v.built) {
+    if (limit <= 0) return
+    const kind = free(v, b) ? fighterOf(v, b) : null
+    if (!kind) continue
+    if (!order(v, purse, b, kind)) return
+    limit--
   }
 }
 

@@ -21,6 +21,7 @@ export interface Profile {
   rams: number // kolik beranidel chce s sebou
   castle: boolean // staví hrad
   all: boolean // do vlny jdou všichni, ne jen potřebný počet
+  shelter: boolean // při velkém útoku schová vesničany do hlavní budovy
   careful: boolean // útočí, až když mu to vychází, a prohranou vlnu stáhne
 }
 
@@ -44,6 +45,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     rams: 0,
     castle: false,
     all: false,
+    shelter: false,
     careful: false,
   },
   medium: {
@@ -65,6 +67,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     rams: 2,
     castle: false,
     all: true,
+    shelter: false,
     careful: false,
   },
   hard: {
@@ -79,13 +82,14 @@ export const PROFILES: Record<Difficulty, Profile> = {
     waveGap: 30,
     wave: { first: 14, growth: 3, max: 40 },
     army: 200,
-    ages: { feudal: { workers: 20, from: 0 }, castle: { workers: 30, from: 0 }, imperial: { workers: 38, from: 0 } },
+    ages: { feudal: { workers: 16, from: 0 }, castle: { workers: 30, from: 0 }, imperial: { workers: 38, from: 0 } },
     kinds: 2,
     rethink: 20,
-    upgrades: 1,
+    upgrades: 0.7,
     rams: 4,
     castle: true,
     all: true,
+    shelter: true,
     careful: true,
   },
 }

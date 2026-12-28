@@ -270,6 +270,18 @@ describe('rozhodnutí v konkrétní situaci', () => {
     expect(benefit(v, 'stoneMining')).toBe(0)
   })
 
+  it('při velkém útoku těžký schová vesničany v Town Center a pak je pustí', () => {
+    const s = base()
+    const [center] = of(s, 0, 'townCenter')
+    for (let i = 0; i < 12; i++) spawn(s, 0, 'villager', 11, 3 + i)
+    const raid = Array.from({ length: 12 }, (_, i) => spawn(s, 1, 'soldier', 16 + (i % 3), 5 + (i >> 2)))
+    think(s, 5)
+    expect(center.garrison.length).toBeGreaterThanOrEqual(6)
+    for (const r of raid) r.hp = 0
+    think(s, 5)
+    expect(center.garrison.length).toBe(0)
+  })
+
   it('prohrávající vlnu těžký stáhne', () => {
     const s = base()
     const men = Array.from({ length: 6 }, (_, i) => spawn(s, 0, 'soldier', 30 + i, 38))

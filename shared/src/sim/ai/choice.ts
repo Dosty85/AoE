@@ -10,14 +10,13 @@ import { buildingDef, currentKind, defFor, hasUnit, unitDef } from '../stats'
 import { hit } from './forecast'
 import { Choice } from './memory'
 import { FIGHTERS, RESOURCES, isFighter, total } from './roles'
-import { supply } from './sources'
+import { scarce } from './sources'
 import { View, once } from './view'
 import { allowed } from './wish'
 
 const BETTER = 1.2 // o tolik musí být nová volba lepší, aby kvůli ní změnil názor
 const SECOND = 0.35 // jaký díl vojska má tvořit druhý druh
-const SCARCE = 500 // míň suroviny na dosah znamená, že dochází
-const DEAR = 3 // kolikrát se zdraží jednotka z docházející suroviny
+const DEAR = 3 // kolikrát se zdraží jednotka za zlato, když dochází
 const BATCH = 12 // na kolik jednotek se rozpočítá cena budovy, která ještě nestojí
 const FEW = 5 // míň nepřátel o složení jejich vojska nic neřekne
 
@@ -33,8 +32,7 @@ export const trainable = (v: View, b: Entity, kinds: readonly UnitKind[]): UnitK
 
 /** Cena, ve které docházející surovina váží víc. */
 function price(v: View, cost: Cost): number {
-  const scarce = (r: (typeof RESOURCES)[number]): boolean => once(v, `scarce ${r}`, () => supply(v, r) < SCARCE)
-  return RESOURCES.reduce((n, r) => n + (cost[r] ?? 0) * (cost[r] && scarce(r) ? DEAR : 1), 0)
+  return RESOURCES.reduce((n, r) => n + (cost[r] ?? 0) * (r === 'gold' && cost[r] && scarce(v, r) ? DEAR : 1), 0)
 }
 
 /** Z čeho se skládá nepřátelské vojsko. Dokud ho nezná, počítá se základní pěchotou. */
@@ -115,9 +113,8 @@ export const fighterOf = (v: View, b: Entity): UnitKind | null =>
     const { main, second } = plan
     const low = !second || countLine(v, second) < SECOND * (countLine(v, main) + countLine(v, second) + 1)
     if (second && low && can.includes(second)) return second
-    if (can.includes(main)) return main
-    // jiné druhy jen z přebytku, ať budova nestojí
-    const spare = best(v, can)!
-    const { cost } = nowDef(v, spare)
-    return RESOURCES.every((r) => v.player[r] >= 5 * (cost[r] ?? 0)) ? spare : null
+    const has = (k: UnitKind, times: number): boolean => RESOURCES.every((r) => v.player[r] >= times * (nowDef(v, k).cost[r] ?? 0))
+    if (can.includes(main) && (has(main, 1) || v.profile.kinds < 2)) return main
+    // jiné druhy jen z přebytku, ať budova ani suroviny nestojí
+    return best(v, can.filter((k) => has(k, 3))) ?? (can.includes(main) ? main : null)
   })

@@ -9,10 +9,11 @@ import { sources } from './sources'
 import { View, dist, isFree } from './view'
 import { Wish } from './wish'
 
-const HORIZON = 60 // s, na jak dlouho dopředu se plánuje potřeba
+const HORIZON = 90 // s, na jak dlouho dopředu se plánuje potřeba
 const CROWD = 2 // víc vesničanů na jednu dlaždici suroviny se neposílá, když je kam jinam
 const SHIFT_EVERY = 100 // kroků mezi přesuny vesničanů, kteří už pracují
 const FIELD = 4 // o kolik radši keře než pole, osít ho něco stojí
+const MOVE = 0.1 // největší díl vesničanů, kteří mění práci naráz
 const TOO_FAR = 5 // o kolik blíž musí být jiné ložisko, aby se k němu přešlo
 
 /** Rozdělí vesničany mezi suroviny podle potřeby, součet je přesně `n`. */
@@ -99,7 +100,7 @@ function shift(
   const n = Math.min(want[short] - have[short], have[over] - want[over])
   if (n < Math.max(1, gatherers.length * 0.08)) return false
   const movers = gatherers.filter((w) => w.gather!.kind === over).sort((a, b) => a.carry - b.carry || a.id - b.id)
-  for (const w of movers.slice(0, Math.ceil(n / 2))) sendTo(v, w, short)
+  for (const w of movers.slice(0, Math.ceil(Math.min(n / 2, gatherers.length * MOVE)))) sendTo(v, w, short)
   return true
 }
 

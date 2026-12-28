@@ -22,7 +22,7 @@ function groups(state: GameState, side: readonly Entity[]): Group[] {
     const key = `${e.owner} ${e.kind}`
     const g = out.get(key)
     if (g) g.hp += e.hp
-    else out.set(key, { sample: e, def: defFor(state, e), shots: isUnit(e.kind) ? 1 : BUILDINGS[e.kind].arrows, hp: e.hp, each: e.maxHp })
+    else out.set(key, { sample: e, def: defFor(state, e), shots: isUnit(e.kind) ? 1 : Math.min(BUILDINGS[e.kind].maxArrows, BUILDINGS[e.kind].arrows + e.garrison.length), hp: e.hp, each: e.maxHp })
   }
   return [...out.values()]
 }

@@ -61,7 +61,7 @@ export function defend(v: View, foes: Entity[]): void {
   const home = guards(v)
   if (!foes.length || !home.length) return
   const near = [...foes].sort((a, b) => dist(a, v.home) - dist(b, v.home) || a.id - b.id)[0]
-  const pack = foes.filter((f) => dist(f, near) < CLOSE)
+  const pack = v.foes.filter((f) => isFighter(f.kind) && dist(f, near) < CLOSE + 4)
   const brave = !v.profile.careful || forecast(v.state, [...home, ...shooters(v, near)], pack) > -0.2
   const to = brave ? near : v.home
   const ready = home.filter((e) => e.target === null && (e.task !== 'attackMove' || !e.dest || dist(e.dest, to) > 5) && dist(e, to) > 3)
