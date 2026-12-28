@@ -1,10 +1,11 @@
 import { ResourceKind, tileAt } from '../types'
 import { CARRY_CAP, GATHER_RANGE, DROP_RANGE } from '../constants'
-import { Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isWorker, spawn } from './state'
+import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isUnit, isWorker, spawn } from './state'
 import { nearestWalkable, pathWithin, walkable } from './pathfinding'
 import { groupMove } from './movement'
 import { onFreeTile, spotFinder } from './spots'
-import { economyOf } from './stats'
+import { buildingDef, economyOf } from './stats'
+import { gainTech } from './research'
 
 const SEARCH_RADIUS = 12 // jak daleko od původního zdroje hledat náhradu
 
@@ -132,7 +133,12 @@ function release(state: GameState, b: Entity, kind: UnitKind): void {
 export function trainSystem(state: GameState, dt: number): void {
   for (const b of [...state.entities]) {
     if (b.buildLeft > 0 || !b.queue.length) continue
-    b.queue[0].left -= dt
-    if (b.queue[0].left <= 0) release(state, b, b.queue.shift()!.kind)
+    const { kind } = b.queue[0]
+    const p = state.players[b.owner]
+    b.queue[0].left -= isUnit(kind) ? dt * buildingDef(p, b.kind as BuildingKind).trainSpeed : dt
+    if (b.queue[0].left > 0) continue
+    b.queue.shift()
+    if (isUnit(kind)) release(state, b, kind)
+    else gainTech(state, p, kind)
   }
 }

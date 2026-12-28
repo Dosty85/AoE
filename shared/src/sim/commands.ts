@@ -1,11 +1,12 @@
 import { GameMap, ResourceKind, tileAt } from '../types'
-import { BUILDING_COST, BUILDING_RADIUS, BUILD_TIME, Cost, TRAIN_TIME, UNIT_COST } from '../constants'
-import { BuildingKind, Entity, GameState, Player, buildProgress, clearOrders, entityById, isUnit, isWorker, spawn } from './state'
-import { buildBlock, trainBlock } from './availability'
+import { BUILDING_RADIUS, Cost } from '../constants'
+import { BuildingKind, Entity, GameState, Player, TrainItem, buildProgress, clearOrders, entityById, isUnit, isWorker, spawn } from './state'
+import { buildBlock, researchBlock, trainBlock } from './availability'
 import { needsWork, startBuilding } from './build'
 import { startGathering } from './economy'
 import { groupMove, halt, rerouteAround } from './movement'
 import { forgetSurvey } from './spots'
+import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
@@ -56,13 +57,15 @@ function pickBuilders(state: GameState, player: number, gx: number, gy: number):
 }
 
 function build(state: GameState, cmd: Extract<Command, { type: 'build' }>): void {
-  const { player, kind, gx, gy } = cmd
+  const { player, gx, gy } = cmd
   const p = state.players[player]
+  const kind = p && currentKind(p, cmd.kind)
   if (!p || p.out || !siteFree(state, player, kind, gx, gy) || buildBlock(state, player, kind)) return
   const chosen = workers(state, cmd.ids).filter((e) => e.owner === player)
   const crew = chosen.length ? chosen : pickBuilders(state, player, gx, gy)
-  settle(p, BUILDING_COST[kind], -1)
-  const site = spawn(state, player, kind, gx, gy, BUILD_TIME[kind])
+  const { cost, time } = buildingDef(p, kind)
+  settle(p, cost, -1)
+  const site = spawn(state, player, kind, gx, gy, time)
   forgetSurvey(state)
   rerouteAround(state, gx, gy, site.radius)
   for (const e of crew) {
@@ -79,7 +82,7 @@ function demolish(state: GameState, id: number): void {
   const e = entityById(state, id)
   if (!e) return
   // za nedostavěné se vrátí část ceny, za nezačaté všechno
-  if (e.buildLeft > 0 && !isUnit(e.kind)) settle(state.players[e.owner], BUILDING_COST[e.kind], 1 - buildProgress(e))
+  if (e.buildLeft > 0 && !isUnit(e.kind)) settle(state.players[e.owner], buildingDef(state.players[e.owner], e.kind).cost, 1 - buildProgress(e))
   e.hp = 0
 }
 
@@ -90,6 +93,11 @@ function rally(state: GameState, id: number, gx: number, gy: number): void {
   // shromaždiště na budově samotné = zrušit
   const self = Math.max(Math.abs(gx - b.x), Math.abs(gy - b.y)) <= b.radius
   b.rally = self ? null : { x: gx, y: gy, resource: tile.resource }
+}
+
+function enqueue(p: Player, b: Entity, kind: TrainItem['kind'], { cost, time }: { cost: Cost; time: number }): void {
+  settle(p, cost, -1)
+  b.queue.push({ kind, left: time, total: time, paid: cost })
 }
 
 export function applyCommand(state: GameState, cmd: Command): void {
@@ -149,14 +157,22 @@ export function applyCommand(state: GameState, cmd: Command): void {
     case 'train': {
       const b = entityById(state, cmd.buildingId)
       if (!b || trainBlock(state, b, cmd.unit)) break
-      settle(state.players[b.owner], UNIT_COST[cmd.unit], -1)
-      b.queue.push({ kind: cmd.unit, left: TRAIN_TIME[cmd.unit], total: TRAIN_TIME[cmd.unit] })
+      const p = state.players[b.owner]
+      const kind = currentKind(p, cmd.unit)
+      enqueue(p, b, kind, unitDef(p, kind))
+      break
+    }
+    case 'research': {
+      const b = entityById(state, cmd.buildingId)
+      if (!b || researchBlock(state, b, cmd.tech)) break
+      const p = state.players[b.owner]
+      enqueue(p, b, cmd.tech, techDef(p, cmd.tech))
       break
     }
     case 'cancelTrain': {
       const b = entityById(state, cmd.buildingId)
       const [item] = b && cmd.index >= 0 ? b.queue.splice(cmd.index, 1) : []
-      if (b && item) settle(state.players[b.owner], UNIT_COST[item.kind], 1)
+      if (b && item?.paid) settle(state.players[b.owner], item.paid, 1)
       break
     }
     case 'build':

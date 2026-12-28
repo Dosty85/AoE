@@ -2,17 +2,18 @@ import { GameMap, ResourceKind, tileAt } from '../types'
 import { BASE_POP, MAX_POP, START } from '../constants'
 import type { Age } from '../data/ages'
 import { BUILDINGS, BuildingKind } from '../data/buildings'
-import { EntityDef, ShotKind } from '../data/defs'
+import { Cost, EntityDef, ShotKind } from '../data/defs'
 import type { TechId } from '../data/techs'
 import { UNITS, UnitKind } from '../data/units'
 import type { CivId } from '../match'
 import type { Activity } from './activity'
+import { buildingDef, defFor, economyOf } from './stats'
 
 export type { BuildingKind } from '../data/buildings'
 export type { UnitKind } from '../data/units'
 export type EntityKind = UnitKind | BuildingKind
 
-export const isUnit = (k: EntityKind): k is UnitKind => k in UNITS
+export const isUnit = (k: EntityKind | TechId): k is UnitKind => k in UNITS
 export const defOf = (k: EntityKind): EntityDef => (isUnit(k) ? UNITS[k] : BUILDINGS[k])
 export const isWorker = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].worker
 
@@ -33,10 +34,12 @@ export interface GatherTarget {
   kind: ResourceKind
 }
 
+/** Položka fronty v budově: jednotka, nebo výzkum. */
 export interface TrainItem {
-  kind: UnitKind
+  kind: UnitKind | TechId
   left: number // zbývající sekundy
   total: number
+  paid?: Cost // co se vrátí při zrušení, klient nezná
 }
 
 /** Shromaždiště. Na surovině se nový vesničan rovnou pustí do těžby. */
@@ -134,6 +137,7 @@ export function checkVictory(state: GameState): void {
 
 export function addPlayer(state: GameState, civ: CivId = ''): Player {
   const p: Player = { id: state.players.length, ...START, out: false, civ, age: 'dark', techs: [] }
+  p.food += economyOf(p).food
   state.players.push(p)
   return p
 }
@@ -147,7 +151,7 @@ export function popUsed(state: GameState, owner: number): number {
   for (const e of state.entities) {
     if (e.owner !== owner) continue
     if (isUnit(e.kind)) n++
-    else n += e.queue.length
+    else for (const q of e.queue) if (isUnit(q.kind)) n++
   }
   return n
 }
@@ -156,7 +160,7 @@ export function popUsed(state: GameState, owner: number): number {
 export function popCap(state: GameState, owner: number): number {
   let cap = BASE_POP
   for (const e of state.entities) {
-    if (e.owner === owner && !isUnit(e.kind) && e.buildLeft <= 0) cap += BUILDINGS[e.kind].pop
+    if (e.owner === owner && !isUnit(e.kind) && e.buildLeft <= 0) cap += buildingDef(state.players[owner], e.kind).pop
   }
   return Math.min(cap, MAX_POP)
 }
@@ -219,6 +223,7 @@ const SITE_HP = 0.1 // zdraví staveniště bez práce
 
 export function spawn(state: GameState, owner: number, kind: EntityKind, x: number, y: number, buildLeft = 0): Entity {
   const e = createEntity(state.nextId++, owner, kind, x, y)
+  e.hp = e.maxHp = defFor(state, e).hp
   if (!isUnit(kind)) {
     e.buildLeft = buildLeft
     if (buildLeft > 0) e.hp = Math.ceil(e.maxHp * SITE_HP)

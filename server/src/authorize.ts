@@ -11,6 +11,7 @@ export function authorize(state: GameState, cmd: Command, player: number): Comma
     case 'resign':
       return { type: 'resign', player }
     case 'train':
+    case 'research':
     case 'cancelTrain':
     case 'rally':
       return own(cmd.buildingId) ? cmd : null

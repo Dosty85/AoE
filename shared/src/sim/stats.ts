@@ -74,6 +74,7 @@ class Tally {
       if (e.stat !== stat || e.targetClass !== by || typeof value !== 'number') continue
       if (e.op === 'add') sum += value
       else if (e.op === 'mul') times *= value
+      else sum = value
     }
     return sum * times
   }

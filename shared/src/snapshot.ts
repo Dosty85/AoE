@@ -1,5 +1,8 @@
 import { BUILDING_KINDS } from './data/buildings'
+import { AGES } from './data/ages'
+import { TechId } from './data/techs'
 import { UNIT_KINDS } from './data/units'
+import { CivId } from './match'
 import { Entity, EntityKind, GameState, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, setBuildingBlocked } from './sim/state'
 
 // Server drží pro každého klienta, co mu naposledy poslal, a posílá jen rozdíly. Spojení zachovává pořadí,
@@ -31,6 +34,9 @@ const FIELDS: readonly Field[] = [
   field<number>((e) => Math.floor(buildProgress(e) * 100) / 100, (e, v) => (e.buildLeft = (1 - v) * defOf(e.kind).time)),
   field<Entity['carryKind']>((e) => (e.carry >= 1 ? e.carryKind : null), (e, v) => (e.carryKind = v)),
   field<number>((e) => Math.floor(e.carry), (e, v) => (e.carry = v)),
+  // mění se jen vylepšením a přetažením, jinak platí hodnoty z `add`
+  field<number>((e) => KINDS.indexOf(e.kind), (e, v) => (e.kind = KINDS[v])),
+  field<number>((e) => e.owner, (e, v) => (e.owner = v)),
   // jen pro majitele
   field<UnitTask>((e, mine) => (mine ? e.task : 'idle'), (e, v) => (e.task = v)),
   field<(string | number)[]>(
@@ -51,14 +57,16 @@ function unpackQueue(v: readonly (string | number)[]): TrainItem[] {
 
 const same = (a: Value, b: Value): boolean => a === b || (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b))
 
-/** Hráč v pořadí: dřevo, jídlo, zlato, kámen, prohrál. Zásoby soupeřů se neposílají. */
-type PlayerRow = [number, number, number, number, 0 | 1]
+/** Hráč v pořadí: dřevo, jídlo, zlato, kámen, prohrál, věk. Zásoby soupeřů se neposílají. */
+type PlayerRow = [number, number, number, number, 0 | 1, number]
 
 export interface SnapMsg {
   t: 'snap'
   tick: number
   full?: true // zahoď všechno staré
   players?: PlayerRow[]
+  civs?: CivId[] // jen v první zprávě
+  techs?: TechId[] // moje technologie, všechny
   add?: [number, number, number][] // nové entity: id, majitel, druh
   set?: Value[][] // změny: id, maska polí, hodnoty podle pořadí v masce
   del?: number[]
@@ -71,6 +79,7 @@ export interface SnapMsg {
 export class SnapshotEncoder {
   private sent = new Map<number, Value[]>()
   private players = ''
+  private techs = 0
   private lastShot = 0
   private started = false
 
@@ -78,13 +87,19 @@ export class SnapshotEncoder {
 
   encode(state: GameState, depleted: number[] = []): SnapMsg {
     const msg: SnapMsg = { t: 'snap', tick: state.tick }
-    if (!this.started) msg.full = true
+    if (!this.started) {
+      msg.full = true
+      msg.civs = state.players.map((p) => p.civ)
+    }
     this.started = true
 
     const players = state.players.map((p) => this.row(p))
     const text = JSON.stringify(players)
     if (text !== this.players) msg.players = players
     this.players = text
+    const techs = state.players[this.me]?.techs ?? []
+    if (techs.length !== this.techs) msg.techs = [...techs]
+    this.techs = techs.length
 
     const add: SnapMsg['add'] = []
     const set: Value[][] = []
@@ -126,14 +141,17 @@ export class SnapshotEncoder {
 
   private row(p: Player): PlayerRow {
     const out = p.out ? 1 : 0
-    if (p.id !== this.me) return [0, 0, 0, 0, out]
-    return [Math.floor(p.wood), Math.floor(p.food), Math.floor(p.gold), Math.floor(p.stone), out]
+    const age = AGES.indexOf(p.age)
+    if (p.id !== this.me) return [0, 0, 0, 0, out, age]
+    return [Math.floor(p.wood), Math.floor(p.food), Math.floor(p.gold), Math.floor(p.stone), out, age]
   }
 }
 
 /** Skládá stav klienta ze zpráv. Entity zůstávají stejnými objekty, jen se mění. */
 export class SnapshotDecoder {
   private byId = new Map<number, Entity>()
+
+  constructor(private readonly me: number) {}
 
   apply(state: GameState, msg: SnapMsg): void {
     // napřed vytěžené dlaždice, na uvolněném místě už může stát nová budova
@@ -150,7 +168,13 @@ export class SnapshotDecoder {
     state.tick = msg.tick
     state.over = !!msg.over
     state.winner = msg.over?.winner ?? null
-    if (msg.players) state.players = msg.players.map(([wood, food, gold, stone, out], id) => ({ id, wood, food, gold, stone, out: out === 1, civ: '', age: 'dark', techs: [] }))
+    if (msg.civs) {
+      state.players = msg.civs.map((civ, id) => ({ id, wood: 0, food: 0, gold: 0, stone: 0, out: false, civ, age: 'dark', techs: [] }))
+    }
+    msg.players?.forEach(([wood, food, gold, stone, out, age], id) => {
+      Object.assign(state.players[id], { wood, food, gold, stone, out: out === 1, age: AGES[age] })
+    })
+    if (msg.techs) state.players[this.me].techs = msg.techs
 
     for (const [id, owner, kind] of msg.add ?? []) {
       const e = createEntity(id, owner, KINDS[kind], 0, 0)

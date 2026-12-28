@@ -1,4 +1,5 @@
 import { BUILDING_KINDS } from '@shared/data/buildings'
+import { TECHS, TechId } from '@shared/data/techs'
 import { UNIT_KINDS } from '@shared/data/units'
 import { EntityKind, defOf } from '@shared/sim/state'
 import { ResourceKind } from '@shared/types'
@@ -20,5 +21,8 @@ const OWN: Partial<Record<EntityKind, Text>> = {
 export const KIND_TEXT = Object.fromEntries(
   [...UNIT_KINDS, ...BUILDING_KINDS].map((k) => [k, OWN[k] ?? { name: defOf(k).name, hint: '' }]),
 ) as Record<EntityKind, Text>
+
+/** Jméno položky ve frontě budovy. */
+export const itemName = (kind: EntityKind | TechId): string => (kind in KIND_TEXT ? KIND_TEXT[kind as EntityKind] : TECHS[kind as TechId]).name
 
 export const RESOURCE_TEXT: Record<ResourceKind, string> = { wood: 'Dřevo', food: 'Jídlo', gold: 'Zlato', stone: 'Kámen' }

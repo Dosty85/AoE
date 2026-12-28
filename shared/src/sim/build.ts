@@ -1,9 +1,10 @@
 import { BUILD_RANGE, Cost, EXTRA_BUILDER, REPAIR_COST, REPAIR_SLOWDOWN } from '../constants'
 import { BUILDINGS } from '../data/buildings'
 import { ResourceKind, tileAt } from '../types'
-import { Entity, GameState, Player, buildHpRate, defOf, entityById, footprintDist, isUnit } from './state'
+import { Entity, GameState, Player, buildHpRate, entityById, footprintDist, isUnit } from './state'
 import { startGathering } from './economy'
 import { onFreeTile, spotFinder } from './spots'
+import { defFor } from './stats'
 
 const NEXT_SITE = 12 // jak daleko půjde stavitel sám na další staveniště
 const NEXT_RESOURCE = 8 // jak daleko od nového skladu hledá práci
@@ -58,7 +59,7 @@ function payPart(p: Player, cost: Cost, part: number): boolean {
 }
 
 function work(state: GameState, b: Entity, builders: number, dt: number): boolean {
-  const def = defOf(b.kind)
+  const def = defFor(state, b)
   const seconds = (1 + (builders - 1) * EXTRA_BUILDER) * dt
   if (b.buildLeft > 0) {
     b.hp += buildHpRate(b) * Math.min(seconds, b.buildLeft)

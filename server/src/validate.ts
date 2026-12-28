@@ -1,4 +1,5 @@
 import { BUILDING_KINDS } from '@shared/data/buildings'
+import { TECH_IDS } from '@shared/data/techs'
 import { UNIT_KINDS } from '@shared/data/units'
 import type { Command } from '@shared/sim/step'
 
@@ -37,6 +38,8 @@ export function parseCommand(c: unknown): Command | null {
       return isIds(c.ids) ? { type: 'stop', ids: c.ids } : null
     case 'assist':
       return isIds(c.ids) && isId(c.buildingId) ? { type: 'assist', ids: c.ids, buildingId: c.buildingId } : null
+    case 'research':
+      return isId(c.buildingId) && oneOf(TECH_IDS, c.tech) ? { type: 'research', buildingId: c.buildingId, tech: c.tech } : null
     case 'cancelTrain':
       return isId(c.buildingId) && isId(c.index) ? { type: 'cancelTrain', buildingId: c.buildingId, index: c.index } : null
     case 'rally':

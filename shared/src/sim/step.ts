@@ -1,3 +1,4 @@
+import type { TechId } from '../data/techs'
 import { BuildingKind, GameState, UnitKind, checkVictory } from './state'
 import { buildSystem } from './build'
 import { gatherSystem, trainSystem } from './economy'
@@ -16,7 +17,8 @@ export type Command =
   | { type: 'attackMove'; ids: number[]; tx: number; ty: number }
   | { type: 'stop'; ids: number[] }
   | { type: 'assist'; ids: number[]; buildingId: number } // pomoz stavět nebo oprav
-  | { type: 'cancelTrain'; buildingId: number; index: number }
+  | { type: 'research'; buildingId: number; tech: TechId } // věk, vylepšení linie nebo technologie
+  | { type: 'cancelTrain'; buildingId: number; index: number } // výcvik i výzkum
   | { type: 'rally'; buildingId: number; gx: number; gy: number }
   | { type: 'demolish'; id: number } // vlastní jednotka nebo budova
   | { type: 'resign'; player: number }
