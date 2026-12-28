@@ -4,6 +4,7 @@ import { Entity, EntityKind, BuildingKind, entityById, isUnit, popCap, popUsed }
 import { canPlace } from '@shared/sim/step'
 import { BUILDING_RADIUS } from '@shared/constants'
 import { ArtPiece, ArtSet } from '../render/art'
+import { panDirection } from '../render/camera'
 import { Scene } from '../render/scene'
 import { tileToWorld, worldToTile, depth } from '../render/iso'
 import { PickTarget, pickInRect, pickTarget } from '../input/picking'
@@ -13,6 +14,7 @@ import { SimDriver } from './driver'
 
 /** O kolik px obrazovky smí klik minout jednotku. */
 const CLICK_SLACK = 10
+const PAN_SPEED = 700 // px obrazovky za sekundu
 
 export class GameView {
   private sprites = new Map<number, Sprite>()
@@ -60,6 +62,7 @@ export class GameView {
       buildHouse: () => this.startPlacing('house'),
       buildBarracks: () => this.startPlacing('barracks'),
     })
+    scene.mapSize = this.map.size
     this.renderMap()
     this.minimap = new Minimap(this.map.size, 176, (gx, gy) => this.scene.centerOn(gx, gy))
     this.minimap.drawTerrain(this.map)
@@ -297,23 +300,10 @@ export class GameView {
   }
 
   private handleCameraPan(dt: number): void {
-    const speed = 700 * dt
-    let dx = 0
-    let dy = 0
-    if (this.keys.has('w') || this.keys.has('arrowup')) dy += speed
-    if (this.keys.has('s') || this.keys.has('arrowdown')) dy -= speed
-    if (this.keys.has('a') || this.keys.has('arrowleft')) dx += speed
-    if (this.keys.has('d') || this.keys.has('arrowright')) dx -= speed
-    const m = 24
-    const W = this.scene.app.screen.width
-    const H = this.scene.app.screen.height
-    if (this.pointer.x >= 0) {
-      if (this.pointer.x < m) dx += speed
-      else if (this.pointer.x > W - m) dx -= speed
-      if (this.pointer.y < m) dy += speed
-      else if (this.pointer.y > H - m) dy -= speed
-    }
-    if (dx || dy) this.scene.moveCamera(dx, dy)
+    const { width, height } = this.scene.app.screen
+    const inWindow = this.pointer.x >= 0 ? this.pointer : null
+    const dir = panDirection(this.keys, inWindow, width, height)
+    if (dir.x || dir.y) this.scene.moveCamera(-dir.x * PAN_SPEED * dt, -dir.y * PAN_SPEED * dt)
   }
 
   private drawSelectionMarkers(): void {
@@ -429,16 +419,23 @@ export class GameView {
   private setupInput(): void {
     const canvas = this.scene.app.canvas
     window.addEventListener('keydown', (e) => {
-      this.keys.add(e.key.toLowerCase())
+      // se Ctrl/Cmd jde o zkratku prohlížeče; macOS navíc při drženém Cmd nepošle keyup
+      if (!e.ctrlKey && !e.metaKey) this.keys.add(e.key.toLowerCase())
       if (e.key === 'Escape') this.cancelPlacing()
     })
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()))
+    // po přepnutí okna už keyup ani pohyb myši nepřijde
+    window.addEventListener('blur', () => {
+      this.keys.clear()
+      this.pointer = { x: -1, y: -1 }
+    })
 
-    canvas.addEventListener('pointermove', (e) => {
+    // na okně, ne na canvasu: okraj obrazovky musí fungovat i přes HUD
+    window.addEventListener('pointermove', (e) => {
       this.pointer = this.canvasPos(e.clientX, e.clientY)
       if (this.boxStart) this.drawBox()
     })
-    canvas.addEventListener('pointerleave', () => {
+    document.documentElement.addEventListener('pointerleave', () => {
       this.pointer = { x: -1, y: -1 }
     })
 

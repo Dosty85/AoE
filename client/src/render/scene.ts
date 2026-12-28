@@ -1,6 +1,7 @@
 import { Application, Container, Sprite } from 'pixi.js'
 import { GameMap } from '@shared/types'
 import { ArtPiece, ArtSet } from './art'
+import { clampToMap } from './camera'
 import { tileToWorld, depth } from './iso'
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -15,6 +16,9 @@ export class Scene {
   readonly objects: Container // dekorace, budovy, jednotky (řazené dle hloubky)
   readonly overlay: Container // nad objekty, world-space (health bary)
   readonly ui: Container // screen-space overlay (výběrový box, HUD)
+
+  /** Velikost mapy v dlaždicích, střed obrazu z ní nesmí vyjet. */
+  mapSize = Infinity
 
   private dragging = false
   private lastX = 0
@@ -50,6 +54,17 @@ export class Scene {
   moveCamera(dx: number, dy: number): void {
     this.world.x += dx
     this.world.y += dy
+    this.keepOnMap()
+  }
+
+  private keepOnMap(): void {
+    const { width, height } = this.app.screen
+    const { world } = this
+    const cx = (width / 2 - world.x) / world.scale.x
+    const cy = (height / 2 - world.y) / world.scale.y
+    const c = clampToMap(cx, cy, this.mapSize)
+    world.x += (cx - c.x) * world.scale.x
+    world.y += (cy - c.y) * world.scale.y
   }
 
   static async create(mount: HTMLElement): Promise<Scene> {
@@ -123,10 +138,10 @@ export class Scene {
     window.addEventListener('pointerup', (e) => {
       if (e.button === 1) this.dragging = false
     })
+    window.addEventListener('blur', () => (this.dragging = false))
     window.addEventListener('pointermove', (e) => {
       if (!this.dragging) return
-      this.world.x += e.clientX - this.lastX
-      this.world.y += e.clientY - this.lastY
+      this.moveCamera(e.clientX - this.lastX, e.clientY - this.lastY)
       this.lastX = e.clientX
       this.lastY = e.clientY
     })
@@ -146,6 +161,7 @@ export class Scene {
         this.world.scale.set(next)
         this.world.x = mx - wx * next
         this.world.y = my - wy * next
+        this.keepOnMap()
       },
       { passive: false },
     )
