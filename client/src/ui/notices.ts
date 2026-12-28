@@ -1,4 +1,4 @@
-import { button, h } from './dom'
+import { button, h } from './elements'
 
 interface Action {
   label: string

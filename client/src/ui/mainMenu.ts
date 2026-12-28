@@ -1,6 +1,6 @@
 import { MAPS, MAX_NAME } from '@shared/match'
 import { RoomInfo } from '@shared/protocol'
-import { button, h, setText } from './dom'
+import { button, h, setText } from './elements'
 
 export interface MenuActions {
   name(name: string): void

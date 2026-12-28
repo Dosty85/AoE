@@ -105,7 +105,7 @@ client/
   src/render/{iso,sprites,ground,groundMap,scatter,motion,scene,camera,orderMarks}.ts
   src/input/{picking,orders,placement}.ts   # rozhodování o vstupu, bez PixiJS a testované
   src/game/{view,driver,session}.ts
-  src/ui/{hud,minimap,cursor,blockText,menu,lobby,mapPreview,chat,notices,dom}.ts, style.css
+  src/ui/{hud,minimap,cursor,blockText,mainMenu,lobby,mapPreview,chat,notices,elements}.ts, style.css
   public/sprites/             # 3D-renderované PNG + manifest.json (commitnuté)
 server/src/{index,gateway,room,match,messages,validate,authorize,limit,static}.ts
 tools/art/   # vlastní 3D modely → sprity (npm run art)

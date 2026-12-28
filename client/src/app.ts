@@ -5,9 +5,9 @@ import { GameSession, loadSprites } from './game/session'
 import { Connection, Status } from './net/connection'
 import { loadProfile, loadTicket, saveProfile, saveTicket } from './player'
 import { GameChat } from './ui/chat'
-import { h } from './ui/dom'
+import { h } from './ui/elements'
 import { LobbyScreen } from './ui/lobby'
-import { Menu } from './ui/menu'
+import { Menu } from './ui/mainMenu'
 import { Banner, dialog, Toast } from './ui/notices'
 
 const POLL_MS = 3000 // jak často se v menu obnovuje seznam místností

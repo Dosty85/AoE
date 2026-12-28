@@ -1,7 +1,7 @@
 import { Biome, MatchSettings } from '@shared/match'
 import { createMatch } from '@shared/sim/setup'
 import { MapTile } from '@shared/types'
-import { cssColor } from './dom'
+import { cssColor } from './elements'
 
 const GRASS: Record<Biome, [string, string]> = {
   temperate: ['#6f9c48', '#628d3f'],

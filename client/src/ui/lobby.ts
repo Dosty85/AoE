@@ -2,7 +2,7 @@ import { CIVS } from '@shared/civs'
 import { LobbyAction, LobbyState, matchSettings, nextColor, randomSeed, Slot, startBlock } from '@shared/lobby'
 import { Difficulty, MAP_SIZES, MapSize, MAPS, MapType, MAX_NAME } from '@shared/match'
 import { Chat } from './chat'
-import { button, COLOR_NAMES, cssColor, h, options, setText } from './dom'
+import { button, COLOR_NAMES, cssColor, h, options, setText } from './elements'
 import { drawMapPreview } from './mapPreview'
 
 export interface LobbyActions {

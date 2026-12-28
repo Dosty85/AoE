@@ -1,6 +1,6 @@
 import { MAX_CHAT } from '@shared/lobby'
 import { ChatLine } from '@shared/protocol'
-import { cssColor, h } from './dom'
+import { cssColor, h } from './elements'
 
 const MAX_LINES = 100
 
