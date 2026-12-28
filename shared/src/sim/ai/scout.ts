@@ -12,6 +12,7 @@ import { View, dist, isFoe, isFree, once, seconds } from './view'
 const AGAIN = 30 * SIM_HZ // kroků, než pošle dalšího, když se zvěd nevrátí
 const LONG = 120 * SIM_HZ // déle na jedno místo nejde
 const SETTLE = SIM_HZ // kroků, než se pozná, že se zastavil
+const HOME = 12 // tak blízko domova už zase patří k ostatním
 const APART = 6 // co je blíž místu, kam se dojít nedalo, to se nezkouší
 const LOOK = 300 // z kolika nejbližších neznámých dlaždic vybírá
 
@@ -75,11 +76,16 @@ export function scout(v: View): void {
     man = entityById(state, trip.id)
     const { goal } = trip
     const stopped = !!man && isFree(man) && state.tick - trip.since > SETTLE
-    const known = visited(v, goal)
+    const known = trip.back || visited(v, goal)
     if (!man || man.owner !== v.me || man.hp <= 0) {
       if (!known) mem.tried.push(goal)
       mem.scout = null
       mem.scoutAt = state.tick + AGAIN
+      return
+    }
+    if (trip.back && !stopped && dist(man, v.home) > HOME && state.tick - trip.since < LONG) return
+    if (trip.back) {
+      mem.scout = null
       return
     }
     if (!known && !stopped && state.tick - trip.since < LONG) return
@@ -87,8 +93,13 @@ export function scout(v: View): void {
   } else if (seconds(state) < v.profile.scoutAt || state.tick < mem.scoutAt) return
   const goal = target(v, man ?? v.home)
   if (goal) man ??= pickScout(v)
-  if (!goal || !man) {
-    mem.scout = null
+  if (!man) return
+  if (!goal) {
+    // vesničan puštěný u cizí základny by tam vytáhl celé vojsko na pomoc
+    if (trip) {
+      mem.scout = { id: man.id, goal: v.home, since: state.tick, back: true }
+      v.send({ type: 'move', ids: [man.id], tx: v.home.x, ty: v.home.y })
+    }
     return
   }
   mem.scout = { id: man.id, goal: { x: goal.x, y: goal.y }, since: state.tick }

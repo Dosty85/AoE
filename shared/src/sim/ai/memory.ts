@@ -44,7 +44,7 @@ export interface BotMemory {
   dry: number | null // tick, od kdy už nejde nikoho vycvičit
   choice: Choice | null
   met: Map<number, { unit: Entity; at: number }> // cizí jednotky, jak je naposledy viděl
-  scout: { id: number; goal: Vec; since: number } | null
+  scout: { id: number; goal: Vec; since: number; back?: boolean } | null // back = už se vrací
   scoutAt: number // tick, dřív dalšího zvěda nepošle
   tried: Vec[] // kam se zvěd ani vlna nedostali
   shiftAt: number // tick, od kdy smí zase přesouvat vesničany mezi surovinami

@@ -83,6 +83,20 @@ describe('počítač v mlze', () => {
     expect(look(s, 0, bot, () => {}).foes.some((f) => f.owner === 1 && !isUnit(f.kind))).toBe(true)
   })
 
+  it('návrat zvěda nevytáhne vojsko do útoku dřív, než je čas', () => {
+    const settings = setup('hidden', 'coast', 1000 + 4 * 7919)
+    settings.size = 48
+    settings.players = settings.players.map((p, i) => ({ ...p, civ: i ? 'bohemians' : 'saracens', bot: i ? null : 'easy' }))
+    const s = createMatch(settings)
+    const far = s.map.starts[1]
+    while (s.tick < 7.5 * 60 * SIM_HZ) {
+      runBots(s, settings)
+      step(s, SIM_DT)
+      const near = s.entities.filter((e) => e.owner === 0 && isUnit(e.kind) && e.kind !== 'villager' && Math.hypot(e.x - far.x, e.y - far.y) < 12)
+      if (near.length > 1) expect.fail(`${near.length} vojáků u soupeře v ${s.tick / SIM_HZ} s`)
+    }
+  })
+
   it('jednotku, která zmizela z očí, si chvíli pamatuje', () => {
     const s = emptyGame(40)
     spawn(s, 0, 'townCenter', 5, 5)
