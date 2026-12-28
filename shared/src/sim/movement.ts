@@ -152,7 +152,7 @@ function marchTogether(state: GameState, units: Entity[], tx: number, ty: number
     const free: number[] = [] // dlaždice kolem cíle od nejbližší
     const field = explore(map, goal.x, goal.y, (gx, gy) => {
       const i = gy * map.size + gx
-      free.push(i)
+      if (!map.water || (gx + gy + goal!.x + goal!.y) % 2 === 0) free.push(i) // lodě ob dlaždici, jsou dlouhé
       waiting.delete(i)
       return !waiting.size && free.length >= rest.length
     })

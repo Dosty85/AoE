@@ -60,7 +60,7 @@ describe('pohyb po vodě', () => {
     const ships = Array.from({ length: 12 }, (_, i) => spawn(s, 0, 'galley', 10, 10 + (i % 3)))
     run(s, 10)
     allAtHome(s)
-    for (const a of ships) for (const b of ships) if (a.id < b.id) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(0.7)
+    for (const a of ships) for (const b of ships) if (a.id < b.id) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1.1)
   })
 })
 

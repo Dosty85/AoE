@@ -169,7 +169,7 @@ function attackOf(r: Row): Attack | null {
 }
 
 function bodyOf(classes: readonly ClassTag[]): number {
-  if (classes.includes('ship')) return 0.5
+  if (classes.includes('ship')) return 0.7
   if (classes.includes('siege')) return 0.38
   return classes.includes('cavalry') || classes.includes('camel') ? 0.3 : 0.22
 }

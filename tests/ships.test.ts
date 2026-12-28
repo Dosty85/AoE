@@ -141,6 +141,7 @@ describe('válečné lodě', () => {
     const raft = put(s, 0, 'demolitionRaft', 14, 15)
     const own = put(s, 0, 'fishingShip', 17, 16)
     const foes = [put(s, 1, 'fishingShip', 17, 15), put(s, 1, 'fishingShip', 17, 14)]
+    for (const e of [own, ...foes]) e.hp = 30
     applyCommand(s, { type: 'attack', ids: [raft.id], targetId: foes[0].id })
     run(s, 4)
     for (const e of [raft, own, ...foes]) expect(s.entities, `${e.id}`).not.toContain(e)

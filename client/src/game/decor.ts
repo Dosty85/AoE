@@ -6,6 +6,8 @@ import { FISH, resourceSprite, variant } from '../render/scatter'
 import { Sprites } from '../render/sprites'
 import { makeSprite, showSprite } from './spriteKit'
 
+const SHOAL = 1.3 // zvětšení, ať je hejno vidět i z dálky
+
 /** Stromy, keře a ložiska na mapě. */
 export class DecorLayer {
   /** index dlaždice -> nakreslený zdroj */
@@ -40,6 +42,7 @@ export class DecorLayer {
       if (!r.fish) continue
       r.name = unitFrame('fish', -1, 'idle', idx % 8, frameAt(t + (idx % 7) * 0.4, anim.frames, anim.time, false))
       showSprite(this.art, r.sprite, r.name)
+      r.sprite.scale.set(this.art.get(r.name).scale * SHOAL)
     }
   }
 
