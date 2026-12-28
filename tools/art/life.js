@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Kit } from './kit.js'
+import { rng } from './studio.js'
 
 // Drobný život kolem: bez stínu na zemi, ten si hra kreslí sama. Světlé kusy hra obarvuje podle krajiny.
 
@@ -98,6 +99,59 @@ function flake() {
   const k = new Kit(1)
   k.add('ball', 0, 0, 0, 0.045, 0.045, 0.045, 0xffffff, { vary: 0, hue: 0 })
   return k.build()
+}
+
+export const FLAMES = 8
+
+/** Jazyk ohně: kapka se špičkou nahoře, vítr ji ohýbá o `lean`. */
+function tongue(ctx, x, base, w, h, lean) {
+  ctx.beginPath()
+  ctx.moveTo(x + lean, base - h)
+  ctx.bezierCurveTo(x + lean * 0.3 + w * 0.35, base - h * 0.62, x + w, base - h * 0.42, x + w * 0.72, base - h * 0.1)
+  ctx.quadraticCurveTo(x, base + h * 0.1, x - w * 0.72, base - h * 0.1)
+  ctx.bezierCurveTo(x - w, base - h * 0.42, x + lean * 0.3 - w * 0.35, base - h * 0.62, x + lean, base - h)
+  ctx.fill()
+}
+
+/** Plamen na hořící budově, `i`-tý snímek smyčky. Kreslí se jako kouř, z modelu vypadal jako hromádka kuželů. */
+export function flame(i) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 96
+  canvas.height = 112
+  const ctx = canvas.getContext('2d')
+  const t = (i / FLAMES) * Math.PI * 2
+  const glow = ctx.createRadialGradient(48, 76, 0, 48, 76, 46)
+  glow.addColorStop(0, 'rgba(255,150,40,0.4)')
+  glow.addColorStop(1, 'rgba(255,110,20,0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, 96, 112)
+  // [barva, velikost, rozmazání]: od červeného okraje k žlutému jádru
+  for (const [color, size, blur] of [['rgba(214,58,12,0.85)', 1, 2.5], ['rgba(250,128,22,0.95)', 0.74, 2], ['rgba(255,205,70,0.95)', 0.48, 1.8], ['rgba(255,246,190,0.95)', 0.24, 1.8]]) {
+    ctx.filter = `blur(${blur}px)`
+    ctx.fillStyle = color
+    for (const [x, w, h, phase] of [[31, 13, 48, 0], [64, 13, 54, 2.1], [48, 18, 84, 4.2]])
+      tongue(ctx, 48 + (x - 48) * (0.6 + size * 0.4), 100, w * size, h * size * (1 + Math.sin(t + phase) * 0.16), Math.sin(t * 2 + phase) * 7 * size)
+  }
+  return { canvas, anchorX: 48, anchorY: 98 }
+}
+
+/** Obláček kouře. Kreslí se, z kuliček by měl ostrý okraj. Bílý, odstín mu dá hra. */
+export function puff(i) {
+  const r = rng(40 + i)
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 96
+  const ctx = canvas.getContext('2d')
+  for (let j = 0; j < 16; j++) {
+    const [a, q] = [r(6.28), r(20)]
+    const [x, y, s] = [48 + Math.cos(a) * q, 48 + Math.sin(a) * q, r(12, 24)]
+    const light = Math.round(205 + (48 - y) * 1.6 + r.around(14)) // shora světlejší
+    const g = ctx.createRadialGradient(x, y, 0, x, y, s)
+    g.addColorStop(0, `rgba(${light},${light},${light},0.42)`)
+    g.addColorStop(1, `rgba(${light},${light},${light},0)`)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 96, 96)
+  }
+  return { canvas, anchorX: 48, anchorY: 48 }
 }
 
 /** Všechny snímky života: [jméno, model]. */

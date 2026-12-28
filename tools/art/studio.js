@@ -70,14 +70,16 @@ function init() {
 /**
  * Vyfotí model. Snímek je průměr mnoha průchodů, každý s jedním směrem světla (slunce nebo kus oblohy),
  * z toho jsou měkké stíny i zastínění spár. Vrací canvas s průhledností a stínem na zemi.
+ * `only: 'shadow'` = jen stín na zemi, bez modelu.
  * `box` = výřez v px při zoomu 1 vůči kotvě (počátek modelu na zemi).
  */
-export function shoot(model, box, { passes = 64, shadow = 0.62, reach = 3, ground = true, res = RES } = {}) {
+export function shoot(model, box, { passes = 64, shadow = 0.62, reach = 3, ground = true, only = '', res = RES } = {}) {
   if (!renderer) init()
   const w = Math.round((box.x1 - box.x0) * res)
   const h = Math.round((box.y1 - box.y0) * res)
   const scene = new THREE.Scene()
   scene.add(model)
+  if (only === 'shadow') model.traverse((o) => o.material && Object.assign(o.material, { colorWrite: false, depthWrite: false }))
 
   const cam = new THREE.OrthographicCamera(box.x0 / PX, box.x1 / PX, -box.y0 / PX, -box.y1 / PX, 0.1, 200)
   cam.position.copy(VIEW).multiplyScalar(60)
@@ -197,9 +199,11 @@ export function pack(frames, width) {
     out[n] = [x, y, canvas.width, canvas.height, Math.round(anchorX * 10) / 10, Math.round(anchorY * 10) / 10]
     x += canvas.width + PAD
     row = Math.max(row, canvas.height)
-    sheets.at(-1).height = y + row
+    const sheet = sheets.at(-1)
+    sheet.height = y + row
+    sheet.width = Math.max(sheet.width ?? 0, x - PAD)
   }
-  return sheets.map(({ frames: out, height }) => {
+  return sheets.map(({ frames: out, height, width }) => {
     const atlas = document.createElement('canvas')
     atlas.width = width
     atlas.height = height

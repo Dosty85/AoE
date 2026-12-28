@@ -1,22 +1,8 @@
-import { Biome, PLAYER_COLORS } from '@shared/match'
+import { PLAYER_COLORS } from '@shared/match'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
 import { SimDriver } from './driver'
 import { GameView } from './view'
-
-let loaded: { biome: Biome; art: Promise<Sprites> } | null = null
-
-/** Obrázky pro krajinu. Stahují se jednou, klidně už v místnosti. Po chybě se to příště zkusí znovu. */
-export function loadSprites(biome: Biome): Promise<Sprites> {
-  if (loaded?.biome === biome) return loaded.art
-  loaded?.art.then((old) => old.destroy(), () => {})
-  const art = Sprites.load(biome).catch((err) => {
-    if (loaded?.art === art) loaded = null
-    throw err
-  })
-  loaded = { biome, art }
-  return art
-}
 
 export interface SessionEvents {
   over(): void
@@ -26,6 +12,7 @@ export interface SessionEvents {
 
 /** Jedna odehraná hra na obrazovce, od načtení po úklid. */
 export class GameSession {
+  private art: Sprites | null = null
   private scene: Scene | null = null
   private view: GameView | null = null
   private ended = false
@@ -38,10 +25,12 @@ export class GameSession {
 
   async start(): Promise<void> {
     const { state, settings, me } = this.driver
-    const art = await loadSprites(state.map.biome)
+    const { players } = settings
+    const art = await Sprites.load({ biome: state.map.biome, civs: players.map((p) => p.civ) }, players.map((p) => PLAYER_COLORS[p.color]))
+    if (this.ended) return art.close()
+    this.art = art
     const scene = await Scene.create(this.mount)
     if (this.ended) return scene.dispose()
-    art.paint(settings.players.map((p) => PLAYER_COLORS[p.color]))
     this.scene = scene
     this.view = new GameView(scene, art, this.driver, () => this.on.leave())
     const { ticker } = scene.app
@@ -62,5 +51,6 @@ export class GameSession {
     this.ended = true
     this.view?.dispose()
     this.scene?.dispose()
+    this.art?.close()
   }
 }

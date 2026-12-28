@@ -109,7 +109,7 @@ client/
   index.html
   src/{main,app,player}.ts    # start, střídání obrazovek, zapamatované jméno a klíč
   src/net/connection.ts       # WebSocket s automatickým návratem
-  src/render/{iso,sprites,ground,groundMap,scatter,motion,scene,camera,orderMarks}.ts
+  src/render/{iso,sprites,sheets,looks,smoke,ground,groundMap,scatter,motion,scene,camera,orderMarks}.ts
   src/settings.ts             # nastavení hráče v localStorage, subscribe pro změny
   src/input/{picking,orders,placement,selection,groups,hotkeys,commandCard}.ts   # rozhodování o vstupu, bez PixiJS a testované
   src/game/{view,driver,session}.ts   # view jen skládá vrstvy a řídí smyčku
