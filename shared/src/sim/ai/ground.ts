@@ -1,0 +1,107 @@
+import { BUILDINGS, BuildingKind } from '../../data/buildings'
+import { GameMap, tileAt } from '../../types'
+import { canPlace, siteFree } from '../commands'
+import { walkable } from '../pathfinding'
+import { Entity, Vec, defOf, footprintDist, isUnit } from '../state'
+import { View } from './view'
+
+export const FAR = 0xffff
+
+/** Vzdálenost každé dlaždice pochodem od nejbližší z budov, zhruba v dlaždicích. */
+export function walkField(map: GameMap, from: readonly { x: number; y: number; radius: number }[]): Uint16Array {
+  const { size, tiles } = map
+  const field = new Uint16Array(size * size).fill(FAR)
+  const queue: number[] = []
+  for (const b of from) {
+    const r = b.radius + 1
+    const [cx, cy] = [Math.round(b.x), Math.round(b.y)]
+    for (let y = cy - r; y <= cy + r; y++) {
+      for (let x = cx - r; x <= cx + r; x++) {
+        const i = y * size + x
+        if (!walkable(map, x, y) || field[i] === 0) continue
+        field[i] = 0
+        queue.push(i)
+      }
+    }
+  }
+  const free = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < size && y < size && !tiles[y * size + x].blocked
+  for (let k = 0; k < queue.length; k++) {
+    const i = queue[k]
+    const x = i % size
+    const y = (i - x) / size
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const n = i + dy * size + dx
+        if (!free(x + dx, y + dy) || field[n] !== FAR) continue
+        if (dx && dy && (!free(x + dx, y) || !free(x, y + dy))) continue
+        field[n] = field[i] + 1
+        queue.push(n)
+      }
+    }
+  }
+  return field
+}
+
+/** Dlaždice těsně kolem půdorysu, popořadě dokola. */
+function ring(cx: number, cy: number, radius: number): [number, number][] {
+  const r = radius + 1
+  const out: [number, number][] = []
+  for (let i = -r; i < r; i++) out.push([cx + i, cy - r])
+  for (let i = -r; i < r; i++) out.push([cx + r, cy + i])
+  for (let i = r; i > -r; i--) out.push([cx + i, cy + r])
+  for (let i = r; i > -r; i--) out.push([cx - r, cy + i])
+  return out
+}
+
+/** Zůstane po stavbě okolí průchozí? Volné dlaždice kolem musí tvořit jeden souvislý oblouk. */
+export function keepsWay(map: GameMap, cx: number, cy: number, radius: number): boolean {
+  const free = ring(cx, cy, radius).map(([x, y]) => walkable(map, x, y))
+  const edges = free.filter((f, i) => f !== free[(i + 1) % free.length]).length
+  return edges === 2 || (edges === 0 && free[0])
+}
+
+/** Místo, kde by na vesničany mohl někdo útočit. */
+export function unsafe(v: View, at: Vec): boolean {
+  if (v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81)) return true
+  return v.foes.some((f) => {
+    if (isUnit(f.kind)) return false
+    const range = defOf(f.kind).attack?.range
+    return range !== undefined && footprintDist(f, at.x, at.y) < range + 3
+  })
+}
+
+const dist2 = (a: Vec, b: Vec): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
+
+/** Najde místo pro budovu co nejblíž bodu. `reach` je nejdál, kam smí. */
+export function findSite(v: View, kind: BuildingKind, near: Vec, reach: number, byResource = false): Vec | null {
+  const { map } = v.state
+  const { radius } = BUILDINGS[kind]
+  const field = walkField(map, [{ ...v.home, radius: 1 }])
+  const [nx, ny] = [Math.round(near.x), Math.round(near.y)]
+  const found: { x: number; y: number; score: number }[] = []
+  for (let y = ny - reach; y <= ny + reach; y++) {
+    for (let x = nx - reach; x <= nx + reach; x++) {
+      if (!canPlace(map, x, y, radius)) continue
+      let score = Math.sqrt((x - nx) ** 2 + (y - ny) ** 2)
+      if (score > reach) continue
+      const around = ring(x, y, radius)
+      if (!around.some(([a, b]) => walkable(map, a, b) && field[b * map.size + a] !== FAR)) continue
+      // dvůr kolem skladů a okolí surovin zůstává volné pro nosiče
+      if (!byResource) {
+        if (v.built.some((b) => crowds(b, x, y, radius))) continue
+        score += 3 * around.filter(([a, b]) => tileAt(map, a, b)?.resource).length
+        score += around.filter(([a, b]) => !walkable(map, a, b)).length * 0.3
+      }
+      found.push({ x, y, score })
+    }
+  }
+  found.sort((a, b) => a.score - b.score)
+  return found.find((s) => keepsWay(map, s.x, s.y, radius) && siteFree(v.state, v.me, kind, s.x, s.y) && !unsafe(v, s)) ?? null
+}
+
+/** Stála by budova moc blízko skladu nebo budovy, ze které vycházejí jednotky? */
+function crowds(b: Entity, x: number, y: number, radius: number): boolean {
+  if (isUnit(b.kind)) return false
+  const yard = BUILDINGS[b.kind].drops.length ? 2 : b.radius > 0 ? 1 : 0
+  return Math.max(Math.abs(x - b.x), Math.abs(y - b.y)) <= b.radius + radius + yard
+}

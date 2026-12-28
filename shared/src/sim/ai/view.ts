@@ -1,0 +1,72 @@
+import { SIM_HZ } from '../../constants'
+import { UNITS } from '../../data/units'
+import { Difficulty } from '../../match'
+import { Entity, GameState, Player, UnitKind, Vec, isUnit, isWorker } from '../state'
+import type { Command } from '../step'
+import { BotMemory, memoryOf } from './memory'
+import { PROFILES, Profile } from './profile'
+import { isCenter, isFighter } from './roles'
+
+/** Co má počítač při jednom rozhodnutí před sebou. */
+export interface View {
+  state: GameState
+  me: number
+  player: Player
+  profile: Profile
+  mem: BotMemory
+  send: (cmd: Command) => void
+  workers: Entity[]
+  army: Entity[]
+  built: Entity[]
+  sites: Entity[]
+  centers: Entity[] // hotové
+  home: Vec
+  foes: Entity[]
+}
+
+export const dist = (a: Vec, b: Vec): number => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2)
+
+export const seconds = (state: GameState): number => state.tick / SIM_HZ
+
+/**
+ * Všechno, co počítač ví o nepřátelích. Zatím vidí celou mapu. Až přijde mlha války,
+ * stačí tady vracet jen to, co vidí nebo si pamatuje.
+ */
+export function knownFoes(state: GameState, me: number): Entity[] {
+  return state.entities.filter((e) => e.owner >= 0 && e.owner !== me && e.hp > 0 && !state.players[e.owner].out)
+}
+
+export function look(state: GameState, me: number, level: Difficulty, send: (cmd: Command) => void): View {
+  const mine = state.entities.filter((e) => e.owner === me && e.hp > 0)
+  const built = mine.filter((e) => !isUnit(e.kind) && e.buildLeft <= 0)
+  const centers = built.filter((e) => isCenter(e.kind))
+  const { x, y } = centers[0] ?? built[0] ?? mine[0] ?? state.map.starts[me]
+  return {
+    state,
+    me,
+    player: state.players[me],
+    profile: PROFILES[level],
+    mem: memoryOf(state, me),
+    send,
+    workers: mine.filter(isWorker),
+    army: mine.filter((e) => isFighter(e.kind)),
+    built,
+    sites: mine.filter((e) => !isUnit(e.kind) && e.buildLeft > 0),
+    centers,
+    home: { x, y },
+    foes: knownFoes(state, me),
+  }
+}
+
+export const isFree = (e: Entity): boolean => e.task === 'idle' && e.target === null && !e.path.length
+
+/** Kolik jednotek splňujících podmínku se právě cvičí. */
+export const queued = (v: View, test: (k: UnitKind) => boolean): number =>
+  v.built.reduce((n, b) => n + b.queue.filter((q) => test(q.kind)).length, 0)
+
+export const workerCount = (v: View): number => v.workers.length + queued(v, (k) => UNITS[k].worker)
+
+export const middle = (es: readonly Vec[]): Vec => ({
+  x: es.reduce((n, e) => n + e.x, 0) / es.length,
+  y: es.reduce((n, e) => n + e.y, 0) / es.length,
+})

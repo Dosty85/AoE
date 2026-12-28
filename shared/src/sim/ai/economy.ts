@@ -1,0 +1,106 @@
+import { ResourceKind } from '../../types'
+import { Entity, footprintDist } from '../state'
+import { unsafe } from './ground'
+import { Source } from './memory'
+import { Wish, demand } from './plan'
+import { RESOURCES } from './roles'
+import { sources } from './sources'
+import { View, dist, isFree } from './view'
+
+const HORIZON = 60 // s, na jak dlouho dopředu se plánuje potřeba
+const CROWD = 2 // víc vesničanů na jednu dlaždici suroviny se neposílá, když je kam jinam
+const SHIFT_EVERY = 100 // kroků mezi přesuny vesničanů, kteří už pracují
+const TOO_FAR = 5 // o kolik blíž musí být jiné ložisko, aby se k němu přešlo
+
+/** Rozdělí vesničany mezi suroviny podle potřeby, součet je přesně `n`. */
+export function split(need: Record<ResourceKind, number>, n: number): Record<ResourceKind, number> {
+  const sum = RESOURCES.reduce((a, r) => a + need[r], 0)
+  const out: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 }
+  if (!sum) return out
+  const exact = RESOURCES.map((r) => ({ r, share: (need[r] / sum) * n }))
+  let left = n
+  for (const { r, share } of exact) left -= out[r] = Math.floor(share)
+  exact.sort((a, b) => (b.share % 1) - (a.share % 1))
+  for (const { r } of exact.slice(0, left)) out[r]++
+  return out
+}
+
+/** Nejlepší volná dlaždice suroviny pro vesničana. */
+export function pickSource(v: View, w: Entity, kind: ResourceKind): Source | null {
+  const load = new Map<string, number>()
+  for (const o of v.workers) if (o !== w && o.gather) load.set(`${o.gather.gx},${o.gather.gy}`, (load.get(`${o.gather.gx},${o.gather.gy}`) ?? 0) + 1)
+  let best: Source | null = null
+  let bs = Infinity
+  for (const s of sources(v, kind)) {
+    if (s.cost * 2 >= bs) break // seřazené, dál už bude jen hůř
+    const over = Math.max(0, (load.get(`${s.gx},${s.gy}`) ?? 0) - CROWD + 1)
+    const score = s.cost * 2 + dist(w, { x: s.gx, y: s.gy }) * 0.5 + over * 6
+    if (score >= bs || unsafe(v, { x: s.gx, y: s.gy })) continue
+    bs = score
+    best = s
+  }
+  return best
+}
+
+function sendTo(v: View, w: Entity, kind: ResourceKind): boolean {
+  const s = pickSource(v, w, kind)
+  if (!s) return false
+  v.send({ type: 'gather', ids: [w.id], gx: s.gx, gy: s.gy })
+  return w.task === 'gather'
+}
+
+/** Dá práci nečinným a občas přesune někoho tam, kde je víc potřeba. Vrací, kdo nemá co dělat. */
+export function assignWorkers(v: View, plan: readonly Wish[]): Entity[] {
+  const need = demand(v, plan, HORIZON)
+  // co se nedá těžit, na to se s lidmi nepočítá
+  for (const r of RESOURCES) if (!sources(v, r).length) need[r] = 0
+  const gatherers = v.workers.filter((w) => w.task === 'gather' && w.gather)
+  const idle = v.workers.filter(isFree)
+  const want = split(need, gatherers.length + idle.length)
+  const have: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 }
+  for (const w of gatherers) have[w.gather!.kind]++
+  const byNeed = (): ResourceKind[] => [...RESOURCES].sort((a, b) => want[b] - have[b] - (want[a] - have[a]))
+
+  const lost: Entity[] = []
+  for (const w of idle) {
+    const kind = byNeed().find((r) => sendTo(v, w, r))
+    if (kind) have[kind]++
+    else lost.push(w)
+  }
+  if (v.state.tick >= v.mem.shiftAt && !idle.length) {
+    v.mem.shiftAt = v.state.tick + SHIFT_EVERY
+    if (!shift(v, gatherers, want, have, byNeed())) closer(v, gatherers)
+  }
+  return lost
+}
+
+/** Přesune pár lidí z přebytku do nedostatku. Napřed ty, kdo nic nenesou. */
+function shift(
+  v: View,
+  gatherers: Entity[],
+  want: Record<ResourceKind, number>,
+  have: Record<ResourceKind, number>,
+  order: ResourceKind[],
+): boolean {
+  const short = order[0]
+  const over = order[order.length - 1]
+  const n = Math.min(want[short] - have[short], have[over] - want[over])
+  if (n < Math.max(1, gatherers.length * 0.08)) return false
+  const movers = gatherers.filter((w) => w.gather!.kind === over).sort((a, b) => a.carry - b.carry || a.id - b.id)
+  for (const w of movers.slice(0, Math.ceil(n / 2))) sendTo(v, w, short)
+  return true
+}
+
+/** Kdo nosí zbytečně daleko, přejde k bližšímu ložisku. */
+function closer(v: View, gatherers: Entity[]): void {
+  let moved = 0
+  for (const w of gatherers) {
+    const { kind, gx, gy } = w.gather!
+    if (w.carry > 3) continue
+    const best = pickSource(v, w, kind)
+    const now = v.built.reduce((d, b) => Math.min(d, footprintDist(b, gx, gy)), Infinity)
+    if (!best || now - best.cost < TOO_FAR) continue
+    v.send({ type: 'gather', ids: [w.id], gx: best.gx, gy: best.gy })
+    if (++moved >= 3) return
+  }
+}

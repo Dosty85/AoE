@@ -1,0 +1,39 @@
+import { ResourceKind } from '../../types'
+import { GameState, Vec } from '../state'
+
+export interface Wave {
+  ids: number[]
+  foe: number // hráč, na kterého jde
+  phase: 'march' | 'assault' | 'retreat'
+  stage: Vec // kde se před útokem počká na opozdilce
+  since: number // tick začátku fáze
+}
+
+/** Dlaždice se surovinou a jak daleko je od ní do skladu. */
+export interface Source {
+  gx: number
+  gy: number
+  cost: number
+}
+
+export interface BotMemory {
+  waves: Wave[]
+  sent: number // kolik vln už vyslal
+  nextWave: number // tick, dřív další vlnu nepošle
+  danger: { x: number; y: number; until: number }[] // kde na vesničany někdo útočil
+  sources: { until: number; drops: number; of: Record<ResourceKind, Source[]> } | null
+  shiftAt: number // tick, od kdy smí zase přesouvat vesničany mezi surovinami
+}
+
+const blank = (): BotMemory => ({ waves: [], sent: 0, nextWave: 0, danger: [], sources: null, shiftAt: 0 })
+
+// Paměť visí na stavu zápasu: víc místností ani odveta se nepletou a se zápasem zmizí i ona.
+const memories = new WeakMap<GameState, Map<number, BotMemory>>()
+
+export function memoryOf(state: GameState, player: number): BotMemory {
+  let all = memories.get(state)
+  if (!all) memories.set(state, (all = new Map()))
+  let m = all.get(player)
+  if (!m) all.set(player, (m = blank()))
+  return m
+}
