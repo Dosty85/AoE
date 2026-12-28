@@ -95,9 +95,11 @@ client/
   src/game/{controls,commander,picker,alerts,cleanup}.ts  # události, příkazy, upozornění, úklid
   src/ui/{hud,cardPanel,selectionPanel,menu,minimap}.ts, hud.css   # panely (DOM)
   src/ui/{names,players,selectionInfo,minimapView,cursor,blockText}.ts  # texty a výpočty bez DOM
+  src/audio/                  # zvuk: události z rozdílu stavů, rytmus práce, hlasy, krajina, hudba (API v audio.ts)
   public/sprites/             # 3D-renderované PNG + manifest.json (commitnuté)
 server/src/{index,room,static}.ts
 tools/art/   # vlastní 3D modely → sprity (npm run art)
+tools/sound/ # vlastní syntéza zvuků → jeden MP3 pás a client/src/audio/bank.ts (npm run sound)
 deploy/{aoe.service, deploy.sh}
 vite.config.ts, tsconfig.json, package.json           # v rootu
 ```

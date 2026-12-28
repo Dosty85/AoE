@@ -1,6 +1,7 @@
 import { Container } from 'pixi.js'
 import { MatchSettings } from '@shared/match'
 import { GameState, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { audio } from '../audio/audio'
 import { Hover, Order, hoverOnTile } from '../input/orders'
 import { Point } from '../input/picking'
 import { canBuildAt } from '../input/placement'
@@ -122,6 +123,8 @@ export class GameView {
     })
     this.hud.root.append(this.minimap.root)
     this.cleanup.mount(this.hud.root)
+
+    this.cleanup.add(audio.attach({ driver, scene, units: art.units, selected: this.commander.selected }))
 
     const frame = (): void => this.update(scene.app.ticker.deltaMS / 1000)
     scene.app.ticker.add(frame)
