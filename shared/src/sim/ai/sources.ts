@@ -7,7 +7,7 @@ import { FAR, covered, walkField } from './ground'
 import { WORKERS } from './roles'
 import { View, once } from './view'
 
-const KEEP = 200 // kroků, po které platí přehled ložisek
+const KEEP = 400 // kroků, po které platí přehled ložisek
 const LISTED = 60 // kolik nejbližších dlaždic od každé suroviny si pamatuje
 const SPEED = UNITS[WORKERS[0]].speed
 
