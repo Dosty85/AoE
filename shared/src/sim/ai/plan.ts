@@ -78,7 +78,7 @@ function campSite(v: View, building: BuildingKind, kind: ResourceKind, now: numb
   const { map } = v.state
   const field = homeField(v)
   const drops = v.built.filter((b) => isDropoff(b.kind, kind))
-  const rivals = v.foes.filter((f) => isCenter(f.kind))
+  const rivals = [...v.foes, ...v.friends].filter((f) => isCenter(f.kind))
   const spots: { x: number; y: number; score: number }[] = []
   for (let y = 0; y < map.size; y++) {
     for (let x = 0; x < map.size; x++) {

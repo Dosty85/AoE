@@ -1,6 +1,7 @@
 import { SIM_HZ } from '../../constants'
 import { UNITS } from '../../data/units'
 import { Difficulty } from '../../match'
+import { allied, hostile } from '../diplomacy'
 import { Entity, GameState, Player, UnitKind, Vec, isUnit, isWorker } from '../state'
 import type { Command } from '../step'
 import { BotMemory, memoryOf } from './memory'
@@ -22,6 +23,7 @@ export interface View {
   centers: Entity[] // hotové
   home: Vec
   foes: Entity[]
+  friends: Entity[] // hotové budovy spojenců
   known: Map<string, unknown> // co už se při tomhle rozhodnutí spočítalo, viz once()
 }
 
@@ -35,8 +37,8 @@ export const dist = (a: Vec, b: Vec): number => Math.sqrt((a.x - b.x) ** 2 + (a.
 
 export const seconds = (state: GameState): number => state.tick / SIM_HZ
 
-/** Je hráč `b` nepřítel hráče `a`? Jediné místo, kde se o tom rozhoduje. */
-export const isFoe = (state: GameState, a: number, b: number): boolean => b >= 0 && a !== b && !state.players[b].out
+/** Je hráč `b` živý nepřítel hráče `a`? Jediné místo, kde se o tom soupeř rozhoduje. */
+export const isFoe = (state: GameState, a: number, b: number): boolean => b >= 0 && !state.players[b].out && hostile(state, a, b)
 
 /**
  * Všechno, co počítač ví o nepřátelích. Zatím vidí celou mapu. Až přijde mlha války,
@@ -67,6 +69,7 @@ export function look(state: GameState, me: number, level: Difficulty, send: (cmd
     centers,
     home: { x, y },
     foes: knownFoes(state, me),
+    friends: state.entities.filter((e) => e.owner >= 0 && e.owner !== me && !isUnit(e.kind) && e.hp > 0 && e.buildLeft <= 0 && allied(state, me, e.owner)),
     known: new Map(),
   }
 }

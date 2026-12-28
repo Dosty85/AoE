@@ -6,7 +6,7 @@ import { Entity, Vec, entityById, footprintDist, isUnit, isWorker } from '../sta
 import { buildingDef, defFor, hasUnit } from '../stats'
 import { nowDef, trainable } from './choice'
 import { forecast } from './forecast'
-import { Wave } from './memory'
+import { Wave, memoryOf } from './memory'
 import { reachable } from './ground'
 import { FIGHTERS, RESOURCES, WORKERS, isCenter, isFighter, isRam, isWall } from './roles'
 import { supply } from './sources'
@@ -18,6 +18,7 @@ const CLOSE = 10 // co je takhle blízko vlny, s tím bojuje
 const PATIENCE = 20 // s, jak dlouho se čeká na opozdilce
 const LOSING = -0.35 // odhad, při kterém se opatrný soupeř stáhne
 const WINNING = 0.25 // odhad, při kterém opatrný soupeř vyrazí
+const TOGETHER = 0.4 // o kolik víc láká soupeř, na kterého jde i spojenec
 const RESERVE = 15 // na míň vojáků už suroviny nestačí: šetří se na jeden pořádný útok
 const HOPELESS = 60 // s bez jednotek a bez naděje na další, pak se vzdá
 const LAST_WAIT = 120 // s, jak dlouho se čeká na příznivější poslední útok
@@ -30,6 +31,22 @@ export function threats(v: View): Entity[] {
     if (isWorker(f) && f.act !== 'fight') return false
     return mine.some((b) => Math.abs(b.x - f.x) < GUARD + b.radius && footprintDist(b, f.x, f.y) < GUARD) || v.workers.some((w) => dist(w, f) < 5)
   })
+}
+
+/** Vojsko, které je u některé ze spojencových budov. */
+const besiegers = (v: View): Entity[] =>
+  v.foes.filter((f) => isFighter(f.kind) && v.friends.some((b) => Math.abs(b.x - f.x) < GUARD + b.radius && footprintDist(b, f.x, f.y) < GUARD))
+
+/** Když je doma klid, jde až polovina volných vojáků na pomoc spojenci. */
+export function help(v: View): void {
+  if (!v.profile.help || !v.friends.length) return
+  const foes = besiegers(v)
+  if (!foes.length) return
+  const near = foes.sort((a, b) => dist(a, v.home) - dist(b, v.home) || a.id - b.id)[0]
+  const men = guards(v).filter((e) => !isRam(e.kind))
+  const away = men.filter((e) => e.task === 'attackMove' || e.target !== null).length
+  const ready = men.filter(isFree).slice(0, Math.max(0, Math.floor(men.length / 2) - away))
+  if (ready.length && reachable(v, near)) v.send({ type: 'attackMove', ids: ids(ready), tx: Math.round(near.x), ty: Math.round(near.y) })
 }
 
 const inWave = (v: View): Set<number> => new Set(v.mem.waves.flatMap((w) => w.ids))
@@ -93,12 +110,14 @@ function canRaise(v: View, n: number): boolean {
 /** Na koho teď jít: nejslabší obrana, při podobné síle ten bližší. */
 function pickFoe(v: View, force: Entity[]): { foe: number; odds: number } | null {
   let best: { foe: number; odds: number; score: number } | null = null
+  // na koho zrovna jdou spojenci, toho je lepší dorazit společně
+  const joint = new Set([...new Set(v.friends.map((b) => b.owner))].flatMap((id) => memoryOf(v.state, id).waves.map((w) => w.foe)))
   for (const foe of new Set(v.foes.map((f) => f.owner))) {
     const theirs = v.foes.filter((f) => f.owner === foe)
     const goal = mainTarget(v, foe)
     if (!goal) continue
     const odds = forecast(v.state, force, theirs.filter((f) => isFighter(f.kind) || (!isUnit(f.kind) && defFor(v.state, f).attack && f.buildLeft <= 0)))
-    const score = odds - dist(v.home, goal) / v.state.map.size
+    const score = odds - dist(v.home, goal) / v.state.map.size + (joint.has(foe) ? TOGETHER : 0)
     if (!best || score > best.score) best = { foe, odds, score }
   }
   return best
@@ -133,8 +152,8 @@ export function launch(v: View): void {
 /** Vojsko už nejde doplnit: jdou všichni i s vesničany, jakmile to vychází, nejpozději po chvíli čekání. */
 function lastWave(v: View, since: number): void {
   const all = [...guards(v), ...v.workers]
-  // nemá nikoho a nikdo už nepřibude: vzdá se, ať zápas nestojí
-  if (!v.workers.length && !v.army.length && v.state.tick - since > HOPELESS * SIM_HZ) return v.send({ type: 'resign', player: v.me })
+  // nemá nikoho a nikdo už nepřibude: vzdá se, pokud nehraje i za spojence, ať zápas nestojí
+  if (!v.friends.length && !v.workers.length && !v.army.length && v.state.tick - since > HOPELESS * SIM_HZ) return v.send({ type: 'resign', player: v.me })
   const pick = all.length ? pickFoe(v, all) : null
   if (pick && (pick.odds > 0 || v.state.tick - since > LAST_WAIT * SIM_HZ)) sendWave(v, all, pick.foe)
 }

@@ -3,6 +3,7 @@
 //   npx tsx tools/zapasy.ts easy human 14          proti hráči, který nic nedělá
 //   npx tsx tools/zapasy.ts medium easy 100 1/2    první polovina, ať jde pustit víc procesů
 //   npx tsx tools/zapasy.ts hard,easy,medium,easy  víc hráčů v jednom zápase
+//   npx tsx tools/zapasy.ts hard+easy,medium+medium 8  dva proti dvěma
 //   npx tsx tools/zapasy.ts civs 2                 těžký proti těžkému, každý národ s každým, 2 mapy s výměnou stran
 // Národy se střídají. TRACE=1 vypisuje stav po minutách.
 import { SIM_DT, SIM_HZ } from '../shared/src/constants'
@@ -22,7 +23,7 @@ const min = (s: number): string => (s / 60).toFixed(1)
 type Who = Difficulty | 'human'
 
 export interface Outcome {
-  winner: number | null
+  winners: number[]
   seconds: number
   think: number // ms přemýšlení na krok
   worst: number // ms nejdražší krok
@@ -52,7 +53,7 @@ export function play(settings: MatchSettings, limit = LIMIT): Outcome {
     }
     if (process.env.TRACE && state.tick % (60 * SIM_HZ) === 0) trace(state)
   }
-  return { winner: state.winner, seconds: state.tick / SIM_HZ, think: think / state.tick, worst, ages }
+  return { winners: state.winners, seconds: state.tick / SIM_HZ, think: think / state.tick, worst, ages }
 }
 
 function trace(state: ReturnType<typeof createMatch>): void {
@@ -86,8 +87,8 @@ function civs(maps: number, k: number, of: number): void {
         const pair = m % 2 ? [b, a] : [a, b]
         const r = play(setup(a * 10 + b + (m >> 1) * 5, ['hard', 'hard'], pair.map((p) => NAMES[p])))
         pair.forEach((p) => games[p]++)
-        if (r.winner !== null) wins[pair[r.winner]]++
-        const who = r.winner === null ? '-' : NAMES[pair[r.winner]]
+        for (const w of r.winners) wins[pair[w]]++
+        const who = r.winners.map((w) => NAMES[pair[w]]).join('+') || '-'
         console.log(`${pair.map((p) => NAMES[p]).join(' × ')} → ${who} za ${(r.seconds / 60).toFixed(1)} min`)
       }
     }
@@ -113,7 +114,9 @@ function main(): void {
     return civs(Number(args[1] ?? 1), k, of)
   }
   const many = args[0].includes(',')
-  const who = (many ? args[0].split(',') : args.slice(0, 2)) as Who[]
+  const who = (many ? args[0].split(/[,+]/) : args.slice(0, 2)) as Who[]
+  // hard+easy,hard+easy: plus spojuje do týmu
+  const teams = args[0].includes('+') ? args[0].split(',').flatMap((t, k) => t.split('+').map(() => k + 1)) : undefined
   const [count = '20', part = '1/1'] = args.slice(many ? 1 : 2)
   const [k, of] = part.split('/').map(Number)
   const wins = who.map(() => 0)
@@ -126,13 +129,14 @@ function main(): void {
     const turn = i % who.length
     const order = who.map((_, p) => (p + turn) % who.length)
     const settings = setup(i, order.map((p) => who[p]), order.map((p) => NAMES[(i + Math.floor(i / NAMES.length) + p * 3) % NAMES.length]))
+    if (teams) settings.teams = order.map((p) => teams[p])
     const r = play(settings)
-    if (r.winner === null) stuck++
-    else wins[order[r.winner]]++
+    if (!r.winners.length) stuck++
+    for (const w of r.winners) wins[order[w]]++
     lengths.push(r.seconds)
     think += r.think
     worst = Math.max(worst, r.worst)
-    const name = r.winner === null ? 'nerozhodně' : who[order[r.winner]]
+    const name = r.winners.map((w) => who[order[w]]).join('+') || 'nerozhodně'
     console.log(`${i} ${settings.mapType} ${settings.size} strana ${turn} → ${name} za ${(r.seconds / 60).toFixed(1)} min, ${r.think.toFixed(3)} ms/krok, věky ${r.ages.map((a) => Object.entries(a).slice(1).map(([, t]) => min(t)).join(' ') || '-').join(' | ')}`)
   }
   lengths.sort((a, b) => a - b)

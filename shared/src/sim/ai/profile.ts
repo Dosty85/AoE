@@ -22,6 +22,7 @@ export interface Profile {
   castle: boolean // staví hrad
   all: boolean // do vlny jdou všichni, ne jen potřebný počet
   shelter: boolean // při velkém útoku schová vesničany do hlavní budovy
+  help: boolean // jde bránit spojence
   careful: boolean // útočí, až když mu to vychází, a prohranou vlnu stáhne
 }
 
@@ -36,7 +37,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     armyShare: 0.5,
     firstAttack: 480,
     waveGap: 120,
-    wave: { first: 6, growth: 3, max: 15 },
+    wave: { first: 6, growth: 4, max: 18 },
     army: 18,
     ages: { feudal: { workers: 12, from: 260 }, castle: { workers: 14, from: 590 } },
     kinds: 1,
@@ -46,6 +47,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     castle: false,
     all: false,
     shelter: false,
+    help: false,
     careful: false,
   },
   medium: {
@@ -68,6 +70,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     castle: false,
     all: true,
     shelter: false,
+    help: true,
     careful: false,
   },
   hard: {
@@ -90,6 +93,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     castle: true,
     all: true,
     shelter: true,
+    help: true,
     careful: true,
   },
 }
@@ -110,7 +114,7 @@ export function temperOf(seed: number, player: number, level: Difficulty): Tempe
 function shade(p: Profile, temper: Temper): Profile {
   const { wave } = p
   if (temper === 'attacker') return { ...p, workers: Math.round(p.workers * 0.85), waveGap: p.waveGap * 0.7, wave: { ...wave, first: Math.round(wave.first * 0.8) } }
-  if (temper === 'builder') return { ...p, workers: Math.round(p.workers * 1.15), firstAttack: p.firstAttack * 1.3 }
+  if (temper === 'builder') return { ...p, workers: Math.round(p.workers * 1.15), firstAttack: p.firstAttack * 1.15 }
   return p
 }
 

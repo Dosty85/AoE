@@ -12,7 +12,8 @@ import { benefit } from '@shared/sim/ai/progress'
 import { temperOf } from '@shared/sim/ai/profile'
 import { look } from '@shared/sim/ai/view'
 import { createMatch } from '@shared/sim/setup'
-import { GameState, isWorker, spawn } from '@shared/sim/state'
+import { allied, joinTeams } from '@shared/sim/diplomacy'
+import { GameState, addPlayer, entityById, isWorker, spawn } from '@shared/sim/state'
 import { Command, applyCommand, step } from '@shared/sim/step'
 import { authorize } from '../server/src/authorize'
 import { emptyGame, putResource } from './helpers'
@@ -105,7 +106,7 @@ describe('počítačový soupeř', () => {
     const settings = setup([null, bot])
     const s = createMatch(settings)
     play(s, settings, 15)
-    expect(s.winner).toBe(1)
+    expect(s.winners).toEqual([1])
   })
 
   it('střední porazí lehkého a těžký středního', () => {
@@ -113,8 +114,25 @@ describe('počítačový soupeř', () => {
       const settings = setup(bots, 8919, 'rivers')
       const s = createMatch(settings)
       play(s, settings, 25)
-      expect(s.winner).toBe(winner)
+      expect(s.winners).toEqual([winner])
     }
+  })
+
+  it('ve dvou proti dvěma na spojence nikdy neútočí', () => {
+    const settings = { ...setup(['medium', 'hard', 'medium', 'hard']), teams: [1, 1, 2, 2] }
+    const s = createMatch(settings)
+    let hits = 0
+    let betrayals = 0
+    play(s, settings, 6.5, () => {
+      for (const e of s.entities) {
+        const foe = e.target === null ? undefined : entityById(s, e.target)
+        if (!foe || foe.owner === e.owner) continue
+        hits++
+        if (allied(s, e.owner, foe.owner)) betrayals++
+      }
+    })
+    expect(hits).toBeGreaterThan(100)
+    expect(betrayals).toBe(0)
   })
 
   it('na ostrovech bez lodí jen hospodaří a nespadne', () => {
@@ -198,6 +216,26 @@ describe('rozhodnutí v konkrétní situaci', () => {
     expect(mainTarget(view(), 1)).toBe(hidden)
     hidden.hp = 0
     expect(mainTarget(view(), 1)).toBeNull()
+  })
+
+  it('napadenému spojenci pošle část vojska', () => {
+    const s = emptyGame(48)
+    addPlayer(s)
+    const teams = { ...setup(['hard', null, null]), teams: [1, 1, 2] }
+    s.teams = teams.teams
+    joinTeams(s)
+    spawn(s, 0, 'townCenter', 8, 8)
+    spawn(s, 1, 'townCenter', 40, 8)
+    spawn(s, 2, 'townCenter', 40, 42)
+    const men = Array.from({ length: 10 }, (_, i) => spawn(s, 0, 'soldier', 12 + (i % 5), 12 + (i >> 2)))
+    spawn(s, 2, 'soldier', 38, 12)
+    for (let i = 0; i < SIM_HZ; i++) {
+      runBots(s, teams)
+      step(s, SIM_DT)
+    }
+    const sent = men.filter((m) => m.dest && m.dest.x > 30)
+    expect(sent.length).toBeGreaterThan(0)
+    expect(sent.length).toBeLessThanOrEqual(5)
   })
 
   it('osamělý otrava u základny útok nezdrží', () => {
@@ -305,7 +343,7 @@ describe('výpočty', () => {
     s.players[1].food = 0
     s.tick = 9 * 60 * SIM_HZ
     play(s, settings, 2)
-    expect(s.winner).toBe(0)
+    expect(s.winners).toEqual([0])
   })
 
   it('odhad střetu', () => {
