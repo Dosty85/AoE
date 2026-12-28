@@ -97,6 +97,43 @@ describe('transportní loď', () => {
   })
 })
 
+describe('schovávání po cestě', () => {
+  it('naložená loď do přístavu nesmí, posádka by zmizela z populace', () => {
+    const s = strait()
+    spawn(s, 0, 'dock', 10, 15)
+    const ship = put(s, 0, 'transportShip', 13, 15)
+    ship.garrison = [put(s, 0, 'soldier', 5, 5), put(s, 0, 'soldier', 5, 6)]
+    s.entities = s.entities.filter((e) => !ship.garrison.includes(e))
+    const people = popUsed(s, 0)
+    const dock = s.entities.find((e) => e.kind === 'dock')!
+    applyCommand(s, { type: 'garrison', ids: [ship.id], targetId: dock.id })
+    run(s, 4)
+    expect([popUsed(s, 0), dock.garrison]).toEqual([people, []])
+  })
+
+  it('do vozu, který mezitím nabral lidi, loď nepustí ani toho, kdo už k ní jde', () => {
+    const s = strait('brnane')
+    const ship = put(s, 0, 'transportShip', 11, 15)
+    const [tram, man] = [put(s, 0, 'salina', 5, 15), put(s, 0, 'soldier', 5, 14)]
+    applyCommand(s, { type: 'garrison', ids: [tram.id], targetId: ship.id })
+    applyCommand(s, { type: 'garrison', ids: [man.id], targetId: tram.id })
+    run(s, 6)
+    expect(ship.garrison).toEqual([])
+    expect(popUsed(s, 0)).toBe(3)
+  })
+
+  it('do lodi, kterou mezitím přetáhl soupeř, nikdo nenastoupí', () => {
+    const s = strait()
+    const ship = put(s, 0, 'transportShip', 10, 15)
+    const man = put(s, 0, 'villager', 6, 15)
+    applyCommand(s, { type: 'garrison', ids: [man.id], targetId: ship.id })
+    ship.owner = 1
+    run(s, 4)
+    expect(ship.garrison).toEqual([])
+    expect(man.task).toBe('idle')
+  })
+})
+
 describe('válečné lodě', () => {
   /** Kdo z dvojice přežije. */
   const duel = (a: UnitKind, b: UnitKind, gap: number): string => {
