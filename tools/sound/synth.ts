@@ -197,7 +197,9 @@ export function loudness(w: Wave): number {
 export const peak = (w: Wave): number => w.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
 export const db = (v: number): number => 20 * Math.log10(v + 1e-9)
 
-/** Srovná hlasitost na -19 dB, špičky měkce zkrotí pod -3 dB, uklidí stejnosměrnou složku a okraje. */
+const QUIET = 0.0015 // -56 dB
+
+/** Srovná hlasitost na -19 dB, špičky měkce zkrotí pod -3 dB, uklidí stejnosměrnou složku, okraje a ticho na konci. */
 export function finish(w: Wave, loop = false): Wave {
   let out = filter(w, 'high', 35, 0.707, loop)
   const want = loop ? -25 : -19
@@ -207,6 +209,10 @@ export function finish(w: Wave, loop = false): Wave {
     out = out.map((v) => top * Math.tanh(v / top))
   }
   if (loop) return out
+  const mean = out.reduce((s, v) => s + v, 0) / out.length
+  let end = out.length
+  while (end > SR * 0.1 && Math.abs(out[end - 1]) < QUIET) end-- // tichý ocas by jen zabíral místo a hlas
+  out = out.slice(0, end).map((v) => v - mean)
   const [a, b] = [Math.round(0.001 * SR), Math.min(Math.round(0.03 * SR), out.length >> 2)]
   for (let i = 0; i < a; i++) out[i] *= i / a
   for (let i = 0; i < b; i++) out[out.length - 1 - i] *= i / b
