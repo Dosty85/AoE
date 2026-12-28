@@ -1,7 +1,7 @@
 # Architektura
 
 ## Přehled
-Webová izometrická RTS (Age of Empires II „lite") s autoritativním 1v1 multiplayerem.
+Webová izometrická RTS (Age of Empires II „lite") s autoritativním multiplayerem pro 2 až 4 hráče.
 Stack: **TypeScript** napříč, **Vite** (build/dev), **PixiJS v8** (WebGL render), **Node + `ws`** (server).
 
 Klíčová myšlenka: **herní simulace je čistá a sdílená**. Stejný kód běží na klientu (single‑player)
@@ -29,7 +29,8 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 | **Render** | `client/src/render/` | PixiJS scéna, izo projekce, grafika (art). |
 | **Hra/vstup** | `client/src/game/` | `GameView` (sprity, výběr, příkazy, kamera) + `SimDriver` (lokální/síťový). |
 | **UI** | `client/src/ui/` | HUD, minimapa (mimo Pixi, DOM/canvas). |
-| **Server** | `server/src/` | HTTP statika + WebSocket + autoritativní `Room`. |
+| **Místnost** | `shared/src/lobby.ts`, `client/src/app.ts` | Pravidla před zápasem a střídání obrazovek menu → místnost → hra. |
+| **Server** | `server/src/` | HTTP statika + WebSocket, víc místností (`Gateway`, `Room`, `Match`). |
 
 ## Sdílená simulace (`shared/src/sim`)
 - **`state.ts`** — datový model: `GameState { map, entities[], players[], over, winner, tick }`,
@@ -49,17 +50,27 @@ Pořadí v `step`: pohyb → `gatherSystem` → `trainSystem` → `constructionS
 ## Multiplayer model
 **Autoritativní server s pevným tickem** (ne deterministický lockstep — vyhýbáme se peklu determinismu floatů).
 - Klient posílá **příkazy** (`{t:'cmd', cmd}`), ne stav.
-- Server (`server/src/room.ts`) drží jediný `GameState`, tickuje na `SIM_HZ` (20 Hz), ověřuje vlastnictví
-  entit (`sanitize`) a broadcastuje **snapshot** všem.
+- Server drží pro každý zápas jeden `GameState` (`server/src/match.ts`), tickuje na `SIM_HZ` (20 Hz), ověřuje
+  vlastnictví entit (`authorize.ts`) a posílá **snapshot** všem v místnosti.
 - Klient (`NetDriver`) nahradí stav ze snapshotu a renderuje; pozice sprite **lerpuje** pro plynulost mezi snapshoty.
 
 ### Protokol (`shared/src/protocol.ts`)
-- **S→C** `ServerMsg`:
-  - `init` `{ seed, size, you, players }` — při připojení; klient si vygeneruje mapu ze `seed`.
-  - `snap` `{ tick, players[], ents[], depleted[], over, winner }` — periodický stav. `ents` jsou
-    **kompaktní** (`EntitySnap`: id, owner, kind, x, y, hp, maxHp, buildLeft, radius). `depleted` = indexy
-    vytěžených dlaždic (klient odstraní dekoraci).
-- **C→S** `ClientMsg`: `{ t:'cmd', cmd }`.
+Klient se první zprávou představí (`hello` s otiskem složky `shared` a případně tajným klíčem). Jiný otisk =
+server odpoví `version` a hráč obnoví stránku. Otisky vkládá build (`tools/build-id.mjs`), při vývoji je to `dev`.
+
+- **C→S** `ClientMsg`: `create`, `join`, `leave`, `start`, `chat`, `rooms`, změny v místnosti (`LobbyAction`:
+  `me`, `map`, `slot`) a `cmd` s příkazem do hry. Tvar každé zprávy ověřuje `server/src/messages.ts`.
+- **S→C** `ServerMsg`: `joined` (tajný klíč a dosavadní rozhovor), `room` (celý stav místnosti), `chat`, `rooms`, `error`,
+  `gone` (místnost už není), `replaced` (hráč pokračuje v jiné záložce), `init` (nastavení zápasu, z něj si klient
+  postaví stejnou mapu) a `snap` (stav hry 20× za sekundu, `depleted` jsou indexy vytěžených dlaždic).
+
+### Místnost a výpadky
+- Pravidla místnosti (kdo smí co měnit, kdy jde začít) jsou v `shared/src/lobby.ts`. Hra proti počítači je tatáž
+  místnost bez serveru.
+- Klíč k místu je v `sessionStorage`. Po výpadku se `Connection` připojuje znovu a server hráče vrátí na jeho místo.
+  Místo drží 2 minuty, místnost bez lidí minutu. Zápas mezitím běží dál, stojí jen když v něm není nikdo.
+- Po zápase se místnost hned vrátí do stavu před hrou, výsledek zůstává jen na obrazovkách hráčů.
+- Limity (spojení a místnosti na adresu, zprávy a příkazy za sekundu) jsou v `server/src/gateway.ts`.
 
 ### Driver abstrakce (`client/src/game/driver.ts`)
 `SimDriver { state, me, command(c), tick(dt) }`:
@@ -73,9 +84,11 @@ Pořadí v `step`: pohyb → `gatherSystem` → `trainSystem` → `constructionS
 Jeden Node proces:
 - **`index.ts`** — `http.createServer` se statickým handlerem (`static.ts`) **+** `WebSocketServer({ server })`
   na stejném portu. `PORT`/`STATIC_DIR` z env.
-- **`room.ts`** — autoritativní místnost: tick loop, fronta příkazů, validace vlastnictví, snapshoty,
-  detekce vytěžených dlaždic (diff vůči referenční mapě).
-- **`static.ts`** — minimální statický file server pro `dist/` (MIME + SPA fallback).
+- **`gateway.ts`** — kdo je připojený, seznam místností, limity a rozdělení zpráv.
+- **`room.ts`** — jedna místnost: hráči, rozhovor, výpadky a návraty, začátek a konec zápasu.
+- **`match.ts`** — jeden zápas: fronta příkazů, krok simulace, vytěžené dlaždice. O spojeních nic neví.
+- **`static.ts`** — soubory z `dist/`. Co má otisk v adrese (`/assets/*`, `?v=`), smí prohlížeč držet napořád, zbytek
+  ověří podle ETag. Texty posílá zabalené (br, gzip).
 
 ## Mapa souborů
 ```
@@ -83,18 +96,20 @@ shared/src/
   constants.ts        # rozměry, ceny, staty, balanc (viz docs/GAMEPLAY.md)
   types.ts            # GameMap, MapTile, ResourceKind
   protocol.ts         # síťové zprávy
+  match.ts, lobby.ts, civs.ts   # nastavení zápasu, pravidla místnosti, národy
   sim/{rng,mapgen,setup,state,availability,activity,pathfinding,economy,combat,step}.ts
 client/
   index.html
-  src/main.ts                 # menu (single/multiplayer), bootstrap
+  src/{main,app,player}.ts    # start, střídání obrazovek, zapamatované jméno a klíč
+  src/net/connection.ts       # WebSocket s automatickým návratem
   src/render/{iso,sprites,ground,groundMap,scatter,motion,scene,camera,orderMarks}.ts
   src/input/{picking,orders,placement}.ts   # rozhodování o vstupu, bez PixiJS a testované
-  src/game/{view,driver}.ts
-  src/ui/{hud,minimap,cursor,blockText}.ts
+  src/game/{view,driver,session}.ts
+  src/ui/{hud,minimap,cursor,blockText,menu,lobby,mapPreview,chat,notices,dom}.ts, style.css
   public/sprites/             # 3D-renderované PNG + manifest.json (commitnuté)
-server/src/{index,room,static}.ts
+server/src/{index,gateway,room,match,messages,validate,authorize,limit,static}.ts
 tools/art/   # vlastní 3D modely → sprity (npm run art)
-deploy/{aoe.service, deploy.sh}
+deploy/{aoe.service, deploy.sh, activate.sh, test-deploy.sh}
 vite.config.ts, tsconfig.json, package.json           # v rootu
 ```
 
