@@ -14,20 +14,13 @@ export interface Goal extends Vec {
 const spotOf = (map: GameMap, x: number, y: number): number =>
   Math.floor((y + 0.5) * 2) * map.size * 2 + Math.floor((x + 0.5) * 2)
 
-/** Kde jednotka stojí, nebo kam dojde. */
-const restOf = (e: Entity): Vec => e.path[e.path.length - 1] ?? e
-
-function takenSpots(state: GameState, me: Entity): Set<number> {
-  const out = new Set<number>()
-  for (const e of state.entities) {
-    if (!isUnit(e.kind) || e === me) continue
-    const { x, y } = restOf(e)
-    const [cx, cy] = [Math.round(x), Math.round(y)]
-    // kdo stojí uprostřed dlaždice, překáží na všech čtyřech místech
-    if (Math.abs(x - cx) < 0.15 && Math.abs(y - cy) < 0.15) for (const s of spotsIn(cx, cy)) out.add(spotOf(state.map, s.x, s.y))
-    else out.add(spotOf(state.map, x, y))
-  }
-  return out
+/** Která místa jednotka zabírá: tam, kde stojí, nebo kam dojde. */
+function spotsOf(map: GameMap, e: Entity): number[] {
+  const { x, y } = e.path[e.path.length - 1] ?? e
+  const [cx, cy] = [Math.round(x), Math.round(y)]
+  // kdo stojí uprostřed dlaždice, překáží na všech čtyřech místech
+  if (Math.abs(x - cx) < 0.15 && Math.abs(y - cy) < 0.15) return spotsIn(cx, cy).map((s) => spotOf(map, s.x, s.y))
+  return [spotOf(map, x, y)]
 }
 
 const spotsIn = (gx: number, gy: number): Vec[] => [
@@ -37,32 +30,45 @@ const spotsIn = (gx: number, gy: number): Vec[] => [
   { x: gx + 0.25, y: gy + 0.25 },
 ]
 
-const regions = new WeakMap<GameState, { tick: number; label: Uint16Array }>()
-
-/** Oblasti dosažitelnosti platí jeden krok. V kroku se cesty jen otevírají, zavírají je příkazy (viz forgetRegions). */
-function regionsOf(state: GameState): Uint16Array {
-  let r = regions.get(state)
-  if (r?.tick !== state.tick) {
-    r = { tick: state.tick, label: labelRegions(state.map) }
-    regions.set(state, r)
-  }
-  return r.label
+interface Survey {
+  tick: number
+  region: Uint16Array // oblast dosažitelnosti každé dlaždice
+  taken: Uint8Array // kolik jednotek si dělá nárok na místo
+  held: Map<number, number[]> // místa podle jednotky
 }
 
-export function forgetRegions(state: GameState): void {
-  regions.delete(state)
+const surveys = new WeakMap<GameState, Survey>()
+
+/** Přehled mapy platí jeden krok. V kroku se cesty jen otevírají, zavírají je příkazy (viz forgetSurvey). */
+function surveyOf(state: GameState): Survey {
+  let s = surveys.get(state)
+  if (s?.tick === state.tick) return s
+  s = { tick: state.tick, region: labelRegions(state.map), taken: new Uint8Array(4 * state.map.size ** 2), held: new Map() }
+  for (const e of state.entities) if (isUnit(e.kind)) hold(s, e.id, spotsOf(state.map, e))
+  surveys.set(state, s)
+  return s
+}
+
+function hold({ taken, held }: Survey, id: number, spots: number[]): void {
+  for (const i of held.get(id) ?? []) taken[i]--
+  for (const i of spots) taken[i]++
+  held.set(id, spots)
+}
+
+export function forgetSurvey(state: GameState): void {
+  surveys.delete(state)
 }
 
 /** Stojí jednotka na místě, kde se dá zůstat? Uvnitř staveniště ne. */
 export const onFreeTile = (state: GameState, e: Entity): boolean => walkable(state.map, Math.round(e.x), Math.round(e.y))
 
 /** Volné místo v dosahu cíle na jedné dlaždici, co nejblíž k cíli. */
-function freeSpot(state: GameState, taken: Set<number>, goal: Goal, range: number, gx: number, gy: number): Vec | null {
+function freeSpot(map: GameMap, free: (spot: number) => boolean, goal: Goal, range: number, gx: number, gy: number): Vec | null {
   let best: Vec | null = null
   let bd = range
   for (const s of spotsIn(gx, gy)) {
     const d = footprintDist(goal, s.x, s.y)
-    if (d > bd || (best && d === bd) || taken.has(spotOf(state.map, s.x, s.y))) continue
+    if (d > bd || (best && d === bd) || !free(spotOf(map, s.x, s.y))) continue
     bd = d
     best = s
   }
@@ -73,19 +79,21 @@ export type SpotFinder = (goal: Goal, range: number) => Vec[] | null
 
 /**
  * Hledá jednotce cestu na volné místo v dosahu cíle. Prázdná cesta = už tam stojí, null = nic volného nebo dostupného.
- * Obsazená místa zjistí jednou, takže jde zkusit víc cílů po sobě.
+ * Nalezené místo si hned zabere. Jde zkusit víc cílů po sobě.
  */
 export function spotFinder(state: GameState, e: Entity): SpotFinder {
   const { map } = state
-  const taken = takenSpots(state, e)
+  const survey = surveyOf(state)
+  const { region: label, taken } = survey
+  const mine = survey.held.get(e.id) ?? []
+  const free = (i: number): boolean => taken[i] - (mine.includes(i) ? 1 : 0) === 0
   const standing = onFreeTile(state, e)
-  const label = regionsOf(state)
   const home = standing ? { x: Math.round(e.x), y: Math.round(e.y) } : nearestWalkable(map, Math.round(e.x), Math.round(e.y))
   if (!home) return () => null
   const region = label[home.y * map.size + home.x]
 
   return (goal, range) => {
-    if (standing && footprintDist(goal, e.x, e.y) <= range && !taken.has(spotOf(map, e.x, e.y))) return []
+    if (standing && footprintDist(goal, e.x, e.y) <= range && free(spotOf(map, e.x, e.y))) return []
     // napřed levně: je v dosahu cíle vůbec nějaké volné místo ve stejné oblasti?
     const reach = goal.radius + Math.ceil(range + HALF_TILE)
     const [cx, cy] = [Math.round(goal.x), Math.round(goal.y)]
@@ -93,7 +101,7 @@ export function spotFinder(state: GameState, e: Entity): SpotFinder {
     for (let gy = Math.max(0, cy - reach); gy <= Math.min(map.size - 1, cy + reach); gy++) {
       for (let gx = Math.max(0, cx - reach); gx <= Math.min(map.size - 1, cx + reach); gx++) {
         if (label[gy * map.size + gx] !== region) continue
-        const s = freeSpot(state, taken, goal, range, gx, gy)
+        const s = freeSpot(map, free, goal, range, gx, gy)
         if (s) spots.set(gy * map.size + gx, s)
       }
     }
@@ -106,6 +114,8 @@ export function spotFinder(state: GameState, e: Entity): SpotFinder {
       (gx, gy) => Math.max(0, footprintDist(goal, gx, gy) - range - HALF_TILE),
     )
     if (r.end < 0) return null
-    return [...r.pathTo(r.end).slice(0, -1), spots.get(r.end)!]
+    const spot = spots.get(r.end)!
+    hold(survey, e.id, [spotOf(map, spot.x, spot.y)])
+    return [...r.pathTo(r.end).slice(0, -1), spot]
   }
 }

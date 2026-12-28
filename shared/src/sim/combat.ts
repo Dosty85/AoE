@@ -9,6 +9,7 @@ const SCAN_EVERY = 4 // kroků mezi rozhlédnutími nečinné jednotky
 const REACH_SLACK = 0.1 // o kolik smí soused jednotku odstrčit, než musí znovu dojít
 const WAIT_RANGE = 3 // o kolik dál čeká, kdo se k cíli nevejde
 const REPATH = 0.4 // s, nejkratší čas mezi hledáním cesty za pohyblivým cílem
+const WAIT = 1 // s, za jak dlouho zkusí volné místo znovu, kdo se nevešel
 const GIVE_UP = 2 // s, na jak dlouho nechá být cíl, který vzdal
 
 const dist = (a: Vec, b: Vec): number => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2)
@@ -25,13 +26,13 @@ export const inReach = (e: Entity, target: Entity): boolean =>
   footprintDist(target, e.x, e.y) <= (defOf(e.kind).attack?.range ?? 0) + REACH_SLACK
 
 /** Nejbližší nepřítel v dohledu. Jednotky mají přednost před budovami. */
-function enemyInSight(state: GameState, e: Entity, sight: number, onlyUnits = false): Entity | null {
+function enemyInSight(state: GameState, e: Entity, sight: number): Entity | null {
   let best: Entity | null = null
   let bd = Infinity
   for (const o of state.entities) {
-    if (o.owner === e.owner || o.owner < 0 || o.hp <= 0) continue
+    // většina je daleko, tu vyřadí jedno odečtení
+    if (Math.abs(o.x - e.x) > sight + o.radius || o.owner === e.owner || o.owner < 0 || o.hp <= 0) continue
     const unit = isUnit(o.kind)
-    if (!unit && onlyUnits) continue
     const d = footprintDist(o, e.x, e.y)
     if (d >= sight) continue
     const score = unit ? d : d + sight
@@ -125,7 +126,7 @@ function nearestAround(state: GameState, b: Entity, range: number): Entity | und
   let best: Entity | undefined
   let bd = range
   for (const o of state.entities) {
-    if (o.owner === b.owner || o.owner < 0 || o.hp <= 0 || !isUnit(o.kind)) continue
+    if (Math.abs(o.x - b.x) > range + b.radius || o.owner === b.owner || o.owner < 0 || o.hp <= 0 || !isUnit(o.kind)) continue
     const d = footprintDist(b, o.x, o.y)
     if (d <= bd) {
       bd = d
@@ -159,14 +160,15 @@ function unitFight(state: GameState, e: Entity, attack: Attack, sight: number): 
   const moved = !e.aim || dist(e.aim, foe) > 0.75
   if (e.pathCd > 0 || (e.path.length && !moved)) return
   const find = spotFinder(state, e)
-  const path = find(foe, attack.range) ?? find(foe, attack.range + WAIT_RANGE)
+  const close = find(foe, attack.range)
+  const path = close ?? find(foe, attack.range + WAIT_RANGE)
   if (!path) {
     giveUp(state, e) // cíl je odříznutý
     return
   }
   e.aim = { x: foe.x, y: foe.y }
   e.path = path
-  e.pathCd = REPATH
+  e.pathCd = close ? REPATH : WAIT
 }
 
 export function combatSystem(state: GameState, dt: number): void {

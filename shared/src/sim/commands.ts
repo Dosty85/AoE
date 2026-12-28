@@ -5,7 +5,7 @@ import { buildBlock, trainBlock } from './availability'
 import { needsWork, startBuilding } from './build'
 import { startGathering } from './economy'
 import { groupMove, halt, rerouteAround } from './movement'
-import { forgetRegions } from './spots'
+import { forgetSurvey } from './spots'
 import type { Command } from './step'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
@@ -63,7 +63,7 @@ function build(state: GameState, cmd: Extract<Command, { type: 'build' }>): void
   const crew = chosen.length ? chosen : pickBuilders(state, player, gx, gy)
   settle(p, BUILDING_COST[kind], -1)
   const site = spawn(state, player, kind, gx, gy, BUILD_TIME[kind])
-  forgetRegions(state)
+  forgetSurvey(state)
   rerouteAround(state, gx, gy, site.radius)
   for (const e of crew) {
     const { gather } = e
@@ -93,7 +93,7 @@ function rally(state: GameState, id: number, gx: number, gy: number): void {
 }
 
 export function applyCommand(state: GameState, cmd: Command): void {
-  forgetRegions(state)
+  forgetSurvey(state)
   switch (cmd.type) {
     case 'move': {
       const movers = units(state, cmd.ids)

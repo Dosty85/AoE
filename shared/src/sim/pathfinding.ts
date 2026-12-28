@@ -190,6 +190,21 @@ export function pathWithin(
   return path.length ? path : [{ x: Math.round(sx), y: Math.round(sy) }]
 }
 
+/** Přímá cesta: nejdřív šikmo, pak rovně. Null = něco stojí v cestě. */
+export function straightPath(map: GameMap, from: Vec, to: Vec): Vec[] | null {
+  const path: Vec[] = []
+  let { x, y } = from
+  while (x !== to.x || y !== to.y) {
+    const [dx, dy] = [Math.sign(to.x - x), Math.sign(to.y - y)]
+    if (!walkable(map, x + dx, y + dy)) return null
+    if (dx && dy && (!walkable(map, x + dx, y) || !walkable(map, x, y + dy))) return null
+    x += dx
+    y += dy
+    path.push({ x, y })
+  }
+  return path
+}
+
 /** Nejbližší průchodná dlaždice kolem (gx,gy), hledá se po čtvercových prstencích. */
 export function nearestWalkable(map: GameMap, gx: number, gy: number): Vec | null {
   for (let r = 0; r < map.size; r++) {

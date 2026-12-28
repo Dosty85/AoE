@@ -1,6 +1,7 @@
 import { UNITS } from '../data/units'
+import { GameMap } from '../types'
 import { Entity, GameState, UnitKind, Vec, isUnit } from './state'
-import { explore, findPath, nearestWalkable, walkable } from './pathfinding'
+import { explore, findPath, nearestWalkable, straightPath, walkable } from './pathfinding'
 import { onFreeTile } from './spots'
 
 const speedOf = (e: Entity): number => UNITS[e.kind as UnitKind].speed
@@ -135,13 +136,10 @@ export function groupMove(state: GameState, units: Entity[], tx: number, ty: num
     const near = Math.ceil(Math.sqrt(reached.length)) + 1
     reached.forEach((e, i) => {
       const spot = free[Math.min(i, free.length - 1)]
-      const [x, y] = [spot % map.size, Math.floor(spot / map.size)]
-      const shared = field.pathBack(starts.get(e)!)
-      const cut = shared.findIndex((p) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= near)
-      const close = cut < 0 || Math.max(Math.abs(e.x - x), Math.abs(e.y - y)) <= near
-      e.path = close ? findPath(map, e.x, e.y, x, y) : [...shared.slice(0, cut + 1), ...findPath(map, shared[cut].x, shared[cut].y, x, y)]
+      const from = starts.get(e)!
+      e.path = branch(map, [at(map.size, from), ...field.pathBack(from)], [at(map.size, spot), ...field.pathBack(spot)], near)
       // kdo vychází ze staveniště, projde nejdřív jeho okrajem
-      if (!close && !onFreeTile(state, e)) e.path.unshift(at(map.size, starts.get(e)!))
+      if (!onFreeTile(state, e)) e.path.unshift(at(map.size, from))
     })
     rest = rest.filter((e) => cost(e) === Infinity)
     if (rest.length) {
@@ -149,6 +147,23 @@ export function groupMove(state: GameState, units: Entity[], tx: number, ty: num
       goal = path[path.length - 1] ?? at(map.size, tileOf(state, rest[0]))
     }
   }
+}
+
+/**
+ * Z cesty jednotky k cíli odbočí na její vlastní místo: rovně, jakmile je na dohled,
+ * nejpozději tam, kde se cesta potká s cestou od toho místa. Obě cesty končí v cíli.
+ */
+function branch(map: GameMap, route: Vec[], fromSpot: Vec[], near: number): Vec[] {
+  const spot = fromSpot[0]
+  const joins = new Map(fromSpot.map((p, i) => [p.y * map.size + p.x, i]))
+  for (let i = 0; i < route.length; i++) {
+    const p = route[i]
+    const seen = Math.max(Math.abs(p.x - spot.x), Math.abs(p.y - spot.y)) <= near ? straightPath(map, p, spot) : null
+    if (seen) return [...route.slice(1, i + 1), ...seen]
+    const join = joins.get(p.y * map.size + p.x)
+    if (join !== undefined) return [...route.slice(1, i + 1), ...fromSpot.slice(0, join).reverse()]
+  }
+  return route.slice(1)
 }
 
 const at = (size: number, i: number): Vec => ({ x: i % size, y: Math.floor(i / size) })
