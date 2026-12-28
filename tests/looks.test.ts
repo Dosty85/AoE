@@ -20,7 +20,7 @@ const { map } = emptyGame(20)
 const around = (over: Partial<Around> = {}): Around => ({ map, wall: () => false, passing: () => false, ...over })
 const site = (kind: string, over: object = {}): Site & { buildLeft: number } => ({ kind: kind as Entity['kind'], x: 10, y: 10, radius: 0, owner: 0, buildLeft: 0, ...over })
 /** Existuje sprite v atlasu? */
-const known = (name: string) => cat.has(name) || cat.has(teamFrame(name)?.frame ?? '')
+const known = (name: string, c = cat) => c.has(name) || c.has(teamFrame(name)?.frame ?? '')
 
 describe('podoba budovy', () => {
   it('jméno má číslo hráče a národ majitele', () => {
@@ -34,7 +34,7 @@ describe('podoba budovy', () => {
       const { civ } = BUILDINGS[kind as BuildingKind] ?? {} // orloj má jen svůj národ
       const cat = catalog([civ ?? 'franks'])
       const own = buildingLook(cat, site(kind), around())
-      for (const p of [...own.parts, ...own.shades, own.base]) expect(known(p), p).toBe(true)
+      for (const p of [...own.parts, ...own.shades, own.base]) expect(known(p, cat), p).toBe(true)
       expect(own.parts[0]).toContain(kind === 'gate' ? 'stoneGate' : kind)
     }
     for (const kind of BUILDING_KINDS) for (const buildLeft of [100, 1, 0.01]) expect(known(lookOf(cat, site(kind, { buildLeft }), around()).base)).toBe(true)
