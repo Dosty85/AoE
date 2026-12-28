@@ -1,6 +1,7 @@
 import { AnimatedSprite, Graphics, Sprite, Texture } from 'pixi.js'
 import { tileAt } from '@shared/types'
 import { Entity, EntityKind, BuildingKind, entityById, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { buildBlock, trainBlock } from '@shared/sim/availability'
 import { ArtPiece, ArtSet } from '../render/art'
 import { panDirection } from '../render/camera'
 import { Scene } from '../render/scene'
@@ -8,6 +9,7 @@ import { tileToWorld, worldToTile, depth } from '../render/iso'
 import { PickTarget, pickInRect, pickTarget } from '../input/picking'
 import { Placement, canBuildAt } from '../input/placement'
 import { Hud, HudContext } from '../ui/hud'
+import { describeBlock } from '../ui/blockText'
 import { Minimap } from '../ui/minimap'
 import { SimDriver } from './driver'
 
@@ -276,6 +278,12 @@ export class GameView {
     const p = this.driver.state.players[this.me]
     if (!p) return
     this.hud.setResources(p.wood, p.food, p.gold, popUsed(this.driver.state, this.me), popCap(this.driver.state, this.me))
+    this.hud.setBlocks({
+      villager: this.trainReason('townCenter', 'villager'),
+      soldier: this.trainReason('barracks', 'soldier'),
+      house: this.buildReason('house'),
+      barracks: this.buildReason('barracks'),
+    })
     if (this.placement.kind) return
     const { ctx, queueLen } = this.selectionContext()
     this.hud.setContext(ctx, queueLen)
@@ -332,20 +340,34 @@ export class GameView {
   }
 
   // ---------- akce ----------
+  /** Budova, která provede výcvik: vybraná, jinak kterákoli hotová, jinak rozestavěná. */
+  private trainer(kind: 'townCenter' | 'barracks'): Entity | undefined {
+    const own = this.driver.state.entities.filter((e) => e.owner === this.me && e.kind === kind)
+    const done = own.filter((e) => e.buildLeft <= 0)
+    return done.find((e) => this.selected.has(e.id)) ?? done[0] ?? own[0]
+  }
+
+  private trainReason(kind: 'townCenter' | 'barracks', unit: 'villager' | 'soldier'): string | null {
+    const b = this.trainer(kind)
+    const block = b && trainBlock(this.driver.state, b, unit)
+    return block ? describeBlock(block) : null
+  }
+
+  private buildReason(kind: BuildingKind): string | null {
+    const block = buildBlock(this.driver.state, this.me, kind)
+    return block && describeBlock(block)
+  }
+
   private train(building: 'townCenter' | 'barracks', unit: 'villager' | 'soldier'): void {
-    let b: Entity | undefined
-    for (const id of this.selected) {
-      const e = entityById(this.driver.state, id)
-      if (e?.kind === building && e.buildLeft <= 0) {
-        b = e
-        break
-      }
-    }
-    b ??= this.driver.state.entities.find((e) => e.owner === this.me && e.kind === building && e.buildLeft <= 0)
+    const reason = this.trainReason(building, unit)
+    if (reason) return this.hud.notify(reason)
+    const b = this.trainer(building)
     if (b) this.driver.command({ type: 'train', buildingId: b.id, unit })
   }
 
   private startPlacing(kind: BuildingKind): void {
+    const reason = this.buildReason(kind)
+    if (reason) return this.hud.notify(reason)
     this.placement.start(kind)
     this.hud.setPlacing(kind === 'house' ? 'dům' : 'kasárna')
     this.syncGhost()

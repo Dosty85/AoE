@@ -16,10 +16,9 @@ import {
   Vec,
   entityById,
   isUnit,
-  popCap,
-  popUsed,
   checkVictory,
 } from './state'
+import { buildBlock, trainBlock } from './availability'
 import { spawn } from './state'
 import { findPath, nearestWalkable } from './pathfinding'
 import { constructionSystem, findNearestResource, gatherSystem, trainSystem } from './economy'
@@ -127,13 +126,10 @@ export function applyCommand(state: GameState, cmd: Command): void {
     }
     case 'train': {
       const b = entityById(state, cmd.buildingId)
-      if (!b || isUnit(b.kind) || b.buildLeft > 0) break
+      if (!b || isUnit(b.kind)) break
       const p = state.players[b.owner]
-      if (!p) break
-      const cost = UNIT_COST[cmd.unit]
-      if (!canAfford(p, cost)) break
-      if (popUsed(state, b.owner) >= popCap(state, b.owner)) break
-      pay(p, cost)
+      if (!p || trainBlock(state, b, cmd.unit)) break
+      pay(p, UNIT_COST[cmd.unit])
       b.queue.push({ kind: cmd.unit, left: TRAIN_TIME[cmd.unit], total: TRAIN_TIME[cmd.unit] })
       break
     }
@@ -142,9 +138,8 @@ export function applyCommand(state: GameState, cmd: Command): void {
       if (!p) break
       const radius = BUILDING_RADIUS[cmd.kind]
       if (!canPlace(state.map, cmd.gx, cmd.gy, radius)) break
-      const cost = BUILDING_COST[cmd.kind]
-      if (!canAfford(p, cost)) break
-      pay(p, cost)
+      if (buildBlock(state, cmd.player, cmd.kind)) break
+      pay(p, BUILDING_COST[cmd.kind])
       spawn(state, cmd.player, cmd.kind, cmd.gx, cmd.gy, BUILD_TIME[cmd.kind])
       break
     }

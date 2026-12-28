@@ -7,6 +7,9 @@ export interface HudCallbacks {
 
 export type HudContext = 'townCenter' | 'barracks' | 'villager' | 'none'
 
+/** Důvod, proč akce nejde, nebo null. */
+export type HudBlocks = Record<'villager' | 'soldier' | 'house' | 'barracks', string | null>
+
 function el(tag: string, style: string, text = ''): HTMLElement {
   const e = document.createElement(tag)
   e.style.cssText = style
@@ -28,6 +31,13 @@ export class Hud {
   private btnSoldier: HTMLElement
   private btnHouse: HTMLElement
   private btnBarracks: HTMLElement
+  private toast = el(
+    'div',
+    'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:8px 14px;border-radius:6px;' +
+      'background:rgba(90,20,12,0.92);color:#ffe3d6;font:14px sans-serif;opacity:0;transition:opacity .2s;' +
+      'pointer-events:none;z-index:20;',
+  )
+  private toastTimer = 0
   private hint = el('div', 'margin-top:6px;color:#cdbf99;font:12px sans-serif')
 
   constructor(cb: HudCallbacks) {
@@ -54,7 +64,7 @@ export class Hud {
     this.btnHouse.onclick = cb.buildHouse
     this.btnBarracks.onclick = cb.buildBarracks
     this.panel.append(this.btnVillager, this.btnSoldier, this.btnHouse, this.btnBarracks, this.hint)
-    document.body.appendChild(this.panel)
+    document.body.append(this.panel, this.toast)
     this.setContext('none')
   }
 
@@ -75,6 +85,28 @@ export class Hud {
     else if (ctx === 'villager') this.hint.textContent = 'Pravý klik na zdroj = těžba. Postav budovu.'
     else if (ctx === 'townCenter') this.hint.textContent = `Town Center — fronta: ${queueLen}`
     else this.hint.textContent = `Kasárna — fronta: ${queueLen}`
+  }
+
+  /** Zašedne nedostupné akce a důvod dá do popisku. */
+  setBlocks(b: HudBlocks): void {
+    const set = (e: HTMLElement, reason: string | null) => {
+      e.setAttribute('aria-disabled', String(reason !== null))
+      e.style.opacity = reason === null ? '1' : '0.45'
+      e.style.cursor = reason === null ? 'pointer' : 'not-allowed'
+      e.title = reason ?? ''
+    }
+    set(this.btnVillager, b.villager)
+    set(this.btnSoldier, b.soldier)
+    set(this.btnHouse, b.house)
+    set(this.btnBarracks, b.barracks)
+  }
+
+  /** Krátká zpráva nad panelem (proč akce neprošla). */
+  notify(text: string): void {
+    this.toast.textContent = text
+    this.toast.style.opacity = '1'
+    clearTimeout(this.toastTimer)
+    this.toastTimer = window.setTimeout(() => (this.toast.style.opacity = '0'), 2000)
   }
 
   setPlacing(kind: string | null): void {
