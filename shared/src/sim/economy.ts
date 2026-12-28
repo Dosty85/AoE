@@ -9,6 +9,7 @@ import { groundOf, pathWithin } from './pathfinding'
 import { groupMove } from './movement'
 import { onFreeTile, spotFinder } from './spots'
 import { countGathered, countTech } from './score'
+import { isExplored } from './sight'
 import { buildingDef, economyOf } from './stats'
 import { gainTech } from './research'
 
@@ -54,7 +55,7 @@ export function startGathering(state: GameState, e: Entity, want: GatherTarget):
   for (let gy = want.gy - SEARCH_RADIUS; gy <= want.gy + SEARCH_RADIUS; gy++) {
     for (let gx = want.gx - SEARCH_RADIUS; gx <= want.gx + SEARCH_RADIUS; gx++) {
       const t = tileAt(map, gx, gy)
-      if (t?.resource !== want.kind || t.amount <= 0) continue
+      if (t?.resource !== want.kind || t.amount <= 0 || !isExplored(state, e.owner, gx, gy)) continue
       candidates.push({ gx, gy, away: (gx - want.gx) ** 2 + (gy - want.gy) ** 2 })
     }
   }

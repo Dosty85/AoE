@@ -6,6 +6,7 @@ import { refresh } from './research'
 import { roll } from './rng'
 import { countFall } from './score'
 import { dist } from './shots'
+import { canSee, lostSight } from './sight'
 import { spotFinder } from './spots'
 
 const HEAL_RANGE = 4
@@ -77,18 +78,18 @@ export function monkSystem(state: GameState, dt: number): void {
   for (const e of state.entities) {
     if (!isMonk(e)) continue
     if (e.target === null) {
-      if (e.task === 'idle' && !e.path.length && (state.tick + e.id) % SCAN_EVERY === 0) e.target = patient(state, e)?.id ?? null
+      if (e.task === 'idle' && !e.path.length && (state.tick + e.id) % SCAN_EVERY === 0) Object.assign(e, { target: patient(state, e)?.id ?? null, seenAt: state.tick })
       continue
     }
     const o = entityById(state, e.target)
-    if (!o || o.hp <= 0 || !monkTarget(state, e, o)) {
+    if (!o || o.hp <= 0 || !monkTarget(state, e, o) || lostSight(state, e, o)) {
       clearOrders(e)
       e.chant = 0
       continue
     }
     const heals = allied(state, e.owner, o.owner)
     const range = heals ? HEAL_RANGE : UNITS[e.kind as UnitKind].reach!
-    if (dist(e, o) <= range) {
+    if (dist(e, o) <= range && canSee(state, e.owner, o)) {
       e.path = []
       if (heals) o.hp = Math.min(o.maxHp, o.hp + HEAL_RATE * dt)
       else chant(state, e, o, dt)

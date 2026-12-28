@@ -39,6 +39,14 @@ export type Mode = keyof typeof MODES
 export type Victory = NonNullable<MatchSettings['victory']>
 export const TEAMS = [1, 2] as const
 
+/** Co hráči z mapy znají na začátku. */
+export const FOGS = {
+  hidden: { name: 'Neznámá mapa', hint: 'Krajina je černá, dokud ji někdo neprozkoumá.' },
+  explored: { name: 'Známý terén', hint: 'Krajina je vidět celá, soupeř jen v dohledu tvých lidí.' },
+  revealed: { name: 'Všechno odkryté', hint: 'Bez mlhy, všichni vidí všechno.' },
+} as const
+export type FogMode = keyof typeof FOGS
+
 export interface PlayerSetup {
   name: string
   civ: CivId
@@ -55,6 +63,7 @@ export interface MatchSettings {
   teams?: (number | null)[] // index hráče -> tým, null = sám za sebe
   diplomacy?: 'locked' | 'free' // mění se vztahy za hry? Chybí = ne
   victory?: 'shared' | 'single' // vyhrají i spojenci? Chybí = ano
+  fog?: FogMode // chybí = neznámá mapa
 }
 
 export const PLAYER_COLORS = [0x2456c8, 0xc4261d, 0x2f9e44, 0xe8c11c, 0x18a5a5, 0x8e3bb8, 0x8a8f98, 0xe8751a] as const

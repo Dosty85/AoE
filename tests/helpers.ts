@@ -1,7 +1,9 @@
 import { MAP_SIZE, SIM_DT } from '@shared/constants'
+import type { FogMode } from '@shared/match'
 import { GameMap, MapTile, ResourceKind } from '@shared/types'
 import { generateMap } from '@shared/sim/mapgen'
 import { initMatch } from '@shared/sim/setup'
+import { startFog } from '@shared/sim/sight'
 import { GameState, addPlayer, createState, spawn } from '@shared/sim/state'
 import { applyCommand, step } from '@shared/sim/step'
 
@@ -48,4 +50,13 @@ export function freeGame(players = 4, size = 40): GameState {
 export function befriend(state: GameState, a: number, b: number): void {
   applyCommand(state, { type: 'diplomacy', player: a, to: b, act: 'offer' })
   applyCommand(state, { type: 'diplomacy', player: b, to: a, act: 'accept' })
+}
+
+/** Prázdná mapa 40 × 40 s mlhou války. Dva hráči mají Town Center vlevo dole a vpravo nahoře, ať nikdo nevypadne. */
+export function foggyGame(mode: FogMode = 'hidden'): GameState {
+  const state = emptyGame(40)
+  spawn(state, 0, 'townCenter', 3, 36)
+  spawn(state, 1, 'townCenter', 36, 3)
+  startFog(state, mode)
+  return state
 }

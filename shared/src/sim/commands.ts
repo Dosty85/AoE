@@ -12,6 +12,7 @@ import { give, trade } from './market'
 import { isMonk, monkTarget } from './monk'
 import { groupMove, halt, rerouteAround } from './movement'
 import { settle } from './purse'
+import { canSee, isExplored, knownById } from './sight'
 import { forgetSurvey } from './spots'
 import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
@@ -41,11 +42,21 @@ const standsOn = (e: Entity, gx: number, gy: number, radius: number): boolean =>
 const ownWall = (state: GameState, player: number, gx: number, gy: number): Entity | undefined =>
   state.entities.find((e) => e.x === gx && e.y === gy && e.owner === player && defOf(e.kind).classes.includes('wall') && !isGate(e))
 
-/** Volné místo pro budovu i s ohledem na jednotky: cizí překáží, vlastní uhnou. */
+/** Zná hráč celé místo, na které chce stavět? */
+export function siteKnown(state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean {
+  const radius = BUILDING_RADIUS[kind]
+  for (let y = gy - radius; y <= gy + radius; y++) {
+    for (let x = gx - radius; x <= gx + radius; x++) if (tileAt(state.map, x, y) && !isExplored(state, player, x, y)) return false
+  }
+  return true
+}
+
+/** Volné místo pro budovu i s ohledem na jednotky: cizí překáží, vlastní uhnou a cizí, o kterých hráč neví, taky. */
 export function siteFree(state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean {
   const radius = BUILDING_RADIUS[kind]
   if (BUILDINGS[kind].gate && ownWall(state, player, gx, gy)) return true
-  return canPlace(state.map, gx, gy, radius) && !state.entities.some((e) => e.owner !== player && standsOn(e, gx, gy, radius))
+  if (!siteKnown(state, player, kind, gx, gy) || !canPlace(state.map, gx, gy, radius)) return false
+  return !state.entities.some((e) => e.owner !== player && standsOn(e, gx, gy, radius) && canSee(state, player, e))
 }
 
 const units = (state: GameState, ids: number[]): Entity[] =>
@@ -124,12 +135,36 @@ function rally(state: GameState, id: number, gx: number, gy: number): void {
   if (!b || isUnit(b.kind) || !tile) return
   // shromaždiště na budově samotné = zrušit
   const self = Math.max(Math.abs(gx - b.x), Math.abs(gy - b.y)) <= b.radius
-  b.rally = self ? null : { x: gx, y: gy, resource: tile.resource }
+  b.rally = self ? null : { x: gx, y: gy, resource: isExplored(state, b.owner, gx, gy) ? tile.resource : null }
 }
 
 function enqueue(p: Player, b: Entity, kind: TrainItem['kind'], { cost, time }: { cost: Cost; time: number }): void {
   settle(p, cost, -1)
   b.queue.push({ kind, left: time, total: time, paid: cost })
+}
+
+/** Útok na to, co hráč vidí. Na zapamatovanou budovu se jde tam, kde stála, a bojuje se s tím, kdo tam je. */
+function attack(state: GameState, ids: number[], targetId: number): void {
+  const blind: Entity[] = []
+  for (const e of units(state, ids)) {
+    const foe = knownById(state, e.owner, targetId)
+    if (!foe || e.id === foe.id || !hostile(state, e.owner, foe.owner)) continue
+    if (isMonk(e) && !monkTarget(state, e, foe)) continue
+    clearOrders(e)
+    if (canSee(state, e.owner, foe)) Object.assign(e, { target: foe.id, seenAt: state.tick })
+    else blind.push(e)
+  }
+  const place = blind.length && knownById(state, blind[0].owner, targetId)
+  if (place) marchTo(state, blind, place.x, place.y)
+}
+
+/** Přesun, při kterém jednotky napadnou, koho potkají. */
+function marchTo(state: GameState, movers: Entity[], tx: number, ty: number): void {
+  groupMove(state, movers, tx, ty)
+  for (const e of movers) {
+    const { x, y } = e.path[e.path.length - 1] ?? e
+    Object.assign(e, { task: 'attackMove', dest: { x, y } })
+  }
 }
 
 export function applyCommand(state: GameState, cmd: Command): void {
@@ -144,24 +179,12 @@ export function applyCommand(state: GameState, cmd: Command): void {
     case 'attackMove': {
       const movers = units(state, cmd.ids)
       movers.forEach(clearOrders)
-      groupMove(state, movers, cmd.tx, cmd.ty)
-      for (const e of movers) {
-        const { x, y } = e.path[e.path.length - 1] ?? e
-        Object.assign(e, { task: 'attackMove', dest: { x, y } })
-      }
+      marchTo(state, movers, cmd.tx, cmd.ty)
       break
     }
-    case 'attack': {
-      const foe = entityById(state, cmd.targetId)
-      if (!foe) break
-      for (const e of units(state, cmd.ids)) {
-        if (e.id === foe.id || !hostile(state, e.owner, foe.owner)) continue
-        if (isMonk(e) && !monkTarget(state, e, foe)) continue
-        clearOrders(e)
-        e.target = foe.id
-      }
+    case 'attack':
+      attack(state, cmd.ids, cmd.targetId)
       break
-    }
     case 'stop':
       for (const e of units(state, cmd.ids)) {
         clearOrders(e)
@@ -183,7 +206,7 @@ export function applyCommand(state: GameState, cmd: Command): void {
       for (const e of units(state, cmd.ids)) {
         if (!isMonk(e) || !allied(state, e.owner, b.owner) || !monkTarget(state, e, b)) continue
         clearOrders(e)
-        e.target = b.id
+        Object.assign(e, { target: b.id, seenAt: state.tick })
       }
       if (!needsWork(b)) break
       for (const e of workers(state, cmd.ids)) {

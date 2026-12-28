@@ -7,6 +7,7 @@ import type { TechId } from '../data/techs'
 import { UNITS, UnitKind } from '../data/units'
 import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
+import type { Fog } from './sight'
 import { Mark, Sample, Score, Summary, Tally, freshTally, noScore } from './score'
 import { buildingDef, defFor, economyOf } from './stats'
 
@@ -89,6 +90,7 @@ export interface Entity {
   buildLeft: number // zbývající sekundy stavby jedním vesničanem, 0 = hotovo
   radius: number // půdorys (poloměr v dlaždicích)
   food: number // zbývající jídlo na poli
+  seenAt: number // tick, kdy byl cíl naposledy vidět
   chant: number // jak dlouho mnich přetahuje, sekundy
   stun: number // zbývající sekundy ochromení
   trip: number // jak dlouho jde vesničan za prací, sekundy
@@ -190,6 +192,7 @@ export interface GameState {
   victory: NonNullable<MatchSettings['victory']>
   pacts: Pact[] // každá dvojice jednou, hledá se přes pactOf
   offers: Offer[]
+  fog: Fog | null // null = všichni vidí všechno, viz sight.ts
   // --- skóre ---
   tallies: Tally[]
   scores: Score[] // přepočítává se jednou za sekundu; klient zná jen svoje a spojenců
@@ -206,7 +209,7 @@ export function createState(map: GameMap, seed = 1): GameState {
   const prices = { wood: 100, food: 100, stone: 130 }
   return {
     map, entities: [], players: [], shots: [], items: [], news: [], wonders: false, wonder: null, nextId: 1, tick: 0, prices, rng: seed,
-    teams: [], diplomacy: 'locked', victory: 'shared', pacts: [], offers: [],
+    teams: [], diplomacy: 'locked', victory: 'shared', pacts: [], offers: [], fog: null,
     tallies: [], scores: [], timeline: [], marks: [],
     over: false, winners: [], truce: false, summary: null,
   }
@@ -307,6 +310,7 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     buildLeft: 0,
     radius: isUnit(kind) ? 0 : BUILDINGS[kind].radius,
     food: 0,
+    seenAt: 0,
     chant: 0,
     stun: 0,
     trip: 0,

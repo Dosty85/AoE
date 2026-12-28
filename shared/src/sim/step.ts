@@ -10,11 +10,12 @@ import { customsSystem } from './customs'
 import { diplomacySystem } from './diplomacy'
 import { monkSystem } from './monk'
 import { scoreSystem } from './score'
+import { sightSystem } from './sight'
 import { checkVictory } from './victory'
 import { wonderSystem } from './wonder'
 import { moveSystem } from './movement'
 
-export { applyCommand, canAfford, canPlace, lineTiles, siteFree } from './commands'
+export { applyCommand, canAfford, canPlace, lineTiles, siteFree, siteKnown } from './commands'
 
 export type Command =
   | { type: 'move'; ids: number[]; tx: number; ty: number }
@@ -55,4 +56,5 @@ export function step(state: GameState, dt: number): void {
   scoreSystem(state, dt)
   wonderSystem(state)
   checkVictory(state)
+  sightSystem(state)
 }
