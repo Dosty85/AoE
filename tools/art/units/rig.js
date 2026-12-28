@@ -95,6 +95,29 @@ const loftGeo = (rings, seg) => {
 }
 const lofts = new Map()
 
+/** Plocha z mřížky bodů `at(i, j)` (nx × ny polí), každé pole má barvu `color(i, j)`. Plachty a boky lodí. */
+export function sheet(parent, nx, ny, at, color, { amount = 0.06, seed = 5 } = {}) {
+  const [pos, col] = [[], []]
+  const r = rng(seed)
+  const c = new THREE.Color()
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < ny; j++) {
+      const [a, b, d, e] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]
+      const hue = color(i, j)
+      if (hue === null) continue
+      pos.push(...a, ...b, ...d, ...a, ...d, ...e)
+      c.set(hue).multiplyScalar(1 + r.around(amount))
+      for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b)
+    }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  g.computeVertexNormals()
+  const o = put(parent, g, null)
+  o.part.open = true
+  return o
+}
+
 // ---- skládání ----
 
 /** Přidá díl. Barva je číslo, nebo null, když ji nese tvar. */
@@ -139,8 +162,8 @@ const v = new THREE.Vector3()
 const n3 = new THREE.Matrix3()
 const m4 = new THREE.Matrix4()
 
-/** Slije celý model do dvou meshů s barvou ve vrcholech. Co je pod zemí nebo pod hladinou, zmizí. */
-export function bake(root) {
+/** Slije celý model do dvou meshů s barvou ve vrcholech. Co je pod zemí nebo pod hladinou, zmizí (kromě střel `air`). */
+export function bake(root, air = false) {
   root.updateMatrixWorld(true)
   const parts = [[], []]
   root.traverse((o) => {
@@ -160,13 +183,13 @@ export function bake(root) {
       n3.getNormalMatrix(m)
       const order = m.determinant() < 0 ? [0, 2, 1] : [0, 1, 2]
       for (let i = 0; i < count; i += 3) {
-        let above = false
+        let above = air
         for (let j = 0; j < 3; j++) {
           const k = g.index ? g.index.getX(i + order[j]) : i + order[j]
           const o = at + j * 3
           v.fromBufferAttribute(p, k).applyMatrix4(m)
           if (v.y > 0.001) above = true
-          pos.set([v.x, max(0, v.y), v.z], o)
+          pos.set([v.x, air ? v.y : max(0, v.y), v.z], o)
           v.fromBufferAttribute(n, k).applyMatrix3(n3).normalize()
           nor.set([v.x, v.y, v.z], o)
           if (c) col.set([c.r, c.g, c.b], o)
@@ -186,12 +209,12 @@ export function bake(root) {
 }
 
 /** Hotový model: měřítko a natočení do směru (0 = dolů po obrazovce, dál po směru hodin). */
-export function finish(root, dir, scale = 1) {
+export function finish(root, dir, scale = 1, air = false) {
   const g = new THREE.Group()
   g.add(root)
   g.scale.setScalar(H * scale)
   g.rotation.y = PI / 4 - (dir * PI) / 4
-  return bake(g)
+  return bake(g, air)
 }
 
 // ---- míření a dopočet kloubů ----

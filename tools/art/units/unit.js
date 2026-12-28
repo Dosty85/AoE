@@ -11,8 +11,8 @@ export const cycle = (stride, speed) => Math.round(((stride * H) / (speed * PACE
 /** Výřez v px při zoomu 1 kolem středu: vlevo, vpravo, nahoru, dolů. Vpravo a nahoře je místo na stín. */
 export const crop = (l, r, up, down) => ({ x0: -l, x1: r, y0: -up, y1: down })
 export const BOX = {
-  foot: crop(80, 125, 118, 55),
-  pole: crop(115, 165, 145, 95),
+  foot: crop(100, 125, 118, 55),
+  pole: crop(125, 165, 145, 95),
   rider: crop(125, 190, 165, 85),
   long: crop(150, 225, 200, 115),
   siege: crop(165, 230, 200, 110),

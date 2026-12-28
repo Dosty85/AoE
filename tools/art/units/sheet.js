@@ -1,5 +1,7 @@
 import { shoot, trim } from '../studio.js'
-import { UNITS } from './index.js'
+import { PROJECTILES, UNITS } from './index.js'
+
+const ALL = { ...UNITS, ...PROJECTILES }
 
 // Kontrolní archy: vybrané jednotky, animace, směry a snímky vedle sebe na trávě.
 
@@ -8,7 +10,7 @@ const free = (g) => g.traverse((o) => (o.geometry?.dispose(), o.material?.dispos
 const frameTime = ({ frames, once }, i) => i / (once ? Math.max(1, frames - 1) : frames)
 
 function photo(id, team, anim, i, dir) {
-  const u = UNITS[id]
+  const u = ALL[id]
   const g = u.build(team, anim, frameTime(u.anims[anim], i), dir)
   const s = trim(shoot(g, u.box, { passes: 30, reach: u.reach, res: RES, ground: u.ground !== false, faint: 24 }), 24)
   free(g)
@@ -48,8 +50,8 @@ window.sheet = (rows, team, zoom) => {
 /** Kolik px zabere jednotka v atlasu při dané hustotě: změří každý druhý směr a zbytek dopočítá. */
 window.area = (id) => {
   let n = 0
-  for (const [anim, spec] of Object.entries(UNITS[id].anims))
+  for (const [anim, spec] of Object.entries(ALL[id].anims))
     for (const d of [0, 1, 2, 5]) for (const i of new Set([0, spec.frames >> 1])) n += (({ canvas }) => (canvas.width + 6) * (canvas.height + 6))(photo(id, 0xaa00aa, anim, i, d)) * ((spec.frames * 8) / (4 * new Set([0, spec.frames >> 1]).size))
   return n
 }
-window.units = () => Object.fromEntries(Object.entries(UNITS).map(([k, u]) => [k, u.anims]))
+window.units = () => Object.fromEntries(Object.entries(ALL).map(([k, u]) => [k, u.anims]))
