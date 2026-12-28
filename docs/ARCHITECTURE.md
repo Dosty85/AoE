@@ -83,13 +83,14 @@ shared/src/
   constants.ts        # rozměry, ceny, staty, balanc (viz docs/GAMEPLAY.md)
   types.ts            # GameMap, MapTile, ResourceKind
   protocol.ts         # síťové zprávy
-  sim/{rng,mapgen,setup,state,pathfinding,economy,combat,step}.ts
+  sim/{rng,mapgen,setup,state,availability,pathfinding,economy,combat,step}.ts
 client/
   index.html
   src/main.ts                 # menu (single/multiplayer), bootstrap
-  src/render/{iso,art,sprites,scene}.ts
+  src/render/{iso,art,sprites,scene,camera,orderMarks}.ts
+  src/input/{picking,orders,placement}.ts   # rozhodování o vstupu, bez PixiJS a testované
   src/game/{view,driver}.ts
-  src/ui/{hud,minimap}.ts
+  src/ui/{hud,minimap,cursor,blockText}.ts
   public/sprites/             # 3D-renderované PNG + manifest.json (commitnuté)
 server/src/{index,room,static}.ts
 tools/{render_sprites,render_units}.py, models.json   # Blender render pipeline

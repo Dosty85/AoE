@@ -15,6 +15,9 @@ Každá fáze končí hratelnou verzí a dá se nasadit samostatně.
 Fáze 1 a 2 na sobě skoro nezávisejí a můžou běžet vedle sebe. Jediný společný soubor je `view.ts`, proto
 v něm napřed udělat rozdělení z [03](03-OVLADANI.md).
 
+**Stav:** z fáze 0 jsou hotové T-01 až T-04, z fáze 1 úkoly O-01 až O-07. Zbývá T-05, validace příkazů
+a z fáze 1 pravidla H-01, H-02, H-04 a H-05.
+
 ## Závislosti
 
 - O-07 potřebuje `orders.ts`, jinak se kurzor a příkaz časem rozejdou.

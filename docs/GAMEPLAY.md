@@ -58,13 +58,14 @@ voda), shluky lesů, ložiska zlata, keře. Základny se rozmísťují do protil
 ## Ovládání
 | Akce | Ovládání |
 |------|----------|
-| Výběr | levý klik / tažení rámečkem (jen vlastní jednotky) |
+| Výběr | levý klik na jednotku nebo budovu / tažení rámečkem (jen vlastní jednotky), Shift přidá |
 | Pohyb | pravý klik na zem |
 | Těžba | pravý klik na zdroj (vesničan) |
 | Útok | pravý klik na nepřítele |
-| Výcvik / stavba | panel vlevo dole (dle vybrané budovy/vesničana), `Esc` zruší stavbu |
+| Výcvik / stavba | panel vlevo dole (dle vybrané budovy/vesničana), Shift + klik staví další, `Esc` nebo pravý klik zruší stavbu |
 | Kamera | WASD / šipky / okraje obrazovky / prostřední tlačítko |
 | Zoom | kolečko |
+| Kurzor | ukazuje, co udělá pravý klik (jít, těžit, útočit, nelze) |
 | Minimapa | klik = přesun kamery |
 
 Všechny hodnoty jsou v `shared/src/constants.ts` — snadné doladění balancu na jednom místě.

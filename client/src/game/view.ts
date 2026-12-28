@@ -12,6 +12,7 @@ import { PickTarget, pickInRect, pickTarget } from '../input/picking'
 import { Placement, canBuildAt } from '../input/placement'
 import { Hud, HudContext } from '../ui/hud'
 import { describeBlock } from '../ui/blockText'
+import { cursorCss, cursorFor } from '../ui/cursor'
 import { Minimap } from '../ui/minimap'
 import { SimDriver } from './driver'
 
@@ -45,6 +46,7 @@ export class GameView {
   private placement = new Placement()
   private ghost: Sprite | null = null
   private overShown = false
+  private cursor = ''
 
   constructor(
     private scene: Scene,
@@ -257,6 +259,7 @@ export class GameView {
     this.drawHealthBars()
     this.updateHud()
     if (this.placement.kind) this.updateGhost()
+    this.updateCursor()
     if (this.driver.state.over && !this.overShown) this.showGameOver()
   }
 
@@ -569,6 +572,30 @@ export class GameView {
     } else {
       this.marks.add({ ...click, rx: 22, kind })
     }
+  }
+
+  /** Kurzor bere příkaz ze stejné funkce jako pravý klik, takže vždy ukazuje, co se stane. */
+  private updateCursor(): void {
+    const p = this.pointer
+    if (p.x < 0) return
+    let placing: 'ok' | 'blocked' | null = null
+    const kind = this.placement.kind
+    if (kind) {
+      const { gx, gy } = this.hoverTile()
+      placing = canBuildAt(this.driver.state, kind, gx, gy) ? 'ok' : 'blocked'
+    }
+    const hasUnits = this.selectedUnits().length > 0
+    const css = cursorCss(
+      cursorFor({
+        placing,
+        hasUnits,
+        order: hasUnits && !placing ? this.orderAt(p).order.kind : 'none',
+        overOwn: !hasUnits && !placing && this.entityAt(p, (e) => e.owner === this.me) !== null,
+      }),
+    )
+    if (css === this.cursor) return
+    this.cursor = css
+    this.scene.app.canvas.style.cursor = css
   }
 
   private drawOrderMarks(dt: number): void {
