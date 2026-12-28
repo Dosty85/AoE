@@ -5,6 +5,7 @@ import { runBots } from '@shared/sim/ai'
 import { mainTarget } from '@shared/sim/ai/army'
 import { memoryOf } from '@shared/sim/ai/memory'
 import { terrain } from '@shared/sim/ai/ground'
+import { isFighter } from '@shared/sim/ai/roles'
 import { look } from '@shared/sim/ai/view'
 import { startFog } from '@shared/sim/sight'
 import { createMatch } from '@shared/sim/setup'
@@ -92,7 +93,7 @@ describe('počítač v mlze', () => {
     while (s.tick < 7.5 * 60 * SIM_HZ) {
       runBots(s, settings)
       step(s, SIM_DT)
-      const near = s.entities.filter((e) => e.owner === 0 && isUnit(e.kind) && e.kind !== 'villager' && Math.hypot(e.x - far.x, e.y - far.y) < 12)
+      const near = s.entities.filter((e) => e.owner === 0 && isFighter(e.kind) && Math.hypot(e.x - far.x, e.y - far.y) < 12)
       if (near.length > 1) expect.fail(`${near.length} vojáků u soupeře v ${s.tick / SIM_HZ} s`)
     }
   })
