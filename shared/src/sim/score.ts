@@ -5,7 +5,7 @@ import { TECHS, TechId } from '../data/techs'
 import type { ResourceKind } from '../types'
 import { hostile } from './diplomacy'
 import { exploredPercent } from './sight'
-import { Entity, GameState, buildProgress, defOf, isUnit, isWorker } from './state'
+import { Entity, GameState, buildProgress, defOf, isAnimal, isGatherer, isUnit, isWorker } from './state'
 
 // Skóre se počítá z výsledků, nikdy z kliknutí. O vítězi nerozhoduje.
 
@@ -149,12 +149,12 @@ export function scoreSystem(state: GameState, dt: number): void {
   const halls = new Int8Array(n) // 1 = má Town Center, 2 = některé pracuje
   for (const e of state.entities) {
     const t = state.tallies[e.owner]
-    if (!t) continue
+    if (!t || isAnimal(e.kind)) continue
     if (isUnit(e.kind)) {
-      if (isWorker(e)) {
-        counts[e.owner][1]++
+      if (isGatherer(e)) {
+        if (isWorker(e)) counts[e.owner][1]++
         if (works(e, dt)) t.worked += dt
-        else if (e.task === 'idle' && !e.path.length && e.target === null) t.idle += dt
+        else if (isWorker(e) && e.task === 'idle' && !e.path.length && e.target === null) t.idle += dt
       } else counts[e.owner][0]++
     } else if (e.kind === 'townCenter' && e.buildLeft <= 0) halls[e.owner] = e.queue.length ? 2 : Math.max(1, halls[e.owner])
     for (const g of e.garrison) counts[e.owner][isWorker(g) ? 1 : 0]++

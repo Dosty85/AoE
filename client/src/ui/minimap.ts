@@ -23,6 +23,7 @@ const BIOME_COLOR: Record<Biome, Partial<Record<TerrainKind, string>>> = {
 }
 const RESOURCE_COLOR = { wood: '#2f6b2a', gold: '#e0c020', stone: '#9aa0a6', food: '#c0392b' }
 const FOG_ALPHA = 118 // ztlumení prozkoumaných míst, 0–255
+const FISH_COLOR = '#a9d6e8'
 const PING_TIME = 4 // s
 
 export interface MinimapCallbacks {
@@ -87,7 +88,7 @@ export class Minimap {
     const { size, tiles } = this.map
     const c = this.bg.getContext('2d')!
     tiles.forEach((t, i) => {
-      c.fillStyle = t.resource ? RESOURCE_COLOR[t.resource] : (BIOME_COLOR[this.map.biome][t.terrain] ?? TERRAIN_COLOR[t.terrain])
+      c.fillStyle = t.resource && t.terrain === 'water' ? FISH_COLOR : t.resource ? RESOURCE_COLOR[t.resource] : (BIOME_COLOR[this.map.biome][t.terrain] ?? TERRAIN_COLOR[t.terrain])
       c.fillRect(i % size, Math.floor(i / size), 1, 1)
     })
   }
@@ -131,6 +132,7 @@ export class Minimap {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     const unit = width / 90
     for (const e of entities) {
+      if (e.hp <= 0) continue // zabité zvíře
       const p = tileToMini(e.x, e.y, size, width)
       const r = isUnit(e.kind) ? unit : unit * (1.3 + e.radius * 0.7)
       ctx.fillStyle = 'rgba(0,0,0,.65)'

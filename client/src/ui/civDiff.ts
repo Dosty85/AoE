@@ -73,7 +73,7 @@ function changes(a: string, b: string, full: boolean): Difference[] {
   )
 }
 
-const GATHER: Record<Source, string> = { wood: 'Dřevo', gold: 'Zlato', stone: 'Kámen', berries: 'Bobule', farm: 'Farma' }
+const GATHER: Record<Source, string> = { wood: 'Dřevo', gold: 'Zlato', stone: 'Kámen', berries: 'Bobule', farm: 'Farma', sheep: 'Ovce', hunt: 'Zvěř', shoreFish: 'Ryby u břehu', shipFish: 'Rybářská loď' }
 
 function economy(a: string, b: string): Difference[] {
   const [x, y] = [a, b].map((c) => economyOf(playerOf(c, 'full')))

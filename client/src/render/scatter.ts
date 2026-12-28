@@ -141,9 +141,13 @@ export interface ResourcePlaced extends Placed {
 }
 
 /** Strom, ložisko nebo keř na dlaždici se surovinou. */
+/** Hejno ryb. Skutečné snímky mu střídá DecorLayer. */
+export const FISH = 'shoal_0'
+
 export function resourceSprite(map: GameMap, gx: number, gy: number): ResourcePlaced {
-  const { resource } = tileAt(map, gx, gy)!
+  const { resource, terrain } = tileAt(map, gx, gy)!
   const shift = (by: number) => ({ x: (hash(gx, gy, 1) - 0.5) * by * 2, y: (hash(gx, gy, 2) - 0.5) * by })
+  if (resource === 'food' && terrain === 'water') return { name: FISH, x: 0, y: 0, tint: 0xffffff, scale: 1 }
   if (resource !== 'wood') {
     const kind = resource === 'food' ? 'berry' : resource!
     return { name: variant(kind, 3, gx, gy), ...shift(5), tint: 0xffffff, scale: 1 }

@@ -1,10 +1,11 @@
 import type { Age } from '@shared/data/ages'
+import { ANIMAL_KINDS, AnimalKind } from '@shared/data/animals'
 import { BUILDING_KINDS, BuildingKind } from '@shared/data/buildings'
 import { baseOf } from '@shared/data/effects'
 import type { ClassTag } from '@shared/data/defs'
 import { TECHS, TECH_IDS, TechId } from '@shared/data/techs'
 import { UNITS, UNIT_KINDS, UnitKind } from '@shared/data/units'
-import { EntityKind, defOf, isUnit } from '@shared/sim/state'
+import { EntityKind, defOf, isAnimal, isUnit } from '@shared/sim/state'
 import { ResourceKind } from '@shared/types'
 
 // Jména jsou v tabulkách v shared/src/data, tady jsou krátká vysvětlení ke všemu, co hráč ve hře potká.
@@ -43,6 +44,12 @@ const UNIT_HINT: Partial<Record<UnitKind, string>> = {
   eliteSalina: 'Jednička. Vydrží víc, jezdí rychleji a uveze šest lidí.',
   brnoDragon: 'Krokodýl, ale neříkej mu tak. Pomalý, tlustý, mimo boj se sám hojí.',
   defenestrator: 'Bourá budovy a lidi z nich vyhazuje oknem. Zatím to vždycky přežili.',
+  fishingShip: 'Loví ryby a vozí je do přístavu.',
+  transportShip: 'Uveze dvacet jednotek. Klikni s nimi na loď, vyloží je pravý klik na břeh.',
+  galley: 'Hlavní válečná loď. Střílí šípy na lodě i na pobřeží.',
+  fireGalley: 'Zblízka zapaluje lodě, na galéry je nejlepší.',
+  demolitionRaft: 'Dopluje k nepříteli a vybuchne. Zraní všechny kolem.',
+  cannonGalleon: 'Loď s dělem. Z velké dálky boří budovy u pobřeží.',
   golem: 'Hliněný obr se šémem na čele. Opraví ho vesničané kamenem, mnich ho umí jen na chvíli zastavit.',
 }
 
@@ -59,6 +66,7 @@ const BUILDING_HINT: Record<BuildingKind, string> = {
   archeryRange: 'Cvičí lučištníky a další střelce.',
   stable: 'Cvičí jízdu.',
   blacksmith: 'Zlepšuje zbraně a zbroj celé armádě.',
+  dock: 'Staví se na břehu. Cvičí lodě a přijímá ryby.',
   market: 'Vymění suroviny za zlato a naopak.',
   watchTower: 'Střílí na nepřátele v okolí. Se schovanými lidmi střílí víc.',
   stoneWall: 'Pevná hradba. Bez obléhacích strojů se bourá dlouho.',
@@ -120,6 +128,9 @@ const TECH_HINT: Record<NamedTech, string> = {
   siegeEngineers: 'Obléhací stroje dostřelí dál a budovy bourají o pětinu rychleji.',
   conscription: 'Kasárna, střelnice, stáje a hrad cvičí o třetinu rychleji.',
   hoardings: 'Hrady mají o 1000 zdraví víc.',
+  mediumWarships: 'Galéry a ohnivé galéry se změní na silnější lodě, i ty, co už plují.',
+  heavyWarships: 'Válečné galéry a ohnivé lodě dostanou nejvyšší stupeň.',
+  greekFire: 'Ohnivé lodě dosáhnou o dílek dál.',
   yeomen: 'Pěší střelci mají dosah +1 a věže útok +2.',
   chivalry: 'Stáje cvičí o 40 % rychleji.',
   bogsveigar: 'Lučištníci mají útok +1.',
@@ -136,13 +147,22 @@ const TECH_HINT: Record<NamedTech, string> = {
   imperialAge: 'Otevře nejvyšší vylepšení, trebuchety a střelný prach.',
 }
 
+const ANIMAL_HINT: Record<AnimalKind, string> = {
+  sheep: 'Patří tomu, kdo ji najde první. Vesničan z ní má jídlo.',
+  turkey: 'Patří tomu, kdo ho najde první. Vesničan z něj má jídlo.',
+  deer: 'Před lovcem utíká. Vesničan z ní má jídlo.',
+  boar: 'Hodně jídla, ale brání se. Osamělého vesničana zabije.',
+  wolf: 'Napadne každého, kdo se přiblíží.',
+}
+
 const kindText = (k: EntityKind): Text => {
   const { name } = defOf(k)
+  if (isAnimal(k)) return { name, hint: ANIMAL_HINT[k as AnimalKind] }
   return { name, hint: isUnit(k) ? (UNIT_HINT[k] ?? UNIT_HINT[baseOf(k)] ?? '') : BUILDING_HINT[k] }
 }
 
 /** Jméno a krátké vysvětlení každé jednotky a budovy. */
-export const KIND_TEXT = Object.fromEntries([...UNIT_KINDS, ...BUILDING_KINDS].map((k) => [k, kindText(k)])) as Record<EntityKind, Text>
+export const KIND_TEXT = Object.fromEntries([...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS].map((k) => [k, kindText(k)])) as Record<EntityKind, Text>
 
 const techText = (id: TechId): Text => {
   const { name, replaces } = TECHS[id]
@@ -189,6 +209,8 @@ export const CLASS_TEXT: Record<ClassTag, string> = {
   heavySiege2: 'válečným vozům',
   uniqueUnit: 'zvláštním jednotkám',
   ship: 'lodím',
+  longRangeShip: 'galérám',
+  fireShip: 'ohnivým lodím',
   building: 'budovám',
   standardBuilding: 'budovám',
   stoneDefense: 'věžím a hradbám',

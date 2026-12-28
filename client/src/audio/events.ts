@@ -1,6 +1,6 @@
 import { DROP_RANGE } from '@shared/constants'
 import { seesTile } from '@shared/sim/sight'
-import { Entity, GameState, Shot, isDropoff, isUnit } from '@shared/sim/state'
+import { Entity, GameState, Shot, isAnimal, isDropoff, isUnit } from '@shared/sim/state'
 import { ResourceKind } from '@shared/types'
 import { insideIds } from '../game/entering'
 import type { SoundName } from './bank'
@@ -57,7 +57,7 @@ export function soundEvents(prev: Moment, next: Moment, me: number): SoundEvent[
   for (const e of next.ents.values()) {
     const old = prev.ents.get(e.id)
     if (!old) {
-      if (e.owner !== me || prev.inside.has(e.id)) continue // vyšel z úkrytu
+      if (e.owner !== me || isAnimal(e.kind) || prev.inside.has(e.id)) continue // zvíře, nebo vyšel z úkrytu
       if (e.site) at('place', e)
       else if (isUnit(e.kind)) at(e.kind === 'villager' ? 'trained_villager' : 'trained_soldier', e)
       continue
@@ -71,8 +71,8 @@ export function soundEvents(prev: Moment, next: Moment, me: number): SoundEvent[
   for (const [id, shot] of prev.shots) if (!next.shots.has(id)) at('arrow_hit', shot.to)
 
   for (const e of prev.ents.values()) {
-    // kdo padl, má na posledním objektu nulu; ostatní se schovali nebo odešli do mlhy
-    if (next.ents.has(e.id) || e.e.hp > 0) continue
+    // kdo padl, má na posledním objektu nulu; ostatní se schovali nebo odešli do mlhy. Zabité zvíře umřelo už dřív.
+    if (next.ents.has(e.id) || e.e.hp > 0 || e.hp <= 0) continue
     at(isUnit(e.kind) ? 'death' : 'collapse', e)
   }
 

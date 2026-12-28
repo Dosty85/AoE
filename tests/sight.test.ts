@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { defaultSettings } from '@shared/match'
 import { explored } from '@shared/sim/score'
 import { createMatch } from '@shared/sim/setup'
-import { canSee, isExplored, knownById, knownTo, seesTile, startFog } from '@shared/sim/sight'
+import { canSee, isExplored, knownById, knownTo, seesTile, startFog, sightSystem } from '@shared/sim/sight'
 import { addPlayer, createState, entityById, spawn } from '@shared/sim/state'
 import { applyCommand, siteFree, step } from '@shared/sim/step'
 import { generateMap } from '@shared/sim/mapgen'
@@ -239,17 +239,22 @@ describe('výkon', () => {
   it('800 entit a čtyři hráči na největší mapě', () => {
     const s = createState(generateMap(3, 96, 'arabia', 4))
     for (let i = 0; i < 4; i++) addPlayer(s)
-    startFog(s, 'hidden')
-    for (let i = 0; i < 800; i++) spawn(s, i % 4, i % 5 ? 'knight' : 'house', (i * 37) % 94, (i * 59) % 94)
+    for (let i = 0; i < 800; i++) spawn(s, i % 4, i < 4 ? 'townCenter' : i % 5 ? 'knight' : 'house', (i * 37) % 94, (i * 59) % 94)
     s.entities.forEach((e) => (e.hp = e.maxHp = 1e9))
     const plain = structuredClone(s)
-    plain.fog = null
+    startFog(s, 'hidden')
     const time = (g: typeof s): number => {
       const t = performance.now()
       for (let i = 0; i < 100; i++) step(g, 0)
       return (performance.now() - t) / 100
     }
+    time(structuredClone(s)) // rozehřátí
     const [without, fog] = [time(plain), time(s)]
+    expect(s.players.some((p) => p.out)).toBe(false)
+    s.tick = 0
+    const t = performance.now()
+    for (let i = 0; i < 100; i++) sightSystem(s)
+    console.log(`jeden přepočet výhledu ${((performance.now() - t) / 100).toFixed(2)} ms, běží každý pátý krok`)
     console.log(`krok bez mlhy ${without.toFixed(2)} ms, s mlhou ${fog.toFixed(2)} ms`)
     expect(fog).toBeLessThan(without + 3)
   })

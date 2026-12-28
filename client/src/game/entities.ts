@@ -19,7 +19,7 @@ interface EntityView {
   extra: Sprite[] // další dílky zdi a jejich stíny, lopatky mlýna
   look: Look | null // jen u budov
   motion: Motion
-  act: Entity['act']
+  act: Entity['act'] | 'die'
   since: number // jak dlouho dělá totéž
   last: Entity
 }
@@ -98,10 +98,10 @@ export class EntityLayer {
   }
 
   /** Jednotky animuje činnost ze simulace. */
-  private unitSprite(e: Entity, since: number): string {
+  private unitSprite(e: Entity, act: EntityView['act'], since: number): string {
     const unit = drawnAs(this.art, e.kind, e.id)
     if (!unit) return SHADOW
-    const anim = animOf(e, this.art.units[unit])
+    const anim = act === 'die' ? (this.art.units[unit].die ? 'die' : 'idle') : animOf(e, this.art.units[unit])
     const a = this.art.units[unit][anim]
     return unitFrame(unit, e.owner, anim, e.face, frameAt(since, a.frames, a.time, a.once))
   }
@@ -130,11 +130,12 @@ export class EntityLayer {
     v.sprite.position.set(at.x, at.y)
     v.sprite.zIndex = depth(e.x, e.y) * 100 + 10
     v.since += dt
-    if (v.act !== e.act) {
-      v.act = e.act
+    const act = e.hp <= 0 ? 'die' : e.act // zabité zvíře zůstává ležet
+    if (v.act !== act) {
+      v.act = act
       v.since = 0
     }
-    showSprite(this.art, v.sprite, this.unitSprite(e, v.since))
+    showSprite(this.art, v.sprite, this.unitSprite(e, act, v.since))
   }
 
   private syncBuilding(e: Entity, v: EntityView): void {
@@ -156,9 +157,10 @@ export class EntityLayer {
   }
 
   /** Padlá jednotka se skácí a zmizí, po budově zbudou trosky. */
-  private leaveRemains({ sprite, extra, last }: EntityView): void {
+  private leaveRemains({ sprite, extra, last, act }: EntityView): void {
     const { x, y } = sprite
     for (const s of [sprite, ...extra]) s.destroy()
+    if (act === 'die') return // dojedené zvíře už leželo
     const unit = isUnit(last.kind) ? drawnAs(this.art, last.kind, last.id) : null
     if (isUnit(last.kind) && !unit) return
     const name = (t: number): string => {

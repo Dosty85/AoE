@@ -13,7 +13,7 @@ import { foggyGame, putResource, run } from './helpers'
 /** Klient hráče: stejná krajina bez budov, dál zná jen zprávy, které prošly textem. */
 function client(server: GameState, me: number) {
   const map = structuredClone(server.map)
-  for (const t of map.tiles) if (!t.resource) t.blocked = false
+  for (const t of map.tiles) if (!t.resource && t.terrain !== 'water') t.blocked = false
   const state = createState(map)
   const encoder = new SnapshotEncoder(me)
   const decoder = new SnapshotDecoder(me)
@@ -241,11 +241,109 @@ describe('kdo zmizel: padl, odešel, nebo se schoval', () => {
   })
 })
 
+describe('zvířata a ryby v mlze', () => {
+  /** Vesničan na kraji pustiny a zvíře kousek od něj. */
+  const wild = (kind: 'deer' | 'sheep', x = 20) => {
+    const s = foggyGame()
+    const v = spawn(s, 0, 'villager', 16, 20)
+    const beast = spawn(s, -1, kind, x, 20)
+    run(s, LOOK)
+    const c = client(s, 0)
+    c.sync()
+    return { s, v, beast, c, seen: () => c.state.entities.find((e) => e.id === beast.id) }
+  }
+
+  it('srna, která odejde z dohledu, nezanechá vzpomínku', () => {
+    const { s, beast, c, seen } = wild('deer')
+    expect(seen()).toBeTruthy()
+    put(beast, 38, 38)
+    step(s, 0.05)
+    expect([c.sync().msg.hid, seen()]).toEqual([[beast.id], undefined])
+    expect(knownTo(s, 0)).not.toContain(beast)
+  })
+
+  it('zabité zvíře, na které už nevidím, nezmizelo smrtí a jeho další osud neznám', () => {
+    const { s, v, beast, c, seen } = wild('deer')
+    beast.hp = 0
+    run(s, LOOK)
+    c.sync()
+    expect([seen()!.hp, seen()!.owner]).toEqual([0, -1])
+    const before = capture(c.state)
+    put(v, 3, 5)
+    run(s, LOOK)
+    const { msg } = c.sync()
+    expect([msg.hid, msg.del]).toEqual([[beast.id], undefined])
+    expect(soundEvents(before, capture(c.state), 0)).toEqual([])
+    beast.food = 0
+    run(s, LOOK)
+    expect(c.sync().text).not.toContain(`[${beast.id}`)
+  })
+
+  it('snědené zvíře na očích zmizí beze zvuku', () => {
+    const { s, beast, c, seen } = wild('deer')
+    beast.hp = 0
+    run(s, LOOK)
+    c.sync()
+    const before = capture(c.state)
+    beast.food = 0
+    run(s, 0.1)
+    expect([c.sync().msg.del, seen()]).toEqual([[beast.id], undefined])
+    expect(soundEvents(before, capture(c.state), 0)).toEqual([])
+  })
+
+  it('ovce se přidá k tomu, kdo ji vidí, a pozná to i klient; odvedená v mlze zmizí', () => {
+    const { s, v, beast, c, seen } = wild('sheep')
+    run(s, 1)
+    c.sync()
+    expect([beast.owner, seen()!.owner]).toEqual([0, 0])
+    put(v, 3, 5)
+    put(beast, 25, 25)
+    spawn(s, 1, 'scoutCavalry', 26, 25)
+    run(s, 1)
+    c.sync()
+    expect([beast.owner, seen()]).toEqual([1, undefined])
+  })
+
+  it('lovec si sám nevybere srnu, na kterou nikdo nevidí', () => {
+    const { s, v, beast } = wild('deer')
+    const far = spawn(s, -1, 'deer', 27, 20)
+    applyCommand(s, { type: 'attack', ids: [v.id], targetId: beast.id })
+    s.entities = s.entities.filter((e) => e !== beast)
+    run(s, 0.1)
+    expect(canSee(s, 0, far)).toBe(false)
+    expect(v.target).not.toBe(far.id)
+  })
+
+  it('rozkaz k lovu neviděného zvířete se neprovede', () => {
+    const { s, v } = wild('deer')
+    const far = spawn(s, -1, 'deer', 33, 33)
+    applyCommand(s, { type: 'attack', ids: [v.id], targetId: far.id })
+    expect([v.target, v.gather, v.task]).toEqual([null, null, 'idle'])
+  })
+
+  it('vylovené hejno v mlze se neprozradí', () => {
+    const s = foggyGame()
+    const i = 30 * 40 + 20
+    Object.assign(s.map.tiles[i], { terrain: 'water', resource: 'food', amount: 100, blocked: true })
+    startFog(s, 'explored')
+    const c = client(s, 0)
+    c.sync()
+    Object.assign(s.map.tiles[i], { resource: null, amount: 0 })
+    run(s, LOOK)
+    expect([c.sync().msg.depleted, c.state.map.tiles[i].resource]).toEqual([undefined, 'food'])
+    spawn(s, 0, 'villager', 20, 28)
+    run(s, LOOK)
+    expect(c.sync().msg.depleted).toEqual([i])
+    expect(c.state.map.tiles[i]).toMatchObject({ resource: null, blocked: true })
+  })
+})
+
 describe('hra na tomto počítači', () => {
   it('rozhraní vidí jen filtrovaný stav, simulace běží nad celým', () => {
     const d = new LocalDriver(defaultSettings())
     expect(d.state.entities.length).toBeGreaterThan(0)
-    expect(d.state.entities.every((e) => e.owner === 0)).toBe(true)
+    expect(d.state.entities.every((e) => e.owner === 0 || canSee(d.world, 0, e))).toBe(true)
+    expect(d.state.entities.some((e) => e.owner === 1)).toBe(false)
     expect(d.world.entities.some((e) => e.owner === 1)).toBe(true)
     const tc = d.state.entities.find((e) => e.kind === 'townCenter')!
     d.command({ type: 'train', buildingId: tc.id, unit: 'villager' })

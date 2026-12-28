@@ -1,4 +1,5 @@
 import { BUILDING_KINDS } from './data/buildings'
+import { ANIMAL_KINDS } from './data/animals'
 import { ShotKind } from './data/defs'
 import { AGES } from './data/ages'
 import { TechId } from './data/techs'
@@ -8,13 +9,13 @@ import { shotFor } from './shotView'
 import { allied, openGates } from './sim/diplomacy'
 import { NEWS_KEPT } from './sim/customs'
 import { Summary, noScore } from './sim/score'
-import { blankFog, knownCleared, knownTo, seesTile } from './sim/sight'
-import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, setBuildingBlocked } from './sim/state'
+import { blankFog, canSee, knownCleared, knownTo, seesTile } from './sim/sight'
+import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, entityById, isAnimal, setBuildingBlocked } from './sim/state'
 
 // Server drží pro každého klienta, co mu naposledy poslal, a posílá jen rozdíly. Spojení zachovává pořadí,
 // takže potvrzování není potřeba.
 
-const KINDS: readonly EntityKind[] = [...UNIT_KINDS, ...BUILDING_KINDS]
+const KINDS: readonly EntityKind[] = [...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS]
 
 type Value = number | string | null | readonly (number | string | null)[]
 
@@ -51,7 +52,7 @@ const FIELDS: readonly Field[] = [
     (e, mine) => (mine ? e.queue.flatMap((q) => [q.kind, round(q.left, 10), q.total]) : []),
     (e, v) => (e.queue = unpackQueue(v)),
   ),
-  field<number>((e, mine) => (mine ? Math.ceil(e.food / 10) * 10 : 0), (e, v) => (e.food = v)), // po desítkách, ať se neposílá pořád
+  field<number>((e, mine) => (mine || isAnimal(e.kind) ? Math.ceil(e.food / 10) * 10 : 0), (e, v) => (e.food = v)), // po desítkách, ať se neposílá pořád
   field<number[]>(
     (e, mine) => (mine ? e.garrison.flatMap((g) => [g.id, KINDS.indexOf(g.kind)]) : []),
     (e, v) => (e.garrison = v.flatMap((id, i) => (i % 2 ? [] : [createEntity(id, e.owner, KINDS[v[i + 1]], e.x, e.y)]))),
@@ -240,7 +241,9 @@ export class SnapshotEncoder {
     const hid: number[] = []
     for (const [id, { e }] of this.sent) {
       if (alive.has(id)) continue
-      ;(e.hp <= 0 ? del : hid).push(id)
+      // nulové zdraví má i zabité zvíře, které dál leží v mlze
+      const fell = e.hp <= 0 && !entityById(state, id) && canSee(state, this.me, e)
+      ;(fell ? del : hid).push(id)
       this.sent.delete(id)
     }
     const shots = state.shots.filter((s) => s.id > this.lastShot)
@@ -323,7 +326,7 @@ export class SnapshotDecoder {
     // napřed vytěžené dlaždice, na uvolněném místě už může stát nová budova
     for (const i of msg.depleted ?? []) {
       const t = state.map.tiles[i]
-      if (t) Object.assign(t, { resource: null, amount: 0, blocked: false })
+      if (t) Object.assign(t, { resource: null, amount: 0, blocked: t.terrain === 'water' })
     }
     if (msg.full) {
       state.wonders = !!msg.wonders

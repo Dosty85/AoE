@@ -36,6 +36,7 @@ const SHAPES: Record<Exclude<ClientMsg['t'], 'cmd'>, Shape> = {
     size: maybe((v) => typeof v === 'number' && Object.hasOwn(MAP_SIZES, v)),
     seed: maybe(whole(MAX_SEED)),
     listed: maybe(flag),
+    wonders: maybe(flag),
     mode: maybe(keyOf(MODES)),
     victory: maybe(oneOf('shared', 'single')),
     fog: maybe(keyOf(FOGS)),

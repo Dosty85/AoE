@@ -87,15 +87,15 @@ describe('začátek zápasu', () => {
     expect(startBlock(l)).not.toBe(null)
   })
 
-  it('Temný les potřebuje pro čtyři větší mapu a na ostrovy zatím nejsou lodě', () => {
+  it('Temný les potřebuje pro čtyři větší mapu, ostrovy se hrají na každé', () => {
     const l = room('Eva')
     for (const index of [1, 2, 3]) applyAction(l, 0, { t: 'slot', index, type: 'bot' })
     applyAction(l, 0, { t: 'map', mapType: 'blackForest', size: 48 })
     expect(startBlock(l)).toContain('větší mapa')
     applyAction(l, 0, { t: 'map', size: 72 })
     expect(startBlock(l)).toBe(null)
-    applyAction(l, 0, { t: 'map', mapType: 'islands' })
-    expect(startBlock(l)).toContain('lodě')
+    applyAction(l, 0, { t: 'map', mapType: 'islands', size: 48 })
+    expect(startBlock(l)).toBe(null)
   })
 
   it('sám hrát nejde, proti počítači ano', () => {
@@ -151,7 +151,7 @@ describe('kdo s kým', () => {
   }
 
   it('každý sám se do nastavení zápasu nepíše, ať je stejné jako dřív', () => {
-    expect(Object.keys(matchSettings(four()))).toEqual(['seed', 'mapType', 'size', 'players'])
+    expect(Object.keys(matchSettings(four()))).toEqual(['seed', 'mapType', 'size', 'players', 'wonders'])
   })
 
   it('2 na 2 předvyplní dvojice a vyžaduje přesně dva a dva', () => {
@@ -195,6 +195,14 @@ describe('kdo s kým', () => {
     applyAction(l, 1, { t: 'me', team: null })
     l.slots[1].ready = true
     expect([startBlock(l), matchSettings(l).teams]).toEqual([null, [1, null]])
+  })
+
+  it('div světa jde ke hře zakázat, jinak se s ním hraje', () => {
+    const l = newLobby('ABCDE', 1)
+    seat(l, { name: 'Eva' })
+    expect(matchSettings(l).wonders).toBe(true)
+    applyAction(l, 0, { t: 'map', wonders: false })
+    expect(matchSettings(l).wonders).toBe(false)
   })
 
   it('volná diplomacie chce tři hráče a nese pravidlo vítězství', () => {

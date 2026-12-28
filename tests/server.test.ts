@@ -301,7 +301,7 @@ describe('výpadek a návrat', () => {
     seconds(1)
     // po návratu vidí totéž co předtím, soupeře dál ne
     expect(back.view.entities.map((e) => e.id)).toEqual(knownTo(s, 1).map((e) => e.id))
-    expect(back.view.entities.every((e) => e.owner === 1)).toBe(true)
+    expect(back.view.entities.every((e) => e.owner !== 0)).toBe(true)
     expect(back.view.map.tiles[far].resource).toBe('wood')
     expect(back.view.fog!.explored).toEqual(s.fog!.explored.map((bits) => bits & 2))
     expect(back.view.players[1].wood).toBe(Math.floor(stateOf(h).players[1].wood))

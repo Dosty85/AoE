@@ -159,8 +159,8 @@ export class LobbyScreen {
   private victory = h('select', 'field')
   private victoryBox = h('label', '', 'Vyhrává', this.victory)
   private fog = h('select', 'field')
-  private fogHint = h('p', 'note')
   private listed = h('input')
+  private wonders = h('input')
   private civName = h('b')
   private civHint = h('span')
   private canvas = h('canvas')
@@ -218,7 +218,7 @@ export class LobbyScreen {
     this.canvas.setAttribute('aria-label', 'Náhled mapy')
     this.go = button('', 'btn primary wide', () => this.pressGo())
     const right = h('section', 'panel lobby-map', this.canvas, h('div', 'row seed-row', this.seed, this.shuffle))
-    right.append(this.types.root, this.hint, this.sizes.root, h('label', 'fog-row', 'Mapa na začátku', this.fog), this.fogHint, this.reason, this.go)
+    right.append(this.types.root, this.hint, this.sizes.root, h('label', 'fog-row', 'Mapa na začátku', this.fog), this.wondersBox(), this.reason, this.go)
     this.root.append(head, h('div', 'lobby-columns', left, right))
     this.update(lobby, me)
   }
@@ -256,6 +256,12 @@ export class LobbyScreen {
     document.execCommand('copy') // funguje i bez HTTPS, když ne, zůstane označený
   }
 
+  private wondersBox(): HTMLElement {
+    this.wonders.type = 'checkbox'
+    this.wonders.onchange = () => this.on.act({ t: 'map', wonders: this.wonders.checked })
+    return h('label', 'check', this.wonders, 'Dá se vyhrát i divem světa')
+  }
+
   private listedBox(): HTMLElement {
     this.listed.type = 'checkbox'
     this.listed.onchange = () => this.on.act({ t: 'map', listed: this.listed.checked })
@@ -279,9 +285,11 @@ export class LobbyScreen {
     this.victoryBox.hidden = lobby.mode !== 'free'
     this.fog.value = lobby.fog
     this.mode.disabled = this.victory.disabled = this.fog.disabled = !host
-    setText(this.fogHint, FOGS[lobby.fog].hint)
+    this.fog.title = FOGS[lobby.fog].hint
     setText(this.modeHint, MODES[lobby.mode].hint)
     this.listed.checked = lobby.listed
+    this.wonders.checked = lobby.wonders
+    this.wonders.disabled = !host
     this.listed.disabled = !host
     setText(this.civName, CIVS[mine.civ].name)
     setText(this.civHint, CIVS[mine.civ].hint)

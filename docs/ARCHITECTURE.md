@@ -39,6 +39,9 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 - **`step.ts`** — typ `Command` a `step(state, dt)`. Příkazy provádí **`commands.ts`** (`applyCommand`, `canPlace`, `siteFree`).
 - **`pathfinding.ts`** — A\*/Dijkstra na gridu (8 směrů, zákaz prořezávání rohů), oblasti dosažitelnosti.
 - **`movement.ts`** — chůze, rozestupy, přesun skupiny (jedno hledání od cíle pro všechny), obcházení nových budov.
+- **`water.ts`** — kdo patří na vodu (`afloat`, `groundFor`) a kde smí stát přístav. **`transport.ts`** — nakládání a vyložení.
+- **`herds.ts`** — rozmístění zvířat, **`wildlife.ts`** — jejich chování, **`hunt.ts`** — lov. Zvíře je `Entity` s `isAnimal`, divoké má
+  majitele -1. Zabité zůstává ve stavu s `hp` 0 a `food`, dokud ho někdo nesní nebo se nezkazí.
 - **`spots.ts`** — místa k stání po půl dlaždici. Kdo těží, staví nebo bojuje, zabere si vlastní.
 - **`economy.ts`**, **`build.ts`**, **`combat.ts`** — těžba a výcvik, stavba a opravy, boj a střely.
 - **`diplomacy.ts`** — vztahy po dvojicích. Kdo smí na koho, rozhoduje všude jen `hostile(state, a, b)`, nikdy porovnání
@@ -112,7 +115,7 @@ shared/src/
   protocol.ts         # síťové zprávy
   snapshot.ts         # změnové snapshoty
   data/{units,buildings,maps,defs}.ts
-  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,step}.ts
+  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,step,water,transport,herds,wildlife,hunt}.ts
   match.ts, lobby.ts, civs.ts   # nastavení zápasu, pravidla místnosti, národy
 client/
   index.html

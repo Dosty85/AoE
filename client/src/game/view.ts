@@ -66,6 +66,7 @@ export class GameView {
   private me: number
   private time = 0
   private paused = false
+  private reading = false // otevřený přehled národů, hra proti počítači zatím stojí
   private centered = false
   private hudAge = Infinity
   private hudKey = ''
@@ -75,7 +76,7 @@ export class GameView {
     private scene: Scene,
     art: Sprites,
     private driver: SimDriver,
-    private on: Pick<SessionEvents, 'leave' | 'news'>,
+    private on: Pick<SessionEvents, 'leave' | 'news' | 'civs'>,
   ) {
     const { state, me, settings: match } = driver
     this.me = me
@@ -115,10 +116,11 @@ export class GameView {
         key: ({ type }) => {
           if (type === 'pause') this.togglePause()
           else if (type === 'menu') this.hud.menu.showMain()
+          else if (type === 'civs') this.showCivs()
           else if (type === 'diplomacy') this.diplomacy.toggle()
           else if (this.alerts.last) centerOn(this.alerts.last.x, this.alerts.last.y)
         },
-        modalOpen: () => this.hud.menu.open,
+        modalOpen: () => this.hud.menu.open || this.reading,
         closeModal: () => this.hud.menu.close(),
         ordered: (order, hover, at) => this.markOrder(order, hover, at),
       },
@@ -141,6 +143,7 @@ export class GameView {
       },
       cancelTrain: (buildingId, index) => driver.command({ type: 'cancelTrain', buildingId, index }),
       canPause: driver instanceof LocalDriver,
+      civs: () => this.showCivs(),
       isPaused: () => this.paused,
       pause: () => this.togglePause(),
       resign: () => driver.command({ type: 'resign', player: me }),
@@ -213,9 +216,15 @@ export class GameView {
     if (this.driver instanceof LocalDriver) this.paused = !this.paused
   }
 
+  private showCivs(): void {
+    this.reading = true
+    this.on.civs(() => (this.reading = false))
+  }
+
   private update(frame: number): void {
-    const simDt = this.paused ? 0 : frame
-    if (!this.paused) this.driver.tick(frame)
+    const stopped = this.paused || (this.reading && this.driver instanceof LocalDriver)
+    const simDt = stopped ? 0 : frame
+    if (!stopped) this.driver.tick(frame)
     if (this.levels.update(frame)) this.decor.shade(this.levels)
     this.fog.update()
     this.entities.update(this.state.entities, simDt)
@@ -226,6 +235,7 @@ export class GameView {
     this.ground.update(this.time)
     const view = this.viewRect()
     this.life.update(animDt, view)
+    this.decor.animate(this.time)
     // jak hoří budova, kterou si jen pamatuju, nevím
     this.fires.update(this.levels.on ? this.state.entities.filter((e) => canSee(this.state, this.me, e)) : this.state.entities, animDt, view)
     this.entities.updateRemains(animDt)

@@ -22,6 +22,8 @@ export type ClassTag =
   | 'heavySiege2'
   | 'uniqueUnit'
   | 'ship'
+  | 'longRangeShip'
+  | 'fireShip'
   | 'building'
   | 'standardBuilding'
   | 'stoneDefense'
@@ -50,6 +52,7 @@ export interface Attack {
   friendlyFire?: boolean // plocha zraní i vlastní jednotky
   lead?: boolean // míří před pohybující se cíl
   versus?: ByClass // násobek celého poškození proti třídě
+  selfDestruct?: boolean // úderem se sama zničí
 }
 
 /** Co mají jednotky a budovy společného. */
@@ -63,7 +66,7 @@ export interface EntityDef {
   attack: Attack | null
   sight: number
   classes: readonly ClassTag[]
-  domain: Domain
+  domain: Domain // kde se pohybuje, budova na vodě stojí na břehu
   age: Age
   garrison: number // kolik jednotek se schová uvnitř
   upgradeFrom?: string // vyšší stupeň: nejde vyrobit zvlášť, nahradí nižší po výzkumu

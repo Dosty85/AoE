@@ -11,7 +11,9 @@ import { diplomacySystem } from './diplomacy'
 import { monkSystem } from './monk'
 import { scoreSystem } from './score'
 import { sightSystem } from './sight'
+import { transportSystem } from './transport'
 import { checkVictory } from './victory'
+import { wildlifeSystem } from './wildlife'
 import { wonderSystem } from './wonder'
 import { moveSystem } from './movement'
 
@@ -22,7 +24,7 @@ export type Command =
   | { type: 'gather'; ids: number[]; gx: number; gy: number }
   | { type: 'train'; buildingId: number; unit: UnitKind }
   | { type: 'build'; player: number; ids: number[]; kind: BuildingKind; gx: number; gy: number } // ids = stavitelé
-  | { type: 'attack'; ids: number[]; targetId: number }
+  | { type: 'attack'; ids: number[]; targetId: number } // vesničan zvíře i zpracuje, i vlastní ovci
   | { type: 'attackMove'; ids: number[]; tx: number; ty: number }
   | { type: 'stop'; ids: number[] }
   | { type: 'assist'; ids: number[]; buildingId: number } // pomoz stavět, oprav, mnich vyléčí
@@ -31,6 +33,7 @@ export type Command =
   | { type: 'buildLine'; player: number; ids: number[]; kind: BuildingKind; gx: number; gy: number; tx: number; ty: number } // zeď od–do
   | { type: 'garrison'; ids: number[]; targetId: number } // schovat do vlastní budovy nebo vozu
   | { type: 'ungarrison'; id: number } // vypustit všechny ven
+  | { type: 'unload'; ids: number[]; tx: number; ty: number } // transport přistane co nejblíž a vyloží náklad
   | { type: 'trade'; player: number; goods: Goods; buy: boolean } // stovka suroviny za zlato
   | { type: 'rally'; buildingId: number; gx: number; gy: number }
   | { type: 'demolish'; id: number } // vlastní jednotka nebo budova
@@ -47,7 +50,9 @@ export function step(state: GameState, dt: number): void {
   buildSystem(state, dt)
   trainSystem(state, dt)
   garrisonSystem(state)
+  transportSystem(state)
   customsSystem(state)
+  wildlifeSystem(state, dt)
   combatSystem(state, dt)
   monkSystem(state, dt)
   attackMoveSystem(state)

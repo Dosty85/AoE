@@ -36,6 +36,12 @@ export function run(state: GameState, seconds: number): void {
   for (let i = 0; i < n; i++) step(state, SIM_DT)
 }
 
+/** Změní obdélník mapy na vodu, brod nebo souš. */
+export function flood(map: GameMap, x0: number, y0: number, x1: number, y1: number, terrain: 'water' | 'shallow' | 'grass' = 'water'): void {
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) Object.assign(map.tiles[y * map.size + x], { terrain, resource: null, amount: 0, blocked: terrain === 'water' })
+}
+
 /** Volná diplomacie: každý hráč má Town Center v rohu, ať nikdo nevypadne. */
 export function freeGame(players = 4, size = 40): GameState {
   const state = emptyGame(size, players)

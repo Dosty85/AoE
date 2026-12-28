@@ -1,19 +1,24 @@
 import { ClassTag } from '../data/defs'
-import { exitOf } from './exits'
+import { doorOf, exitOf } from './exits'
 import { spotFinder } from './spots'
-import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, isUnit } from './state'
+import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, isAnimal, isUnit } from './state'
 import { defFor } from './stats'
+import { fetchCrew } from './transport'
+import { afloat, onShore } from './water'
 
 // Schované jednotky nejsou v `state.entities`, takže je nic nezasáhne. Drží je budova nebo vůz v `garrison`.
 
 const ENTER_RANGE = 1.5
+const QUEUE = 4 // jak daleko od lodi se ještě čeká na místo u ní
 const RETRY = 0.5 // s, jak často hledá cestu k vozu, který mezitím odjel
 const MOUNTED: readonly ClassTag[] = ['cavalry', 'camel', 'mountedArcher']
 
-/** Smí jednotka tohohle druhu dovnitř? Stroje nikam, do vozu jen pěší. */
+/** Smí jednotka tohohle druhu dovnitř? Stroje jen na loď, do vozu jen pěší, loď jen do přístavu. */
 export function canHide(e: Entity, host: Entity): boolean {
-  if (e === host || !isUnit(e.kind) || !defOf(host.kind).garrison) return false
+  if (e === host || !isUnit(e.kind) || isAnimal(e.kind) || !defOf(host.kind).garrison) return false
   const { classes } = defOf(e.kind)
+  if (afloat(e.kind)) return onShore(host.kind)
+  if (afloat(host.kind)) return !e.garrison.length
   if (classes.includes('siege') || classes.includes('heavySiege')) return false
   return !isUnit(host.kind) || !classes.some((c) => MOUNTED.includes(c))
 }
@@ -24,11 +29,12 @@ const hasRoom = (state: GameState, host: Entity): boolean =>
 /** Pošle jednotky dovnitř. Komu se dovnitř nesmí, ten zůstane při svém. */
 export function startHiding(state: GameState, units: Entity[], host: Entity): void {
   if (!hasRoom(state, host)) return
-  for (const e of units) {
-    if (e.owner !== host.owner || !canHide(e, host)) continue
+  const crew = units.filter((e) => e.owner === host.owner && canHide(e, host))
+  for (const e of crew) {
     clearOrders(e)
     Object.assign(e, { task: 'garrison', site: host.id })
   }
+  if (crew.length && afloat(host.kind)) fetchCrew(state, host, crew[0])
 }
 
 export function garrisonSystem(state: GameState): void {
@@ -43,8 +49,12 @@ export function garrisonSystem(state: GameState): void {
       host.garrison.push(e)
       inside.add(e)
     } else if (!e.path.length && e.pathCd <= 0) {
-      const path = spotFinder(state, e)({ x: Math.round(host.x), y: Math.round(host.y), radius: host.radius }, ENTER_RANGE)
+      const find = spotFinder(state, e)
+      const goal = { x: Math.round(host.x), y: Math.round(host.y), radius: host.radius }
+      // na břehu u lodi je málo místa, kdo se nevejde, počká kousek dál
+      const path = find(goal, ENTER_RANGE) ?? (afloat(host.kind) ? find(goal, ENTER_RANGE + QUEUE) : null)
       if (path) Object.assign(e, { path, pathCd: RETRY })
+      else if (host.path.length) e.pathCd = RETRY // loď pro ně teprve jede
       else clearOrders(e)
     }
   }
@@ -59,12 +69,13 @@ function putBack(state: GameState, e: Entity): void {
   state.entities = [...state.entities.slice(0, i), e, ...state.entities.slice(i)]
 }
 
-/** Vypustí ven danou jednotku, nebo všechny. */
+/** Vypustí ven danou jednotku, nebo všechny. Z lodi jen na břeh hned vedle, na moři zůstanou. */
 export function letOut(state: GameState, host: Entity, who: Entity[] = host.garrison, to?: Vec): void {
+  if (afloat(host.kind) && !doorOf(state, host)) return
   const out = [...who]
   host.garrison = host.garrison.filter((e) => !out.includes(e))
   for (const e of out) {
-    Object.assign(e, exitOf(state, host, to))
+    Object.assign(e, exitOf(state, host, to, afloat(e.kind)))
     putBack(state, e)
   }
 }

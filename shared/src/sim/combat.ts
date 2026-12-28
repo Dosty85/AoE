@@ -2,16 +2,19 @@ import { HELP_RANGE, LEASH, SIM_HZ, WORKER_LEASH } from '../constants'
 import { BuildingDef } from '../data/buildings'
 import { Attack } from '../data/defs'
 import { UNITS, UnitDef } from '../data/units'
-import { Entity, GameState, Vec, defOf, entityById, footprintDist, isUnit, isWorker, setBuildingBlocked } from './state'
-import { findPath, groundOf, walkable } from './pathfinding'
+import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, isAnimal, isUnit, isWorker, setBuildingBlocked } from './state'
+import { findPath, walkable } from './pathfinding'
 import { payBounty } from './customs'
 import { allied, hostile } from './diplomacy'
 import { letOut } from './garrison'
+import { weaponFor } from './hunt'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { countFall } from './score'
 import { canSee, lostSight } from './sight'
 import { onFreeTile, spotFinder } from './spots'
 import { defFor } from './stats'
+import { afloat, groundFor } from './water'
+import { isCarcass, layDown, provoke } from './wildlife'
 
 export { damageTo } from './shots'
 
@@ -27,7 +30,7 @@ const AROUND = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], 
 
 /** Dosáhne jednotka na cíl z místa, kde stojí? */
 export const inReach = (state: GameState, e: Entity, target: Entity): boolean =>
-  footprintDist(target, e.x, e.y) <= (defFor(state, e).attack?.range ?? 0) + REACH_SLACK
+  footprintDist(target, e.x, e.y) <= (weaponFor(e, target, defFor(state, e).attack)?.range ?? 0) + REACH_SLACK
 
 const isWall = (e: Entity): boolean => defOf(e.kind).classes.includes('wall')
 
@@ -38,9 +41,10 @@ function enemyInSight(state: GameState, e: Entity, sight: number, min = 0, walls
   let bd = Infinity
   for (const o of state.entities) {
     // většina je daleko, tu vyřadí jedno odečtení
-    if (Math.abs(o.x - e.x) > sight + o.radius || o.owner < 0 || o.hp <= 0 || !hostile(state, e.owner, o.owner)) continue
+    if (Math.abs(o.x - e.x) > sight + o.radius || o.hp <= 0 || isAnimal(o.kind) || !hostile(state, e.owner, o.owner)) continue
     const unit = isUnit(o.kind)
     if (unit && onlyBuildings) continue
+    if (outOfReach(e, o)) continue
     const wall = isWall(o)
     if (walls && !wall) continue
     const d = footprintDist(o, e.x, e.y)
@@ -52,6 +56,13 @@ function enemyInSight(state: GameState, e: Entity, sight: number, min = 0, walls
     }
   }
   return best
+}
+
+/** Na cizí loď z břehu nebo na břeh z lodi má smysl mířit, jen když je to kousek. Bez toho by čekal na nedostupný cíl. */
+function outOfReach(e: Entity, o: Entity): boolean {
+  if (!isUnit(e.kind) || afloat(e.kind) === afloat(o.kind)) return false
+  const range = UNITS[e.kind].attack?.range ?? 0
+  return footprintDist(o, e.x, e.y) > (range < 2 ? range + REACH_SLACK : range + WAIT_RANGE)
 }
 
 /** Pustí se do cíle sám od sebe. Úkol mu zůstane, vrátí se k němu po boji. */
@@ -68,7 +79,8 @@ function giveUp(state: GameState, e: Entity): void {
   const { home } = e
   endFight(e)
   e.pathCd = GIVE_UP
-  if (home && e.task === 'idle') e.path = findPath(groundOf(state.map, e.owner), e.x, e.y, home.x, home.y)
+  if (e.gather?.animal !== undefined) clearOrders(e) // kořist, ke které se nedá dojít
+  if (home && e.task === 'idle') e.path = findPath(groundFor(state.map, e), e.x, e.y, home.x, home.y)
 }
 
 const idle = (e: Entity): boolean => e.task === 'idle' && e.target === null && !e.path.length
@@ -93,13 +105,17 @@ const hurt: Hurt = (state, target, damage, owner, by) => {
   target.hp -= damage
   target.hurtAt = state.tick
   target.hurtBy = owner
-  if (by && hostile(state, by.owner, target.owner)) alarm(state, target, by)
+  if (!by || !hostile(state, by.owner, target.owner)) return
+  if (isAnimal(target.kind)) provoke(state, target, by)
+  else alarm(state, target, by)
 }
 
 function strike(state: GameState, e: Entity, target: Entity, attack: Attack): void {
+  if (attack.selfDestruct && e.hp <= 0) return // potopená už nevybuchne
   e.atkCd = attack.reload
   if (attack.shot) launch(state, e, target, attack)
   else smash(state, e, target, attack, hurt)
+  if (attack.selfDestruct) Object.assign(e, { hp: 0, hurtBy: -1 })
 }
 
 function buildingFight(state: GameState, b: Entity, def: BuildingDef, attack: Attack): void {
@@ -120,7 +136,7 @@ function nearestAround(state: GameState, b: Entity, range: number): Entity | und
   let best: Entity | undefined
   let bd = range
   for (const o of state.entities) {
-    if (Math.abs(o.x - b.x) > range + b.radius || o.owner < 0 || o.hp <= 0 || !isUnit(o.kind) || !hostile(state, b.owner, o.owner)) continue
+    if (Math.abs(o.x - b.x) > range + b.radius || o.hp <= 0 || !isUnit(o.kind) || isAnimal(o.kind) || !hostile(state, b.owner, o.owner)) continue
     const d = footprintDist(b, o.x, o.y)
     if (d <= bd && canSee(state, b.owner, o)) {
       bd = d
@@ -131,8 +147,8 @@ function nearestAround(state: GameState, b: Entity, range: number): Entity | und
 }
 
 /** Místo dál od nepřítele, kam střelec ustoupí. Prázdná cesta = není kam. */
-function retreat(state: GameState, e: Entity, foe: Entity, step: number): Vec[] {
-  const map = groundOf(state.map, e.owner)
+export function retreat(state: GameState, e: Entity, foe: Entity, step: number): Vec[] {
+  const map = groundFor(state.map, e)
   let best: Vec | null = null
   let bd = dist(e, foe) + 0.5
   for (const [dx, dy] of AROUND) {
@@ -161,10 +177,11 @@ function ready(e: Entity, def: UnitDef): boolean {
   return false
 }
 
-function unitFight(state: GameState, e: Entity, def: UnitDef, attack: Attack): void {
+function unitFight(state: GameState, e: Entity, def: UnitDef, weapon: Attack): void {
+  let attack = weapon
   const sight = Math.max(def.sight, attack.range)
   let foe = e.target === null ? undefined : entityById(state, e.target)
-  if (e.target !== null && (!foe || foe.hp <= 0 || !hostile(state, e.owner, foe.owner))) {
+  if (e.target !== null && (!foe || foe.hp <= 0 || !(hostile(state, e.owner, foe.owner) || (foe.owner === e.owner && isAnimal(foe.kind))))) {
     endFight(e)
     foe = undefined
   }
@@ -177,6 +194,7 @@ function unitFight(state: GameState, e: Entity, def: UnitDef, attack: Attack): v
   }
   if (lostSight(state, e, foe)) return giveUp(state, e)
   if (e.home && dist(e, e.home) > (isWorker(e) ? WORKER_LEASH : LEASH)) return giveUp(state, e)
+  attack = weaponFor(e, foe, weapon)!
   if (attack.minRange && footprintDist(foe, e.x, e.y) < attack.minRange) return tooClose(state, e, foe, sight, attack.minRange)
 
   // k budově dojde až na své místo, ať se vojáci rozestoupí kolem; jednotku bije, jak na ni dosáhne
@@ -195,7 +213,7 @@ function unitFight(state: GameState, e: Entity, def: UnitDef, attack: Attack): v
   const path = close ?? find(foe, attack.range + WAIT_RANGE)
   if (!path) {
     // cíl je odříznutý: kdo si ho vybral sám, vezme místo něj zeď, která stojí v cestě
-    const wall = e.home && !isWall(foe) ? enemyInSight(state, e, sight, 0, true) : null
+    const wall = e.home && !isWall(foe) && !isAnimal(e.kind) ? enemyInSight(state, e, sight, 0, true) : null
     if (wall) Object.assign(e, { target: wall.id, aim: null })
     else giveUp(state, e)
     return
@@ -228,6 +246,7 @@ export function combatSystem(state: GameState, dt: number): void {
       e.stun -= dt
       continue
     }
+    if (e.hp <= 0 && isAnimal(e.kind)) continue
     const def = defFor(state, e)
     if (isUnit(e.kind) && (def as UnitDef).regen) heal(state, e, (def as UnitDef).regen! * dt)
     if (!def.attack) continue
@@ -240,7 +259,7 @@ export function combatSystem(state: GameState, dt: number): void {
 export function attackMoveSystem(state: GameState): void {
   for (const e of state.entities) {
     if (e.task !== 'attackMove' || e.target !== null || e.path.length) continue
-    const path = e.dest && dist(e, e.dest) > 1 ? findPath(groundOf(state.map, e.owner), e.x, e.y, e.dest.x, e.dest.y) : []
+    const path = e.dest && dist(e, e.dest) > 1 ? findPath(groundFor(state.map, e), e.x, e.y, e.dest.x, e.dest.y) : []
     if (path.length) e.path = path
     else Object.assign(e, { task: 'idle', dest: null })
   }
@@ -248,14 +267,17 @@ export function attackMoveSystem(state: GameState): void {
 
 /** Odstraní entity s hp<=0, uvolní dlaždice po budovách. */
 export function removeDead(state: GameState): void {
-  if (!state.entities.some((e) => e.hp <= 0)) return
+  for (const e of state.entities) if (e.hp <= 0 && isCarcass(e)) layDown(e)
+  const fallen = (e: Entity): boolean => e.hp <= 0 && !isCarcass(e)
+  if (!state.entities.some(fallen)) return
   for (const e of state.entities) {
-    if (e.hp <= 0 && !isUnit(e.kind)) setBuildingBlocked(state, e, false)
+    if (fallen(e) && !isUnit(e.kind)) setBuildingBlocked(state, e, false)
   }
-  const dead = state.entities.filter((e) => e.hp <= 0)
-  state.entities = state.entities.filter((e) => e.hp > 0)
+  const dead = state.entities.filter(fallen)
+  state.entities = state.entities.filter((e) => !fallen(e))
   for (const e of dead) {
-    if (e.garrison.length) letOut(state, e)
+    if (afloat(e.kind)) for (const g of e.garrison) countFall(state, g, e.hurtBy) // kdo byl na potopené lodi, utopí se s ní
+    else if (e.garrison.length) letOut(state, e)
     payBounty(state, e)
     countFall(state, e, e.hurtBy)
   }
