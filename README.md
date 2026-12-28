@@ -37,6 +37,7 @@ Cíl: znič nepřátelský Town Center. Ztráta vlastního = porážka.
 | [docs/GRAPHICS.md](docs/GRAPHICS.md) | Hybridní grafika, 3D render pipeline (Blender), re‑render |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Dev setup, npm skripty, testy, debug API |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Nasazení na VPS, redeploy, provoz, HTTPS později |
+| [docs/plan/](docs/plan/README.md) | Audit, jak funguje AoE2, a plán dalšího vývoje |
 
 ## Architektura v kostce
 Herní **simulace žije v `shared/src/sim`** jako čistá funkce `step(state, dt)` a běží **identicky** na
