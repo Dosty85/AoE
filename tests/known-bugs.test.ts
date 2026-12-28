@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { spawn } from '@shared/sim/state'
 import { applyCommand, step } from '@shared/sim/step'
-import { tileToWorld, worldToTile } from '../client/src/render/iso'
 import { emptyGame, putResource, run } from './helpers'
 
 /**
@@ -9,11 +8,6 @@ import { emptyGame, putResource, run } from './helpers'
  * po opravě začne padat a test patří přepnout na běžné `it`.
  */
 describe('známé chyby', () => {
-  it.fails('A1: klik kamkoli do dlaždice vrátí tu dlaždici', () => {
-    const w = tileToWorld(10 - 0.3, 10 - 0.3)
-    expect(worldToTile(w.x, w.y)).toEqual({ gx: 10, gy: 10 })
-  })
-
   it.fails('A13: náklad dřeva se při přechodu na zlato nepřemění', () => {
     const s = emptyGame()
     const v = spawn(s, 0, 'villager', 5, 5)

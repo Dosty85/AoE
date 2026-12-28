@@ -11,13 +11,13 @@ export function tileToWorld(gx: number, gy: number): { x: number; y: number } {
   }
 }
 
-/** Inverze: world pixel -> zlomkové grid souřadnice. Floor dá index dlaždice. */
+/** Inverze: world pixel -> index dlaždice. Střed dlaždice je na celém čísle, proto round, ne floor. */
 export function worldToTile(wx: number, wy: number): { gx: number; gy: number } {
   const a = wx / HW
   const b = wy / HH
   return {
-    gx: Math.floor((a + b) / 2),
-    gy: Math.floor((b - a) / 2),
+    gx: Math.round((a + b) / 2),
+    gy: Math.round((b - a) / 2),
   }
 }
 
