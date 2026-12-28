@@ -129,3 +129,18 @@ describe('značky příkazů', () => {
     expect(m.visible()).toEqual([])
   })
 })
+
+describe('spojenci', () => {
+  it('na spojence se neútočí, jeho poškozenou budovu jde opravit, stavbu ne', () => {
+    const { s, vil, sol, hover } = setup()
+    const house = spawn(s, 1, 'house', 12, 12)
+    const site = spawn(s, 1, 'house', 15, 12, 20)
+    house.hp = 10
+    s.pacts[0].state = 'ally'
+    const on = hoverOnTile(s, 0, { gx: 12, gy: 12 })
+    expect([on.enemy, on.ally]).toEqual([null, house])
+    expect(resolveOrder(s.map, [vil, sol], on)).toEqual({ kind: 'assist', commands: [{ type: 'assist', ids: [vil.id], buildingId: house.id }] })
+    expect(resolveOrder(s.map, [sol], on).kind).toBe('move')
+    expect(resolveOrder(s.map, [vil], hover({ ally: site })).kind).toBe('move')
+  })
+})

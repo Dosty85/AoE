@@ -1,5 +1,6 @@
 import { GameMap, tileAt } from '@shared/types'
 import { TRAINS } from '@shared/constants'
+import { allied, hostile } from '@shared/sim/diplomacy'
 import { Entity, GameState, footprintDist, isUnit } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 
@@ -12,6 +13,7 @@ export interface Tile {
 export interface Hover {
   enemy: Entity | null
   own: Entity | null
+  ally?: Entity | null // spojencova budova se dá opravit
   resource: Tile | null // zdroj trefený přes sprite (koruna stromu přesahuje svou dlaždici)
   ground: Tile
 }
@@ -35,8 +37,9 @@ export function resolveOrder(map: GameMap, selection: Entity[], hover: Hover): O
 
   const villagers = units.filter((e) => e.kind === 'villager').map((e) => e.id)
   if (villagers.length) {
-    if (hover.own && needsHelp(hover.own)) {
-      return { kind: 'assist', commands: [{ type: 'assist', ids: villagers, buildingId: hover.own.id }] }
+    const site = hover.own && needsHelp(hover.own) ? hover.own : hover.ally
+    if (site && needsHelp(site) && (site === hover.own || site.buildLeft <= 0)) {
+      return { kind: 'assist', commands: [{ type: 'assist', ids: villagers, buildingId: site.id }] }
     }
     const { gx, gy } = hover.resource ?? hover.ground
     const tile = tileAt(map, gx, gy)
@@ -68,11 +71,13 @@ export function resolveAttackMove(map: GameMap, selection: Entity[], hover: Hove
   return { kind: 'attackMove', commands: [{ type: 'attackMove', ids, tx: gx, ty: gy }] }
 }
 
+export const isAlly = (state: GameState, me: number, e: Entity): boolean => e.owner !== me && allied(state, me, e.owner)
+
 /** Co stojí na dlaždici. Pro příkazy zadané přes minimapu, kde není na co mířit přesně. */
 export function hoverOnTile(state: GameState, me: number, ground: Tile): Hover {
-  const at = (mine: boolean): Entity | null =>
+  const at = (keep: (e: Entity) => boolean): Entity | null =>
     state.entities.find(
-      (e) => e.owner >= 0 && (e.owner === me) === mine && footprintDist(e, ground.gx, ground.gy) <= (isUnit(e.kind) ? 0.7 : 0),
+      (e) => e.owner >= 0 && keep(e) && footprintDist(e, ground.gx, ground.gy) <= (isUnit(e.kind) ? 0.7 : 0),
     ) ?? null
-  return { enemy: at(false), own: at(true), resource: null, ground }
+  return { enemy: at((e) => hostile(state, me, e.owner)), own: at((e) => e.owner === me), ally: at((e) => isAlly(state, me, e)), resource: null, ground }
 }

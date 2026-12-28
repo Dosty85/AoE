@@ -84,11 +84,11 @@ export function teamOf(l: LobbyState, index: number): number | null {
   return l.mode === 'bots' ? (s.type === 'human' ? 1 : 2) : s.team
 }
 
-/** Ve hře 2 na 2 nikdo nesmí zůstat bez týmu, nový dostane ten menší. */
+/** Ve hře 2 na 2 nikdo nesmí zůstat bez týmu. Kdo přijde, doplní první dvojici, pak druhou. */
 function fillDuos(l: LobbyState): void {
   if (l.mode !== 'duos') return
-  const size = (team: number): number => l.slots.filter((s) => isTaken(s) && s.team === team).length
-  for (const s of l.slots) if (isTaken(s) && s.team === null) s.team = size(1) <= size(2) && size(1) < 2 ? 1 : 2
+  const firstPair = (): Slot[] => l.slots.filter((s) => isTaken(s) && s.team === 1)
+  for (const s of l.slots) if (isTaken(s) && s.team === null) s.team = firstPair().length < 2 ? 1 : 2
 }
 
 const unready = (l: LobbyState): void => l.slots.forEach((s) => (s.ready = false))

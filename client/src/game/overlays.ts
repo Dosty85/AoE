@@ -1,4 +1,5 @@
 import { Graphics } from 'pixi.js'
+import { hostile } from '@shared/sim/diplomacy'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
 import { OrderKind } from '../input/orders'
 import { Point } from '../input/picking'
@@ -82,7 +83,7 @@ export class Overlays {
       const x = w.x - bw / 2
       const y = w.y - oy
       this.hp.rect(x - 1, y - 1, bw + 2, 6).fill({ color: 0x000000, alpha: 0.6 })
-      this.hp.rect(x, y, bw * frac, 4).fill(e.owner === this.me ? 0x46d65a : 0xe24a3a)
+      this.hp.rect(x, y, bw * frac, 4).fill(e.owner === this.me ? 0x46d65a : hostile(state, this.me, e.owner) ? 0xe24a3a : 0x6db8ff)
     }
   }
 
