@@ -28,6 +28,10 @@ ale jde až potom.
 | [06-TESTY.md](06-TESTY.md) | Jak nic nerozbít, úkoly `T-01` až `T-09` |
 | [07-ROADMAP.md](07-ROADMAP.md) | Pořadí prací, závislosti, kdy je fáze hotová |
 | [08-ZADANI.md](08-ZADANI.md) | Zadání další etapy: co zbývá, v jakém pořadí, kdy je hotovo |
+| [09-NARODY-A-JEDNOTKY.md](09-NARODY-A-JEDNOTKY.md) | Rešerše: národy, jednotky, věky včetně imperiálního, data v JSON |
+| [10-BUDOVY-MAPY-PRIRODA.md](10-BUDOVY-MAPY-PRIRODA.md) | Rešerše: budovy, typy map, příroda, místnost před hrou |
+| [11-BRNANE.md](11-BRNANE.md) | Brňané: žertovný národ, ale vyvážený |
+| [12-PRAZACI.md](12-PRAZACI.md) | Pražáci: soupeř Brňanů |
 
 ## Pravidla pro každou změnu
 
