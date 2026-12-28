@@ -1,13 +1,27 @@
-import { GameMap } from '@shared/types'
+import { GameMap, tileAt } from '@shared/types'
 
-/** Váhy povrchů pro shader, 4 bajty na dlaždici: les, hlína, písek, voda. Zbytek je tráva. */
+const FORD = 165 // hloubka brodu, břeh je v shaderu na 100
+const DEPTH = [200, 228, 255] // první, druhá a další řada vody od břehu
+
+const isWater = (map: GameMap, gx: number, gy: number): boolean => tileAt(map, gx, gy)?.terrain === 'water'
+
+/** Kolikátá řada od břehu, 0 = přímo u něj. Za okrajem mapy moře pokračuje. */
+function fromShore(map: GameMap, gx: number, gy: number): number {
+  for (let r = 1; r < DEPTH.length; r++)
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) if (tileAt(map, gx + dx, gy + dy) && !isWater(map, gx + dx, gy + dy)) return r - 1
+  return DEPTH.length - 1
+}
+
+/** Váhy povrchů pro shader, 4 bajty na dlaždici: les, hlína, písek, hloubka vody. Zbytek je tráva. */
 export function groundWeights(map: GameMap): Uint8Array {
   const w = new Uint8Array(map.size * map.size * 4)
   map.tiles.forEach((t, i) => {
     if (t.resource === 'wood') w[i * 4] = 255
     if (t.terrain === 'dirt') w[i * 4 + 1] = 255
     if (t.terrain === 'sand') w[i * 4 + 2] = 255
-    if (t.terrain === 'water') w[i * 4 + 3] = 255
+    if (t.terrain === 'shallow') w[i * 4 + 3] = FORD
+    if (t.terrain === 'water') w[i * 4 + 3] = DEPTH[fromShore(map, i % map.size, Math.floor(i / map.size))]
   })
   return w
 }

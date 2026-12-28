@@ -1,3 +1,4 @@
+import { PLAYER_COLORS } from '@shared/match'
 import { Sprites } from './render/sprites'
 import { Scene } from './render/scene'
 import { GameView } from './game/view'
@@ -8,7 +9,8 @@ const mount = document.getElementById('app')!
 async function startGame(makeDriver: () => Promise<SimDriver> | SimDriver): Promise<void> {
   // spojení napřed: když selže, zůstane menu a dá se to zkusit znovu
   const driver = await makeDriver()
-  const sprites = await Sprites.load()
+  const colors = driver.settings.players.map((p) => PLAYER_COLORS[p.color])
+  const sprites = await Sprites.load(colors, driver.state.map.biome)
   const scene = await Scene.create(mount)
   new GameView(scene, sprites, driver)
 }
