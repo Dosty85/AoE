@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { frameAt, Manifest, unitFrame } from '../client/src/render/sprites'
+import { frameAt, Manifest, unitFrame } from '../client/src/render/frames'
 import { decorFor, treeFor } from '../client/src/render/scatter'
 
 const dir = resolve(__dirname, '../client/public/sprites')
