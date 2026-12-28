@@ -16,6 +16,7 @@ function singlePlayer(): MatchSettings {
 
 /** Abstrakce nad zdrojem simulace — lokální (single-player) nebo síťový (server). */
 export interface SimDriver {
+  readonly settings: MatchSettings
   readonly state: GameState
   readonly me: number
   command(c: Command): void
@@ -89,7 +90,7 @@ export class NetDriver implements SimDriver {
   readonly me: number
   private ws: WebSocket
 
-  private constructor(ws: WebSocket, state: GameState, me: number) {
+  private constructor(ws: WebSocket, readonly settings: MatchSettings, state: GameState, me: number) {
     this.ws = ws
     this.state = state
     this.me = me
@@ -105,7 +106,7 @@ export class NetDriver implements SimDriver {
         if (msg.t === 'init') {
           const { map } = createMatch(msg.settings)
           clearDepleted(map, msg.depleted)
-          resolve(new NetDriver(ws, createState(map), msg.you))
+          resolve(new NetDriver(ws, msg.settings, createState(map), msg.you))
         } else if (msg.t === 'full') {
           reject(new Error('Hra je plná, zkus to později.'))
         }

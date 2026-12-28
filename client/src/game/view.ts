@@ -3,13 +3,16 @@ import { BUILDING_RADIUS } from '@shared/constants'
 import { Entity, BuildingKind, entityById, isUnit, popCap, popUsed } from '@shared/sim/state'
 import { buildBlock, trainBlock } from '@shared/sim/availability'
 import { panDirection } from '../render/camera'
+import { Rect } from '../render/fauna'
 import { frameAt, unitFrame } from '../render/frames'
 import { Ground } from '../render/ground'
+import { Life } from '../render/life'
 import { Motion } from '../render/motion'
 import { OrderMarks } from '../render/orderMarks'
-import { decorFor, jitter, treeFor, variant } from '../render/scatter'
+import { resourceSprite, variant } from '../render/scatter'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
+import { Undergrowth } from '../render/undergrowth'
 import { tileToWorld, worldToTile, depth } from '../render/iso'
 import { Hover, Order, resolveOrder } from '../input/orders'
 import { PickTarget, pickInRect, pickTarget } from '../input/picking'
@@ -45,7 +48,9 @@ export class GameView {
   private decor = new Map<number, { sprite: Sprite; name: string }>() // index dlaždice -> zdroj
   private remains: Remains[] = []
   private ground: Ground
-  private litter = new Container() // tráva, květiny, pařezy, trosky
+  private undergrowth: Undergrowth
+  private life: Life
+  private litter = new Container() // pařezy, trosky
   private time = 0
   private selected = new Set<number>()
   private hud: Hud
@@ -74,9 +79,11 @@ export class GameView {
   ) {
     this.me = driver.me
     this.ground = new Ground(driver.state.map, art)
-    scene.ground.addChild(this.ground.mesh, this.litter)
+    this.undergrowth = new Undergrowth(driver.state.map, art)
+    this.life = new Life(driver.state.map, art)
+    scene.ground.addChild(this.ground.mesh, this.undergrowth.view, this.life.low, this.litter)
     scene.decals.addChild(this.selG)
-    scene.overlay.addChild(this.markG, this.hpG)
+    scene.overlay.addChild(this.life.high, this.markG, this.hpG)
     scene.ui.addChild(this.boxG)
     this.hud = new Hud({
       trainVillager: () => this.train('townCenter', 'villager'),
@@ -109,19 +116,16 @@ export class GameView {
     const { size, tiles } = this.map
     tiles.forEach((t, idx) => {
       const [gx, gy] = [idx % size, Math.floor(idx / size)]
+      if (!t.resource) return
       const w = tileToWorld(gx, gy)
-      if (t.resource) {
-        const name = t.resource === 'wood' ? treeFor(gx, gy) : variant(t.resource === 'gold' ? 'gold' : 'berry', 3, gx, gy)
-        const off = jitter(gx, gy, t.resource === 'wood' ? 14 : 5)
-        const sprite = this.makeSprite(name)
-        sprite.position.set(w.x + off.x, w.y + off.y)
-        sprite.zIndex = depth(gx, gy) * 100 + 1 + off.y
-        this.scene.objects.addChild(sprite)
-        this.decor.set(idx, { sprite, name })
-      } else if (t.terrain !== 'water') {
-        const d = decorFor(gx, gy)
-        if (d) this.onGround(d.name, w.x + d.x, w.y + d.y)
-      }
+      const { name, x, y, tint, scale } = resourceSprite(this.map, gx, gy)
+      const sprite = this.makeSprite(name)
+      sprite.position.set(w.x + x, w.y + y)
+      sprite.scale.set(sprite.scale.x * scale)
+      sprite.tint = tint
+      sprite.zIndex = depth(gx, gy) * 100 + 1 + y
+      this.scene.objects.addChild(sprite)
+      this.decor.set(idx, { sprite, name })
     })
   }
 
@@ -136,12 +140,19 @@ export class GameView {
     let changed = false
     for (const [idx, { sprite, name }] of this.decor) {
       if (this.map.tiles[idx].resource) continue
-      if (/^(oak|pine)/.test(name)) this.onGround(variant('stump', 2, idx, 0), sprite.x, sprite.y)
+      if (name.startsWith('tree_')) this.onGround(variant('stump', 2, idx, 0), sprite.x, sprite.y)
       sprite.destroy()
       this.decor.delete(idx)
       changed = true
     }
     return changed
+  }
+
+  /** Kus světa, který je právě vidět. */
+  private viewRect(): Rect {
+    const { width, height } = this.scene.app.screen
+    const [a, b] = [this.toWorld({ x: 0, y: 0 }), this.toWorld({ x: width, y: height })]
+    return { x0: a.x, y0: a.y, x1: b.x, y1: b.y }
   }
 
   private camTile(): { gx: number; gy: number } {
@@ -183,7 +194,10 @@ export class GameView {
     // posun začátku, ať skupina nepochoduje jako jeden muž
     const v = { sprite, motion: new Motion(w.x, w.y), act: e.act, since: (e.id * 0.37) % 1, last: e }
     this.views.set(e.id, v)
-    if (!isUnit(e.kind)) this.ground.tread(Math.round(e.x), Math.round(e.y), e.radius)
+    if (!isUnit(e.kind)) {
+      this.ground.tread(Math.round(e.x), Math.round(e.y), e.radius)
+      this.undergrowth.clear(Math.round(e.x), Math.round(e.y), e.radius)
+    }
     return v
   }
 
@@ -247,6 +261,7 @@ export class GameView {
     dt = Math.min(dt, 0.05) // kamera a animace po záseku neskočí
     this.time += dt
     this.ground.update(this.time)
+    this.life.update(dt, this.viewRect())
     this.updateRemains(dt)
     if (this.removeDepletedDecor()) this.minimap.drawTerrain(this.map)
     this.minimap.update(this.driver.state.entities, this.me, this.camTile())

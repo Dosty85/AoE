@@ -7,6 +7,7 @@ const TERRAIN_COLOR: Record<string, string> = {
   dirt: '#9b7a4e',
   sand: '#d6bd76',
   water: '#3f7fc4',
+  shallow: '#79b4c8',
 }
 
 export class Minimap {

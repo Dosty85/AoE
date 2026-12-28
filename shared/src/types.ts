@@ -1,6 +1,6 @@
 import { Biome } from './match'
 
-export type TerrainKind = 'grass' | 'grass_dark' | 'dirt' | 'water' | 'sand'
+export type TerrainKind = 'grass' | 'grass_dark' | 'dirt' | 'water' | 'sand' | 'shallow'
 
 // Co stojí "na" dlaždici (zdroje / dekorace). Budovy a jednotky jsou entity, ne tile.
 export type ResourceKind = 'wood' | 'food' | 'gold' | 'stone'

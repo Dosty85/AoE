@@ -37,6 +37,36 @@ const blade = (() => {
 export const GEO = { box, cyl, ball, cone, stone, leaf, blade }
 
 export const DEG = Math.PI / 180
+
+/** Poprašek shora: sníh nebo mech na plochách otočených k nebi. `from` = od jakého sklonu drží. */
+export function dust(group, color, from) {
+  const c = new THREE.Color(color)
+  group.traverse((o) => {
+    if (!o.material) return
+    const before = o.material.onBeforeCompile
+    const flat = o.material.side === THREE.DoubleSide
+    o.material.onBeforeCompile = (s) => {
+      before(s)
+      s.vertexShader = s.vertexShader
+        .replace('void main() {', 'varying vec3 vAt;\nvoid main() {')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vec4 dustAt = vec4(transformed, 1.);
+          #ifdef USE_INSTANCING
+            dustAt = instanceMatrix * dustAt;
+          #endif
+          vAt = (modelMatrix * dustAt).xyz;`)
+      s.fragmentShader = s.fragmentShader
+        .replace('void main() {', 'varying vec3 vAt;\nvoid main() {')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float up = (vec4(normalize(vNormal), 0.) * viewMatrix).y;
+          ${flat ? 'up = abs(up);' : ''}
+          up += .16 * sin(vAt.x * 23. + 2. * sin(vAt.z * 17.)) * sin(vAt.z * 21. + vAt.y * 9.);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)}), smoothstep(${from.toFixed(2)}, ${(from + 0.22).toFixed(2)}, up));`)
+    }
+    o.material.customProgramCacheKey = () => `dust ${color} ${from} ${before}`
+  })
+  return group
+}
 const tmp = new THREE.Object3D()
 const col = new THREE.Color()
 
