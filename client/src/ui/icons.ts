@@ -89,7 +89,8 @@ export class Icons {
     if (unit) {
       const { texture } = this.art.get(unit)
       const { x, y, width, height } = texture.frame
-      ctx.drawImage(texture.source.resource as ImageBitmap, x, y, width, height, 0, 0, 128, 128)
+      const px = texture.source.resolution
+      ctx.drawImage(texture.source.resource as ImageBitmap, x * px, y * px, width * px, height * px, 0, 0, 128, 128)
     } else {
       if (!(kind in BUILDINGS)) return ''
       const { parts, base } = this.art.building(kind as BuildingKind, this.player)
@@ -100,7 +101,8 @@ export class Icons {
         const { x, y, width, height } = texture.frame
         const [w, h] = [width * scale * k, height * scale * k]
         const [cx, cy] = [64 - ((b.x0 + b.x1) / 2) * k, 64 - ((b.y0 + b.y1) / 2) * k]
-        ctx.drawImage(texture.source.resource as ImageBitmap, x, y, width, height, cx - anchorX * w, cy - anchorY * h, w, h)
+        const px = texture.source.resolution
+        ctx.drawImage(texture.source.resource as ImageBitmap, x * px, y * px, width * px, height * px, cx - anchorX * w, cy - anchorY * h, w, h)
       }
     }
     const image = ctx.getImageData(0, 0, 128, 128)

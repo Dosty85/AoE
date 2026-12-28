@@ -3,11 +3,15 @@ import { applyCommand } from './commands'
 import { GameState } from './state'
 import type { Command } from './step'
 import { defend, guards, help, launch, leadWaves, muster, threats } from './ai/army'
+import { patrol, seaScout } from './ai/fleet'
+import { fish } from './ai/harbor'
+import { leadVoyage } from './ai/landing'
 import { assignWorkers } from './ai/economy'
 import { wishes } from './ai/plan'
 import { barter, spend, tendBuildings } from './ai/production'
 import { scout } from './ai/scout'
 import { shelter } from './ai/shelter'
+import { bless, noteAttack } from './ai/support'
 import { protectWorkers } from './ai/villagers'
 import { PROFILES, temperOf } from './ai/profile'
 import { View, look } from './ai/view'
@@ -26,17 +30,22 @@ export function runBots(state: GameState, settings: MatchSettings, send: (cmd: C
     const { think } = PROFILES[bot]
     const at = (state.tick + me * 3) % think
     const part = PARTS.findIndex((_, i) => at === Math.floor((i * think) / PARTS.length))
-    if (part >= 0) PARTS[part](look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot)))
+    if (part >= 0) PARTS[part](look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType))
   })
 }
 
 function fight(v: View): void {
   const foes = threats(v)
   scout(v)
+  seaScout(v)
   shelter(v)
   protectWorkers(v, foes)
+  noteAttack(v, foes)
   defend(v, foes)
+  bless(v)
+  leadVoyage(v)
   leadWaves(v)
+  patrol(v)
   // pár otravů u základny útok nezdrží
   if (foes.length * 4 <= guards(v).length) launch(v)
   if (foes.length) return
@@ -52,4 +61,5 @@ function build(v: View): void {
 
 function work(v: View): void {
   assignWorkers(v, wishes(v))
+  fish(v)
 }

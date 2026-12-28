@@ -3,6 +3,7 @@ import { tileAt } from '../../types'
 import { canPlace, siteFree } from '../commands'
 import { Ground, walkable } from '../pathfinding'
 import { Entity, GameState, Vec, footprintDist, isUnit } from '../state'
+import { Wave } from './memory'
 import { knownGround, statsOf } from './recall'
 import { View, once } from './view'
 
@@ -50,7 +51,7 @@ export function walkField(map: Ground, from: readonly { x: number; y: number; ra
 }
 
 /** Mapa, jak ji počítač zná. */
-export const terrain = (v: View): Ground => once(v, 'terrain', () => knownGround(v.state, v.me, v.seen))
+export const terrain = (v: View): Ground => once(v, 'terrain', () => knownGround(v.state, v.me, v.seen, v.apart))
 
 /** Jak je kam daleko z domova. */
 export const homeWalk = (v: View): WalkField => once(v, 'home', () => walkField(terrain(v), [{ ...v.home, radius: 1 }]))
@@ -76,13 +77,19 @@ export function keepsWay(map: Ground, cx: number, cy: number, radius: number): b
 
 const LAND_KEEP = 100 // kroků, po které platí přehled dostupných míst
 
-/** Dá se k tomu z domova dojít po souši? */
-export function reachable(v: View, e: Entity): boolean {
+/** Dá se k tomu z domova dojít po souši? Bez `land` platí přehled dostupných míst z domova. */
+export function reachable(v: View, e: Entity, land?: Uint16Array): boolean {
   const { mem, state } = v
-  if (!mem.land || mem.land.until <= state.tick) mem.land = { until: state.tick + LAND_KEEP, field: homeField(v) }
-  const { field } = mem.land
+  if (!land && (!mem.land || mem.land.until <= state.tick)) mem.land = { until: state.tick + LAND_KEEP, field: homeField(v) }
+  const field = land ?? mem.land!.field
   const { size } = state.map
   return ring(Math.round(e.x), Math.round(e.y), e.radius).some(([x, y]) => x >= 0 && y >= 0 && x < size && y < size && field[y * size + x] !== FAR)
+}
+
+/** Kam dojde vlna, která se vylodila na cizím ostrově. */
+export function waveLand(v: View, w: Wave, from: Vec): Uint16Array {
+  if (!w.land || w.land.until <= v.state.tick) w.land = { until: v.state.tick + LAND_KEEP, field: walkField(terrain(v), [{ ...from, radius: 1 }]).field }
+  return w.land.field
 }
 
 /** Místo, kde by na vesničany mohl někdo útočit. */

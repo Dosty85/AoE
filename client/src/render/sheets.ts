@@ -1,5 +1,6 @@
 import { ImageSource } from 'pixi.js'
 import { HitMask, maskFromAlpha } from '../input/picking'
+import { settings } from '../settings'
 import { Atlas, Manifest } from './frames'
 import { spriteUrl } from './spriteUrl'
 
@@ -16,9 +17,19 @@ async function download(file: string): Promise<Response> {
   return res
 }
 
-async function loadSource(file: string, repeat = false): Promise<ImageSource> {
+/** Poloviční obrázek. Lichý rozměr se doplní průhlednou řadou, ať souřadnice snímků sedí. */
+async function half(image: ImageBitmap): Promise<ImageBitmap> {
+  const [w, h] = [Math.ceil(image.width / 2), Math.ceil(image.height / 2)]
+  const small = await createImageBitmap(image, 0, 0, w * 2, h * 2, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' })
+  image.close()
+  return small
+}
+
+async function loadSource(file: string, light: boolean, repeat = false): Promise<ImageSource> {
+  const image = await createImageBitmap(await (await download(file)).blob())
   return new ImageSource({
-    resource: await createImageBitmap(await (await download(file)).blob()),
+    resource: light ? await half(image) : image,
+    resolution: light ? 0.5 : 1, // rozměry a snímky zůstanou v původních pixelech
     scaleMode: 'linear',
     autoGenerateMipmaps: true, // při oddálení se textura nemihotá
     addressMode: repeat ? 'repeat' : 'clamp-to-edge',
@@ -30,7 +41,7 @@ async function loadSource(file: string, repeat = false): Promise<ImageSource> {
 const needsMask = (name: string, atlas: Atlas): boolean =>
   !atlas.team ? /^(tree|gold|stone|berry)_/.test(name) : atlas.job.startsWith('nation_') ? !/^rubble|_sails_|_shade_/.test(name) : name.endsWith('_idle_0_0')
 
-function cutMasks(atlas: Atlas, image: ImageBitmap): Map<string, HitMask> {
+function cutMasks(atlas: Atlas, { resource, resolution: px }: ImageSource): Map<string, HitMask> {
   const masks = new Map<string, HitMask>()
   const canvas = new OffscreenCanvas(1, 1)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
@@ -38,12 +49,15 @@ function cutMasks(atlas: Atlas, image: ImageBitmap): Map<string, HitMask> {
     if (!needsMask(name, atlas)) continue
     canvas.width = w
     canvas.height = h
-    ctx.drawImage(image, x, y, w, h, 0, 0, w, h)
+    ctx.drawImage(resource as ImageBitmap, x * px, y * px, w * px, h * px, 0, 0, w, h)
     const { data } = ctx.getImageData(0, 0, w, h)
     masks.set(name, maskFromAlpha((px, py) => data[(py * w + px) * 4 + 3], w, h, ax / w, ay / h, 1 / atlas.resolution))
   }
   return masks
 }
+
+/** Plný a úsporný obrázek jsou dvě různé věci. */
+const keyOf = (file: string): string => (settings.get().lightArt ? `${file} light` : file)
 
 /** Stažené obrázky. Žijí déle než zápas, odveta je nestahuje znovu. */
 export class Sheets {
@@ -57,31 +71,34 @@ export class Sheets {
   }
 
   atlas(a: Atlas): Promise<Sheet> {
-    return this.once(a.file, async () => {
-      const source = await loadSource(a.file)
-      return { atlas: a, source, masks: cutMasks(a, source.resource as ImageBitmap) }
+    return this.once(a.file, async (light) => {
+      const source = await loadSource(a.file, light)
+      return { atlas: a, source, masks: cutMasks(a, source) }
     })
   }
 
   ground(file: string): Promise<ImageSource> {
-    return this.once(file, async () => ({ source: await loadSource(file, true) })).then((g) => g.source)
+    return this.once(file, async (light) => ({ source: await loadSource(file, light, true) })).then((g) => g.source)
   }
 
   /** Každý soubor se stahuje jednou, po chybě to jde zkusit znovu. */
-  private once<T extends { source: ImageSource }>(file: string, load: () => Promise<T>): Promise<T> {
-    const known = this.files.get(file) as Promise<T> | undefined
+  private once<T extends { source: ImageSource }>(file: string, load: (light: boolean) => Promise<T>): Promise<T> {
+    const { lightArt } = settings.get()
+    const key = keyOf(file)
+    const known = this.files.get(key) as Promise<T> | undefined
     if (known) return known
-    const job = load()
-    this.files.set(file, job)
-    job.catch(() => this.files.get(file) === job && this.files.delete(file))
+    const job = load(lightArt)
+    this.files.set(key, job)
+    job.catch(() => this.files.get(key) === job && this.files.delete(key))
     return job
   }
 
   /** Uvolní všechno, co další zápas nepotřebuje. Volat, jen když se nehraje. */
   keep(files: ReadonlySet<string>): void {
-    for (const [file, job] of this.files) {
-      if (files.has(file)) continue
-      this.files.delete(file)
+    const wanted = new Set([...files].map(keyOf))
+    for (const [key, job] of this.files) {
+      if (wanted.has(key)) continue
+      this.files.delete(key)
       job.then(({ source }) => {
         const image = source.resource as ImageBitmap
         source.destroy()

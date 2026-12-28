@@ -10,6 +10,7 @@ export interface Settings {
   confirmDemolish: boolean // zeptat se před zbořením a rozpuštěním
   healthBars: HealthBars
   palette: Palette
+  lightArt: boolean // obrázky v polovičním rozlišení, čtvrtina paměti grafické karty
   uiSize: number // násobek velikosti panelů a písma
   muteAll: boolean // hlasitosti pod tím zůstanou, jak byly
   muteMusic: boolean
@@ -24,6 +25,9 @@ export type HealthBars = 'always' | 'damaged' | 'selected'
 /** `safe` rozliší i barvoslepý hráč, viz palette.ts. */
 export type Palette = 'normal' | 'safe'
 
+/** Paměť zařízení v GB prozradí jen některé prohlížeče. */
+export const wantsLightArt = (memory: number | undefined): boolean => memory !== undefined && memory <= 4
+
 export const DEFAULTS: Readonly<Settings> = {
   cameraSpeed: 1,
   wasd: false,
@@ -34,6 +38,7 @@ export const DEFAULTS: Readonly<Settings> = {
   confirmDemolish: true,
   healthBars: 'damaged',
   palette: 'normal',
+  lightArt: wantsLightArt((globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory),
   uiSize: 1,
   muteAll: false,
   muteMusic: false,
@@ -61,7 +66,7 @@ const CHOICES = {
   healthBars: ['always', 'damaged', 'selected'],
   palette: ['normal', 'safe'],
 } as const
-const SWITCHES = ['wasd', 'edgeScroll', 'confirmDemolish', 'muteAll', 'muteMusic'] as const
+const SWITCHES = ['wasd', 'edgeScroll', 'confirmDemolish', 'lightArt', 'muteAll', 'muteMusic'] as const
 export type NumberKey = keyof typeof RANGE
 export type SwitchKey = (typeof SWITCHES)[number]
 

@@ -10,6 +10,7 @@ export interface Wave {
   since: number // tick začátku fáze
   wall?: number // dílek hradby, který probourává
   search?: Vec // kde hledá hlavní budovu, o které ještě neví
+  land?: { until: number; field: Uint16Array } // kam dojde, když se vylodila na cizím ostrově
 }
 
 /** Dlaždice se surovinou a jak daleko je od ní do skladu. */
@@ -34,7 +35,35 @@ export interface Choice {
   at: number // tick, kdy se rozhodl
 }
 
+/** Plavba s vojskem: nalodit, přeplout a vyložit. */
+export interface Voyage {
+  phase: 'board' | 'sail'
+  ships: number[]
+  ids: number[] // koho veze
+  to: Vec // základna, na kterou jde
+  at: Vec // kde se vylodí
+  back: boolean // jen odveze své lidi domů
+  since: number // tick začátku fáze
+}
+
+/** Hejno ryb. */
+export interface Shoal extends Vec {
+  amount: number
+}
+
+export interface SeaMemory {
+  shoals: { list: Shoal[]; until: number } | null
+  isles: { label: Uint16Array; until: number } | null // souvislé kusy souše
+  main: { label: Uint16Array; id: number; until: number } | null // hlavní moře
+  port: { at: Vec | null; fish: number; until: number } | null // kam s přístavem a kolik jídla u něj plave
+  voyage: Voyage | null
+  scout: { id: number; goal: Vec; since: number } | null
+  sites: Map<string, { at: Vec | null; until: number }> // kde se u které základny vylodit
+  looked: Vec[] // kam už se zvědové loď podívala
+}
+
 export interface BotMemory {
+  sea: SeaMemory
   waves: Wave[]
   sent: number // kolik vln už vyslal
   nextWave: number // tick, dřív další vlnu nepošle
@@ -47,10 +76,11 @@ export interface BotMemory {
   scout: { id: number; goal: Vec; since: number; back?: boolean } | null // back = už se vrací
   scoutAt: number // tick, dřív dalšího zvěda nepošle
   tried: Vec[] // kam se zvěd ani vlna nedostali
+  attacked: (Vec & { tick: number })[] // kde na základnu někdo útočil
   shiftAt: number // tick, od kdy smí zase přesouvat vesničany mezi surovinami
 }
 
-const blank = (): BotMemory => ({ waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, choice: null, met: new Map(), scout: null, scoutAt: 0, tried: [], shiftAt: 0 })
+const blank = (): BotMemory => ({ sea: { shoals: null, isles: null, main: null, port: null, voyage: null, scout: null, sites: new Map(), looked: [] }, waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, choice: null, met: new Map(), scout: null, scoutAt: 0, tried: [], attacked: [], shiftAt: 0 })
 
 // Paměť visí na stavu zápasu: víc místností ani odveta se nepletou a se zápasem zmizí i ona.
 const memories = new WeakMap<GameState, Map<number, BotMemory>>()

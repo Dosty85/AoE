@@ -17,17 +17,17 @@ const APART = 6 // co je blíž místu, kam se dojít nedalo, to se nezkouší
 const LOOK = 300 // z kolika nejbližších neznámých dlaždic vybírá
 
 /** Byl už tam někdo z jeho lidí? Na mapě odkryté od začátku je prozkoumané všechno, ale navštívené ne. */
-const visited = ({ state, me }: View, { x, y }: Vec): boolean => !state.fog || ((state.fog.explored[y * state.map.size + x] >> me) & 1) === 1
+export const visited = ({ state, me }: View, { x, y }: Vec): boolean => !state.fog || ((state.fog.explored[y * state.map.size + x] >> me) & 1) === 1
 
 const failed = (v: View, at: Vec, apart: number): boolean => v.mem.tried.some((t) => dist(t, at) < apart)
 
 /** Živí nepřátelé, o kterých neví ani o jedné budově. */
-const lost = (v: View): boolean =>
+export const lost = (v: View): boolean =>
   once(v, 'lost', () => v.state.players.some((p) => p.id !== v.me && isFoe(v.state, v.me, p.id) && !v.foes.some((f) => f.owner === p.id && !isUnit(f.kind))))
 
 /** Místa základen, kde ještě nebyl a kde může být někdo, koho nezná. */
 export const unchecked = (v: View): Vec[] =>
-  lost(v) ? v.state.map.starts.filter((s, i) => i !== v.me && !visited(v, s) && !failed(v, s, 1)) : []
+  lost(v) && !v.apart ? v.state.map.starts.filter((s, i) => i !== v.me && !visited(v, s) && !failed(v, s, 1)) : []
 
 /** Kde asi má nepřítel hlavní budovu, když z jeho základny zatím viděl jen kousek. */
 export function lair(v: View, foe: number): Vec | null {

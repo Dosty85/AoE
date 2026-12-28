@@ -7,7 +7,8 @@
 //   npx tsx tools/zapasy.ts civs 2                 těžký proti těžkému, každý národ s každým, 2 mapy s výměnou stran
 //   OUT=a.jsonl npx tsx tools/zapasy.ts civs 2 3/9  třetí devítina, výsledky přidá do souboru
 //   npx tsx tools/zapasy.ts souhrn a.jsonl         úspěšnost národů, složení vojsk a délky ze souborů
-// Národy se střídají. SEED=1000 posune semínka map, ať se neladí a neověřuje na stejných. TRACE=1 vypisuje stav po minutách.
+// Národy se střídají. SEED=1000 posune semínka map, ať se neladí a neověřuje na stejných. TRACE=1 vypisuje stav po minutách,
+// MAPA=islands hraje jen na jedné mapě.
 import { appendFileSync, readFileSync } from 'node:fs'
 import { SIM_DT, SIM_HZ } from '../shared/src/constants'
 import { Difficulty, MAPS, MapSize, MapType, MatchSettings, minSize } from '../shared/src/match'
@@ -20,7 +21,7 @@ import { createMatch } from '../shared/src/sim/setup'
 import { step } from '../shared/src/sim/step'
 
 const LIMIT = 60 * 60 // s, delší zápas se počítá jako zaseknutý
-const TYPES = (Object.keys(MAPS) as MapType[]).filter((t) => t !== 'islands')
+const TYPES = process.env.MAPA ? [process.env.MAPA as MapType] : (Object.keys(MAPS) as MapType[])
 const SIZES: MapSize[] = [48, 72, 96]
 
 const min = (s: number): string => (s / 60).toFixed(1)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULTS, createSettings, showsHealth, toggleMusic, volumes } from '../client/src/settings'
+import { DEFAULTS, createSettings, showsHealth, toggleMusic, volumes, wantsLightArt } from '../client/src/settings'
 
 function memory(start: Record<string, string> = {}) {
   const data = { ...start }
@@ -20,6 +20,13 @@ describe('nastavení', () => {
     expect(volumeMusic).toBeLessThan(volumeEffects / 2)
     createSettings(m).set('volumeMusic', 0.4)
     expect(createSettings(m).get().volumeMusic).toBe(0.4)
+  })
+
+  it('úsporná grafika se sama zapne jen tam, kde je málo paměti', () => {
+    expect([undefined, 8, 4, 2].map(wantsLightArt)).toEqual([false, false, true, true])
+    const m = memory()
+    createSettings(m).set('lightArt', true)
+    expect(createSettings(m).get().lightArt).toBe(true)
   })
 
   it('odběratel dostane změnu, po odhlášení už ne', () => {

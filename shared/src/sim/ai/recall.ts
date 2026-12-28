@@ -1,12 +1,12 @@
 import { SIM_HZ } from '../../constants'
 import { EntityDef } from '../../data/defs'
-import { MapTile } from '../../types'
+import { GameMap, MapTile } from '../../types'
 import { isFarm } from '../farm'
 import { Ground, groundOf } from '../pathfinding'
-import { exploredPercent, isExplored, knownCleared, seesTile } from '../sight'
+import { exploredPercent, knowsLand, knownCleared, seesTile } from '../sight'
 import { Entity, GameState, defOf, entityById, isUnit } from '../state'
 import { defFor } from '../stats'
-import type { BotMemory } from './memory'
+import { BotMemory, memoryOf } from './memory'
 
 // Co počítač ví o tom, na co zrovna nevidí. Platí pro něj totéž co pro člověka: budovy si pamatuje mlha,
 // jednotky si pamatuje sám a neprozkoumaný terén si představuje průchozí.
@@ -34,6 +34,12 @@ export function lastSeen(state: GameState, me: number, mem: BotMemory, foes: rea
   return out
 }
 
+/** Jednotky, které viděl před chvílí a teď na ně nevidí. */
+export function remembered(state: GameState, me: number, seen: readonly Entity[]): Entity[] {
+  const now = new Set(seen.map((e) => e.id))
+  return [...memoryOf(state, me).met].filter(([id, { at }]) => !now.has(id) && state.tick - at <= FADES).map(([, { unit }]) => unit)
+}
+
 const FIRST = 150 // s, kdy soupeři obvykle začínají cvičit vojsko
 const PACE = 8 // s na jednoho vojáka
 const MOST = 25 // víc neviděných vojáků nepředpokládá
@@ -44,12 +50,33 @@ export const usualArmy = (state: GameState): number =>
 
 const OPEN: MapTile = { terrain: 'grass', resource: null, amount: 0, blocked: false }
 
-/** Mapa, jak ji hráč zná: neprozkoumané místo je volná tráva a o cizí stavbě, kterou neviděl, neví. */
-export function knownGround(state: GameState, me: number, known: readonly Entity[]): Ground {
+const DEEP: MapTile = { terrain: 'water', resource: null, amount: 0, blocked: true }
+const ISLE = 0.24 // jak daleko od základny si ve tmě představuje souš, díl velikosti mapy
+
+const coasts = new WeakMap<GameMap, Uint8Array>()
+
+/** Kde si mezi ostrovy v neprozkoumaném místě představuje souš: u základen. Jinde moře. */
+function coastOf(map: GameMap): Uint8Array {
+  let land = coasts.get(map)
+  if (!land) {
+    const { size, starts } = map
+    coasts.set(map, (land = new Uint8Array(size * size)))
+    for (let i = 0; i < land.length; i++) land[i] = +starts.some((s) => (s.x - (i % size)) ** 2 + (s.y - Math.floor(i / size)) ** 2 <= (ISLE * size) ** 2)
+  }
+  return land
+}
+
+/** Mapa, jak ji hráč zná: neprozkoumané místo je volná tráva a o cizí stavbě, kterou neviděl, neví. `apart` = základny dělí moře. */
+export function knownGround(state: GameState, me: number, known: readonly Entity[], apart = false): Ground {
   const real = groundOf(state.map, me)
   if (!state.fog) return real
   const { size } = real
-  const tiles = real.tiles.map((t, i) => (isExplored(state, me, i % size, Math.floor(i / size)) ? t : OPEN))
+  const tiles = real.tiles.slice()
+  if (!knowsLand(state, me)) {
+    const { explored } = state.fog
+    const land = apart ? coastOf(state.map) : null
+    for (let i = 0; i < tiles.length; i++) if (!((explored[i] >> me) & 1)) tiles[i] = !land || land[i] ? OPEN : DEEP
+  }
   const cover = (b: Entity, change: (t: MapTile) => MapTile): void => {
     for (let y = b.y - b.radius; y <= b.y + b.radius; y++) {
       for (let x = b.x - b.radius; x <= b.x + b.radius; x++) tiles[y * size + x] = change(tiles[y * size + x])
@@ -62,7 +89,7 @@ export function knownGround(state: GameState, me: number, known: readonly Entity
   // budova, o jejímž zboření ještě neví, mu pořád stojí v cestě
   for (const e of known) if (!isUnit(e.kind) && !isFarm(e) && !entityById(state, e.id)) cover(e, (t) => ({ ...t, blocked: true }))
   const told = new Set(knownCleared(state, me))
-  for (const i of state.fog.cleared) if (!told.has(i) && tiles[i] !== OPEN) tiles[i] = { ...tiles[i], blocked: true }
+  for (const i of state.fog.cleared) if (!told.has(i) && tiles[i] !== OPEN && tiles[i] !== DEEP) tiles[i] = { ...tiles[i], blocked: true }
   return { ...real, tiles }
 }
 
