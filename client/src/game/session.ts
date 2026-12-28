@@ -1,4 +1,4 @@
-import { PLAYER_COLORS } from '@shared/match'
+import { teamColor } from '../palette'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
 import { SimDriver } from './driver'
@@ -26,7 +26,7 @@ export class GameSession {
   async start(): Promise<void> {
     const { state, settings, me } = this.driver
     const { players } = settings
-    const art = await Sprites.load({ biome: state.map.biome, civs: players.map((p) => p.civ) }, players.map((p) => PLAYER_COLORS[p.color]))
+    const art = await Sprites.load({ biome: state.map.biome, civs: players.map((p) => p.civ) }, players.map((p) => teamColor(p.color)))
     if (this.ended) return art.close()
     this.art = art
     const scene = await Scene.create(this.mount)

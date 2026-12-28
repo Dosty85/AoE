@@ -5,6 +5,7 @@ import { KeyAction, ViewAction } from '../input/hotkeys'
 import { Hover, Order, resolveAttackMove, resolveOrder } from '../input/orders'
 import { Placement } from '../input/placement'
 import { IdleWho, demolishPlan, idleIds, nextIdle } from '../input/selection'
+import { settings } from '../settings'
 import { SimDriver } from './driver'
 
 const MANY = 5 // kusů na jeden klik se Shiftem
@@ -160,7 +161,7 @@ export class Commander {
     const plan = demolishPlan(this.selection())
     if (!plan) return
     const go = (): void => plan.ids.forEach((id) => this.driver.command({ type: 'demolish', id }))
-    if (plan.ask) this.ui.confirm(plan.ask, 'Ano', go)
+    if (plan.ask && settings.get().confirmDemolish) this.ui.confirm(plan.ask, 'Ano', go)
     else go()
   }
 

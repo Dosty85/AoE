@@ -1,9 +1,12 @@
 import { CIVS } from '@shared/civs'
 import { LobbyAction, LobbyState, matchSettings, nextColor, randomSeed, Slot, startBlock } from '@shared/lobby'
 import { Difficulty, MAP_SIZES, MapSize, MAPS, MapType, MAX_NAME } from '@shared/match'
+import { teamColorName } from '../palette'
 import { Chat } from './chat'
-import { button, COLOR_NAMES, cssColor, h, options, setText } from './elements'
+import { button, cssColor, h, options, setText } from './elements'
 import { drawMapPreview } from './mapPreview'
+import { openOverview } from './overview'
+import { openSettings } from './settingsPanel'
 
 export interface LobbyActions {
   act(a: LobbyAction): void
@@ -85,8 +88,8 @@ class SlotRow {
     this.color.classList.toggle('none', !playing)
     this.color.disabled = !editable
     this.color.style.background = playing ? cssColor(s.color) : ''
-    this.color.title = !playing ? '' : editable ? `${COLOR_NAMES[s.color]}, kliknutím změníš` : COLOR_NAMES[s.color]
-    this.color.setAttribute('aria-label', playing ? `Barva: ${COLOR_NAMES[s.color]}` : 'Bez barvy')
+    this.color.title = !playing ? '' : editable ? `${teamColorName(s.color)}, kliknutím změníš` : teamColorName(s.color)
+    this.color.setAttribute('aria-label', playing ? `Barva: ${teamColorName(s.color)}` : 'Bez barvy')
 
     this.input.hidden = !this.mine
     if (document.activeElement !== this.input) this.input.value = s.name
@@ -168,10 +171,12 @@ export class LobbyScreen {
 
     const head = h('header', 'panel lobby-head', h('h1', '', local ? 'Hra proti počítači' : `Místnost ${code}`))
     if (!local) head.append(this.inviteButton(code), this.listedBox())
+    head.append(button('Nastavení', 'btn aside', () => openSettings(this.root)))
     head.append(button(local ? 'Zpět' : 'Odejít', 'btn leave', on.leave))
 
+    const civs = button('Přehled národů', 'btn small', () => this.showCivs())
     const paper = h('div', 'paper', ...this.rows.map((r) => r.root))
-    const left = h('div', 'lobby-left', h('section', 'panel', h('h2', '', 'Hráči'), paper, h('p', 'civ-hint', this.civName, this.civHint)))
+    const left = h('div', 'lobby-left', h('section', 'panel', h('div', 'row slots-head', h('h2', '', 'Hráči'), civs), paper, h('p', 'civ-hint', this.civName, this.civHint)))
     if (!local) left.append(h('section', 'panel lobby-chat', h('h2', '', 'Rozhovor'), this.chat.log, this.chat.input))
 
     const maps = Object.entries(MAPS).map(([id, m]): [string, string] => [id, m.name])
@@ -189,6 +194,11 @@ export class LobbyScreen {
     right.append(this.types.root, this.hint, this.sizes.root, this.reason, this.go)
     this.root.append(head, h('div', 'lobby-columns', left, right))
     this.update(lobby, me)
+  }
+
+  private showCivs(): void {
+    const { civ, color } = this.lobby.slots[this.me]
+    openOverview(this.root, { civ, color, pick: (c) => this.on.act({ t: 'me', civ: c }) })
   }
 
   private inviteButton(code: string): HTMLButtonElement {
@@ -259,7 +269,7 @@ export class LobbyScreen {
     // druhá základna je vidět, i když soupeř ještě nepřišel
     if (settings.players.length < 2) settings.players.push({ name: '', civ: 'britons', color: 6, bot: null })
     const { mapType, size, seed, players } = settings
-    const key = JSON.stringify([mapType, size, seed, players.map((p) => [p.color, p.civ])])
+    const key = JSON.stringify([mapType, size, seed, players.map((p) => [cssColor(p.color), p.civ])])
     if (key === this.drawn) return
     this.drawn = key
     requestAnimationFrame(() => {

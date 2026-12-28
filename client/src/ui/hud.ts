@@ -2,6 +2,7 @@ import './hud.css'
 import { MatchSettings } from '@shared/match'
 import { Entity, Player } from '@shared/sim/state'
 import { CardItem } from '../input/commandCard'
+import { settings, toggleMusic, volumes } from '../settings'
 import { CardPanel } from './cardPanel'
 import { el, image, setImage, setText } from './dom'
 import { Icons } from './icons'
@@ -46,6 +47,7 @@ export class Hud {
   private idle = el('span')
   private idleButton: HTMLButtonElement
   private pauseImage = image()
+  private mutes: { button: HTMLButtonElement; img: HTMLImageElement; icon: string; label: string; on: () => boolean }[]
   private bottom = el('div', 'bottom wood')
   private selection: SelectionPanel
   private card: CardPanel
@@ -55,11 +57,11 @@ export class Hud {
 
   constructor(
     private icons: Icons,
-    settings: MatchSettings | null,
+    match: MatchSettings | null,
     private cb: HudCallbacks,
   ) {
     this.menu = new Menu(cb)
-    this.selection = new SelectionPanel(icons, settings, cb)
+    this.selection = new SelectionPanel(icons, match, cb)
     this.card = new CardPanel(icons, cb.card)
 
     this.popBox = counter(icons.resource('pop'), this.pop, 'Populace')
@@ -74,9 +76,14 @@ export class Hud {
     pause.hidden = !cb.canPause
     pause.onclick = () => cb.pause()
 
+    this.mutes = [
+      this.muteButton('music', 'Hudba', () => volumes(settings.get()).music > 0, () => settings.change(toggleMusic(settings.get()))),
+      this.muteButton('sound', 'Všechen zvuk', () => !settings.get().muteAll, () => settings.set('muteAll', !settings.get().muteAll)),
+    ]
+
     const top = el('div', 'top wood')
     top.append(...RESOURCES.map((k) => counter(icons.resource(k), this.values[k], RESOURCE_TEXT[k])))
-    top.append(this.popBox, this.idleButton, el('div', 'gap'), pause, menu)
+    top.append(this.popBox, this.idleButton, el('div', 'gap'), ...this.mutes.map((m) => m.button), pause, menu)
     this.bottom.append(this.selection.root, this.card.root)
     this.root.append(top, this.bottom, this.hint, this.paused, this.news, this.menu.root)
     // tlačítka si neberou fokus, jinak by je mezerník mačkal znovu
@@ -86,7 +93,26 @@ export class Hud {
     this.root.addEventListener('contextmenu', (e) => e.preventDefault())
   }
 
+  private muteButton(icon: string, label: string, on: () => boolean, toggle: () => void): (typeof this.mutes)[number] {
+    const img = image()
+    const button = el('button', 'plate icon', img)
+    button.onclick = () => {
+      toggle()
+      this.showMutes()
+    }
+    return { button, img, icon, label, on }
+  }
+
+  private showMutes(): void {
+    for (const { button, img, icon, label, on } of this.mutes) {
+      setImage(img, this.icons.src(on() ? icon : `${icon}Off`))
+      button.title = `${label}: ${on() ? 'vypnout' : 'zapnout'}`
+      button.setAttribute('aria-label', button.title)
+    }
+  }
+
   update(m: HudModel): void {
+    this.showMutes()
     for (const k of RESOURCES) setText(this.values[k], String(Math.floor(m.player[k])))
     setText(this.pop, `${m.pop}/${m.cap}`)
     this.popBox.classList.toggle('full', m.pop >= m.cap)
