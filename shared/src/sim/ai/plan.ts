@@ -7,7 +7,7 @@ import { Entity, Vec, footprintDist, isDropoff, popCap, popUsed } from '../state
 import { buildingDef, defFor } from '../stats'
 import { choice, fighterOf, nowDef } from './choice'
 import { field } from './farming'
-import { harbor, landed } from './harbor'
+import { fishing, landed, warfleet } from './harbor'
 import { FAR, findSite, homeField, terrain, unsafe } from './ground'
 import { advance, improve } from './progress'
 import { CENTERS, FIGHTERS, HOUSES, RAMS, RESOURCES, WORKERS, campsFor, isCenter, total } from './roles'
@@ -21,6 +21,7 @@ const FEW = 10 // tolik jich chce vždycky
 const PAYBACK = 150 // s, za jak dlouho se musí nový sklad vrátit
 const NEAR = 4 // blíž než tolik dlaždic ke skladu se další nestaví
 const RICH = 3 // poloměr, ve kterém se sčítá bohatství ložiska
+const SPARE = 600 // zlata, které už je nazbyt
 const TROOP = 8 // s tolika vojáky už má smysl kovárna a obléhací dílna
 
 /** Kolik vesničanů má smysl mít. Když je surovin málo, většina jich musí zbýt na vojsko. */
@@ -128,14 +129,17 @@ function single(v: View, kind: BuildingKind): Wish | null {
   return raise(v, kind, 3, near(v, kind), { calm: true, late: true })
 }
 
+/** Na ostrově není kam pro další jídlo a dřevo, přebytek zlata za ně promění tržiště. */
+const spareGold = (v: View): Wish | null => (v.apart && v.profile.kinds > 1 && v.player.gold > SPARE ? single(v, 'market') : null)
+
 /** Kovárna k vylepšením, dílna na beranidla, tržiště, než dojde zlato nebo dřevo, a hrad kvůli zvláštní jednotce. */
 function extras(v: View): (Wish | null)[] {
-  if (v.army.length < TROOP) return []
+  if (v.army.length < TROOP) return [spareGold(v)]
   const { profile } = v
   return [
     profile.upgrades ? single(v, 'blacksmith') : null,
     profile.rams ? single(v, UNITS[RAMS[0]].trainedAt) : null,
-    profile.kinds > 1 && (scarce(v, 'gold') || scarce(v, 'wood')) ? single(v, 'market') : null,
+    profile.kinds > 1 && (scarce(v, 'gold') || scarce(v, 'wood')) ? single(v, 'market') : spareGold(v),
     profile.castle ? single(v, 'castle') : null,
   ]
 }
@@ -158,11 +162,12 @@ export const wishes = (v: View): Wish[] =>
     const list = [
       house(v),
       camp(v, 'food'),
+      fishing(v),
       field(v),
       camp(v, 'wood'),
       camp(v, 'gold'),
       producer(v),
-      ...harbor(v),
+      warfleet(v),
       ...advance(v, workerGoal(v), (k) => neededSite(v, k)),
       improve(v),
       ...extras(v),

@@ -17,6 +17,7 @@ import { View, dist, once } from './view'
 /** Jak která obtížnost používá vodu. */
 export interface SeaProfile {
   dockAt: number // při kolika vesničanech staví přístav
+  docks: number // nejvýš přístavů
   fishers: number // nejvýš rybářských lodí
   navy: number // kolik válečných lodí chce
   transports: number // kolika loděmi naráz vozí vojsko
@@ -25,11 +26,11 @@ export interface SeaProfile {
 }
 
 const SEA: Record<Difficulty, SeaProfile> = {
-  easy: { dockAt: 12, fishers: 2, navy: 1, transports: 1, scoutAt: 330, raids: false },
-  medium: { dockAt: 12, fishers: 5, navy: 4, transports: 2, scoutAt: 210, raids: false },
-  hard: { dockAt: 10, fishers: 8, navy: 8, transports: 2, scoutAt: 150, raids: true },
+  easy: { dockAt: 12, docks: 1, fishers: 2, navy: 1, transports: 1, scoutAt: 330, raids: false },
+  medium: { dockAt: 12, docks: 1, fishers: 5, navy: 4, transports: 2, scoutAt: 210, raids: false },
+  hard: { dockAt: 10, docks: 2, fishers: 10, navy: 8, transports: 2, scoutAt: 150, raids: true },
 }
-export const seaProfile = (v: View): SeaProfile => SEA[v.level]
+export const seaProfile = (v: View): SeaProfile => ({ ...SEA[v.level], ...(globalThis as any).AB?.[v.me] })
 
 // ---- lodě ----
 export const isFisher = (k: EntityKind): boolean => isUnit(k) && !!UNITS[k].fisher

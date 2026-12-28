@@ -1,7 +1,7 @@
 import { SIM_HZ } from '../../constants'
 import { Entity, Vec, entityById, isUnit } from '../state'
 import { HOPELESS, LAST_WAIT, guards, inWave, mainTarget, musterPoint, oddsAgainst } from './army'
-import { capacity } from './harbor'
+import { canShip, capacity } from './harbor'
 import { forecast } from './forecast'
 import { navy } from './fleet'
 import { waveLand } from './ground'
@@ -17,6 +17,8 @@ const READY = 0.85 // s jakým dílem lidí na palubě se vyplouvá hned
 const PATIENCE = 35 * SIM_HZ // jak dlouho se čeká na opozdilce
 const GIVE_UP = 90 * SIM_HZ // po téhle době se nalodění zruší
 const SAIL = 120 * SIM_HZ // déle plavba netrvá
+const CALM = 120 // s, po kterých začne slevovat
+const DONE = 300 // s bez surovin i bez lodi, pak už se nic nezmění
 const FEW = 4 // menší skupinu z cizího ostrova odveze domů
 
 const ids = (es: readonly Entity[]): number[] => es.map((e) => e.id)
@@ -28,24 +30,33 @@ export function embark(v: View): void {
   const { sea } = mem
   if (sea.voyage) return
   const waiting = mem.dry === null ? 0 : state.tick - mem.dry
-  if (mem.dry !== null && !v.friends.length && !v.workers.length && !v.army.length && waiting > HOPELESS * SIM_HZ) return v.send({ type: 'resign', player: v.me })
+  if (lostCause(v, waiting / SIM_HZ)) return v.send({ type: 'resign', player: v.me })
   const fleet = ships(v, isTransport).filter((s) => !s.garrison.length && s.id !== sea.scout?.id && s.hp > s.maxHp / 3)
   const room = fleet.length * capacity(v)
   if (!room || fetchBack(v, fleet)) return
   const last = waiting > LAST_WAIT * SIM_HZ
   const force = [...guards(v)].sort((a, b) => +isRam(b.kind) - +isRam(a.kind) || a.id - b.id)
   if (last) force.push(...v.workers)
-  const size = Math.min(profile.wave.max, room, profile.wave.first + profile.wave.growth * mem.sent)
+  // čím déle čeká, s tím menší skupinou a horší vyhlídkou vypluje, jinak by se vyčerpaní soupeři nikdy neutkali
+  const urge = Math.max(0, state.tick / SIM_HZ - Math.max(mem.nextWave / SIM_HZ, profile.firstAttack) - CALM) / CALM
+  const size = Math.min(profile.wave.max, room, profile.wave.first + profile.wave.growth * mem.sent) / (1 + urge)
   if (!force.length || (force.length < size && mem.dry === null)) return
   const men = force.slice(0, profile.all || last ? room : size)
   const base = pickBase(v, men)
   if (!base) return
   // když už víc lidí nepřibude nebo se nevejde, jde se i do nejistoty
   const full = men.length >= Math.min(room, profile.wave.max) || last
-  if (profile.careful && !full && base.odds < WINNING) return
-  if (profile.careful && !last && pirates(v).length && forecast(state, navy(v), pirates(v)) < -0.2) return
+  if (profile.careful && !full && base.odds < WINNING - urge * 0.3) return
+  if (profile.careful && !last && urge < 1 && pirates(v).length && forecast(state, navy(v), pirates(v)) < -0.2) return
   start(v, fleet.slice(0, Math.ceil(men.length / capacity(v))), men, base.at, base.site)
   mem.sent++
+}
+
+/** Nemá nikoho, nebo se nemá čím dostat z ostrova a nic nepřibude. Kdo má spojence, hraje dál. */
+function lostCause(v: View, waiting: number): boolean {
+  if (v.mem.dry === null || v.friends.length) return false
+  if (!v.workers.length && !v.army.length) return waiting > HOPELESS
+  return waiting > DONE && !ships(v, isTransport).length && !canShip(v)
 }
 
 /** Na koho plout: nejslabší obrana, při podobné síle ten bližší. */

@@ -4,12 +4,15 @@ import { UNITS, UNIT_KINDS, UnitKind } from '../../data/units'
 import { MapTile, tileAt } from '../../types'
 import { trainBlock } from '../availability'
 import { canPlace, siteFree } from '../commands'
+import { isExplored } from '../sight'
 import { Entity, Vec, footprintDist } from '../state'
 import { buildingDef, economyOf } from '../stats'
 import { onShore } from '../water'
 import { nowDef } from './choice'
+import { workerGoal } from './plan'
 import { FAR, homeField, terrain, unsafe } from './ground'
 import { docks, isFisher, isTransport, isWarship, nearestDock, openSea, pirates, raided, seaProfile, ships } from './sea'
+import { supply } from './sources'
 import { View, dist, isFree, once, queued, seconds, workerCount } from './view'
 import { Wish, allowed, raise } from './wish'
 
@@ -22,8 +25,10 @@ const TRANSPORT = BOATS.find(isTransport)!
 /** Válečná loď do všeho: střílí na lodě i na břeh. */
 const GALLEY = BOATS.find((k) => isWarship(k) && !UNITS[k].attack!.selfDestruct && UNITS[k].attack!.shot === 'arrow')!
 
-const WATERS = 11 // dál od přístavu se neloví
-const WORTH = 900 // jídla v moři, od kterého se přístav vyplatí i tam, kde není nutný
+const WATERS = 14 // dál od přístavu se neloví
+const WORTH = 900 // jídla v moři, od kterého se přístav vyplatí kvůli rybám
+const SOME = 200 // na ostrovech stačí jediné hejno, další se najdou
+const LATEST = 22 // s tolika vesničany se staví i bez ryb, když se jinak k nepříteli nedostane
 const SHOAL = 260 // jídla na jednu loď
 const PORT_KEEP = 10 * SIM_HZ
 const PORT_REACH = 0.42 // jak daleko od základny smí přístav být, díl velikosti mapy
@@ -40,7 +45,9 @@ const shoals = (v: View): (Vec & { amount: number })[] =>
     return tiles.flatMap((t, i) => (isFish(t) && sea(i % size, Math.floor(i / size)) ? [{ x: i % size, y: Math.floor(i / size), amount: t.amount }] : []))
   })
 
-const fishAround = (v: View, at: Vec): number => shoals(v).reduce((n, f) => n + (dist(f, at) < WATERS ? f.amount : 0), 0)
+/** Kolik jídla plave u místa, bez hejn, na která už dosáhne některý přístav. */
+const fishAround = (v: View, at: Vec): number =>
+  shoals(v).reduce((n, f) => n + (dist(f, at) < WATERS && !docks(v).some((b) => dist(b, f) < WATERS) ? f.amount : 0), 0)
 
 /** Kam s přístavem: blízko domova a u ryb. */
 function findPort(v: View): { at: Vec | null; fish: number } {
@@ -78,9 +85,12 @@ function port(v: View): { at: Vec | null; fish: number } {
 }
 
 function dock(v: View): Wish | null {
-  if (docks(v).length || v.sites.some((s) => onShore(s.kind)) || workerCount(v) < seaProfile(v).dockAt || !allowed(v, PORT)) return null
+  const have = docks(v).length
+  const { dockAt, docks: most } = seaProfile(v)
+  if (have >= most || v.sites.some((s) => onShore(s.kind)) || workerCount(v) < dockAt * (have + 1) || !allowed(v, PORT)) return null
   const { at, fish } = port(v)
-  if (!at || (!v.apart && fish < WORTH)) return null
+  const needed = v.apart && !have && workerCount(v) >= Math.min(LATEST, workerGoal(v))
+  if (!at || (!needed && fish < (v.apart && !have ? SOME : WORTH))) return null
   v.mem.sea.port!.until = 0 // místo se ověří znovu, až se bude stavět příště
   return raise(v, PORT, 3, () => at)
 }
@@ -105,11 +115,32 @@ function boat(v: View, kind: UnitKind, late = false): Wish | null {
 /** Kolik rybářských lodí uživí moře kolem přístavů. */
 function fisherGoal(v: View): number {
   const left = shoals(v).reduce((n, f) => n + (docks(v).some((b) => dist(b, f) < WATERS) ? f.amount : 0), 0)
-  return Math.min(seaProfile(v).fishers, Math.floor(left / SHOAL))
+  return Math.max(+v.apart, Math.min(seaProfile(v).fishers, Math.floor(left / SHOAL)))
+}
+
+/** Neznámá voda poblíž přístavu, kde můžou být ryby. */
+function unknownWater(v: View, from: Vec): Vec | null {
+  const { size } = v.state.map
+  const sea = openSea(v)
+  let best: Vec | null = null
+  let bs = Infinity
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (!sea(x, y) || isExplored(v.state, v.me, x, y) || v.mem.sea.looked.some((l) => dist(l, { x, y }) < 3)) continue
+      const at = { x, y }
+      const home = dist(nearestDock(v, at)!, at)
+      const score = home + dist(at, from)
+      if (home < WATERS && score < bs) [best, bs] = [at, score]
+    }
+  }
+  return best
 }
 
 /** Kolik jednotek se vejde na jednu loď. */
 export const capacity = (v: View): number => nowDef(v, TRANSPORT).garrison
+
+/** Má ještě z čeho postavit transport? */
+export const canShip = (v: View): boolean => supply(v, 'wood') >= (nowDef(v, TRANSPORT).cost.wood ?? 0) + (docks(v).length ? 0 : (buildingDef(v.player, PORT).cost.wood ?? 0))
 
 /** Kolik lodí je potřeba na příští výsadek. */
 function transportGoal(v: View): number {
@@ -125,14 +156,19 @@ function navyGoal(v: View): number {
   return Math.min(navy, Math.max(Math.floor(v.army.length / 4), pirates(v).length + 1))
 }
 
-/** Co zařídit u moře, od nejdůležitějšího. */
-export function harbor(v: View): (Wish | null)[] {
-  if (!v.naval) return []
-  if (!docks(v).length) return [dock(v)]
-  const [fishers, carriers, navy] = [count(v, isFisher), count(v, isTransport), count(v, isWarship)]
-  if (fishers < fisherGoal(v)) return [boat(v, FISHER)]
-  if (v.apart && carriers < transportGoal(v)) return [boat(v, TRANSPORT)]
-  return navy < navyGoal(v) ? [boat(v, GALLEY, !pirates(v).length)] : []
+/** Přístav a rybáři. Loď uživí víc než pole a nestojí vesničana, proto jde napřed. */
+export function fishing(v: View): Wish | null {
+  if (!v.naval) return null
+  const port = dock(v)
+  if (port || !docks(v).length) return port
+  return count(v, isFisher) < fisherGoal(v) ? boat(v, FISHER) : null
+}
+
+/** Lodě pro výsadek a na jeho ochranu. */
+export function warfleet(v: View): Wish | null {
+  if (!v.naval || !docks(v).length) return null
+  if (v.apart && count(v, isTransport) < transportGoal(v)) return boat(v, TRANSPORT)
+  return count(v, isWarship) < navyGoal(v) ? boat(v, GALLEY, !pirates(v).length) : null
 }
 
 /** Kolik jídla za sekundu přivezou rybářské lodě. */
@@ -154,6 +190,13 @@ export function fish(v: View): void {
       continue
     }
     if (!isFree(s)) continue
+    // první loď napřed obhlédne okolí
+    const at = s === crew[0] && !raided(v, s, 6) ? unknownWater(v, s) : null
+    if (at) {
+      v.mem.sea.looked.push(at)
+      v.send({ type: 'move', ids: [s.id], tx: at.x, ty: at.y })
+      continue
+    }
     let best: Vec | null = null
     let bs = Infinity
     for (const f of shoals(v)) {
