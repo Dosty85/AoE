@@ -1,13 +1,12 @@
 import { AnimatedSprite, Graphics, Sprite, Texture } from 'pixi.js'
 import { tileAt } from '@shared/types'
 import { Entity, EntityKind, BuildingKind, entityById, isUnit, popCap, popUsed } from '@shared/sim/state'
-import { canPlace } from '@shared/sim/step'
-import { BUILDING_RADIUS } from '@shared/constants'
 import { ArtPiece, ArtSet } from '../render/art'
 import { panDirection } from '../render/camera'
 import { Scene } from '../render/scene'
 import { tileToWorld, worldToTile, depth } from '../render/iso'
 import { PickTarget, pickInRect, pickTarget } from '../input/picking'
+import { Placement, canBuildAt } from '../input/placement'
 import { Hud, HudContext } from '../ui/hud'
 import { Minimap } from '../ui/minimap'
 import { SimDriver } from './driver'
@@ -36,7 +35,7 @@ export class GameView {
   private keys = new Set<string>()
   private pointer = { x: -1, y: -1 }
   private boxStart: { x: number; y: number } | null = null
-  private placing: BuildingKind | null = null
+  private placement = new Placement()
   private ghost: Sprite | null = null
   private overShown = false
 
@@ -249,7 +248,7 @@ export class GameView {
     this.drawSelectionMarkers()
     this.drawHealthBars()
     this.updateHud()
-    if (this.placing) this.updateGhost()
+    if (this.placement.kind) this.updateGhost()
     if (this.driver.state.over && !this.overShown) this.showGameOver()
   }
 
@@ -277,7 +276,7 @@ export class GameView {
     const p = this.driver.state.players[this.me]
     if (!p) return
     this.hud.setResources(p.wood, p.food, p.gold, popUsed(this.driver.state, this.me), popCap(this.driver.state, this.me))
-    if (this.placing) return
+    if (this.placement.kind) return
     const { ctx, queueLen } = this.selectionContext()
     this.hud.setContext(ctx, queueLen)
   }
@@ -347,17 +346,26 @@ export class GameView {
   }
 
   private startPlacing(kind: BuildingKind): void {
-    this.placing = kind
+    this.placement.start(kind)
     this.hud.setPlacing(kind === 'house' ? 'dům' : 'kasárna')
-    this.ghost = this.makeSprite(this.artByKind[kind])
-    this.ghost.alpha = 0.6
-    this.scene.objects.addChild(this.ghost)
+    this.syncGhost()
   }
 
   private cancelPlacing(): void {
-    this.placing = null
+    this.placement.cancel()
+    this.syncGhost()
+  }
+
+  /** Náhled na mapě odpovídá režimu umisťování, starý se vždy uklidí. */
+  private syncGhost(): void {
     this.ghost?.destroy()
     this.ghost = null
+    const kind = this.placement.kind
+    if (!kind) return
+    this.ghost = this.makeSprite(this.artByKind[kind])
+    this.ghost.alpha = 0.6
+    this.scene.objects.addChild(this.ghost)
+    this.updateGhost()
   }
 
   private hoverTile(): { gx: number; gy: number } {
@@ -366,12 +374,13 @@ export class GameView {
   }
 
   private updateGhost(): void {
-    if (!this.placing || !this.ghost) return
+    const kind = this.placement.kind
+    if (!kind || !this.ghost) return
     const { gx, gy } = this.hoverTile()
     const w = tileToWorld(gx, gy)
     this.ghost.position.set(w.x, w.y)
     this.ghost.zIndex = depth(gx, gy) * 100 + 50
-    const ok = canPlace(this.map, gx, gy, BUILDING_RADIUS[this.placing])
+    const ok = canBuildAt(this.driver.state, kind, gx, gy)
     this.ghost.tint = ok ? 0x88ff88 : 0xff7777
   }
 
@@ -442,13 +451,13 @@ export class GameView {
     canvas.addEventListener('pointerdown', (e) => {
       const p = this.canvasPos(e.clientX, e.clientY)
       if (e.button === 0) {
-        if (this.placing) {
-          this.placeBuilding()
+        if (this.placement.kind) {
+          this.placeBuilding(e.shiftKey)
           return
         }
         this.boxStart = p
       } else if (e.button === 2) {
-        if (this.placing) {
+        if (this.placement.kind) {
           this.cancelPlacing()
           return
         }
@@ -467,13 +476,12 @@ export class GameView {
     })
   }
 
-  private placeBuilding(): void {
-    if (!this.placing) return
+  private placeBuilding(keep: boolean): void {
     const { gx, gy } = this.hoverTile()
-    if (canPlace(this.map, gx, gy, BUILDING_RADIUS[this.placing])) {
-      this.driver.command({ type: 'build', player: this.me, kind: this.placing, gx, gy })
-      this.cancelPlacing()
-    }
+    const cmd = this.placement.confirm(this.driver.state, this.me, gx, gy, keep)
+    if (!cmd) return
+    this.driver.command(cmd)
+    this.syncGhost()
   }
 
   private drawBox(): void {

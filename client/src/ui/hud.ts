@@ -79,7 +79,7 @@ export class Hud {
 
   setPlacing(kind: string | null): void {
     this.hint.textContent = kind
-      ? `Umísti ${kind}: levý klik = postavit, pravý klik / Esc = zrušit.`
+      ? `Umísti ${kind}: levý klik = postavit, se Shiftem další, pravý klik / Esc = zrušit.`
       : this.hint.textContent
   }
 }
