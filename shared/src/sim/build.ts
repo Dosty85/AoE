@@ -4,8 +4,10 @@ import { UNITS } from '../data/units'
 import { ResourceKind, tileAt } from '../types'
 import { Entity, GameState, Player, buildHpRate, entityById, footprintDist, isUnit } from './state'
 import { zeal } from './customs'
+import { allied } from './diplomacy'
 import { startGathering } from './economy'
 import { fieldTarget, isFarm } from './farm'
+import { countBuilt } from './score'
 import { onFreeTile, spotFinder } from './spots'
 import { defFor } from './stats'
 
@@ -15,6 +17,10 @@ const NEXT_RESOURCE = 8 // jak daleko od nového skladu hledá práci
 /** Dá se na tom pracovat? Z jednotek opravují vesničané jen Golema. */
 export const needsWork = (b: Entity): boolean =>
   isUnit(b.kind) ? !!UNITS[b.kind].repair && b.hp < b.maxHp : b.buildLeft > 0 || b.hp < b.maxHp
+
+/** Smí na tom vesničan pracovat? Spojenci opravuje, ale nestaví. */
+export const mayWorkOn = (state: GameState, e: Entity, b: Entity): boolean =>
+  e.owner === b.owner || (b.buildLeft <= 0 && allied(state, e.owner, b.owner))
 
 /** Pošle vesničana stavět nebo opravovat. False = nedostane se tam. */
 export function startBuilding(state: GameState, e: Entity, b: Entity): boolean {
@@ -63,17 +69,20 @@ function payPart(p: Player, cost: Cost, part: number): boolean {
   return true
 }
 
-function work(state: GameState, b: Entity, builders: number, dt: number): boolean {
+/** Práce party jednoho hráče. Opravu platí ten, kdo opravuje. */
+function work(state: GameState, b: Entity, crew: Entity[], dt: number): boolean {
+  const p = state.players[crew[0].owner]
   const def = defFor(state, b)
-  const seconds = (1 + (builders - 1) * EXTRA_BUILDER) * zeal(state, state.players[b.owner]) * dt
+  const seconds = (1 + (crew.length - 1) * EXTRA_BUILDER) * zeal(state, p) * dt
   if (b.buildLeft > 0) {
     b.hp += buildHpRate(b) * Math.min(seconds, b.buildLeft)
     b.buildLeft = Math.max(0, b.buildLeft - seconds)
     if (b.buildLeft < 1e-9) b.buildLeft = 0
+    if (!b.buildLeft) countBuilt(state, b)
   } else {
     const part = seconds / (def.time * REPAIR_SLOWDOWN)
     const cost = isUnit(b.kind) ? UNITS[b.kind].repair! : def.cost
-    if (!payPart(state.players[b.owner], cost, isUnit(b.kind) ? part : part * REPAIR_COST)) return false
+    if (!payPart(p, cost, isUnit(b.kind) ? part : part * REPAIR_COST)) return false
     b.hp += b.maxHp * part
   }
   if (b.hp > b.maxHp - 0.01) b.hp = b.maxHp
@@ -81,19 +90,20 @@ function work(state: GameState, b: Entity, builders: number, dt: number): boolea
 }
 
 export function buildSystem(state: GameState, dt: number): void {
-  const crews = new Map<Entity, Entity[]>()
+  const crews = new Map<string, Entity[]>()
   for (const e of state.entities) {
     if (e.task !== 'build' || e.target !== null) continue
     const b = entityById(state, e.site!)
-    if (!b || b.hp <= 0 || !needsWork(b)) nextJob(state, e, b)
+    if (!b || b.hp <= 0 || !needsWork(b) || !mayWorkOn(state, e, b)) nextJob(state, e, b?.owner === e.owner ? b : undefined)
     else if (e.path.length) continue
     else if (footprintDist(b, e.x, e.y) <= BUILD_RANGE && onFreeTile(state, e)) {
-      const crew = crews.get(b)
+      const key = `${b.id} ${e.owner}`
+      const crew = crews.get(key)
       if (crew) crew.push(e)
-      else crews.set(b, [e])
+      else crews.set(key, [e])
     } else if (!startBuilding(state, e, b)) nextJob(state, e, undefined)
   }
-  for (const [b, crew] of crews) {
-    if (!work(state, b, crew.length, dt)) for (const e of crew) Object.assign(e, { task: 'idle', site: null })
+  for (const crew of crews.values()) {
+    if (!work(state, entityById(state, crew[0].site!)!, crew, dt)) for (const e of crew) Object.assign(e, { task: 'idle', site: null })
   }
 }

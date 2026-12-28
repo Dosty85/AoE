@@ -1,11 +1,14 @@
 import { BUILDING_KINDS } from '@shared/data/buildings'
 import { TECH_IDS } from '@shared/data/techs'
 import { UNIT_KINDS } from '@shared/data/units'
+import { GIFTS } from '@shared/sim/market'
 import { GOODS } from '@shared/sim/state'
 import type { Command } from '@shared/sim/step'
 
 // Vše od klienta je nedůvěryhodné: typy v TypeScriptu tady nic nezaručují.
 const MAX_IDS = 400
+const RESOURCES = ['wood', 'food', 'gold', 'stone'] as const
+const ACTS = ['offer', 'accept', 'decline', 'cancel'] as const
 const MAX_COORD = 1000
 
 type Raw = Record<string, unknown>
@@ -59,6 +62,10 @@ export function parseCommand(c: unknown): Command | null {
         : null
     case 'demolish':
       return isId(c.id) ? { type: 'demolish', id: c.id } : null
+    case 'diplomacy':
+      return isId(c.to) && oneOf(ACTS, c.act) ? { type: 'diplomacy', player: -1, to: c.to, act: c.act } : null
+    case 'gift':
+      return isId(c.to) && oneOf(RESOURCES, c.goods) && oneOf(GIFTS, c.amount) ? { type: 'gift', player: -1, to: c.to, goods: c.goods, amount: c.amount } : null
     case 'resign':
       return { type: 'resign', player: -1 }
     default:

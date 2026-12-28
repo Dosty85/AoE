@@ -24,7 +24,7 @@ export interface Moment {
   size: number
   stock: number[][] // suroviny hráčů
   over: boolean
-  winner: number | null
+  winners: number[]
 }
 
 export function capture(s: GameState): Moment {
@@ -40,7 +40,7 @@ export function capture(s: GameState): Moment {
     size: s.map.size,
     stock: s.players.map((p) => STOCK.map((k) => p[k])),
     over: s.over,
-    winner: s.winner,
+    winners: s.winners,
   }
 }
 
@@ -86,6 +86,6 @@ export function soundEvents(prev: Moment, next: Moment, me: number): SoundEvent[
     if (tree && !next.trees[i]) at('tree_fall', { x: i % next.size, y: Math.floor(i / next.size) })
   })
 
-  if (next.over && !prev.over) out.push({ name: next.winner === me ? 'victory' : 'defeat' })
+  if (next.over && !prev.over) out.push({ name: next.winners.includes(me) ? 'victory' : 'defeat' })
   return out
 }

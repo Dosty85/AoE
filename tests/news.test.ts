@@ -16,7 +16,7 @@ describe('zprávy ze hry', () => {
     const s = emptyGame()
     for (const kind of KINDS) {
       for (const player of [0, 1]) {
-        const { title, text } = newsText({ id: 1, tick: 1, kind, player }, s, 0, null)
+        const { title, text } = newsText({ id: 1, tick: 1, kind, player }, s, 0, null)!
         expect(title, kind).toBeTruthy()
         expect(title + text, kind).not.toMatch(/[—–]/)
       }
@@ -28,7 +28,7 @@ describe('zprávy ze hry', () => {
     gainTech(s, s.players[0], 'feudalAge')
     const news = { id: 1, tick: 1, kind: 'age' as const, player: 0 }
     expect(newsText(news, s, 0, null)).toMatchObject({ title: 'Feudální věk', big: true })
-    expect(newsText(news, s, 0, null).text).toContain('střelnici')
+    expect(newsText(news, s, 0, null)!.text).toContain('střelnici')
     expect(newsText(news, s, 1, null)).toMatchObject({ title: 'Hráč 1: feudální věk', big: false })
   })
 

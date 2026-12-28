@@ -1,6 +1,7 @@
 import { SIM_HZ } from '../constants'
 import { tell } from './customs'
 import { GameState } from './state'
+import { finish, winningSide } from './victory'
 
 export const WONDER_SECONDS = 300
 
@@ -17,6 +18,6 @@ export function wonderSystem(state: GameState): void {
     state.wonder = null
     tell(state, 'wonderLost', wonder.player)
   } else if (state.tick >= wonder.until) {
-    for (const p of state.players) p.out ||= p.id !== wonder.player
+    finish(state, winningSide(state, wonder.player))
   }
 }

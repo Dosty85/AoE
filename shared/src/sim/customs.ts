@@ -2,10 +2,11 @@ import { SIM_HZ } from '../constants'
 import { BUILDINGS, BUILDING_KINDS, BuildingDef, BuildingKind } from '../data/buildings'
 import { CIV_DEFS } from '../data/civs'
 import { TECHS } from '../data/techs'
+import { hostile } from './diplomacy'
 import { exitOf } from './exits'
 import { labelRegions } from './pathfinding'
 import { roll } from './rng'
-import { Entity, GameState, NewsKind, Player, Vec, footprintDist, isUnit, isWorker, spawn } from './state'
+import { Entity, GameState, News, NewsKind, Player, Vec, footprintDist, isUnit, isWorker, spawn } from './state'
 import { civOf, economyOf } from './stats'
 
 // Zvyklosti Brňanů a Pražáků, které nejsou jen číslo v tabulce. Vše podle času zápasu, takže na nic není potřeba odpočet.
@@ -13,10 +14,10 @@ import { civOf, economyOf } from './stats'
 const MARBLE_NEAR = 3 // jak daleko od orloje kulička dopadne
 const MARBLE_FAR = 8
 const PICK_RANGE = 0.75
-const NEWS_KEPT = 10 * SIM_HZ // tak dlouho zpráva počká na rozhraní
+export const NEWS_KEPT = 10 * SIM_HZ // tak dlouho zpráva počká na rozhraní
 
-export function tell(state: GameState, kind: NewsKind, player: number, at?: Vec): void {
-  state.news.push({ id: state.nextId++, tick: state.tick, kind, player, ...(at && { x: at.x, y: at.y }) })
+export function tell(state: GameState, kind: NewsKind, player: number, at?: Vec, more?: Pick<News, 'other' | 'to' | 'goods' | 'amount'>): void {
+  state.news.push({ id: state.nextId++, tick: state.tick, kind, player, ...(at && { x: at.x, y: at.y }), ...more })
 }
 
 /** Začíná právě teď něco, co se opakuje po `every` sekundách? Poprvé až po uplynutí první lhůty. */
@@ -66,10 +67,10 @@ export function slowZones(state: GameState): SlowZone[] {
 }
 
 /** Zóny se nesčítají, platí nejsilnější. */
-export function slowed(zones: readonly SlowZone[], e: Entity): number {
+export function slowed(state: GameState, zones: readonly SlowZone[], e: Entity): number {
   let k = 1
   for (const z of zones) {
-    if (z.owner === e.owner || z.factor >= k || (z.watch && e.target !== null)) continue
+    if (z.factor >= k || !hostile(state, z.owner, e.owner) || (z.watch && e.target !== null)) continue
     if (footprintDist(z.at, e.x, e.y) <= z.radius) k = z.factor
   }
   return k
@@ -172,7 +173,7 @@ export function payBounty(state: GameState, fallen: Entity): void {
   if (isUnit(fallen.kind)) return
   const { bounty } = BUILDINGS[fallen.kind] as BuildingDef
   const [owner, winner] = [state.players[fallen.owner], state.players[fallen.hurtBy]]
-  if (!bounty || !owner || !winner || CIV_DEFS[winner.civ]?.rival?.civ !== owner.civ) return
+  if (!bounty || !owner || !winner || !hostile(state, owner.id, winner.id) || CIV_DEFS[winner.civ]?.rival?.civ !== owner.civ) return
   winner.gold += bounty
   tell(state, 'bounty', winner.id, fallen)
 }

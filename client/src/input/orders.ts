@@ -1,6 +1,7 @@
 import { tileAt } from '@shared/types'
 import { TRAINS } from '@shared/constants'
 import { needsWork } from '@shared/sim/build'
+import { allied, hostile } from '@shared/sim/diplomacy'
 import { gatherAt } from '@shared/sim/farm'
 import { canHide } from '@shared/sim/garrison'
 import { isMonk, monkTarget } from '@shared/sim/monk'
@@ -18,6 +19,7 @@ export interface Tile {
 export interface Hover {
   enemy: Entity | null
   own: Entity | null
+  ally?: Entity | null // spojencova budova se dá opravit
   resource: Tile | null // zdroj trefený přes sprite (koruna stromu přesahuje svou dlaždici)
   ground: Tile
 }
@@ -45,12 +47,13 @@ export function resolveOrder(state: GameState, selection: Entity[], hover: Hover
   const units = selection.filter((e) => isUnit(e.kind))
   if (!units.length) return rallyOrder(state, selection, hover)
   if (hide) return resolveHide(state, selection, hover)
-  if (hover.enemy) return foeOrder(units, hover.enemy)
+  if (hover.enemy) return foeOrder(state, units, hover.enemy)
 
   const own = hover.own && !units.includes(hover.own) ? hover.own : null
   // sprite budovy zakrývá i dlaždice za ní, sběr na nich má proto přednost před úkrytem
   return (
-    (own && helpOrder(units, own)) ??
+    (own && helpOrder(state, units, own)) ??
+    (hover.ally && helpOrder(state, units, hover.ally, false)) ??
     gatherOrder(state, units, hover) ??
     (own && isShelter(own, state) ? hideOrder(state, units, own) : null) ??
     moveOrder(state, units, hover)
@@ -62,20 +65,20 @@ export function resolveHide(state: GameState, selection: Entity[], { own }: Hove
   return (own && hideOrder(state, selection.filter((e) => isUnit(e.kind)), own)) ?? NONE
 }
 
-function foeOrder(units: Entity[], foe: Entity): Order {
-  const able = units.filter((e) => (isMonk(e) ? monkTarget(e, foe) : isWorker(e) || isFighter(e.kind)))
+function foeOrder(state: GameState, units: Entity[], foe: Entity): Order {
+  const able = units.filter((e) => (isMonk(e) ? monkTarget(state, e, foe) : isWorker(e) || isFighter(e.kind)))
   if (!able.length) return NONE
   return { kind: able.every(isMonk) ? 'convert' : 'attack', commands: [{ type: 'attack', ids: idsOf(able), targetId: foe.id }] }
 }
 
-/** Stavba, oprava nebo léčení. */
-function helpOrder(units: Entity[], own: Entity): Order | null {
+/** Stavba, oprava nebo léčení. Spojenci se opravuje a léčí, ale nestaví. */
+function helpOrder(state: GameState, units: Entity[], own: Entity, mine = true): Order | null {
   const helpers = (all: Entity[], kind: Deed): Order | null =>
     all.length ? { kind, commands: [{ type: 'assist', ids: idsOf(all), buildingId: own.id }] } : null
 
   const field = own.kind === 'farm' && own.buildLeft <= 0
-  const work = !field && needsWork(own) ? helpers(units.filter(isWorker), 'assist') : null
-  return work ?? helpers(units.filter((e) => isMonk(e) && monkTarget(e, own)), 'heal')
+  const work = !field && needsWork(own) && (mine || own.buildLeft <= 0) ? helpers(units.filter(isWorker), 'assist') : null
+  return work ?? helpers(units.filter((e) => isMonk(e) && monkTarget(state, e, own)), 'heal')
 }
 
 function hideOrder(state: GameState, units: Entity[], host: Entity): Order | null {
@@ -106,20 +109,22 @@ function rallyOrder({ map }: GameState, selection: Entity[], hover: Hover): Orde
 }
 
 /** Klik v režimu útoku za pochodu: na nepřítele útočí, jinak jdou a cestou napadnou, koho potkají. */
-export function resolveAttackMove({ map }: GameState, selection: Entity[], hover: Hover): Order {
+export function resolveAttackMove(state: GameState, selection: Entity[], hover: Hover): Order {
   const units = selection.filter((e) => isUnit(e.kind))
   const { gx, gy } = hover.ground
   if (!units.length) return NONE
-  if (hover.enemy) return foeOrder(units, hover.enemy)
-  if (!tileAt(map, gx, gy)) return NONE
+  if (hover.enemy) return foeOrder(state, units, hover.enemy)
+  if (!tileAt(state.map, gx, gy)) return NONE
   return { kind: 'attackMove', commands: [{ type: 'attackMove', ids: idsOf(units), tx: gx, ty: gy }] }
 }
 
+export const isAlly = (state: GameState, me: number, e: Entity): boolean => e.owner !== me && allied(state, me, e.owner)
+
 /** Co stojí na dlaždici. Pro příkazy zadané přes minimapu, kde není na co mířit přesně. */
 export function hoverOnTile(state: GameState, me: number, ground: Tile): Hover {
-  const at = (mine: boolean): Entity | null =>
+  const at = (keep: (e: Entity) => boolean): Entity | null =>
     state.entities.find(
-      (e) => e.owner >= 0 && (e.owner === me) === mine && footprintDist(e, ground.gx, ground.gy) <= (isUnit(e.kind) ? 0.7 : 0),
+      (e) => e.owner >= 0 && keep(e) && footprintDist(e, ground.gx, ground.gy) <= (isUnit(e.kind) ? 0.7 : 0),
     ) ?? null
-  return { enemy: at(false), own: at(true), resource: null, ground }
+  return { enemy: at((e) => hostile(state, me, e.owner)), own: at((e) => e.owner === me), ally: at((e) => isAlly(state, me, e)), resource: null, ground }
 }

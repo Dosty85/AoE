@@ -111,7 +111,7 @@ describe('N-07: Town Center a začátek hry', () => {
     applyCommand(s, { type: 'attack', ids, targetId: tc.id })
     for (let t = 0; t < seconds; t += 0.05) {
       step(s, 0.05)
-      if (s.over) return { won: s.winner === 0, at: t, left: s.entities.filter((e) => ids.includes(e.id)).length }
+      if (s.over) return { won: s.winners.includes(0), at: t, left: s.entities.filter((e) => ids.includes(e.id)).length }
     }
     return { won: false, at: seconds, left: s.entities.filter((e) => ids.includes(e.id)).length }
   }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
 import { GameState, addPlayer, createState, spawn } from '@shared/sim/state'
 import { applyCommand, step } from '@shared/sim/step'
-import { emptyGame, newMatch, putResource, run } from './helpers'
+import { befriend, emptyGame, freeGame, newMatch, putResource, run } from './helpers'
 
 /** Klient: stejná mapa bez budov a stav jen ze zpráv, které prošly textem. */
 function client(server: GameState, me: number) {
@@ -170,5 +170,76 @@ describe('N-12: změnový snapshot', () => {
     expect(walking / 200).toBeGreaterThan(49)
     const mbit = (bytes * 8) / 10 / 1e6
     expect(mbit).toBeLessThan(0.5)
+  })
+})
+
+describe('vztahy a skóre ve snapshotu', () => {
+  it('vztahy zná každý, nabídku jen ti dva a skóre jen já a spojenci', () => {
+    const s = freeGame(4)
+    const all = [0, 1, 2, 3].map((p) => client(s, p))
+    const sync = (): void => all.forEach((c) => c.sync())
+    sync()
+    befriend(s, 0, 1)
+    applyCommand(s, { type: 'diplomacy', player: 2, to: 0, act: 'offer' })
+    s.tallies.forEach((t, i) => (t.gathered.wood = 1000 * (i + 1)))
+    run(s, 1)
+    sync()
+    for (const { state } of all) {
+      expect(state.pacts.map((p) => [p.a, p.b, p.state, p.until])).toEqual(s.pacts.map((p) => [p.a, p.b, p.state, p.until]))
+      expect(state.diplomacy).toBe('free')
+    }
+    expect(all.map((c) => c.state.offers.length)).toEqual([1, 0, 1, 0])
+    expect(all.map((c) => c.state.news.filter((n) => n.kind === 'offer' && n.player === 2).length)).toEqual([1, 0, 1, 0])
+    expect(all.map((c) => c.state.scores.map((x) => x.total))).toEqual([[100, 200, 0, 0], [100, 200, 0, 0], [0, 0, 300, 0], [0, 0, 0, 400]])
+  })
+
+  it('odmítnutí se dozví jen ten, kdo nabízel, a po ztrátě spojení má klient zase všechno', () => {
+    const s = freeGame(3)
+    befriend(s, 0, 1)
+    applyCommand(s, { type: 'diplomacy', player: 0, to: 2, act: 'offer' })
+    applyCommand(s, { type: 'diplomacy', player: 2, to: 0, act: 'decline' })
+    const [from, to] = [client(s, 0), client(s, 2)]
+    from.sync()
+    to.sync()
+    expect(from.state.offers).toEqual(s.offers)
+    expect(to.state.offers).toEqual([])
+    expect(from.state.pacts.map((p) => p.state)).toEqual(['ally', 'war', 'war'])
+  })
+
+  it('soupeřovo skóre neprozradí ani ten, kdo už padl, až konec zápasu ukáže všechno', () => {
+    const s = freeGame(3)
+    const c = client(s, 0)
+    c.sync()
+    applyCommand(s, { type: 'resign', player: 0 })
+    s.tallies[1].gathered.gold = 5000
+    run(s, 2)
+    const text = JSON.stringify(new SnapshotEncoder(0).encode(s, []))
+    expect(text).not.toContain('5000')
+    c.sync()
+    expect([c.state.scores[1].total, c.state.summary]).toEqual([0, null])
+    applyCommand(s, { type: 'resign', player: 1 })
+    run(s, 0.1)
+    c.sync()
+    expect([c.state.over, c.state.winners, c.state.summary]).toEqual([true, [2], JSON.parse(JSON.stringify(s.summary))])
+  })
+
+  it('klid nepřidá do zprávy nic', () => {
+    const s = freeGame(4)
+    const encoder = new SnapshotEncoder(0)
+    encoder.encode(s, [])
+    run(s, 1)
+    expect(Object.keys(encoder.encode(s, []))).not.toEqual(expect.arrayContaining(['pacts']))
+    expect(encoder.encode(s, [])).not.toHaveProperty('scores')
+  })
+
+  it('zprávy se u klienta neztratí, když jich mezi snímky přijde víc', () => {
+    const s = freeGame(3)
+    const c = client(s, 2)
+    c.sync()
+    befriend(s, 0, 1)
+    c.sync()
+    applyCommand(s, { type: 'diplomacy', player: 0, to: 1, act: 'cancel' })
+    c.sync()
+    expect(c.state.news.map((n) => n.kind)).toEqual(['ally', 'ending'])
   })
 })

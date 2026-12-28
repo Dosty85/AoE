@@ -203,7 +203,7 @@ describe('příkaz přes minimapu', () => {
     const theirs = spawn(s, 1, 'barracks', 16, 12)
     expect(hoverOnTile(s, 0, { gx: 13, gy: 13 })).toMatchObject({ own: mine, enemy: null })
     expect(hoverOnTile(s, 0, { gx: 16, gy: 12 })).toMatchObject({ own: null, enemy: theirs })
-    expect(hoverOnTile(s, 0, { gx: 1, gy: 1 })).toEqual({ own: null, enemy: null, resource: null, ground: { gx: 1, gy: 1 } })
+    expect(hoverOnTile(s, 0, { gx: 1, gy: 1 })).toEqual({ own: null, ally: null, enemy: null, resource: null, ground: { gx: 1, gy: 1 } })
   })
 })
 
@@ -217,5 +217,29 @@ describe('značky příkazů', () => {
     expect(m.visible()[0].alpha).toBeLessThan(early)
     m.tick(1)
     expect(m.visible()).toEqual([])
+  })
+})
+
+describe('spojenci', () => {
+  it('na spojence se neútočí, jeho poškozenou budovu jde opravit, stavbu ne', () => {
+    const { s, vil, sol, hover } = setup()
+    const house = spawn(s, 1, 'house', 12, 12)
+    const site = spawn(s, 1, 'house', 15, 12, 20)
+    house.hp = 10
+    s.pacts[0].state = 'ally'
+    const on = hoverOnTile(s, 0, { gx: 12, gy: 12 })
+    expect([on.enemy, on.ally]).toEqual([null, house])
+    expect(resolveOrder(s, [vil, sol], on)).toEqual({ kind: 'assist', commands: [{ type: 'assist', ids: [vil.id], buildingId: house.id }] })
+    expect(resolveOrder(s, [sol], on).kind).toBe('move')
+    expect(resolveOrder(s, [vil], hover({ ally: site })).kind).toBe('move')
+  })
+
+  it('mnich spojence vyléčí, nepřemlouvá ho', () => {
+    const { s, hover } = setup()
+    const monk = spawn(s, 0, 'monk', 5, 5)
+    const friend = spawn(s, 1, 'soldier', 6, 5)
+    friend.hp = 5
+    s.pacts[0].state = 'ally'
+    expect(resolveOrder(s, [monk], hover({ ally: friend })).kind).toBe('heal')
   })
 })

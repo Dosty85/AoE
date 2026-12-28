@@ -2,7 +2,9 @@ import { AGES, Age } from '@shared/data/ages'
 import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
 import { MatchSettings } from '@shared/match'
+import { hostile } from '@shared/sim/diplomacy'
 import { Entity, GameState, News } from '@shared/sim/state'
+import type { ResourceKind } from '@shared/types'
 import type { CardItem } from '../input/commandCard'
 import { AGE_TEXT, TECH_TEXT } from './names'
 import { playerName } from './players'
@@ -12,22 +14,50 @@ export interface Told {
   text: string
   big: boolean // přes půl obrazovky, jinak jen řádek nahoře
   bad: boolean
+  quiet?: boolean // stačí v rozhovoru
 }
 
 const line = (title: string, text = '', bad = false): Told => ({ title, text, big: false, bad })
+/** Jednání mezi hráči. */
+const talk = (title: string, bad = false): Told => ({ title, text: '', big: false, bad, quiet: true })
+
+const GOODS: Record<ResourceKind, string> = { wood: 'dřeva', food: 'jídla', gold: 'zlata', stone: 'kamene' }
 
 /** Který výzkum vede do věku. */
 const ageTech = (age: Age): TechId | undefined => (Object.keys(TECHS) as TechId[]).find((t) => TECHS[t].advances === age)
 
-/** Co hráči říct ke zprávě ze simulace. */
-export function newsText({ kind, player }: News, state: GameState, me: number, settings: MatchSettings | null): Told {
+/** Co hráči říct ke zprávě ze simulace, null = nemá o ní vědět. */
+export function newsText({ kind, player, other: second, to, goods, amount }: News, state: GameState, me: number, settings: MatchSettings | null): Told | null {
+  if (to && !to.includes(me)) return null
   const mine = player === me
+  const forMe = mine || second === me
+  const other = second === undefined ? '' : playerName(settings, second)
   const who = playerName(settings, player)
   switch (kind) {
+    case 'offer':
+      return talk(mine ? `Nabízíš spojenectví: ${other}.` : `${who} ti nabízí spojenectví.`)
+    case 'declined':
+      return talk(mine ? `Odmítáš nabídku: ${other}.` : `${who} spojenectví nechce.`)
+    case 'expired':
+      return talk(`${who} na tvoji nabídku neodpovídá.`)
+    case 'ally':
+      return talk(`${who} a ${other} jsou spojenci.`)
+    case 'ending':
+      return talk(`${who} ruší spojenectví (${other}). Válka za 45 s.`, forMe && !mine)
+    case 'dissolved':
+      return talk(`Vyhrát může jen jeden. ${who} a ${other} budou za 45 s ve válce.`, forMe)
+    case 'war':
+      return talk(`${who} a ${other} jsou ve válce.`, forMe)
+    case 'out':
+      return talk(mine ? 'Tvoje město padlo.' : `${who} končí, město padlo.`, mine)
+    case 'resigned':
+      return talk(mine ? 'Vzdáváš se.' : `${who} se vzdává.`)
+    case 'gift':
+      return talk(mine ? `Posíláš ${amount} ${GOODS[goods!]}: ${other}.` : `${who} ti posílá ${amount} ${GOODS[goods!]}.`)
     case 'bells':
       return line('Poledne! Je jedenáct.', mine ? 'Vesničané teď půl minuty pracují rychleji.' : `${who}: vesničané teď půl minuty pracují rychleji.`)
     case 'apostles':
-      return line('Apoštolové! Nikdo se nehýbe.', mine ? 'Nepřátelé kolem orloje koukají a sotva jdou.' : 'Kdo nebojuje, u cizího orloje se zakouká.', !mine)
+      return line('Apoštolové! Nikdo se nehýbe.', mine ? 'Nepřátelé kolem orloje koukají a sotva jdou.' : 'Kdo nebojuje, u cizího orloje se zakouká.', hostile(state, me, player))
     case 'marble':
       return line('Kulička! Kdo dřív přijde.', mine ? 'Leží u tvého orloje, pošli pro ni vesničana.' : `Leží u orloje, který patří: ${who}.`)
     case 'marbleTaken':
@@ -47,7 +77,9 @@ export function newsText({ kind, player }: News, state: GameState, me: number, s
     case 'wonder':
       return mine
         ? { title: 'Div stojí', text: 'Ubraň ho pět minut a vyhrál jsi.', big: true, bad: false }
-        : { title: `${who} má div`, text: 'Zboř ho do pěti minut, jinak je konec.', big: true, bad: true }
+        : hostile(state, me, player)
+          ? { title: `${who} má div`, text: 'Zboř ho do pěti minut, jinak je konec.', big: true, bad: true }
+          : { title: `${who} má div`, text: 'Je to spojenec, pomoz mu ho ubránit.', big: true, bad: false }
     case 'wonderLost':
       return mine ? line('Tvůj div padl.', 'Odpočet se ruší.', true) : line(`${who}: div padl, hraje se dál.`)
   }

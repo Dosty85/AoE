@@ -1,5 +1,5 @@
 import { Container } from 'pixi.js'
-import { GameState, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { GameState, News, isUnit, popCap, popUsed } from '@shared/sim/state'
 import { audio } from '../audio/audio'
 import { Hover, Order, hoverOnTile, markOf } from '../input/orders'
 import { Point } from '../input/picking'
@@ -14,6 +14,7 @@ import { Sprites } from '../render/sprites'
 import { Undergrowth } from '../render/undergrowth'
 import { settings } from '../settings'
 import { cursorCss, cursorFor } from '../ui/cursor'
+import { DiplomacyPanel } from '../ui/diplomacyPanel'
 import { Hud } from '../ui/hud'
 import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
@@ -32,6 +33,7 @@ import { FireLayer } from './fires'
 import { Ghost } from './ghost'
 import { Overlays, footprint } from './overlays'
 import { Picker } from './picker'
+import type { SessionEvents } from './session'
 import { ShotLayer } from './shots'
 
 const HUD_STEP = 0.1 // s mezi překresleními panelů, změna výběru je překreslí hned
@@ -56,6 +58,7 @@ export class GameView {
   private site: SitePlan | null = null
   private hud: Hud
   private minimap: Minimap
+  private diplomacy: DiplomacyPanel
 
   private me: number
   private time = 0
@@ -69,7 +72,7 @@ export class GameView {
     private scene: Scene,
     art: Sprites,
     private driver: SimDriver,
-    leave: () => void,
+    private on: Pick<SessionEvents, 'leave' | 'news'>,
   ) {
     const { state, me, settings: match } = driver
     this.me = me
@@ -107,6 +110,7 @@ export class GameView {
         key: ({ type }) => {
           if (type === 'pause') this.togglePause()
           else if (type === 'menu') this.hud.menu.showMain()
+          else if (type === 'diplomacy') this.diplomacy.toggle()
           else if (this.alerts.last) centerOn(this.alerts.last.x, this.alerts.last.y)
         },
         modalOpen: () => this.hud.menu.open,
@@ -115,7 +119,8 @@ export class GameView {
       },
       this.cleanup,
     )
-    this.hud = new Hud(new Icons(art, me), match, {
+    const icons = new Icons(art, me)
+    this.hud = new Hud(icons, match, {
       card: (index, many) => this.commander.runSlot(index, many),
       idle: () => this.commander.selectIdle('villager'),
       pick: (id, shift) => {
@@ -134,7 +139,7 @@ export class GameView {
       isPaused: () => this.paused,
       pause: () => this.togglePause(),
       resign: () => driver.command({ type: 'resign', player: me }),
-      leave,
+      leave: () => on.leave(),
     })
     this.minimap = new Minimap(state.map, (owner) => playerColor(match, owner), {
       jump: centerOn,
@@ -144,7 +149,14 @@ export class GameView {
       },
       wantsTarget: () => this.commander.aim !== null,
     })
+    this.diplomacy = new DiplomacyPanel(state, match, me, icons, !(driver instanceof LocalDriver), {
+      command: (c) => driver.command(c),
+      confirm: (text, yes, onYes) => this.hud.menu.confirm(text, yes, onYes),
+      refuse: (why) => this.refuse(why),
+    })
+    this.minimap.root.prepend(this.diplomacy.bar)
     this.hud.root.append(this.minimap.root)
+    this.hud.menu.root.before(this.diplomacy.root)
     this.cleanup.mount(this.hud.root)
 
     let zoom = settings.get().defaultZoom
@@ -250,15 +262,26 @@ export class GameView {
       else if (a.kind === 'built') this.hud.notify(`Hotovo: ${KIND_TEXT[a.building].name}`, false)
       else if (a.kind === 'tech') this.hud.notify(`Vyzkoumáno: ${TECH_TEXT[a.tech].name}`, false)
       else if (a.kind === 'news') {
-        const told = newsText(a.news, this.state, this.me, this.driver.settings)
-        if (told.big) this.hud.announce(told.title, told.text, told.bad)
-        else this.hud.notify(`${told.title} ${told.text}`.trim(), told.bad)
+        this.tell(a.news)
         if (a.news.x !== undefined && a.news.y !== undefined) this.minimap.ping(a.news.x, a.news.y)
       } else {
         this.hud.notify('Útočí na tebe! Mezerník tě tam přenese.')
         this.minimap.ping(a.x, a.y)
       }
     }
+  }
+
+  /** Každá zpráva jde do rozhovoru, důležité i nahoru. */
+  private tell(news: News): void {
+    const told = newsText(news, this.state, this.me, this.driver.settings)
+    if (!told) return
+    const text = `${told.title} ${told.text}`.trim()
+    // tyhle dvě píše do rozhovoru sám server
+    if (this.driver instanceof LocalDriver || (news.kind !== 'derby' && news.kind !== 'resigned')) this.on.news(text)
+    if (told.big) this.hud.announce(told.title, told.text, told.bad)
+    else if (told.bad || !told.quiet) this.hud.notify(text, told.bad)
+    if (told.bad) audio.play('horn')
+    else if (news.kind === 'offer' && news.other === this.me) audio.play('chat')
   }
 
   private tryCenter(): void {
@@ -279,6 +302,7 @@ export class GameView {
     if (key === this.hudKey && this.hudAge < HUD_STEP) return
     this.hudKey = key
     this.hudAge = 0
+    this.diplomacy.update()
     this.hud.update({
       state,
       player,
@@ -327,10 +351,11 @@ export class GameView {
     this.ghost.update(kind, last, last.ok, this.overlays.ground)
   }
 
-  private markOrder({ kind: deed, commands: [first] }: Order, { enemy, own }: Hover, click: Point): void {
+  private markOrder({ kind: deed, commands: [first] }: Order, { enemy, own, ally }: Hover, click: Point): void {
     if (!first) return
     const kind = markOf(deed)
-    const target = kind === 'attack' ? enemy : first.type === 'assist' || first.type === 'garrison' ? own : null
+    const helped = first.type === 'assist' ? first.buildingId : first.type === 'garrison' ? first.targetId : null
+    const target = kind === 'attack' ? enemy : ([own, ally].find((e) => e?.id === helped) ?? null)
     if (target) {
       const rx = isUnit(target.kind) ? 30 : 50 + target.radius * 60
       this.overlays.marks.add({ ...tileToWorld(target.x, target.y), rx, kind })
