@@ -13,8 +13,8 @@ function client(server: GameState, me: number) {
   const decoder = new SnapshotDecoder(me)
   return {
     state,
-    sync(depleted: number[] = []): number {
-      const text = JSON.stringify(encoder.encode(server, depleted))
+    sync(): number {
+      const text = JSON.stringify(encoder.encode(server))
       decoder.apply(state, JSON.parse(text))
       return text.length
     },
@@ -213,7 +213,7 @@ describe('vztahy a skóre ve snapshotu', () => {
     applyCommand(s, { type: 'resign', player: 0 })
     s.tallies[1].gathered.gold = 5000
     run(s, 2)
-    const text = JSON.stringify(new SnapshotEncoder(0).encode(s, []))
+    const text = JSON.stringify(new SnapshotEncoder(0).encode(s))
     expect(text).not.toContain('5000')
     c.sync()
     expect([c.state.scores[1].total, c.state.summary]).toEqual([0, null])
@@ -226,10 +226,10 @@ describe('vztahy a skóre ve snapshotu', () => {
   it('klid nepřidá do zprávy nic', () => {
     const s = freeGame(4)
     const encoder = new SnapshotEncoder(0)
-    encoder.encode(s, [])
+    encoder.encode(s)
     run(s, 1)
-    expect(Object.keys(encoder.encode(s, []))).not.toEqual(expect.arrayContaining(['pacts']))
-    expect(encoder.encode(s, [])).not.toHaveProperty('scores')
+    expect(Object.keys(encoder.encode(s))).not.toEqual(expect.arrayContaining(['pacts']))
+    expect(encoder.encode(s)).not.toHaveProperty('scores')
   })
 
   it('zprávy se u klienta neztratí, když jich mezi snímky přijde víc', () => {

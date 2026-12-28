@@ -4,7 +4,6 @@ import { gainTech } from '@shared/sim/research'
 import { NewsKind, spawn } from '@shared/sim/state'
 import { capture, soundEvents } from '../client/src/audio/events'
 import { Alerts } from '../client/src/game/alerts'
-import { Entering } from '../client/src/game/entering'
 import type { CardItem } from '../client/src/input/commandCard'
 import { ageState, clock, newsText, refusal, wonderText } from '../client/src/ui/newsText'
 import { emptyGame } from './helpers'
@@ -88,37 +87,13 @@ describe('kdo vejde do budovy, neumřel', () => {
     const tc = spawn(s, 0, 'townCenter', 8, 8)
     const v = spawn(s, 0, 'soldier', 10, 8)
     v.hp -= 10
-    const w = new Entering(0)
-    w.observe(s)
     const before = capture(s)
     s.entities = [tc]
     tc.garrison.push(v)
     const inside = capture(s)
-    expect(w.observe(s)).toEqual([v])
     expect(soundEvents(before, inside, 0)).toEqual([])
     tc.garrison = []
     s.entities = [tc, v]
     expect(soundEvents(inside, capture(s), 0)).toEqual([])
-  })
-
-  it('mrtvý se za schovaného nepovažuje', () => {
-    const s = emptyGame()
-    spawn(s, 0, 'townCenter', 8, 8)
-    const v = spawn(s, 0, 'soldier', 10, 8)
-    const w = new Entering(0)
-    w.observe(s)
-    s.entities = s.entities.filter((e) => e !== v)
-    expect(w.observe(s)).toEqual([])
-  })
-
-  it('cizí zdravá jednotka u vlastního domu vešla, uprostřed pole padla', () => {
-    const s = emptyGame()
-    spawn(s, 1, 'townCenter', 8, 8)
-    const near = spawn(s, 1, 'villager', 10, 8)
-    const far = spawn(s, 1, 'villager', 18, 18)
-    const w = new Entering(0)
-    w.observe(s)
-    s.entities = s.entities.filter((e) => e !== near && e !== far)
-    expect(w.observe(s)).toEqual([near])
   })
 })

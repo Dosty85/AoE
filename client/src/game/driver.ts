@@ -5,7 +5,7 @@ import { answerOffers } from '@shared/sim/botDiplomacy'
 import { createState, GameState } from '@shared/sim/state'
 import { applyCommand, Command, step } from '@shared/sim/step'
 import { ClientMsg, ServerMsg } from '@shared/protocol'
-import { SnapMsg, SnapshotDecoder } from '@shared/snapshot'
+import { SnapMsg, SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
 import { createMatch, matchMap } from '@shared/sim/setup'
 
 const MAX_CATCH_UP = 0.25 // s; po delším záseku se hra nedohání skokem
@@ -19,35 +19,48 @@ function singlePlayer(): MatchSettings {
 /** Abstrakce nad zdrojem simulace — lokální (single-player) nebo síťový (server). */
 export interface SimDriver {
   readonly settings: MatchSettings
-  readonly state: GameState
+  readonly state: GameState // jen to, co hráč ví; mlhu už odfiltroval server nebo LocalDriver
   readonly me: number
   command(c: Command): void
   tick(dt: number): void
 }
 
 // ---------------- LOKÁLNÍ (single-player + jednoduché AI) ----------------
+/** Drží celou hru a rozhraní z ní dostává totéž, co by poslal server: jen změny a jen to, co hráč vidí. */
 export class LocalDriver implements SimDriver {
+  readonly world: GameState // celá pravda, rozhraní na ni nesahá
   readonly state: GameState
   readonly me = 0
+  private encoder = new SnapshotEncoder(this.me)
+  private decoder = new SnapshotDecoder(this.me)
   private pending = 0 // čas, který simulace ještě neodehrála
 
   constructor(readonly settings: MatchSettings = singlePlayer()) {
-    this.state = createMatch(settings)
+    this.world = createMatch(settings)
+    this.state = createState(matchMap(settings))
+    this.sync()
+  }
+
+  private sync(): void {
+    this.decoder.apply(this.state, this.encoder.encode(this.world))
   }
 
   command(c: Command): void {
-    applyCommand(this.state, c)
+    applyCommand(this.world, c)
+    this.sync() // i při pauze je hned vidět, co hráč zadal
   }
 
   /** Simulace běží po pevných krocích, aby výsledek nezávisel na FPS. */
   tick(dt: number): void {
     this.pending = Math.min(this.pending + dt, MAX_CATCH_UP)
+    const { tick } = this.world
     while (this.pending >= SIM_DT - 1e-9) {
-      runBots(this.state, this.settings)
-      answerOffers(this.state, this.settings)
-      step(this.state, SIM_DT)
+      runBots(this.world, this.settings)
+      answerOffers(this.world, this.settings)
+      step(this.world, SIM_DT)
       this.pending -= SIM_DT
     }
+    if (this.world.tick !== tick) this.sync()
   }
 }
 

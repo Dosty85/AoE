@@ -1,4 +1,5 @@
 import type { Entity } from '@shared/sim/state'
+import { isExplored } from '@shared/sim/sight'
 import type { Command } from '@shared/sim/step'
 import type { SimDriver } from '../game/driver'
 import type { Manifest } from '../render/frames'
@@ -112,7 +113,7 @@ class GameAudio {
       if (fresh || chosen.size !== game.selected.size) chosen = new Set(game.selected)
       const heard: SoundEvent[] = rhythm.advance(state, dt)
       if (state.tick !== tick) {
-        const next = capture(state)
+        const next = capture(state, me)
         // po návratu do okna se minulost nedohání
         if (prev && dt < 1) heard.push(...soundEvents(prev, next, me))
         prev = next
@@ -196,7 +197,9 @@ class GameAudio {
     if (!this.ambience || !this.buses) return
     const ear = this.ear(game)
     const t = worldToTile(ear.x, ear.y)
-    const bird = this.ambience.update(waterNear(game.driver.state.map, t.gx, t.gy))
+    const { state, me } = game.driver
+    // moře pod černou mapou neprozradí ani šumění
+    const bird = this.ambience.update(isExplored(state, me, t.gx, t.gy) ? waterNear(state.map, t.gx, t.gy) : 0)
     if (bird) this.start(bird, this.buses.ambient, 0.4 + Math.random() * 0.6, Math.random() * 1.6 - 0.8)
   }
 

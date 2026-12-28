@@ -1,4 +1,5 @@
 import { allied, hostile } from '@shared/sim/diplomacy'
+import { knownById } from '@shared/sim/sight'
 import { entityById, GameState, isUnit } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 
@@ -28,10 +29,11 @@ export function authorize(state: GameState, cmd: Command, player: number): Comma
     default: {
       const ids = ownUnits(cmd.ids)
       if (!ids.length) return null
-      const ownerOf = (id: number): number => entityById(state, id)?.owner ?? player
+      // jen to, o čem hráč ví, ať se z odpovědi nepozná, co je v mlze
+      const ownerOf = (id: number): number => knownById(state, player, id)?.owner ?? player
       if (cmd.type === 'attack' && !hostile(state, player, ownerOf(cmd.targetId))) return null
       if (cmd.type === 'garrison' && !own(cmd.targetId)) return null
-      if (cmd.type === 'assist' && !(entityById(state, cmd.buildingId) && allied(state, player, ownerOf(cmd.buildingId)))) return null
+      if (cmd.type === 'assist' && !(knownById(state, player, cmd.buildingId) && allied(state, player, ownerOf(cmd.buildingId)))) return null
       return { ...cmd, ids }
     }
   }

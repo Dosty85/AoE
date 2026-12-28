@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { MAX_SEED } from '@shared/lobby'
 import { ClientMsg, PROTOCOL, ServerMsg } from '@shared/protocol'
 import { matchMap } from '@shared/sim/setup'
+import { knownTo, seesTile } from '@shared/sim/sight'
 import { GameState, createState } from '@shared/sim/state'
 import { SnapshotDecoder } from '@shared/snapshot'
 import { Gateway, LIMITS } from '../server/src/gateway'
@@ -237,12 +238,14 @@ describe('zápas', () => {
     gate.tick()
     const start = h.view.entities
     const mine = start.find((e) => e.owner === 0 && e.kind === 'villager')!
-    const foreign = start.find((e) => e.owner === 1 && e.kind === 'villager')!
+    const foreign = stateOf(h).entities.find((e) => e.owner === 1 && e.kind === 'villager')!
+    const { x, y } = foreign
     h.say({ t: 'cmd', cmd: { type: 'move', ids: [mine.id, foreign.id], tx: 24, ty: 24 } })
     seconds(1)
     const now = (id: number) => h.view.entities.find((e) => e.id === id)!
     expect([now(mine.id).x, now(mine.id).y]).not.toEqual([mine.x, mine.y])
-    expect([now(foreign.id).x, now(foreign.id).y]).toEqual([foreign.x, foreign.y])
+    expect([foreign.x, foreign.y]).toEqual([x, y])
+    expect([start.some((e) => e.owner === 1), now(foreign.id)]).toEqual([false, undefined]) // soupeř je v mlze
   })
 
   it('nejde útočit na vlastní jednotky', () => {
@@ -280,20 +283,27 @@ describe('zápas', () => {
 describe('výpadek a návrat', () => {
   it('hráč se vrátí na své místo a dozví se o vytěžených zdrojích', () => {
     const [h, g] = running()
-    const { tiles } = stateOf(h).map
-    const idx = tiles.findIndex((t) => t.resource === 'wood')
-    Object.assign(tiles[idx], { resource: null, amount: 0 })
+    const s = stateOf(h)
+    // jeden strom vytěžený na očích, druhý v mlze
+    const woods = s.map.tiles.flatMap((t, i) => (t.resource === 'wood' ? [i] : []))
+    const seen = (i: number): boolean => seesTile(s, 1, i % s.map.size, Math.floor(i / s.map.size))
+    const [near, far] = [woods.find(seen)!, woods.find((i) => !seen(i))!]
+    for (const i of [near, far]) Object.assign(s.map.tiles[i], { resource: null, amount: 0 })
     seconds(1)
     g.close()
     expect(h.texts.at(-1)).toBe('Petr vypadl, čeká se')
     expect(h.room.slots[1].online).toBe(false)
     seconds(100)
     const back = new Player(gate).hello(g.last('joined').token)
-    expect(back.last('init')).toMatchObject({ you: 1, depleted: [idx] })
+    expect(back.last('init')).toMatchObject({ you: 1, depleted: [near] })
     expect(h.room.slots[1].online).toBe(true)
     expect(h.texts.at(-1)).toBe('Petr je zpátky.')
     seconds(1)
-    expect(back.view.entities.length).toBe(stateOf(h).entities.length) // po návratu zase vidí všechno
+    // po návratu vidí totéž co předtím, soupeře dál ne
+    expect(back.view.entities.map((e) => e.id)).toEqual(knownTo(s, 1).map((e) => e.id))
+    expect(back.view.entities.every((e) => e.owner === 1)).toBe(true)
+    expect(back.view.map.tiles[far].resource).toBe('wood')
+    expect(back.view.fog!.explored).toEqual(s.fog!.explored.map((bits) => bits & 2))
     expect(back.view.players[1].wood).toBe(Math.floor(stateOf(h).players[1].wood))
   })
 

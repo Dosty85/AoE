@@ -20,7 +20,11 @@ function heard(s: GameState, change: () => void, me = 0) {
   return soundEvents(before, capture(s), me)
 }
 const names = (s: GameState, change: () => void, me = 0) => heard(s, change, me).map((e) => e.name)
-const kill = (s: GameState, e: Entity) => (s.entities = s.entities.filter((x) => x !== e))
+const vanish = (s: GameState, e: Entity) => (s.entities = s.entities.filter((x) => x !== e))
+const kill = (s: GameState, e: Entity) => {
+  e.hp = 0
+  vanish(s, e)
+}
 
 describe('zvuky z rozdílu dvou stavů', () => {
   it('když se nic nestane, je ticho', () => {
@@ -48,10 +52,11 @@ describe('zvuky z rozdílu dvou stavů', () => {
     expect(names(s, () => kill(s, home))).toEqual(['collapse'])
   })
 
-  it('zdravý nepřítel, který jen zmizel z dohledu, neumírá', () => {
+  it('nepřítel, který jen zmizel z dohledu, neumírá, ani když byl zraněný', () => {
     const s = emptyGame()
     const foe = spawn(s, 1, 'soldier', 3, 3)
-    expect(names(s, () => kill(s, foe))).toEqual([])
+    foe.hp = 5
+    expect(names(s, () => vanish(s, foe))).toEqual([])
   })
 
   it('odevzdaný náklad se ozve u vesničana u Town Center, vrácené peníze ne', () => {

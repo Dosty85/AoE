@@ -1,4 +1,5 @@
 import { DROP_RANGE } from '@shared/constants'
+import { seesTile } from '@shared/sim/sight'
 import { Entity, GameState, Shot, isDropoff, isUnit } from '@shared/sim/state'
 import { ResourceKind } from '@shared/types'
 import { insideIds } from '../game/entering'
@@ -13,30 +14,31 @@ export interface SoundEvent {
   y?: number
 }
 
-type Seen = Pick<Entity, 'id' | 'owner' | 'kind' | 'x' | 'y' | 'hp' | 'maxHp' | 'radius' | 'act'> & { site: boolean }
+type Seen = Pick<Entity, 'id' | 'owner' | 'kind' | 'x' | 'y' | 'hp' | 'maxHp' | 'radius' | 'act'> & { site: boolean; e: Entity }
 
 /** Otisk stavu. Simulace mění stav na místě, takže k porovnání nestačí odkaz. */
 export interface Moment {
   ents: Map<number, Seen>
   inside: Set<number> // schovaní v budovách a vozech
   shots: Map<number, Shot>
-  trees: Uint8Array
+  trees: Uint8Array // 0 nic, 1 strom, 2 strom, na který hráč vidí
   size: number
   stock: number[][] // suroviny hráčů
   over: boolean
   winners: number[]
 }
 
-export function capture(s: GameState): Moment {
+export function capture(s: GameState, me = 0): Moment {
   const ents = new Map<number, Seen>()
-  for (const { id, owner, kind, x, y, hp, maxHp, radius, act, buildLeft } of s.entities) {
-    ents.set(id, { id, owner, kind, x, y, hp, maxHp, radius, act, site: buildLeft > 0 })
+  for (const e of s.entities) {
+    const { id, owner, kind, x, y, hp, maxHp, radius, act, buildLeft } = e
+    ents.set(id, { e, id, owner, kind, x, y, hp, maxHp, radius, act, site: buildLeft > 0 })
   }
   return {
     ents,
     inside: insideIds(s),
     shots: new Map(s.shots.map((shot) => [shot.id, shot])),
-    trees: Uint8Array.from(s.map.tiles, (t) => (t.resource === 'wood' ? 1 : 0)),
+    trees: Uint8Array.from(s.map.tiles, (t, i) => (t.resource !== 'wood' ? 0 : seesTile(s, me, i % s.map.size, Math.floor(i / s.map.size)) ? 2 : 1)),
     size: s.map.size,
     stock: s.players.map((p) => STOCK.map((k) => p[k])),
     over: s.over,
@@ -69,8 +71,8 @@ export function soundEvents(prev: Moment, next: Moment, me: number): SoundEvent[
   for (const [id, shot] of prev.shots) if (!next.shots.has(id)) at('arrow_hit', shot.to)
 
   for (const e of prev.ents.values()) {
-    // zdravý cizí jen zmizel z dohledu
-    if (next.ents.has(e.id) || next.inside.has(e.id) || (e.owner !== me && e.hp >= e.maxHp)) continue
+    // kdo padl, má na posledním objektu nulu; ostatní se schovali nebo odešli do mlhy
+    if (next.ents.has(e.id) || e.e.hp > 0) continue
     at(isUnit(e.kind) ? 'death' : 'collapse', e)
   }
 
@@ -83,7 +85,7 @@ export function soundEvents(prev: Moment, next: Moment, me: number): SoundEvent[
   }
 
   prev.trees.forEach((tree, i) => {
-    if (tree && !next.trees[i]) at('tree_fall', { x: i % next.size, y: Math.floor(i / next.size) })
+    if (tree === 2 && !next.trees[i]) at('tree_fall', { x: i % next.size, y: Math.floor(i / next.size) })
   })
 
   if (next.over && !prev.over) out.push({ name: next.winners.includes(me) ? 'victory' : 'defeat' })
