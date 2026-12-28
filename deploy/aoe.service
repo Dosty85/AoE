@@ -5,10 +5,10 @@ After=network.target
 [Service]
 Type=simple
 User=aoe
-WorkingDirectory=/opt/aoe
+# odkaz na běžící verzi, přepíná ho deploy/activate.sh; dist/ hledá server v pracovní složce
+WorkingDirectory=/opt/aoe/current
 Environment=PORT=80
-Environment=STATIC_DIR=/opt/aoe/dist
-ExecStart=/usr/bin/env node /opt/aoe/dist-server/server.cjs
+ExecStart=/usr/bin/env node dist-server/server.cjs
 Restart=always
 RestartSec=2
 # umožní non-root uživateli bindnout port < 1024 (80)

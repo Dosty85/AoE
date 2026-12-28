@@ -1,32 +1,38 @@
 name: Deploy
 
-# Při push do main (a ručně) se hra zbuilduje a nasadí na VPS přes SSH.
+# Při push do main (a ručně) se hra otestuje, zbuilduje a nasadí na VPS přes SSH. Bez zelených testů se nenasazuje.
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-# Nikdy nepouštět dvě nasazení současně
+# Nikdy nepouštět dvě nasazení současně a rozdělané nepřerušit uprostřed přepínání
 concurrency:
   group: deploy
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install deps
         run: npm ci
 
+      - name: Testy
+        run: npm test
+
       - name: Build (klient + server bundle)
         run: npm run build:all
+
+      - name: Nasazení nanečisto
+        run: bash deploy/test-deploy.sh
 
       - name: Setup SSH klíč
         run: |
