@@ -68,11 +68,11 @@ interface Row {
 // `soldier` je domobrana, první stupeň pěchoty s mečem. Id zůstalo kvůli grafice, zvukům a příkazům.
 const rows = {
   villager: { name: 'Vesničan', building: 'townCenter', age: 'dark', cost: { food: 50 }, hp: 25, attack: 3, type: 'melee', armour: [0, 0], reload: 2, speed: 0.8, time: 25, sight: 4, classes: ['villager'], bonus: { building: 3, stoneDefense: 6, heavySiege2: 6 } },
-  soldier: { name: 'Domobrana', building: 'barracks', age: 'dark', cost: { food: 50, gold: 20 }, hp: 40, attack: 4, type: 'melee', armour: [0, 1], reload: 2, speed: 0.9, time: 21, sight: 4, classes: ['infantry'] },
-  manAtArms: { name: 'Zbrojnoš', building: 'barracks', age: 'feudal', cost: { food: 50, gold: 20 }, hp: 45, attack: 6, type: 'melee', armour: [0, 1], reload: 2, speed: 0.96, time: 21, sight: 4, classes: ['infantry'], bonus: { shockInfantry: 3, standardBuilding: 2 }, upgradeFrom: 'soldier', upgradeCost: { food: 100, gold: 40 }, upgradeTime: 40 },
-  longSwordsman: { name: 'Mečíř', building: 'barracks', age: 'castle', cost: { food: 50, gold: 20 }, hp: 60, attack: 9, type: 'melee', armour: [1, 1], reload: 2, speed: 0.96, time: 21, sight: 4, classes: ['infantry'], bonus: { shockInfantry: 8, standardBuilding: 3 }, upgradeFrom: 'manAtArms', upgradeCost: { food: 150, gold: 65 }, upgradeTime: 40 },
-  twoHandedSwordsman: { name: 'Obouručník', building: 'barracks', age: 'imperial', cost: { food: 50, gold: 20 }, hp: 65, attack: 12, type: 'melee', armour: [1, 1], reload: 2, speed: 0.96, time: 21, sight: 5, classes: ['infantry'], bonus: { shockInfantry: 9, standardBuilding: 4 }, upgradeFrom: 'longSwordsman', upgradeCost: { food: 200, gold: 100 }, upgradeTime: 45 },
-  champion: { name: 'Šampion', building: 'barracks', age: 'imperial', cost: { food: 50, gold: 20 }, hp: 70, attack: 14, type: 'melee', armour: [1, 1], reload: 2, speed: 0.96, time: 21, sight: 5, classes: ['infantry'], bonus: { shockInfantry: 9, standardBuilding: 4 }, upgradeFrom: 'twoHandedSwordsman', upgradeCost: { food: 650, gold: 350 }, upgradeTime: 70 },
+  soldier: { name: 'Domobrana', building: 'barracks', age: 'dark', cost: { food: 60, gold: 20 }, hp: 40, attack: 4, type: 'melee', armour: [0, 0], reload: 2, speed: 0.9, time: 21, sight: 4, classes: ['infantry'] },
+  manAtArms: { name: 'Zbrojnoš', building: 'barracks', age: 'feudal', cost: { food: 60, gold: 20 }, hp: 45, attack: 6, type: 'melee', armour: [0, 0], reload: 2, speed: 0.9, time: 21, sight: 4, classes: ['infantry'], bonus: { shockInfantry: 3, standardBuilding: 2 }, upgradeFrom: 'soldier', upgradeCost: { food: 100, gold: 40 }, upgradeTime: 40 },
+  longSwordsman: { name: 'Mečíř', building: 'barracks', age: 'castle', cost: { food: 60, gold: 20 }, hp: 55, attack: 9, type: 'melee', armour: [1, 0], reload: 2, speed: 0.9, time: 21, sight: 4, classes: ['infantry'], bonus: { shockInfantry: 8, standardBuilding: 3 }, upgradeFrom: 'manAtArms', upgradeCost: { food: 150, gold: 65 }, upgradeTime: 40 },
+  twoHandedSwordsman: { name: 'Obouručník', building: 'barracks', age: 'imperial', cost: { food: 60, gold: 20 }, hp: 60, attack: 11, type: 'melee', armour: [1, 0], reload: 2, speed: 0.9, time: 21, sight: 5, classes: ['infantry'], bonus: { shockInfantry: 9, standardBuilding: 4 }, upgradeFrom: 'longSwordsman', upgradeCost: { food: 200, gold: 100 }, upgradeTime: 45 },
+  champion: { name: 'Šampion', building: 'barracks', age: 'imperial', cost: { food: 60, gold: 20 }, hp: 70, attack: 13, type: 'melee', armour: [1, 0], reload: 2, speed: 0.9, time: 21, sight: 5, classes: ['infantry'], bonus: { shockInfantry: 9, standardBuilding: 4 }, upgradeFrom: 'twoHandedSwordsman', upgradeCost: { food: 650, gold: 350 }, upgradeTime: 70 },
   spearman: { name: 'Kopiník', building: 'barracks', age: 'feudal', cost: { food: 35, wood: 25 }, hp: 45, attack: 3, type: 'melee', armour: [0, 0], reload: 3, speed: 1, time: 22, sight: 4, classes: ['infantry', 'spearman'], bonus: { shockInfantry: 1, standardBuilding: 1, cavalry: 15, camel: 12, ship: 9 } },
   pikeman: { name: 'Pikenýr', building: 'barracks', age: 'castle', cost: { food: 35, wood: 25 }, hp: 55, attack: 4, type: 'melee', armour: [0, 0], reload: 3, speed: 1, time: 22, sight: 4, classes: ['infantry', 'spearman'], bonus: { shockInfantry: 1, standardBuilding: 1, cavalry: 22, camel: 18, mameluke: 7, ship: 16 }, upgradeFrom: 'spearman', upgradeCost: { food: 160, gold: 90 }, upgradeTime: 35 },
   halberdier: { name: 'Halapartník', building: 'barracks', age: 'imperial', cost: { food: 35, wood: 25 }, hp: 60, attack: 6, type: 'melee', armour: [0, 0], reload: 3, speed: 1, time: 22, sight: 4, classes: ['infantry', 'spearman'], bonus: { shockInfantry: 1, standardBuilding: 1, cavalry: 32, camel: 26, mameluke: 7, ship: 17 }, upgradeFrom: 'pikeman', upgradeCost: { food: 300, gold: 600 }, upgradeTime: 50 },
@@ -146,7 +146,8 @@ const rows = {
 type RowKind = keyof typeof rows
 export type UnitKind = RowKind | AnimalKind
 
-const REACH = 1.3 // dosah boje zblízka
+const REACH = 1 // dosah boje zblízka na jednotku, na budovu je delší (viz weaponFor)
+const SHIP_REACH = 1.3 // lodě jsou větší
 const MIN_SIGHT = 7 // v původních datech je dohled jen pro mlhu, u nás podle něj vojáci sami útočí
 
 function attackOf(r: Row): Attack | null {
@@ -155,7 +156,7 @@ function attackOf(r: Row): Attack | null {
   return {
     damage: r.attack,
     type: r.type as Attack['type'],
-    range: r.range ?? REACH,
+    range: r.range ?? (r.classes.includes('ship') ? SHIP_REACH : REACH),
     reload: hundredths(r.reload! * TEMPO.reload),
     ...(bonus && { bonus }),
     ...(shot && { shot }),

@@ -28,7 +28,7 @@ export interface Result {
   seconds: number
 }
 
-const LIMIT = 180 // s, delší bitva je nerozhodná
+const LIMIT = 120 // s, delší bitva je nerozhodná
 
 const sumCost = (c: object): number => Object.values(c).reduce((n: number, v) => n + (v as number), 0)
 
@@ -74,7 +74,7 @@ export function battle(a: Troop, b: Troop, { budget, age, seed, smith = false, g
 }
 
 export interface Series {
-  wins: number // díl vyhraných bitev, nerozhodná je půl
+  wins: number // díl vyhraných bitev. Když čas vyprší, vyhrává ten, komu zbylo aspoň dvakrát tolik, jinak je to půl
   left: number // jaký díl zdraví prvnímu v průměru zbyl
   theirs: number
   seconds: number
@@ -83,5 +83,5 @@ export interface Series {
 export function series(a: Troop, b: Troop, set: Omit<Battle, 'seed'>, count: number, from = 1): Series {
   const all = Array.from({ length: count }, (_, i) => battle(a, b, { ...set, seed: from + i }))
   const mean = (f: (r: Result) => number): number => all.reduce((n, r) => n + f(r), 0) / count
-  return { wins: mean((r) => (r.a > 0 && r.b > 0 ? 0.5 : +(r.a > 0))), left: mean((r) => r.a), theirs: mean((r) => r.b), seconds: mean((r) => r.seconds) }
+  return { wins: mean((r) => (r.a > r.b * 2 ? 1 : r.b > r.a * 2 ? 0 : 0.5)), left: mean((r) => r.a), theirs: mean((r) => r.b), seconds: mean((r) => r.seconds) }
 }

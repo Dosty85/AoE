@@ -1,7 +1,7 @@
 import { GATHER_RANGE } from '../constants'
 import type { AnimalKind } from '../data/animals'
 import { Attack } from '../data/defs'
-import { Entity, GameState, GatherTarget, entityById, isAnimal, isWorker } from './state'
+import { Entity, GameState, GatherTarget, entityById, isAnimal, isUnit, isWorker } from './state'
 import { canSee } from './sight'
 import { spotFinder } from './spots'
 import { natureOf } from './wildlife'
@@ -9,10 +9,12 @@ import { natureOf } from './wildlife'
 // Lov: vesničan zvíře zabije a pak z něj bere maso jako z jiného zdroje.
 
 const BOW = 3 // na jakou dálku střílí divočinu
+const AT_WALL = 1.3 // dosah úderu na budovu: měří se od středu její krajní dlaždice, ne od zdi
 const NEXT = 12 // jak daleko hledá další zvíře
 
-/** Na divočinu má vesničan luk, na všechno ostatní to, co obvykle. */
+/** Na divočinu má vesničan luk a na budovu se dosáhne zblízka dál než na jednotku, jinak to, co obvykle. */
 export function weaponFor(e: Entity, foe: Entity, attack: Attack | null): Attack | null {
+  if (attack && attack.range < AT_WALL && !isUnit(foe.kind)) return { ...attack, range: AT_WALL }
   if (!attack || !isWorker(e) || !isAnimal(foe.kind) || natureOf(foe) === 'tame') return attack
   return { ...attack, type: 'pierce', range: BOW, shot: 'arrow' }
 }
