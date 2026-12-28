@@ -3,7 +3,7 @@ import type { Library } from './library'
 import { hall } from './reverb'
 
 const AHEAD = 0.5 // s, takt se plánuje kousek předem
-const LEVEL = 0.5
+export const LEVEL = 1
 export const WET = 0.35 // kolik jde do dozvuku
 export const HALL_SEC = 2
 export const SIDE: Record<Note['part'], number> = { pad: 0, bass: 0, pluck: -0.3, lead: 0.25, drum: 0.1 }
