@@ -119,7 +119,7 @@ Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čty�
 |------|----------|
 | Výběr | levý klik na jednotku nebo budovu / tažení rámečkem (jen vlastní jednotky), Shift přidá nebo ubere. Dvojklik nebo Ctrl + klik vezme všechny stejné na obrazovce, rámeček dá přednost vojsku |
 | Skupiny | Ctrl nebo Alt + 1–9 uloží, Shift + číslo přidá, číslo vybere, dvakrát rychle přesune kameru |
-| Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V B` pole panelu, `Delete` smazat, mezerník poslední událost, `P` pauza (jen proti počítači), `F10` nabídka, `Esc` zrušit |
+| Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V B` pole panelu, `Delete` smazat, mezerník poslední událost, `P` pauza (jen proti počítači), `F2` přehled národů, `F4` diplomacie, `F10` nabídka, `Esc` zrušit |
 | Pohyb | pravý klik na zem |
 | Těžba | pravý klik vesničanem na zdroj nebo vlastní pole |
 | Útok | pravý klik na nepřítele |

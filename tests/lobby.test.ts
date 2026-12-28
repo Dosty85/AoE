@@ -135,7 +135,7 @@ describe('kdo s kým', () => {
   }
 
   it('každý sám se do nastavení zápasu nepíše, ať je stejné jako dřív', () => {
-    expect(Object.keys(matchSettings(four()))).toEqual(['seed', 'mapType', 'size', 'players'])
+    expect(Object.keys(matchSettings(four()))).toEqual(['seed', 'mapType', 'size', 'players', 'wonders'])
   })
 
   it('2 na 2 předvyplní dvojice a vyžaduje přesně dva a dva', () => {
@@ -179,6 +179,14 @@ describe('kdo s kým', () => {
     applyAction(l, 1, { t: 'me', team: null })
     l.slots[1].ready = true
     expect([startBlock(l), matchSettings(l).teams]).toEqual([null, [1, null]])
+  })
+
+  it('div světa jde ke hře zakázat, jinak se s ním hraje', () => {
+    const l = newLobby('ABCDE', 1)
+    seat(l, { name: 'Eva' })
+    expect(matchSettings(l).wonders).toBe(true)
+    applyAction(l, 0, { t: 'map', wonders: false })
+    expect(matchSettings(l).wonders).toBe(false)
   })
 
   it('volná diplomacie chce tři hráče a nese pravidlo vítězství', () => {

@@ -16,7 +16,7 @@ export const MAPS: Record<MapType, { name: string; hint: string; biome: Biome; n
   yucatan: { name: 'Yucatán', hint: 'Džungle, laguny a hodně jídla.', biome: 'jungle', naval: false },
   coast: { name: 'Pobřeží', hint: 'Souš a moře s rybami podél jedné strany.', biome: 'mediterranean', naval: true },
   rivers: { name: 'Řeky', hint: 'Základny dělí řeky s brody.', biome: 'temperate', naval: false },
-  arena: { name: 'Aréna', hint: 'Každý začíná za hradbou.', biome: 'autumn', naval: false },
+  arena: { name: 'Aréna', hint: 'Každý začíná za lesem a hradbou se dvěma branami.', biome: 'autumn', naval: false },
   islands: { name: 'Ostrovy', hint: 'Každý má svůj ostrov, bez lodí se nikam nedostane.', biome: 'jungle', naval: true },
 }
 
