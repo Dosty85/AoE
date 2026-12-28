@@ -106,7 +106,9 @@ si je i pro historii po návratu. Ztlumení hráče je jen v prohlížeči.
 - Klíč k místu je v `sessionStorage`. Po výpadku se `Connection` připojuje znovu a server hráče vrátí na jeho místo.
   Místo drží 2 minuty, místnost bez lidí minutu. Zápas mezitím běží dál, stojí jen když v něm není nikdo.
 - Po zápase se místnost hned vrátí do stavu před hrou, výsledek zůstává jen na obrazovkách hráčů.
-- Limity (spojení a místnosti na adresu, zprávy a příkazy za sekundu) jsou v `server/src/gateway.ts`.
+- Limity (spojení, místnosti a začátky zápasů na adresu, zprávy a příkazy za sekundu) jsou v `server/src/gateway.ts`.
+- Kolik jednotek smí hráč v jednom kroku rozhýbat, hlídá `match.ts`: velké rozkazy nad limit počkají ve frontě na další kroky.
+- Klientovi, který nestíhá číst, se snapshoty vynechají a pošlou sloučené. Kdo nečte vůbec, toho server odpojí (`room.ts`).
 
 ### Driver abstrakce (`client/src/game/driver.ts`)
 `SimDriver { state, me, command(c), tick(dt) }`:

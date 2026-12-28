@@ -78,7 +78,7 @@ function pickBuilders(state: GameState, player: number, gx: number, gy: number):
   return (idle.length ? idle : all.slice(0, 1)).map((c) => c.e)
 }
 
-/** Založí staveniště, když je kde a za co. Brána nahradí vlastní dílek zdi. */
+/** Založí staveniště, když je kde a za co. Brána nahradí vlastní dílek zdi. Cesty kolem přepočítá volající. */
 function place(state: GameState, player: number, wanted: BuildingKind, gx: number, gy: number): Entity | null {
   const p = state.players[player]
   if (!p || p.out) return null
@@ -90,7 +90,6 @@ function place(state: GameState, player: number, wanted: BuildingKind, gx: numbe
   settle(p, cost, -1)
   const site = spawn(state, player, kind, gx, gy, time)
   forgetSurvey(state)
-  rerouteAround(state, gx, gy, site.radius)
   return site
 }
 
@@ -119,14 +118,15 @@ export function lineTiles(gx: number, gy: number, tx: number, ty: number): { gx:
 function buildLine(state: GameState, cmd: Extract<Command, { type: 'buildLine' }>): void {
   const { classes, gate } = BUILDINGS[cmd.kind]
   if (!classes.includes('wall') || gate) return
-  const sites = lineTiles(cmd.gx, cmd.gy, cmd.tx, cmd.ty).map((t) => place(state, cmd.player, cmd.kind, t.gx, t.gy))
-  const first = sites.find((s) => s !== null)
-  if (first) sendCrew(state, cmd.player, cmd.ids, first)
+  const sites = lineTiles(cmd.gx, cmd.gy, cmd.tx, cmd.ty).map((t) => place(state, cmd.player, cmd.kind, t.gx, t.gy)).filter((s) => s !== null)
+  if (!sites.length) return
+  rerouteAround(state, sites)
+  sendCrew(state, cmd.player, cmd.ids, sites[0])
 }
 
 function demolish(state: GameState, id: number): void {
   const e = entityById(state, id)
-  if (!e) return
+  if (!e || e.hp <= 0) return // zbořená zmizí až na konci kroku, cenu nevrací dvakrát
   // za nedostavěné se vrátí část ceny, za nezačaté všechno
   if (e.buildLeft > 0 && !isUnit(e.kind)) settle(state.players[e.owner], buildingDef(state.players[e.owner], e.kind).cost, 1 - buildProgress(e))
   e.hp = 0
@@ -250,7 +250,9 @@ export function applyCommand(state: GameState, cmd: Command): void {
     }
     case 'build': {
       const site = place(state, cmd.player, cmd.kind, cmd.gx, cmd.gy)
-      if (site) sendCrew(state, cmd.player, cmd.ids, site)
+      if (!site) break
+      rerouteAround(state, [site])
+      sendCrew(state, cmd.player, cmd.ids, site)
       break
     }
     case 'buildLine':

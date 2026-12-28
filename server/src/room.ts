@@ -27,10 +27,13 @@ const KEEP_SLOT = 120 * SIM_HZ // jak dlouho čeká místo na vypadlého hráče
 const KEEP_EMPTY = 60 * SIM_HZ // jak dlouho přežije místnost bez lidí
 const KEEP_HOST = 10 * SIM_HZ // obnovení stránky zakladatele nepřipraví o práva
 const CHAT_HISTORY = 50
+const SLOW = 64 * 1024 // bajtů, které klient ještě nemá: změny stavu mu zatím počkají a pošlou se sloučené
+const STUCK = 1024 * 1024 // tolik už nedožene, spojení končí
 
 /** Co místnost potřebuje od spojení (WebSocket, v testech náhrada). */
 export interface Socket {
   readonly readyState: number
+  readonly bufferedAmount: number
   send(data: string): void
   close(): void
 }
@@ -44,7 +47,14 @@ interface Member {
 }
 
 export function send(ws: Socket, msg: ServerMsg): void {
-  if (ws.readyState === 1) ws.send(JSON.stringify(msg))
+  sendText(ws, JSON.stringify(msg))
+}
+
+/** Kdo zprávy nečte, toho odpojí, jinak by rostly v paměti serveru. */
+function sendText(ws: Socket, data: string): void {
+  if (ws.readyState !== 1) return
+  if (ws.bufferedAmount > STUCK) ws.close()
+  else ws.send(data)
 }
 
 /** Místnost: lidé, jejich nastavení, rozhovor a případně běžící zápas. */
@@ -141,8 +151,12 @@ export class Room {
     this.publish() // i po zamítnuté změně, ať klient ukáže, co opravdu platí
   }
 
+  canStart(ws: Socket): boolean {
+    return !this.match && this.memberOf(ws)?.slot === this.lobby.host && !startBlock(this.lobby)
+  }
+
   start(ws: Socket): void {
-    if (this.match || this.memberOf(ws)?.slot !== this.lobby.host || startBlock(this.lobby)) return
+    if (!this.canStart(ws)) return
     this.seats = playerSlots(this.lobby)
     this.match = new Match(matchSettings(this.lobby))
     this.lobby.phase = 'match'
@@ -200,20 +214,29 @@ export class Room {
     }
     if (!this.match) return
     this.match.tick()
-    for (const { ws, snapshots } of this.members) if (ws && snapshots) send(ws, snapshots.encode(this.match.state))
-    if (this.match.state.over) this.finish(this.match)
+    const { state } = this.match
+    for (const { ws, snapshots } of this.members) {
+      if (ws && snapshots && (ws.bufferedAmount <= SLOW || state.over)) send(ws, snapshots.encode(state))
+    }
+    if (state.over) this.finish(this.match)
   }
 
   private checkAway(): void {
     for (const m of this.members) {
       if (m.ws) continue
       m.away++
-      if (m.away === KEEP_HOST && m.slot === this.lobby.host) {
-        passHost(this.lobby)
-        this.publish()
-      }
       if (m.away >= KEEP_SLOT) this.remove(m, 'se už nevrátí')
     }
+    this.checkHost()
+  }
+
+  /** Zakladatel odešel, nebo se dlouho nevrací. Když není komu práva předat, zkusí se to příště znovu. */
+  private checkHost(): void {
+    const { host } = this.lobby
+    const m = this.members.find((x) => x.slot === host)
+    if (m && (m.ws || m.away < KEEP_HOST)) return
+    passHost(this.lobby)
+    if (this.lobby.host !== host) this.publish()
   }
 
   /** Výsledek zůstane hráčům na obrazovce, místnost je hned připravená na další hru. */
@@ -249,6 +272,6 @@ export class Room {
 
   private all(msg: ServerMsg): void {
     const data = JSON.stringify(msg)
-    for (const { ws } of this.members) if (ws?.readyState === 1) ws.send(data)
+    for (const { ws } of this.members) if (ws) sendText(ws, data)
   }
 }

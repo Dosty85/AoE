@@ -104,6 +104,14 @@ describe('zboření a vzdání', () => {
     expect(s.entities).toEqual([])
   })
 
+  it('zboření poslané víckrát v jednom kroku vrátí cenu jen jednou', () => {
+    const s = emptyGame()
+    applyCommand(s, { type: 'build', ids: [], player: 0, kind: 'house', gx: 5, gy: 5 })
+    const { wood } = s.players[0]
+    for (let i = 0; i < 5; i++) applyCommand(s, { type: 'demolish', id: s.entities[0].id })
+    expect(s.players[0].wood).toBe(wood + 30)
+  })
+
   it('kdo se vzdá, zmizí, a zbylí hrají dál', () => {
     const s = emptyGame(40)
     addPlayer(s)

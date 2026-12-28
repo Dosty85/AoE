@@ -33,6 +33,7 @@ interface Session {
 export class Gateway {
   private sessions = new Map<Socket, Session>()
   private rooms = new Map<string, { room: Room; ip: string }>()
+  private starts = new Map<string, Bucket>() // začátky zápasů podle adresy, nové spojení limit neobnoví
 
   constructor(private now: () => number = Date.now) {}
 
@@ -73,8 +74,14 @@ export class Gateway {
     }
     const msg = parseMessage(raw)
     if (!msg) return
-    if (msg.t === 'hello') this.hello(s, msg)
-    else if (s.hello) this.handle(s, msg)
+    try {
+      if (msg.t === 'hello') this.hello(s, msg)
+      else if (s.hello) this.handle(s, msg)
+    } catch (err) {
+      // neodchycená chyba by shodila celý proces i s ostatními zápasy
+      console.error(`[server] zpráva ${msg.t} spadla:`, err)
+      if (s.room) this.close(s.room.lobby.code, s.room)
+    }
   }
 
   private hello(s: Session, msg: Extract<ClientMsg, { t: 'hello' }>): void {
@@ -109,7 +116,7 @@ export class Gateway {
         s.room = null
         return
       case 'start':
-        return room?.start(ws)
+        return this.start(s)
       case 'chat':
         if (s.chat.take()) room?.talk(ws, msg.text, msg.channel)
         else send(ws, { t: 'error', text: 'Píšeš moc rychle, chvíli počkej.' })
@@ -138,6 +145,15 @@ export class Gateway {
     this.rooms.set(room.lobby.code, { room, ip: s.ip })
     room.join(s.ws, msg)
     s.room = room
+  }
+
+  /** Postavit velkou mapu trvá i desetinu sekundy a server na to stojí. */
+  private start({ ws, ip, room }: Session): void {
+    if (!room?.canStart(ws)) return
+    const bucket = this.starts.get(ip) ?? new Bucket(0.2, 6, this.now)
+    this.starts.set(ip, bucket)
+    if (bucket.take()) room.start(ws)
+    else send(ws, { t: 'error', text: 'Moc zápasů za sebou, chvíli počkej.' })
   }
 
   private join(s: Session, msg: Extract<ClientMsg, { t: 'join' }>): void {
@@ -170,6 +186,7 @@ export class Gateway {
       }
       if (room.dead) this.close(code, room)
     }
+    for (const [ip, bucket] of this.starts) if (bucket.full) this.starts.delete(ip)
     for (const s of this.sessions.values()) {
       if (!s.hello && this.now() - s.since > LIMITS.helloMs) s.ws.close()
     }

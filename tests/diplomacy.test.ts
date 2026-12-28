@@ -118,6 +118,28 @@ describe('jednání', () => {
     expect(offerBlock(s, 0, 1)).toBe(null)
   })
 
+  it('nabídka z výpovědi začátkem války padá, ať nejde válku hned zastavit', () => {
+    const s = freeGame()
+    befriend(s, 0, 1)
+    deal(s, 1, 0, 'cancel')
+    run(s, 44)
+    deal(s, 1, 0, 'offer')
+    run(s, 2)
+    deal(s, 0, 1, 'accept')
+    expect([hostile(s, 0, 1), s.offers]).toEqual([true, []])
+  })
+
+  it('nabízet a stahovat pořád dokola soupeře nezahltí zprávami', () => {
+    const s = freeGame()
+    for (let i = 0; i < 10; i++) {
+      deal(s, 0, 1, 'offer')
+      deal(s, 0, 1, 'cancel')
+    }
+    deal(s, 0, 1, 'offer')
+    expect(heard(s)).toEqual(['offer'])
+    expect(s.offers).toHaveLength(1)
+  })
+
   it('výpověď jde přerušit novou dohodou, dvojí zrušení ji neprodlouží', () => {
     const s = freeGame()
     befriend(s, 0, 1)
