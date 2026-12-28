@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BUILDING_KINDS } from '@shared/data/buildings'
+import { BuildingKind, BUILDINGS, BUILDING_KINDS } from '@shared/data/buildings'
 import { UNIT_KINDS } from '@shared/data/units'
 import { createEntity, Entity, spawn } from '@shared/sim/state'
 import { coreAtlases, Manifest, teamFrame, unitAtlases } from '../client/src/render/frames'
@@ -31,6 +31,8 @@ describe('podoba budovy', () => {
   it('každá budova z pravidel i z plánu má obrázek, hotová i rozestavěná', () => {
     const planned = 'farm palisadeWall palisadeGate stoneWall stoneGate gate fortifiedWall watchTower guardTower keep bombardTower castle dock wonder market university monastery blacksmith stable archeryRange siegeWorkshop'
     for (const kind of new Set([...BUILDING_KINDS, ...planned.split(' ')])) {
+      const { civ } = BUILDINGS[kind as BuildingKind] ?? {} // orloj má jen svůj národ
+      const cat = catalog([civ ?? 'franks'])
       const own = buildingLook(cat, site(kind), around())
       for (const p of [...own.parts, ...own.shades, own.base]) expect(known(p), p).toBe(true)
       expect(own.parts[0]).toContain(kind === 'gate' ? 'stoneGate' : kind)

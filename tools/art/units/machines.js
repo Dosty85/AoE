@@ -472,15 +472,18 @@ function tram(g, team, { anim, t }, elite) {
   put(g, box(w * 0.56, 0.03, cab * 0.86), team, 0, 1.24, 0)
   for (const z of [-1, 1]) for (const s of [-1, 1]) put(g, cylY(0.016, 0.016, 0.68, 6), GOLD, s * 0.25, 0.72, (z * l) / 2 - z * 0.01)
   for (const s of [-1, 1]) put(g, box(w * 0.92, 0.17, 0.02), team, 0, 0.5, (s * l) / 2)
-  // cedule s jedničkou nad čelem
+  // cedule s jedničkou nad oběma čely, čitelná z obou stran
   for (const s of [-1, 1]) {
     const b = joint(g, 0, 1.24, s * (l / 2 - 0.02))
-    b.rotation.set(0, s > 0 ? 0 : PI, 0)
     put(b, disc(0.17, 0.03, 20), elite ? GOLD : DARK)
     put(b, disc(0.15, 0.034, 20), 0xfffbe8)
-    put(b, box(0.036, 0.19, 0.04), 0x1c1a18)
-    put(b, box(0.036, 0.09, 0.04), 0x1c1a18, -0.03, 0.055, 0, 0, 0, -0.75)
-    if (elite) put(b, box(0.11, 0.028, 0.04), 0x1c1a18, 0, -0.09, 0)
+    for (const back of [0, PI]) {
+      const face = joint(b, 0, 0, 0)
+      face.rotation.set(0, back, 0)
+      put(face, box(0.036, 0.19, 0.006), 0x1c1a18, 0, 0, 0.018)
+      put(face, box(0.036, 0.09, 0.006), 0x1c1a18, -0.03, 0.055, 0.018, 0, 0, -0.75)
+      if (elite) put(face, box(0.11, 0.028, 0.006), 0x1c1a18, 0, -0.09, 0.018)
+    }
   }
   // zvonek se při rozjezdu houpe
   const bell = joint(g, 0.2, 1.36, l / 2 - 0.1)
