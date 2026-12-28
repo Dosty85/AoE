@@ -7,6 +7,7 @@ import { isExplored } from '../sight'
 import { Entity, EntityKind, Vec, footprintDist, isUnit } from '../state'
 import { defFor } from '../stats'
 import { afloat, onShore } from '../water'
+import type { SeaMemory } from './memory'
 import { covered, terrain } from './ground'
 import { isCenter, isFighter } from './roles'
 import { lost, visited } from './scout'
@@ -47,21 +48,32 @@ export const pirates = (v: View): Entity[] => once(v, 'pirates', () => v.foes.fi
 export const raided = (v: View, at: Vec, spare = 3): boolean => pirates(v).some((p) => dist(p, at) < (defFor(v.state, p).attack?.range ?? 0) + spare)
 
 // ---- moře a ostrovy ----
+const SEA_KEEP = 3 * SIM_HZ // kroků, po které platí přehled moře
 /** Mapa, jak ji vidí loď. */
 export const seaMap = (v: View) => once(v, 'sea', () => groundOf(terrain(v), v.me, true))
 
 /** Hlavní moře: dlaždice největší souvislé vody. */
-export const openSea = (v: View): ((x: number, y: number) => boolean) =>
-  once(v, 'openSea', () => {
-    const map = seaMap(v)
-    const label = labelRegions(map)
-    const area = new Map<number, number>()
-    for (const l of label) if (l) area.set(l, (area.get(l) ?? 0) + 1)
-    const main = [...area].reduce((a, b) => (b[1] > a[1] ? b : a), [-1, 0])[0]
-    return (x, y) => x >= 0 && y >= 0 && x < map.size && y < map.size && label[y * map.size + x] === main
-  })
+export function openSea(v: View): (x: number, y: number) => boolean {
+  const { size } = v.state.map
+  const { label, id } = mainSea(v)
+  return (x, y) => x >= 0 && y >= 0 && x < size && y < size && label[y * size + x] === id
+}
 
-const isles = (v: View): Uint16Array => once(v, 'isles', () => labelRegions(terrain(v)))
+function mainSea(v: View): NonNullable<SeaMemory['main']> {
+  const { sea } = v.mem
+  if (sea.main && sea.main.until > v.state.tick) return sea.main
+  const label = labelRegions(seaMap(v))
+  const area = new Map<number, number>()
+  for (const l of label) if (l) area.set(l, (area.get(l) ?? 0) + 1)
+  const [id] = [...area].reduce((a, b) => (b[1] > a[1] ? b : a), [-1, 0])
+  return (sea.main = { label, id, until: v.state.tick + SEA_KEEP })
+}
+
+function isles(v: View): Uint16Array {
+  const { sea } = v.mem
+  if (!sea.isles || sea.isles.until <= v.state.tick) sea.isles = { label: labelRegions(terrain(v)), until: v.state.tick + SEA_KEEP }
+  return sea.isles.label
+}
 
 /** Souše kolem místa. U budovy stojí na okraji, proto se hledá i o kousek dál. */
 function islesAt(v: View, at: Vec, reach = 2): Set<number> {

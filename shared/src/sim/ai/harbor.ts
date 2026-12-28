@@ -8,6 +8,7 @@ import { isExplored } from '../sight'
 import { Entity, Vec, footprintDist } from '../state'
 import { buildingDef, economyOf } from '../stats'
 import { onShore } from '../water'
+import type { Shoal } from './memory'
 import { nowDef } from './choice'
 import { workerGoal } from './plan'
 import { FAR, homeField, terrain, unsafe } from './ground'
@@ -31,18 +32,27 @@ const SOME = 200 // na ostrovech stačí jediné hejno, další se najdou
 const LATEST = 22 // s tolika vesničany se staví i bez ryb, když se jinak k nepříteli nedostane
 const SHOAL = 260 // jídla na jednu loď
 const PORT_KEEP = 10 * SIM_HZ
+const SHOAL_KEEP = 3 * SIM_HZ
 const PORT_REACH = 0.42 // jak daleko od základny smí přístav být, díl velikosti mapy
 const TRIP = 0.6 // jaký díl času loď opravdu loví
 const NO_SHIPS_BEFORE = 6 // s tolika vojáky už má cenu chystat dopravu
 
 const isFish = (t: MapTile): boolean => t.resource === 'food' && t.terrain === 'water'
 
-/** Známá hejna na hlavním moři. */
-const shoals = (v: View): (Vec & { amount: number })[] =>
+/** Známá hejna na hlavním moři. Přehled chvíli platí, ryb ubývá pomalu. */
+const shoals = (v: View): Shoal[] =>
   once(v, 'shoals', () => {
+    const { sea } = v.mem
+    if (sea.shoals && sea.shoals.until > v.state.tick) return sea.shoals.list
     const { size, tiles } = terrain(v)
-    const sea = openSea(v)
-    return tiles.flatMap((t, i) => (isFish(t) && sea(i % size, Math.floor(i / size)) ? [{ x: i % size, y: Math.floor(i / size), amount: t.amount }] : []))
+    const wet = openSea(v)
+    const list: Shoal[] = []
+    for (let i = 0; i < tiles.length; i++) {
+      const [x, y] = [i % size, Math.floor(i / size)]
+      if (isFish(tiles[i]) && wet(x, y)) list.push({ x, y, amount: tiles[i].amount })
+    }
+    sea.shoals = { list, until: v.state.tick + SHOAL_KEEP }
+    return list
   })
 
 /** Kolik jídla plave u místa, bez hejn, na která už dosáhne některý přístav. */
