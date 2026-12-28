@@ -5,6 +5,7 @@ import { needsWork } from '../build'
 import { LOT, quote, tradeBlock } from '../market'
 import { Entity, GOODS, popCap, popUsed } from '../state'
 import { defFor } from '../stats'
+import { stranded } from './army'
 import { countLine, fighterOf, nowDef, trainable } from './choice'
 import { unsafe } from './ground'
 import { armyAt, workerGoal } from './plan'
@@ -16,6 +17,7 @@ type Purse = Required<Cost>
 
 const REPAIR_CREW = 3
 const BEHIND = 0.7 // s menším dílem cizího vojska už je zle
+const GARRISON = 10 // víc vojáků nemá smysl, když se k nepříteli nedá dojít
 const WORN = 0.85 // opravuje se, co má méně zdraví
 
 // rezerva může jít do minusu, proto se ptá jen na suroviny, které cena opravdu má
@@ -34,7 +36,8 @@ export function spend(v: View, plan: readonly Wish[], threatened: boolean): void
   const { wood, food, gold, stone } = v.player
   const purse: Purse = { wood, food, gold, stone }
   const fighters = v.army.length + queued(v, isFighter)
-  const room = v.profile.army - fighters
+  const idle = stranded(v)
+  const room = (idle ? GARRISON : v.profile.army) - fighters
   if (threatened) trainFighters(v, purse, room)
   const settle = (list: readonly Wish[]): void => {
     for (const w of list) if (!covers(purse, w.cost) || w.run()) take(purse, w.cost)
@@ -50,7 +53,7 @@ export function spend(v: View, plan: readonly Wish[], threatened: boolean): void
   if (n >= start && fighters < enough) trainFighters(v, purse, Math.min(Math.ceil(enough - fighters), room))
   trainWorkers(v, purse)
   if (n >= start) {
-    trainRams(v, purse)
+    if (!idle) trainRams(v, purse)
     trainFighters(v, purse, room)
   }
   settle(ready.filter((w) => w.late))

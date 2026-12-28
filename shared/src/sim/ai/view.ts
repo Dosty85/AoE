@@ -2,7 +2,7 @@ import { SIM_HZ } from '../../constants'
 import { UNITS } from '../../data/units'
 import { Difficulty } from '../../match'
 import { allied, hostile } from '../diplomacy'
-import { Entity, GameState, Player, UnitKind, Vec, isUnit, isWorker } from '../state'
+import { Entity, GameState, Player, UnitKind, Vec, isAnimal, isUnit, isWorker } from '../state'
 import type { Command } from '../step'
 import { BotMemory, memoryOf } from './memory'
 import { Profile, Temper, profileOf } from './profile'
@@ -45,7 +45,7 @@ export const isFoe = (state: GameState, a: number, b: number): boolean => b >= 0
  * stačí tady vracet jen to, co vidí nebo si pamatuje.
  */
 export function knownFoes(state: GameState, me: number): Entity[] {
-  return state.entities.filter((e) => e.hp > 0 && isFoe(state, me, e.owner))
+  return state.entities.filter((e) => e.hp > 0 && !isAnimal(e.kind) && isFoe(state, me, e.owner))
 }
 
 export function look(state: GameState, me: number, level: Difficulty, send: (cmd: Command) => void, temper: Temper = 'balanced'): View {

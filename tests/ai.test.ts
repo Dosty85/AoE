@@ -140,6 +140,8 @@ describe('počítačový soupeř', () => {
     const s = createMatch(settings)
     play(s, settings, 3)
     expect(of(s, 0, 'villager').length).toBeGreaterThan(12)
+    play(s, settings, 5)
+    expect(look(s, 0, 'hard', () => {}).army.length).toBeLessThanOrEqual(12) // nemá kam jít
   })
 
   it('přemýšlení je levné', () => {
@@ -254,6 +256,34 @@ describe('rozhodnutí v konkrétní situaci', () => {
     s.tick = 6 * 60 * SIM_HZ
     think(s, 3)
     expect(look(s, 0, 'hard', () => {}).mem.waves).toEqual([])
+  })
+
+  it('v aréně vyjde branou a soupeři prorazí hradbu', () => {
+    const settings = setup([null, 'medium'], 3, 'arena')
+    const s = createMatch(settings)
+    const walls = s.entities.filter((e) => e.owner === 0 && ['stoneWall', 'gate'].includes(e.kind)).length
+    expect(walls).toBeGreaterThan(0)
+    play(s, settings, 12)
+    expect(s.winners).toEqual([1])
+  })
+
+  it('divočina není nepřítel a ovce není vojsko', () => {
+    const s = base()
+    spawn(s, -1, 'boar', 12, 8)
+    spawn(s, 1, 'sheep', 12, 9)
+    spawn(s, 0, 'sheep', 12, 10)
+    const v = look(s, 0, 'hard', () => {})
+    expect(v.foes.map((f) => f.kind)).toEqual(['townCenter'])
+    expect(v.army).toEqual([])
+  })
+
+  it('ovce u Town Center vesničané snědí', () => {
+    const s = base()
+    s.players[0].wood = 0
+    const flock = [0, 1].map((i) => spawn(s, 0, 'sheep', 12, 7 + i))
+    for (let i = 0; i < 4; i++) spawn(s, 0, 'villager', 11, 5 + i)
+    think(s, 25)
+    expect(flock.some((f) => f.hp <= 0)).toBe(true)
   })
 
   it('za zavřenou hradbou jde napřed po zdi', () => {

@@ -8,6 +8,7 @@ export interface Wave {
   phase: 'march' | 'assault' | 'retreat'
   stage: Vec // kde se před útokem počká na opozdilce
   since: number // tick začátku fáze
+  wall?: number // dílek hradby, který probourává
 }
 
 /** Dlaždice se surovinou a jak daleko je od ní do skladu. */

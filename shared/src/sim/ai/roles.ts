@@ -3,7 +3,7 @@ import { BUILDINGS, BUILDING_KINDS, BuildingKind } from '../../data/buildings'
 import { Cost } from '../../data/defs'
 import { UNITS, UNIT_KINDS, UnitKind } from '../../data/units'
 import { ResourceKind } from '../../types'
-import { EntityKind, isUnit } from '../state'
+import { EntityKind, isAnimal, isUnit } from '../state'
 
 // Kdo je na co, podle vlastností v tabulkách. Nová jednotka nebo budova se zapojí sama.
 // Seznamy jmenují jen první stupně linií, vyšší za ně dosadí příkaz k výcviku.
@@ -13,7 +13,7 @@ export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'ston
 export const total = (c: Cost): number => RESOURCES.reduce((n, k) => n + (c[k] ?? 0), 0)
 
 /** Bojová jednotka, která dojde po souši, i s beranidly. */
-export const isFighter = (k: EntityKind): boolean => isUnit(k) && !UNITS[k].worker && !!UNITS[k].attack && UNITS[k].domain === 'land'
+export const isFighter = (k: EntityKind): boolean => isUnit(k) && !isAnimal(k) && !UNITS[k].worker && !!UNITS[k].attack && UNITS[k].domain === 'land'
 /** Bije jen do budov. */
 export const isRam = (k: EntityKind): boolean => isUnit(k) && !!UNITS[k].siege
 

@@ -1,16 +1,17 @@
 import { SIM_HZ } from '../../constants'
 import { ResourceKind } from '../../types'
 import { trainBlock } from '../availability'
-import { findPath } from '../pathfinding'
+import { findPath, groundOf } from '../pathfinding'
 import { Entity, Vec, entityById, footprintDist, isUnit, isWorker } from '../state'
 import { buildingDef, defFor, hasUnit } from '../stats'
 import { nowDef, trainable } from './choice'
+import { afloat } from '../water'
 import { forecast } from './forecast'
 import { Wave, memoryOf } from './memory'
 import { reachable } from './ground'
 import { FIGHTERS, RESOURCES, WORKERS, isCenter, isFighter, isRam, isWall } from './roles'
 import { supply } from './sources'
-import { View, dist, isFree, middle, seconds } from './view'
+import { View, dist, isFree, middle, once, seconds } from './view'
 
 const GUARD = 9 // jak daleko od budovy už nepřítel ohrožuje základnu
 const STAGE = 14 // kolik dlaždic před cílem se vlna seřadí
@@ -27,7 +28,7 @@ const LAST_WAIT = 120 // s, jak dlouho se čeká na příznivější poslední �
 export function threats(v: View): Entity[] {
   const mine = [...v.built, ...v.sites]
   return v.foes.filter((f) => {
-    if (!isUnit(f.kind)) return false
+    if (!isUnit(f.kind) || afloat(f.kind)) return false // na lodě vojsko nedosáhne
     if (isWorker(f) && f.act !== 'fight') return false
     return mine.some((b) => Math.abs(b.x - f.x) < GUARD + b.radius && footprintDist(b, f.x, f.y) < GUARD) || v.workers.some((w) => dist(w, f) < 5)
   })
@@ -161,7 +162,7 @@ function lastWave(v: View, since: number): void {
 function sendWave(v: View, men: Entity[], foe: number): void {
   const { mem, profile, state } = v
   const goal = mainTarget(v, foe)!
-  const path = findPath(state.map, v.home.x, v.home.y, goal.x, goal.y)
+  const path = findPath(groundOf(state.map, v.me), v.home.x, v.home.y, goal.x, goal.y)
   const stage = path[Math.max(0, path.length - STAGE)] ?? v.home
   mem.waves.push({ ids: ids(men), foe, phase: 'march', stage, since: state.tick })
   mem.sent++
@@ -184,6 +185,22 @@ function enter(v: View, w: Wave, phase: Wave['phase']): void {
   w.since = v.state.tick
 }
 
+/** Hradbu bourá celá vlna na jednom místě, dokud neudělá díru. */
+function breach(v: View, w: Wave, goal: Entity | null): Entity | null {
+  if (!goal || !isWall(goal.kind)) {
+    w.wall = undefined
+    return goal
+  }
+  const begun = w.wall === undefined ? undefined : entityById(v.state, w.wall)
+  if (begun && begun.hp > 0) return begun
+  w.wall = goal.id
+  return goal
+}
+
+/** Není za kým jít: ke všem nepřátelům vede jen voda. */
+export const stranded = (v: View): boolean =>
+  once(v, 'stranded', () => ![...new Set(v.foes.map((f) => f.owner))].some((foe) => mainTarget(v, foe)))
+
 function lead(v: View, w: Wave, men: Entity[]): void {
   const waited = (v.state.tick - w.since) / SIM_HZ
   const at = middle(men)
@@ -191,7 +208,7 @@ function lead(v: View, w: Wave, men: Entity[]): void {
     if (dist(at, v.home) < 12 || waited > 60) w.ids = [] // doma se vlna rozpustí mezi obránce
     return
   }
-  const goal = mainTarget(v, w.foe, at)
+  const goal = breach(v, w, mainTarget(v, w.foe, at))
   if (!goal) {
     w.ids = []
     return

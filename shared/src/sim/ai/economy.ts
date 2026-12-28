@@ -1,18 +1,21 @@
 import { ResourceKind } from '../../types'
-import { Entity, footprintDist } from '../state'
+import { Entity, footprintDist, isAnimal, isDropoff } from '../state'
+import { natureOf } from '../wildlife'
 import { freeFields } from './farming'
 import { unsafe } from './ground'
 import { Source } from './memory'
 import { demand } from './plan'
 import { RESOURCES } from './roles'
 import { sources } from './sources'
-import { View, dist, isFree } from './view'
+import { View, dist, isFree, once } from './view'
 import { Wish } from './wish'
 
 const HORIZON = 90 // s, na jak dlouho dopředu se plánuje potřeba
 const CROWD = 2 // víc vesničanů na jednu dlaždici suroviny se neposílá, když je kam jinam
 const SHIFT_EVERY = 100 // kroků mezi přesuny vesničanů, kteří už pracují
 const FIELD = 4 // o kolik radši keře než pole, osít ho něco stojí
+const PASTURE = 9 // dál od skladu se na zvěř nechodí
+const BUTCHERS = 4
 const MOVE = 0.1 // největší díl vesničanů, kteří mění práci naráz
 const TOO_FAR = 5 // o kolik blíž musí být jiné ložisko, aby se k němu přešlo
 
@@ -53,7 +56,23 @@ export function pickSource(v: View, w: Entity, kind: ResourceKind): Source | nul
   return best
 }
 
+/** Ovce a zabitá zvěř u skladu jídla. Na jednom kuse jich pracuje jen pár. */
+function preyFor(v: View, w: Entity): Entity | null {
+  const near = once(v, 'prey', () => {
+    const drops = v.built.filter((b) => isDropoff(b.kind, 'food'))
+    const ours = (e: Entity): boolean => e.hp <= 0 || (natureOf(e) === 'tame' && (e.owner === v.me || e.owner < 0))
+    return v.state.entities.filter((e) => isAnimal(e.kind) && e.food > 0 && ours(e) && drops.some((b) => footprintDist(b, e.x, e.y) < PASTURE) && !unsafe(v, e))
+  })
+  const free = near.filter((e) => v.workers.filter((o) => o !== w && o.gather?.animal === e.id).length < BUTCHERS)
+  return free.reduce<Entity | null>((a, b) => (a && (a.hp <= 0 === b.hp <= 0 ? dist(a, w) <= dist(b, w) : a.hp <= 0) ? a : b), null)
+}
+
 function sendTo(v: View, w: Entity, kind: ResourceKind): boolean {
+  const prey = kind === 'food' ? preyFor(v, w) : null
+  if (prey) {
+    v.send({ type: 'attack', ids: [w.id], targetId: prey.id })
+    if (w.gather?.animal !== undefined) return true
+  }
   const s = pickSource(v, w, kind)
   if (!s) return false
   v.send({ type: 'gather', ids: [w.id], gx: s.gx, gy: s.gy })
@@ -109,9 +128,9 @@ function closer(v: View, gatherers: Entity[]): void {
   let moved = 0
   for (const w of gatherers) {
     const { kind, gx, gy } = w.gather!
-    if (w.carry > 3 || w.gather!.farm !== undefined) continue
+    if (w.carry > 3 || w.gather!.farm !== undefined || w.gather!.animal !== undefined) continue
     const best = pickSource(v, w, kind)
-    const now = v.built.reduce((d, b) => Math.min(d, footprintDist(b, gx, gy)), Infinity)
+    const now = v.built.filter((b) => isDropoff(b.kind, kind)).reduce((d, b) => Math.min(d, footprintDist(b, gx, gy)), Infinity)
     if (!best || now - best.cost < TOO_FAR) continue
     v.send({ type: 'gather', ids: [w.id], gx: best.gx, gy: best.gy })
     if (++moved >= 3) return

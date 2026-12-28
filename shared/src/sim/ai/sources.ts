@@ -1,4 +1,5 @@
 import { ResourceKind, tileAt } from '../../types'
+import { groundOf } from '../pathfinding'
 import { Entity, isDropoff, isUnit } from '../state'
 import { buildingDef, defFor, economyOf, unitDef } from '../stats'
 import { Source, Survey } from './memory'
@@ -51,7 +52,7 @@ export const share = (v: View, kind: ResourceKind): number =>
 function survey(v: View, kind: ResourceKind, drops: readonly Entity[], into: Survey): void {
   const { map } = v.state
   const { size, tiles } = map
-  const { field, order } = walkField(map, drops)
+  const { field, order } = walkField(groundOf(map, v.me), drops)
   const guns = v.foes.filter((f) => !isUnit(f.kind) && defFor(v.state, f).attack)
   const seen = new Uint8Array(size * size)
   for (const at of order) {

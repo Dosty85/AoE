@@ -1,7 +1,7 @@
 import { BUILDINGS, BuildingKind } from '../../data/buildings'
-import { GameMap, tileAt } from '../../types'
+import { tileAt } from '../../types'
 import { canPlace, siteFree } from '../commands'
-import { walkable } from '../pathfinding'
+import { Ground, groundOf, walkable } from '../pathfinding'
 import { Entity, GameState, Vec, footprintDist, isUnit } from '../state'
 import { defFor } from '../stats'
 import { View, once } from './view'
@@ -14,10 +14,12 @@ export interface WalkField {
 }
 
 /** Jak daleko je to pochodem od nejbližší z budov. */
-export function walkField(map: GameMap, from: readonly { x: number; y: number; radius: number }[]): WalkField {
+export function walkField(map: Ground, from: readonly { x: number; y: number; radius: number }[]): WalkField {
   const { size, tiles } = map
   const field = new Uint16Array(size * size).fill(FAR)
   const queue: number[] = []
+  // vlastní brána je zavřená jen pro ostatní
+  const shut = (i: number): boolean => tiles[i].blocked && (tiles[i].gate === undefined || !walkable(map, i % size, Math.floor(i / size)))
   for (const b of from) {
     const r = b.radius + 1
     const [cx, cy] = [Math.round(b.x), Math.round(b.y)]
@@ -37,8 +39,8 @@ export function walkField(map: GameMap, from: readonly { x: number; y: number; r
     for (let dy = y ? -1 : 0; dy <= (y < size - 1 ? 1 : 0); dy++) {
       for (let dx = x ? -1 : 0; dx <= (x < size - 1 ? 1 : 0); dx++) {
         const n = i + dy * size + dx
-        if (field[n] !== FAR || tiles[n].blocked) continue
-        if (dx && dy && (tiles[i + dx].blocked || tiles[i + dy * size].blocked)) continue
+        if (field[n] !== FAR || shut(n)) continue
+        if (dx && dy && (shut(i + dx) || shut(i + dy * size))) continue
         field[n] = field[i] + 1
         queue.push(n)
       }
@@ -48,7 +50,7 @@ export function walkField(map: GameMap, from: readonly { x: number; y: number; r
 }
 
 /** Jak je kam daleko z domova. */
-export const homeField = (v: View): Uint16Array => once(v, 'home', () => walkField(v.state.map, [{ ...v.home, radius: 1 }]).field)
+export const homeField = (v: View): Uint16Array => once(v, 'home', () => walkField(groundOf(v.state.map, v.me), [{ ...v.home, radius: 1 }]).field)
 
 /** Dlaždice těsně kolem půdorysu, popořadě dokola. */
 function ring(cx: number, cy: number, radius: number): [number, number][] {
@@ -62,7 +64,7 @@ function ring(cx: number, cy: number, radius: number): [number, number][] {
 }
 
 /** Zůstane po stavbě okolí průchozí? Volné dlaždice kolem musí tvořit jeden souvislý oblouk. */
-export function keepsWay(map: GameMap, cx: number, cy: number, radius: number): boolean {
+export function keepsWay(map: Ground, cx: number, cy: number, radius: number): boolean {
   const free = ring(cx, cy, radius).map(([x, y]) => walkable(map, x, y))
   const edges = free.filter((f, i) => f !== free[(i + 1) % free.length]).length
   return edges === 2 || (edges === 0 && free[0])
@@ -95,7 +97,7 @@ const dist2 = (a: Vec, b: Vec): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 
 /** Najde místo pro budovu co nejblíž bodu. `reach` je nejdál, kam smí. */
 export function findSite(v: View, kind: BuildingKind, near: Vec, reach: number, byResource = false): Vec | null {
-  const { map } = v.state
+  const map = groundOf(v.state.map, v.me) // ať nezastaví ani vlastní bránu
   const { radius } = BUILDINGS[kind]
   const field = homeField(v)
   const [nx, ny] = [Math.round(near.x), Math.round(near.y)]
