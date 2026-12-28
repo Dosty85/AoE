@@ -1,0 +1,33 @@
+import { CARRY_CAP, COMBAT, GATHER_RANGE } from '../constants'
+import { ResourceKind } from '../types'
+import { Entity, GameState, entityById, footprintDist, isUnit } from './state'
+
+/** Co jednotka právě dělá, podle toho se vybírá animace. */
+export type Activity = 'idle' | 'walk' | 'chop' | 'mine' | 'forage' | 'fight'
+
+const WORK: Record<ResourceKind, Activity> = { wood: 'chop', gold: 'mine', food: 'forage' }
+
+/** Směr 0–7: 0 = dolů po obrazovce, dál po směru hodinových ručiček. */
+export function facing(dx: number, dy: number): number {
+  return (Math.round((Math.PI / 4 - Math.atan2(dx, dy)) / (Math.PI / 4)) + 8) % 8
+}
+
+function current(state: GameState, e: Entity): { act: Activity; to: { x: number; y: number } | null } {
+  if (e.path.length) return { act: 'walk', to: e.path[0] }
+  const foe = e.target === null ? undefined : entityById(state, e.target)
+  if (foe && isUnit(e.kind) && footprintDist(foe, e.x, e.y) <= COMBAT[e.kind].range) return { act: 'fight', to: foe }
+  const g = e.gather
+  if (e.task === 'gather' && g && e.carry < CARRY_CAP && Math.hypot(e.x - g.gx, e.y - g.gy) <= GATHER_RANGE) {
+    return { act: WORK[g.kind], to: { x: g.gx, y: g.gy } }
+  }
+  return { act: 'idle', to: null }
+}
+
+export function activitySystem(state: GameState): void {
+  for (const e of state.entities) {
+    if (!isUnit(e.kind)) continue
+    const { act, to } = current(state, e)
+    e.act = act
+    if (to && (to.x !== e.x || to.y !== e.y)) e.face = facing(to.x - e.x, to.y - e.y)
+  }
+}

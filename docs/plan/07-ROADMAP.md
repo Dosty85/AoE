@@ -15,8 +15,9 @@ Každá fáze končí hratelnou verzí a dá se nasadit samostatně.
 Fáze 1 a 2 na sobě skoro nezávisejí a můžou běžet vedle sebe. Jediný společný soubor je `view.ts`, proto
 v něm napřed udělat rozdělení z [03](03-OVLADANI.md).
 
-**Stav:** z fáze 0 jsou hotové T-01 až T-04, z fáze 1 úkoly O-01 až O-07. Zbývá T-05, validace příkazů
-a z fáze 1 pravidla H-01, H-02, H-04 a H-05.
+**Stav:** hotová je fáze 0 kromě T-05 a E2E v CI, celá fáze 1 (O-01 až O-07, H-01, H-02, H-04, H-05),
+validace příkazů a správa hráčů na serveru (H-16). Z grafiky G-01 až G-12 (vlastní modely místo Blenderu, chybí jen nošení nákladu z G-11),
+z G-13 staveniště a trosky, z G-15 ikony a dřevěný panel. Popis je v [GRAPHICS.md](../GRAPHICS.md).
 
 ## Závislosti
 

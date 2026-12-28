@@ -48,7 +48,7 @@ export const BUILD_TIME: Record<'townCenter' | 'house' | 'barracks', number> = {
 export const BUILDING_RADIUS: Record<'townCenter' | 'house' | 'barracks', number> = {
   townCenter: 1,
   house: 0,
-  barracks: 0,
+  barracks: 1,
 }
 
 // ---- boj ----

@@ -22,6 +22,7 @@ import { buildBlock, trainBlock } from './availability'
 import { spawn } from './state'
 import { findPath, nearestWalkable } from './pathfinding'
 import { constructionSystem, gatherSystem, startGathering, trainSystem } from './economy'
+import { activitySystem } from './activity'
 import { combatSystem, removeDead } from './combat'
 
 export type Command =
@@ -171,5 +172,6 @@ export function step(state: GameState, dt: number): void {
   constructionSystem(state, dt)
   combatSystem(state, dt)
   removeDead(state)
+  activitySystem(state)
   checkVictory(state)
 }

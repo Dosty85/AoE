@@ -12,6 +12,8 @@ export interface EntitySnap {
   maxHp: number
   buildLeft: number
   radius: number
+  act: Entity['act']
+  face: number
 }
 
 export interface PlayerSnap {
@@ -38,6 +40,8 @@ export function snapEntity(e: Entity): EntitySnap {
     maxHp: e.maxHp,
     buildLeft: e.buildLeft > 0 ? 1 : 0,
     radius: e.radius,
+    act: e.act,
+    face: e.face,
   }
 }
 

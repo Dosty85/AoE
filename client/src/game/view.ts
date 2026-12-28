@@ -1,12 +1,14 @@
-import { AnimatedSprite, Graphics, Sprite, Texture } from 'pixi.js'
-import { tileAt } from '@shared/types'
-import { Entity, EntityKind, BuildingKind, entityById, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { Container, Graphics, Sprite } from 'pixi.js'
+import { BUILDING_RADIUS } from '@shared/constants'
+import { Entity, BuildingKind, entityById, isUnit, popCap, popUsed } from '@shared/sim/state'
 import { buildBlock, trainBlock } from '@shared/sim/availability'
-import { ArtPiece, ArtSet } from '../render/art'
 import { panDirection } from '../render/camera'
+import { Ground } from '../render/ground'
 import { Motion } from '../render/motion'
 import { OrderMarks } from '../render/orderMarks'
+import { decorFor, jitter, treeFor, variant } from '../render/scatter'
 import { Scene } from '../render/scene'
+import { Sprites, frameAt, unitFrame } from '../render/sprites'
 import { tileToWorld, worldToTile, depth } from '../render/iso'
 import { Hover, Order, resolveOrder } from '../input/orders'
 import { PickTarget, pickInRect, pickTarget } from '../input/picking'
@@ -22,15 +24,29 @@ const CLICK_SLACK = 10
 const MARK_COLOR = { move: 0x4cff5a, gather: 0xffd24a, attack: 0xff4433, none: 0xffffff }
 const PAN_SPEED = 700 // px obrazovky za sekundu
 
+interface EntityView {
+  sprite: Sprite
+  motion: Motion
+  act: Entity['act']
+  since: number // jak dlouho dělá totéž
+  last: Entity
+}
+
+interface Remains {
+  sprite: Sprite
+  name: (t: number) => string
+  age: number
+  stay: number
+}
+
 export class GameView {
-  private sprites = new Map<number, Sprite>()
-  private decor = new Map<number, Sprite>() // tileIndex -> dekorace zdroje
-  private animState = new Map<number, { sp: AnimatedSprite; anims: Record<string, Texture[]>; current: string; moveTimer: number }>()
-  private prevWorld = new Map<number, { x: number; y: number }>()
-  private motion = new Map<number, Motion>()
-  private time = 0 // herní čas pro procedurální animace (sekání)
+  private views = new Map<number, EntityView>()
+  private decor = new Map<number, { sprite: Sprite; name: string }>() // index dlaždice -> zdroj
+  private remains: Remains[] = []
+  private ground: Ground
+  private litter = new Container() // tráva, květiny, pařezy, trosky
+  private time = 0
   private selected = new Set<number>()
-  private artByKind: Record<EntityKind, ArtPiece>
   private hud: Hud
   private minimap: Minimap
   private me: number
@@ -52,17 +68,12 @@ export class GameView {
 
   constructor(
     private scene: Scene,
-    private art: ArtSet,
+    private art: Sprites,
     private driver: SimDriver,
   ) {
     this.me = driver.me
-    this.artByKind = {
-      villager: art.villager,
-      soldier: art.soldier,
-      townCenter: art.townCenter,
-      house: art.house,
-      barracks: art.barracks,
-    }
+    this.ground = new Ground(driver.state.map, art)
+    scene.ground.addChild(this.ground.mesh, this.litter)
     scene.decals.addChild(this.selG)
     scene.overlay.addChild(this.markG, this.hpG)
     scene.ui.addChild(this.boxG)
@@ -94,49 +105,40 @@ export class GameView {
 
   // ---------- mapa ----------
   private renderMap(): void {
-    const m = this.map
-    const terrain: Record<string, ArtPiece> = {
-      grass: this.art.grass,
-      grass_dark: this.art.grass_dark,
-      dirt: this.art.dirt,
-      sand: this.art.sand,
-      water: this.art.water,
-    }
-    for (let gy = 0; gy < m.size; gy++) {
-      for (let gx = 0; gx < m.size; gx++) {
-        const idx = gy * m.size + gx
-        const t = m.tiles[idx]
-        const a = terrain[t.terrain]
-        const s = new Sprite(a.texture)
-        s.anchor.set(a.anchorX, a.anchorY)
-        const w = tileToWorld(gx, gy)
-        s.position.set(w.x, w.y)
-        this.scene.ground.addChild(s)
-        const deco = this.decorArt(idx)
-        if (deco) {
-          const d = this.makeSprite(deco)
-          d.position.set(w.x, w.y)
-          d.zIndex = depth(gx, gy) * 100 + 1
-          this.scene.objects.addChild(d)
-          this.decor.set(idx, d)
-        }
+    const { size, tiles } = this.map
+    tiles.forEach((t, idx) => {
+      const [gx, gy] = [idx % size, Math.floor(idx / size)]
+      const w = tileToWorld(gx, gy)
+      if (t.resource) {
+        const name = t.resource === 'wood' ? treeFor(gx, gy) : variant(t.resource === 'gold' ? 'gold' : 'berry', 3, gx, gy)
+        const off = jitter(gx, gy, t.resource === 'wood' ? 14 : 5)
+        const sprite = this.makeSprite(name)
+        sprite.position.set(w.x + off.x, w.y + off.y)
+        sprite.zIndex = depth(gx, gy) * 100 + 1 + off.y
+        this.scene.objects.addChild(sprite)
+        this.decor.set(idx, { sprite, name })
+      } else if (t.terrain !== 'water') {
+        const d = decorFor(gx, gy)
+        if (d) this.onGround(d.name, w.x + d.x, w.y + d.y)
       }
-    }
+    })
   }
 
-  private decorArt(idx: number): ArtPiece | null {
-    const r = this.map.tiles[idx].resource
-    return r === 'wood' ? this.art.tree : r === 'gold' ? this.art.gold : r === 'food' ? this.art.berry : null
+  private onGround(name: string, x: number, y: number): Sprite {
+    const s = this.makeSprite(name)
+    s.position.set(x, y)
+    this.litter.addChild(s)
+    return s
   }
 
   private removeDepletedDecor(): boolean {
     let changed = false
-    for (const [idx, s] of this.decor) {
-      if (!this.map.tiles[idx].resource) {
-        s.destroy()
-        this.decor.delete(idx)
-        changed = true
-      }
+    for (const [idx, { sprite, name }] of this.decor) {
+      if (this.map.tiles[idx].resource) continue
+      if (/^(oak|pine)/.test(name)) this.onGround(variant('stump', 2, idx, 0), sprite.x, sprite.y)
+      sprite.destroy()
+      this.decor.delete(idx)
+      changed = true
     }
     return changed
   }
@@ -152,101 +154,89 @@ export class GameView {
     return tileToWorld(e.x, e.y)
   }
 
-  /** Stojí jednotka u dlaždice se zdrojem? (heuristika pro animaci těžby — funguje i v MP) */
-  private nearResource(e: Entity): boolean {
-    const gx = Math.round(e.x)
-    const gy = Math.round(e.y)
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const t = tileAt(this.map, gx + dx, gy + dy)
-        if (t && t.resource && t.amount > 0) return true
-      }
-    }
-    return false
-  }
-
-  private makeSprite(a: ArtPiece): Sprite {
-    let s: Sprite
-    if (a.anims) {
-      const as = new AnimatedSprite(a.anims.idle)
-      as.animationSpeed = (a.fps ?? 10) / 60
-      as.play()
-      s = as
-    } else {
-      s = new Sprite(a.texture)
-    }
-    s.anchor.set(a.anchorX, a.anchorY)
-    if (a.scale) s.scale.set(a.scale)
+  private makeSprite(name: string): Sprite {
+    const s = new Sprite()
+    this.show(s, name)
     return s
   }
 
-  private add(e: Entity): Sprite {
-    const art = this.artByKind[e.kind]
-    const s = this.makeSprite(art)
-    const w = this.worldOf(e)
-    s.position.set(w.x, w.y)
-    this.scene.objects.addChild(s)
-    this.sprites.set(e.id, s)
-    if (art.anims && s instanceof AnimatedSprite) {
-      this.animState.set(e.id, { sp: s, anims: art.anims, current: 'idle', moveTimer: 0 })
-    }
-    return s
+  private show(s: Sprite, name: string): void {
+    const p = this.art.get(name)
+    if (s.texture === p.texture) return
+    s.texture = p.texture
+    s.anchor.set(p.anchorX, p.anchorY)
+    s.scale.set(p.scale)
   }
 
-  private syncSprite(e: Entity, s: Sprite, dt: number): void {
-    const w = this.worldOf(e)
-    let motion = this.motion.get(e.id)
-    if (!motion) this.motion.set(e.id, (motion = new Motion(w.x, w.y)))
-    motion.to(w.x, w.y)
-    const at = motion.advance(dt)
-    s.position.set(at.x, at.y)
-    s.zIndex = depth(e.x, e.y) * 100 + (isUnit(e.kind) ? 10 : 5)
-    s.alpha = !isUnit(e.kind) && e.buildLeft > 0 ? 0.5 : 1
-    s.tint = e.owner === this.me ? 0xffffff : 0xff8a8a
+  /** Jaký obrázek entita právě má. Jednotky animuje činnost ze simulace. */
+  private spriteName(e: Entity, since: number): string {
+    if (!isUnit(e.kind)) return e.buildLeft > 0 ? `site_${e.radius}` : `${e.kind}_${e.owner}`
+    const a = this.art.units[e.kind][e.act]
+    return unitFrame(e.kind, e.owner, e.act, e.face, frameAt(since, a.frames, a.time, a.once))
+  }
 
-    // přepínání idle/walk (moveTimer překlene mezery mezi snapshoty) + sekání u zdroje
-    const st = this.animState.get(e.id)
-    if (st) {
-      const prev = this.prevWorld.get(e.id)
-      if (prev && Math.hypot(w.x - prev.x, w.y - prev.y) > 0.5) st.moveTimer = 15
-      else if (st.moveTimer > 0) st.moveTimer--
-      const moving = st.moveTimer > 0
-      const chopping = !moving && e.kind === 'villager' && this.nearResource(e)
-      const want = moving && st.anims.walk ? 'walk' : 'idle'
-      if (want !== st.current) {
-        st.current = want
-        st.sp.textures = st.anims[want]
-        st.sp.play()
-      }
-      // rytmické máchnutí při těžbě: rychlý náklon dopředu, pomalejší návrat; jinak svisle
-      if (chopping) {
-        const ph = (this.time * 2.4 + e.id * 0.5) % 1
-        const chop = ph < 0.32 ? ph / 0.32 : 1 - (ph - 0.32) / 0.68
-        st.sp.rotation = chop * 0.27
-      } else {
-        st.sp.rotation = 0
-      }
+  private addView(e: Entity): EntityView {
+    const w = this.worldOf(e)
+    const sprite = new Sprite()
+    this.scene.objects.addChild(sprite)
+    // posun začátku, ať skupina nepochoduje jako jeden muž
+    const v = { sprite, motion: new Motion(w.x, w.y), act: e.act, since: (e.id * 0.37) % 1, last: e }
+    this.views.set(e.id, v)
+    if (!isUnit(e.kind)) this.ground.tread(Math.round(e.x), Math.round(e.y), e.radius)
+    return v
+  }
+
+  private syncView(e: Entity, v: EntityView, dt: number): void {
+    const w = this.worldOf(e)
+    v.motion.to(w.x, w.y)
+    const at = v.motion.advance(dt)
+    v.sprite.position.set(at.x, at.y)
+    v.sprite.zIndex = depth(e.x, e.y) * 100 + (isUnit(e.kind) ? 10 : 5)
+    v.since += dt
+    if (v.act !== e.act) {
+      v.act = e.act
+      v.since = 0
     }
-    this.prevWorld.set(e.id, { x: w.x, y: w.y })
+    v.last = e
+    this.show(v.sprite, this.spriteName(e, v.since))
   }
 
   private reconcile(dt: number): void {
     const alive = new Set<number>()
     for (const e of this.driver.state.entities) {
       alive.add(e.id)
-      const s = this.sprites.get(e.id) ?? this.add(e)
-      this.syncSprite(e, s, dt)
+      this.syncView(e, this.views.get(e.id) ?? this.addView(e), dt)
     }
-    for (const [id, s] of this.sprites) {
-      if (!alive.has(id)) {
-        s.destroy()
-        this.sprites.delete(id)
-        this.selected.delete(id)
-        this.animState.delete(id)
-        this.prevWorld.delete(id)
-        this.motion.delete(id)
-      }
+    for (const [id, v] of this.views) {
+      if (alive.has(id)) continue
+      this.leaveRemains(v)
+      this.views.delete(id)
+      this.selected.delete(id)
     }
+  }
+
+  /** Padlá jednotka se skácí a zmizí, po budově zbudou trosky. */
+  private leaveRemains({ sprite, last }: EntityView): void {
+    const { x, y } = sprite
+    sprite.destroy()
+    const unit = isUnit(last.kind)
+    const name = (t: number): string => {
+      if (!unit) return `rubble_${last.radius}`
+      const a = this.art.units[last.kind].die
+      return unitFrame(last.kind, last.owner, 'die', last.face, frameAt(t, a.frames, a.time, true))
+    }
+    this.remains.push({ sprite: this.onGround(name(0), x, y), name, age: 0, stay: unit ? 6 : 25 })
+  }
+
+  private updateRemains(dt: number): void {
+    this.remains = this.remains.filter((r) => {
+      r.age += dt
+      this.show(r.sprite, r.name(r.age))
+      r.sprite.alpha = Math.min(1, (r.stay - r.age) / 2)
+      if (r.age < r.stay) return true
+      r.sprite.destroy()
+      return false
+    })
   }
 
   // ---------- smyčka ----------
@@ -255,6 +245,8 @@ export class GameView {
     this.reconcile(dt)
     dt = Math.min(dt, 0.05) // kamera a animace po záseku neskočí
     this.time += dt
+    this.ground.update(this.time)
+    this.updateRemains(dt)
     if (this.removeDepletedDecor()) this.minimap.drawTerrain(this.map)
     this.minimap.update(this.driver.state.entities, this.me, this.camTile())
     if (!this.centered) this.tryCenter()
@@ -339,19 +331,29 @@ export class GameView {
     for (const id of this.selected) {
       const e = entityById(this.driver.state, id)
       if (!e) continue
-      const w = this.worldOf(e)
-      const rx = isUnit(e.kind) ? 18 : 34 + e.radius * 30
-      this.selG.ellipse(w.x, w.y, rx, rx / 2).stroke({ width: 2, color: 0x4cff5a, alpha: 0.9 })
+      if (isUnit(e.kind)) {
+        const at = this.views.get(id)?.sprite ?? this.worldOf(e)
+        this.selG.ellipse(at.x, at.y, 19, 9.5).stroke({ width: 2, color: 0xffffff, alpha: 0.95 })
+      } else {
+        this.footprint(this.selG, e.x, e.y, e.radius).stroke({ width: 2, color: 0xffffff, alpha: 0.95 })
+      }
     }
+  }
+
+  /** Obrys půdorysu budovy. */
+  private footprint(g: Graphics, gx: number, gy: number, radius: number): Graphics {
+    const w = tileToWorld(gx, gy)
+    const [rx, ry] = [(radius * 2 + 1) * 64, (radius * 2 + 1) * 32]
+    return g.poly([w.x, w.y - ry, w.x + rx, w.y, w.x, w.y + ry, w.x - rx, w.y])
   }
 
   private drawHealthBars(): void {
     this.hpG.clear()
     for (const e of this.driver.state.entities) {
-      if (e.hp >= e.maxHp) continue
-      const w = this.worldOf(e)
-      const bw = isUnit(e.kind) ? 26 : 44 + e.radius * 24
-      const oy = isUnit(e.kind) ? 36 : 70 + e.radius * 24
+      if (e.hp >= e.maxHp && !this.selected.has(e.id)) continue
+      const w = this.views.get(e.id)?.sprite ?? this.worldOf(e)
+      const bw = isUnit(e.kind) ? 30 : 60 + e.radius * 60
+      const oy = this.art.get(Sprites.base(e.kind, e.owner)).top + 8
       const frac = Math.max(0, e.hp / e.maxHp)
       const x = w.x - bw / 2
       const y = w.y - oy
@@ -405,8 +407,8 @@ export class GameView {
     this.ghost = null
     const kind = this.placement.kind
     if (!kind) return
-    this.ghost = this.makeSprite(this.artByKind[kind])
-    this.ghost.alpha = 0.6
+    this.ghost = this.makeSprite(`${kind}_${this.me}`)
+    this.ghost.alpha = 0.7
     this.scene.objects.addChild(this.ghost)
     this.updateGhost()
   }
@@ -424,7 +426,8 @@ export class GameView {
     this.ghost.position.set(w.x, w.y)
     this.ghost.zIndex = depth(gx, gy) * 100 + 50
     const ok = canBuildAt(this.driver.state, kind, gx, gy)
-    this.ghost.tint = ok ? 0x88ff88 : 0xff7777
+    this.ghost.tint = ok ? 0xffffff : 0xff7777
+    this.footprint(this.selG, gx, gy, BUILDING_RADIUS[kind]).fill({ color: ok ? 0x4cff5a : 0xff3322, alpha: 0.35 })
   }
 
   // ---------- vstup ----------
@@ -442,9 +445,9 @@ export class GameView {
   private pickTargets(keep: (e: Entity) => boolean): PickTarget[] {
     const out: PickTarget[] = []
     for (const e of this.driver.state.entities) {
-      const s = this.sprites.get(e.id)
-      const mask = this.artByKind[e.kind].mask
-      if (!s || !mask || !keep(e)) continue
+      const s = this.views.get(e.id)?.sprite
+      if (!s || !keep(e)) continue
+      const mask = this.art.mask(e.buildLeft > 0 ? `site_${e.radius}` : Sprites.base(e.kind, e.owner))
       out.push({ id: e.id, x: s.x, y: s.y, order: s.zIndex, unit: isUnit(e.kind), radius: e.radius, mask })
     }
     return out
@@ -460,9 +463,8 @@ export class GameView {
   private resourceAt(p: { x: number; y: number }): { gx: number; gy: number } | null {
     const w = this.toWorld(p)
     const targets: PickTarget[] = []
-    for (const [idx, s] of this.decor) {
-      const mask = this.decorArt(idx)?.mask
-      if (mask) targets.push({ id: idx, x: s.x, y: s.y, order: s.zIndex, unit: false, radius: 0, mask })
+    for (const [idx, { sprite: s, name }] of this.decor) {
+      targets.push({ id: idx, x: s.x, y: s.y, order: s.zIndex, unit: false, radius: 0, mask: this.art.mask(name) })
     }
     const idx = pickTarget(targets, w.x, w.y, 0)
     return idx === null ? null : { gx: idx % this.map.size, gy: Math.floor(idx / this.map.size) }

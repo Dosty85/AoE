@@ -15,7 +15,7 @@
     "preview": "vite preview",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "render:sprites": "\"C:/Program Files/Blender Foundation/Blender 4.5/blender.exe\" -b -P tools/render_sprites.py && \"C:/Program Files/Blender Foundation/Blender 4.5/blender.exe\" \"art-src/knight/Knight Character by @Quaternius/Blends/KnightCharacter.blend\" -b -P tools/render_units.py"
+    "art": "node tools/art/render.mjs"
   },
   "dependencies": {
     "pixi.js": "^8.6.6",
@@ -24,6 +24,8 @@
   "devDependencies": {
     "@types/ws": "^8.5.13",
     "esbuild": "^0.24.2",
+    "playwright": "^1.66.1",
+    "three": "^0.188.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.5",

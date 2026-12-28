@@ -1,4 +1,4 @@
-import { buildArtSet } from './render/art'
+import { Sprites } from './render/sprites'
 import { Scene } from './render/scene'
 import { GameView } from './game/view'
 import { LocalDriver, NetDriver, SimDriver } from './game/driver'
@@ -8,17 +8,17 @@ const mount = document.getElementById('app')!
 async function startGame(makeDriver: () => Promise<SimDriver> | SimDriver): Promise<void> {
   // spojení napřed: když selže, zůstane menu a dá se to zkusit znovu
   const driver = await makeDriver()
+  const sprites = await Sprites.load()
   const scene = await Scene.create(mount)
-  const art = await buildArtSet(scene.app.renderer)
-  new GameView(scene, art, driver)
+  new GameView(scene, sprites, driver)
 }
 
 function showMenu(): void {
   const menu = document.createElement('div')
   menu.style.cssText =
     'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;' +
-    'gap:16px;background:#1b2417;color:#f0e6c8;font:16px sans-serif;z-index:100;'
-  menu.innerHTML = '<h1 style="font-size:34px;margin:0 0 8px">AoE RTS</h1>'
+    'gap:16px;background:radial-gradient(circle at 50% 35%,#3b4a26,#12170d 75%);color:#f0e6c8;font:16px sans-serif;z-index:100;'
+  menu.innerHTML = '<h1 style="font:600 46px Georgia,serif;color:#e8cf8a;text-shadow:0 2px 6px #000;margin:0 0 12px">AoE RTS</h1>'
 
   const btn = (label: string, sub: string): HTMLButtonElement => {
     const b = document.createElement('button')
@@ -35,8 +35,12 @@ function showMenu(): void {
   status.style.cssText = 'font-size:13px;color:#cdbf99;min-height:18px'
 
   single.onclick = () => {
-    menu.remove()
-    void startGame(() => new LocalDriver())
+    status.textContent = 'Načítám…'
+    startGame(() => new LocalDriver())
+      .then(() => menu.remove())
+      .catch((err) => {
+        status.textContent = String(err.message ?? err)
+      })
   }
   // dev: klient běží na Vite (:5180), server zvlášť na :8080
   // prod: klient i WS servíruje jeden Node proces na stejném originu (ws/wss dle protokolu)

@@ -26,7 +26,7 @@ export interface PickTarget extends Point {
 }
 
 const CELL = 8 // px textury na buňku
-const OPAQUE = 128
+const OPAQUE = 215 // poloprůhledný stín se nepočítá
 
 export function maskFromAlpha(
   alphaAt: (x: number, y: number) => number,
