@@ -30,7 +30,7 @@ export function hostile(state: GameState, a: number, b: number): boolean {
 /** Já sám nebo spojenec. Ve výpovědi už ne. */
 export const allied = (state: GameState, a: number, b: number): boolean => a === b || pactOf(state, a, b)?.state === 'ally'
 
-/** [mlha] Kdo vidí, co já. Až bude mlha války, sloučí se jim výhled. */
+/** Kdo vidí, co já. Používá to výhled v sight.ts. */
 export const sharesSight = allied
 
 const living = (state: GameState): number[] => state.players.filter((p) => !p.out).map((p) => p.id)

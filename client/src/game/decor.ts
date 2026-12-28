@@ -1,5 +1,6 @@
 import { Container, Sprite } from 'pixi.js'
 import { GameMap } from '@shared/types'
+import { FogLevels, multiply, tintOf } from '../render/fogLevels'
 import { depth, tileToWorld } from '../render/iso'
 import { frameAt, unitFrame } from '../render/frames'
 import { FISH, resourceSprite, variant } from '../render/scatter'
@@ -11,7 +12,7 @@ const SHOAL = 1.3 // zvětšení, ať je hejno vidět i z dálky
 /** Stromy, keře a ložiska na mapě. */
 export class DecorLayer {
   /** index dlaždice -> nakreslený zdroj */
-  readonly resources = new Map<number, { sprite: Sprite; name: string; fish: boolean }>()
+  readonly resources = new Map<number, { sprite: Sprite; name: string; tint: number; fish: boolean }>()
 
   constructor(
     private art: Sprites,
@@ -29,9 +30,21 @@ export class DecorLayer {
       sprite.tint = tint
       sprite.zIndex = depth(gx, gy) * 100 + 1 + y
       objects.addChild(sprite)
-      this.resources.set(idx, { sprite, name, fish: name === FISH })
+      this.resources.set(idx, { sprite, name, tint, fish: name === FISH })
       if (name === FISH) art.need(['fish'])
     })
+  }
+
+  /** Zdroje v mlze ztmaví, neprozkoumané schová. Volat, jen když se mlha hýbe. */
+  shade(fog: FogLevels): void {
+    const { size } = this.map
+    for (const [idx, { sprite, tint }] of this.resources) {
+      const [gx, gy] = [idx % size, Math.floor(idx / size)]
+      const known = fog.known(gx, gy)
+      sprite.visible = known > 0
+      sprite.alpha = known
+      sprite.tint = multiply(tint, tintOf(fog.light(gx, gy)))
+    }
   }
 
   /** Hejna plavou, jakmile se jejich obrázky stáhnou. */

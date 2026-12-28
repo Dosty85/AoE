@@ -1,6 +1,7 @@
 import { Biome } from '@shared/match'
 import { GameMap, TerrainKind } from '@shared/types'
 import { Entity, isUnit } from '@shared/sim/state'
+import { FogLevels } from '../render/fogLevels'
 import { el } from './dom'
 import { miniToTile, tileToMini, viewOnMini } from './minimapView'
 
@@ -21,6 +22,7 @@ const BIOME_COLOR: Record<Biome, Partial<Record<TerrainKind, string>>> = {
   snow: { grass: '#dfe7ec', grass_dark: '#cbd6de', dirt: '#a99a88', sand: '#cfcabb' },
 }
 const RESOURCE_COLOR = { wood: '#2f6b2a', gold: '#e0c020', stone: '#9aa0a6', food: '#c0392b' }
+const FOG_ALPHA = 118 // ztlumení prozkoumaných míst, 0–255
 const FISH_COLOR = '#a9d6e8'
 const PING_TIME = 4 // s
 
@@ -37,15 +39,18 @@ export class Minimap {
   private canvas = el('canvas')
   private ctx = this.canvas.getContext('2d')!
   private bg = el('canvas') // terén, jeden px na dlaždici
+  private veil = el('canvas') // mlha, jeden px na dlaždici
+  private rev = -1
   private pings: { x: number; y: number; age: number }[] = []
   private dragging = false
 
   constructor(
     private map: GameMap,
+    private fog: FogLevels,
     private color: (owner: number) => string,
     private cb: MinimapCallbacks,
   ) {
-    this.bg.width = this.bg.height = map.size
+    this.bg.width = this.bg.height = this.veil.width = this.veil.height = map.size
     this.root.append(this.canvas)
     this.canvas.onpointerdown = (e) => this.press(e)
     this.canvas.onpointermove = (e) => {
@@ -88,6 +93,15 @@ export class Minimap {
     })
   }
 
+  private drawVeil(): void {
+    this.rev = this.fog.rev
+    const { size, data } = this.fog
+    const c = this.veil.getContext('2d')!
+    const img = c.createImageData(size, size)
+    for (let i = 0; i < size * size; i++) img.data[i * 4 + 3] = !data[i * 4 + 3] ? 255 : data[i * 4 + 2] ? 0 : FOG_ALPHA
+    c.putImageData(img, 0, 0)
+  }
+
   update(
     entities: Entity[],
     world: { x: number; y: number; scale: number },
@@ -109,6 +123,11 @@ export class Minimap {
     ctx.setTransform(k, k / 2, -k, k / 2, canvas.width / 2, 0)
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(this.bg, 0, 0)
+    if (this.fog.on) {
+      if (this.rev !== this.fog.rev) this.drawVeil()
+      ctx.imageSmoothingEnabled = true
+      ctx.drawImage(this.veil, 0, 0)
+    }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     const unit = width / 90

@@ -25,7 +25,7 @@ console.log('start:', JSON.stringify(a))
 
 // --- TĚŽBA: teleportuj vesničana k lesu a nech těžit (robustní vůči poloze základny) ---
 const gVil = await page.evaluate(() => {
-  const s = window.__aoe.state
+  const s = window.__aoe.world
   const vil = s.entities.find((e) => e.owner === 0 && e.kind === 'villager')
   let best = null, bd = 1e9
   for (let gy = 0; gy < s.map.size; gy++) for (let gx = 0; gx < s.map.size; gx++) {

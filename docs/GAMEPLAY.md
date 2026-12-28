@@ -91,6 +91,16 @@ Zrušení výcviku vrátí celou cenu.
 - **Town Center střílí**: šíp za 5 poškození každou sekundu na 6 dlaždic. Poškození dopadne až se šípem.
 - Pět úvodních jednotek ho nezboří. Osmnáct vojáků, které slušný hráč nacvičí kolem 5. minuty, už ano.
 
+## Mlha války
+V místnosti se volí mapa na začátku: **neznámá** (výchozí), **známý terén** (krajina je vidět, soupeř ne), nebo **všechno odkryté**.
+
+- Neprozkoumané je černé. Kde už hráč byl a teď tam nevidí, je krajina ztlumená a cizí budovy jsou tak, jak je viděl naposledy.
+- Každá jednotka a budova vidí na svůj dohled, staveniště jen dlaždici kolem sebe. Spojenci výhled sdílejí, s výpovědí to končí.
+- Napadnout jde jen to, co je vidět. Na zapamatovanou budovu se vyrazí útokem za pochodu.
+- Kdo zmizí z dohledu na 3 sekundy, toho jednotky přestanou honit.
+- Na neznámém místě se nedá stavět.
+- Kdo vypadl, vidí všechno, po zápase také ostatní.
+
 ## Konec hry
 Kdo přijde o poslední hotové Town Center nebo se vzdá, prohrál a jeho jednotky zmizí. Ostatní hrají dál, poslední vyhrává.
 Když jsou všichni živí navzájem spojenci, vyhráli společně. V pevném týmu vyhrává i ten, kdo už padl.
@@ -112,7 +122,7 @@ Ceny jsou prosté součty surovin. O vítězi skóre nerozhoduje, soupeřovo je 
 - **Boj**: 0,2 × cena zničených nebo přetažených nepřátel, počítá se poslední zásah.
 - **Ekonomika**: 0,1 × suroviny donesené do skladu.
 - **Aktivita**: 0,2 × cena technologií a věků + 0,1 × cena postavených budov bez vlastnoručně zbořených + 1 za minutu práce vesničana
-  + 10 za procento prozkoumané mapy (nula, dokud není mlha války).
+  + 10 za procento prozkoumané mapy, i na odkryté mapě.
 
 ## Brňané a Pražáci
 Zvláštnosti, které nejsou jen číslo v tabulce, jsou v `shared/src/sim/customs.ts`: zvony každých 11 minut, kulička z orloje,

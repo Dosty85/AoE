@@ -6,7 +6,7 @@ Navazuje na [08](08-ZADANI.md), [09](09-NARODY-A-JEDNOTKY.md) a [10](10-BUDOVY-M
 **Jak číst:** ✅ stojí ve zdroji na konci. 🟡 tvrdí to hráči, jediný slabší zdroj nebo jen výpis vyhledávače.
 ⚠️ nepotvrzené, většinou ze znalosti hry. **Návrh** = naše rozhodnutí, ne údaj z AoE2. **Změřeno** = vyšlo v naší simulaci.
 
-Hra je pro 2 až 4 hráče, zápas trvá 15 až 25 minut. Mlha války v ní zatím není. Co na ní závisí, je označené **[mlha]**.
+Hra je pro 2 až 4 hráče, zápas trvá 15 až 25 minut. Co závisí na mlze války, je označené **[mlha]**.
 
 ## Rozhodnutí v kostce (návrh)
 

@@ -3,6 +3,7 @@ import { FISH } from '@shared/data/maps'
 import { MAPS, MapSize, MapType } from '@shared/match'
 import { generateMap } from '@shared/sim/mapgen'
 import { groundOf, labelRegions } from '@shared/sim/pathfinding'
+import { startFog } from '@shared/sim/sight'
 import { GameState, spawn } from '@shared/sim/state'
 import { applyCommand, canPlace } from '@shared/sim/step'
 import { SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
@@ -82,8 +83,10 @@ describe('rybolov', () => {
   it('vylovené hejno zůstane i na klientovi vodou', () => {
     const [s, view] = [bay(), bay()]
     for (const g of [s, view]) fish(g.map, 16, 15)
+    startFog(s, 'revealed')
     Object.assign(tileAt(s.map, 16, 15)!, { resource: null, amount: 0 })
-    const msg = new SnapshotEncoder(0).encode(s, [15 * 30 + 16])
+    run(s, 0.3)
+    const msg = new SnapshotEncoder(0).encode(s)
     new SnapshotDecoder(0).apply(view, JSON.parse(JSON.stringify(msg)))
     expect(tileAt(view.map, 16, 15)).toEqual(tileAt(s.map, 16, 15))
   })

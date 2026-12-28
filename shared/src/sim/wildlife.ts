@@ -2,6 +2,7 @@ import { ANIMALS, AnimalKind, Nature } from '../data/animals'
 import { retreat } from './combat'
 import { findPath } from './pathfinding'
 import { dist } from './shots'
+import { canSee } from './sight'
 import { Entity, GameState, clearOrders, entityById, isAnimal, isUnit } from './state'
 import { groundFor } from './water'
 
@@ -66,7 +67,7 @@ function rally(state: GameState, e: Entity, foe: Entity): void {
 }
 
 function herd(state: GameState, e: Entity): void {
-  const near = nearest(state, e, FIND)
+  const near = nearest(state, e, FIND, (o) => canSee(state, o.owner, e))
   if (near && near.owner !== e.owner) {
     // cizí ovci si odvede jen ten, kdo u ní majitele nepotká
     const kept = e.owner >= 0 && state.entities.some((o) => o.owner === e.owner && o.hp > 0 && !isAnimal(o.kind) && dist(o, e) <= FIND + o.radius)

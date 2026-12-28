@@ -2,6 +2,7 @@ import { Container, Sprite } from 'pixi.js'
 import { Entity, isUnit } from '@shared/sim/state'
 import { GameMap } from '@shared/types'
 import { frameAt, unitFrame } from '../render/frames'
+import { FogLevels, tintOf } from '../render/fogLevels'
 import { Ground } from '../render/ground'
 import { depth, tileToWorld } from '../render/iso'
 import { calm } from '../render/life'
@@ -47,6 +48,7 @@ export class EntityLayer {
     private litter: Container,
     private undergrowth: Undergrowth,
     map: GameMap,
+    private fog: FogLevels,
   ) {
     this.around = {
       map,
@@ -65,8 +67,7 @@ export class EntityLayer {
     return isUnit(e.kind) ? this.art.unitBase(e.kind, e.owner, e.id) : (this.views.get(e.id)?.look?.base ?? SHADOW)
   }
 
-  /** `entered` = kdo zmizel, protože se schoval dovnitř. */
-  update(entities: Entity[], dt: number, entered: ReadonlySet<number>): void {
+  update(entities: Entity[], dt: number): void {
     this.entities = entities
     this.time += dt
     this.walls = wallTiles(entities)
@@ -78,7 +79,8 @@ export class EntityLayer {
     }
     for (const [id, v] of this.views) {
       if (alive.has(id)) continue
-      if (entered.has(id)) for (const s of [v.sprite, ...v.extra]) s.destroy()
+      // kdo zmizel živý, ten se schoval nebo odešel do mlhy
+      if (v.last.hp > 0) for (const s of [v.sprite, ...v.extra]) s.destroy()
       else this.leaveRemains(v)
       this.views.delete(id)
     }
@@ -138,6 +140,8 @@ export class EntityLayer {
 
   private syncBuilding(e: Entity, v: EntityView): void {
     const look = (v.look = lookOf(this.art, e as Site & Entity, this.around))
+    const light = this.fog.on ? this.fog.lightOn(e) : 1
+    const tint = tintOf(light)
     const at = tileToWorld(e.x, e.y)
     const layers = [...look.parts, ...look.shades]
     while (v.extra.length < layers.length - 1) v.extra.push(this.objects.addChild(new Sprite()))
@@ -146,7 +150,9 @@ export class EntityLayer {
       const s = i ? v.extra[i - 1] : v.sprite
       s.position.set(at.x, at.y)
       s.zIndex = buildingOrder(e, look) + i * 0.001 - (i < look.parts.length ? 0 : UNDER)
-      showSprite(this.art, s, name.includes('_sails_') ? spin(name, this.still ? 0 : this.time + e.id * 0.7) : name)
+      s.tint = tint
+      // na zapamatovaném mlýně se lopatky netočí
+      showSprite(this.art, s, name.includes('_sails_') ? spin(name, this.still || !light ? 0 : this.time + e.id * 0.7) : name)
     })
   }
 

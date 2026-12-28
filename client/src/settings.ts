@@ -41,7 +41,7 @@ export const DEFAULTS: Readonly<Settings> = {
   volumeEffects: 0.8,
   volumeAlert: 0.8,
   volumeAmbient: 0.5,
-  volumeMusic: 0,
+  volumeMusic: 0.35, // potichu pod krajinou
 }
 
 /** Meze posuvníků. */
@@ -65,7 +65,7 @@ const SWITCHES = ['wasd', 'edgeScroll', 'confirmDemolish', 'muteAll', 'muteMusic
 export type NumberKey = keyof typeof RANGE
 export type SwitchKey = (typeof SWITCHES)[number]
 
-const MUSIC_START = 0.4 // hudba je na začátku na nule, zapnutí tlačítkem musí být slyšet
+const MUSIC_START = 0.4 // kdo má hudbu na nule, po zapnutí tlačítkem ji musí slyšet
 
 /** Slyšitelné hlasitosti, už i se ztlumením. */
 export function volumes(s: Readonly<Settings>): Record<'master' | 'effects' | 'alert' | 'ambient' | 'music', number> {

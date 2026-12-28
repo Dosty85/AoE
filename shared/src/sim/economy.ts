@@ -10,6 +10,7 @@ import { pathWithin } from './pathfinding'
 import { groupMove } from './movement'
 import { onFreeTile, spotFinder } from './spots'
 import { countGathered, countTech } from './score'
+import { isExplored } from './sight'
 import { buildingDef, economyOf } from './stats'
 import { gainTech } from './research'
 import { afloat, groundFor, onShore } from './water'
@@ -64,7 +65,7 @@ export function startGathering(state: GameState, e: Entity, want: GatherTarget):
   for (let gy = want.gy - SEARCH_RADIUS; gy <= want.gy + SEARCH_RADIUS; gy++) {
     for (let gx = want.gx - SEARCH_RADIUS; gx <= want.gx + SEARCH_RADIUS; gx++) {
       const t = tileAt(map, gx, gy)
-      if (t?.resource !== want.kind || t.amount <= 0 || isFish(t) !== fish) continue
+      if (t?.resource !== want.kind || t.amount <= 0 || isFish(t) !== fish || !isExplored(state, e.owner, gx, gy)) continue
       candidates.push({ gx, gy, away: (gx - want.gx) ** 2 + (gy - want.gy) ** 2 })
     }
   }
@@ -110,7 +111,7 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
     return
   }
 
-  if (prey && prey.hp > 0) return attackPrey(e, prey)
+  if (prey && prey.hp > 0) return attackPrey(state, e, prey)
   if (e.path.length) return // ke zdroji dojde až na své místo
   const near = farm ? footprintDist(farm, e.x, e.y) <= FARM_RANGE : Math.hypot(e.x - tgt.gx, e.y - tgt.gy) <= GATHER_RANGE
   if (!near || !onFreeTile(state, e)) {

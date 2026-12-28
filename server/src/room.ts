@@ -199,8 +199,8 @@ export class Room {
       return
     }
     if (!this.match) return
-    const depleted = this.match.tick()
-    for (const { ws, snapshots } of this.members) if (ws && snapshots) send(ws, snapshots.encode(this.match.state, depleted))
+    this.match.tick()
+    for (const { ws, snapshots } of this.members) if (ws && snapshots) send(ws, snapshots.encode(this.match.state))
     if (this.match.state.over) this.finish(this.match)
   }
 
