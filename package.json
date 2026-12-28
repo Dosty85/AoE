@@ -15,7 +15,8 @@
     "preview": "vite preview",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "art": "node tools/art/render.mjs"
+    "art": "node tools/art/render.mjs",
+    "sound": "tsx tools/sound/render.ts"
   },
   "dependencies": {
     "pixi.js": "^8.6.6",
