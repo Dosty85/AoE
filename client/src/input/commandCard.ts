@@ -9,7 +9,9 @@ import { isMilitary } from './selection'
 export const CARD_SIZE = 15
 const OFFER = 10
 
+// jen to, co už má grafiku
 const BUILDABLE: readonly BuildingKind[] = ['house', 'barracks']
+const TRAINABLE: readonly UnitKind[] = ['villager', 'soldier']
 
 export type CardAction =
   | { type: 'train'; unit: UnitKind }
@@ -114,7 +116,7 @@ export function commandCard(state: GameState, me: number, selection: Entity[], p
     return layoutCard(offer, orders, page)
   }
 
-  const units = [...new Set(selection.flatMap((e) => (isUnit(e.kind) ? [] : TRAINS[e.kind])))]
+  const units = [...new Set(selection.flatMap((e) => (isUnit(e.kind) ? [] : TRAINS[e.kind])))].filter((u) => TRAINABLE.includes(u))
   const offer = units.map((u) => trainItem(state, pickTrainer(selection, u)!, u))
   return layoutCard(offer, [{ at: 4, item: DEMOLISH }], page)
 }

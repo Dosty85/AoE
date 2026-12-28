@@ -150,7 +150,7 @@ export class SnapshotDecoder {
     state.tick = msg.tick
     state.over = !!msg.over
     state.winner = msg.over?.winner ?? null
-    if (msg.players) state.players = msg.players.map(([wood, food, gold, stone, out], id) => ({ id, wood, food, gold, stone, out: out === 1 }))
+    if (msg.players) state.players = msg.players.map(([wood, food, gold, stone, out], id) => ({ id, wood, food, gold, stone, out: out === 1, civ: '', age: 'dark', techs: [] }))
 
     for (const [id, owner, kind] of msg.add ?? []) {
       const e = createEntity(id, owner, KINDS[kind], 0, 0)

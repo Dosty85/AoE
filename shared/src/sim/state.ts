@@ -1,8 +1,11 @@
 import { GameMap, ResourceKind, tileAt } from '../types'
 import { BASE_POP, MAX_POP, START } from '../constants'
+import type { Age } from '../data/ages'
 import { BUILDINGS, BuildingKind } from '../data/buildings'
 import { EntityDef, ShotKind } from '../data/defs'
+import type { TechId } from '../data/techs'
 import { UNITS, UnitKind } from '../data/units'
+import type { CivId } from '../match'
 import type { Activity } from './activity'
 
 export type { BuildingKind } from '../data/buildings'
@@ -93,6 +96,9 @@ export interface Player {
   gold: number
   stone: number
   out: boolean // prohrál nebo se vzdal
+  civ: CivId // prázdný = bez bonusů
+  age: Age
+  techs: TechId[] // jen přibývají; o soupeři je klient nezná
 }
 
 export interface GameState {
@@ -126,8 +132,8 @@ export function checkVictory(state: GameState): void {
   }
 }
 
-export function addPlayer(state: GameState): Player {
-  const p: Player = { id: state.players.length, ...START, out: false }
+export function addPlayer(state: GameState, civ: CivId = ''): Player {
+  const p: Player = { id: state.players.length, ...START, out: false, civ, age: 'dark', techs: [] }
   state.players.push(p)
   return p
 }

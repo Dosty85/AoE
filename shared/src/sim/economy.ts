@@ -1,9 +1,10 @@
 import { ResourceKind, tileAt } from '../types'
-import { CARRY_CAP, GATHER_RATE, GATHER_RANGE, DROP_RANGE } from '../constants'
+import { CARRY_CAP, GATHER_RANGE, DROP_RANGE } from '../constants'
 import { Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isWorker, spawn } from './state'
 import { nearestWalkable, pathWithin, walkable } from './pathfinding'
 import { groupMove } from './movement'
 import { onFreeTile, spotFinder } from './spots'
+import { economyOf } from './stats'
 
 const SEARCH_RADIUS = 12 // jak daleko od původního zdroje hledat náhradu
 
@@ -82,7 +83,7 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
       e.carryKind = tgt.kind
       e.carry = 0 // jiná surovina: starý náklad se zahodí
     }
-    const gained = Math.min(GATHER_RATE * dt, CARRY_CAP - e.carry, tile.amount)
+    const gained = Math.min(economyOf(state.players[e.owner]).gather[tgt.kind === 'food' ? 'berries' : tgt.kind] * dt, CARRY_CAP - e.carry, tile.amount)
     e.carry += gained
     tile.amount -= gained
     if (tile.amount <= 0) {
