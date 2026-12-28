@@ -34,7 +34,7 @@ const blade = (() => {
   g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0.8, 0.6, 0, 0.8, 0.6, 0, 0.9, 0.4], 3))
   return g
 })()
-const GEO = { box, cyl, ball, cone, stone, leaf, blade }
+export const GEO = { box, cyl, ball, cone, stone, leaf, blade }
 
 export const DEG = Math.PI / 180
 const tmp = new THREE.Object3D()
