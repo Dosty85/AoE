@@ -1,28 +1,197 @@
-import { BUILDING_KINDS } from '@shared/data/buildings'
-import { TECHS, TechId } from '@shared/data/techs'
-import { UNIT_KINDS } from '@shared/data/units'
-import { EntityKind, defOf } from '@shared/sim/state'
+import type { Age } from '@shared/data/ages'
+import { BUILDING_KINDS, BuildingKind } from '@shared/data/buildings'
+import { baseOf } from '@shared/data/effects'
+import type { ClassTag } from '@shared/data/defs'
+import { TECHS, TECH_IDS, TechId } from '@shared/data/techs'
+import { UNITS, UNIT_KINDS, UnitKind } from '@shared/data/units'
+import { EntityKind, defOf, isUnit } from '@shared/sim/state'
 import { ResourceKind } from '@shared/types'
+
+// Jména jsou v tabulkách v shared/src/data, tady jsou krátká vysvětlení ke všemu, co hráč ve hře potká.
 
 type Text = { name: string; hint: string }
 
-const OWN: Partial<Record<EntityKind, Text>> = {
-  villager: { name: 'Vesničan', hint: 'Těží suroviny, staví a opravuje.' },
-  soldier: { name: 'Voják', hint: 'Bojuje zblízka a sám napadne nepřítele v dohledu.' },
-  townCenter: { name: 'Town Center', hint: 'Cvičí vesničany a přijímá suroviny. Kdo o něj přijde, prohrál.' },
-  house: { name: 'Dům', hint: 'Zvyšuje strop populace.' },
-  barracks: { name: 'Kasárna', hint: 'Cvičí pěchotu.' },
-  lumberCamp: { name: 'Sklad dřeva', hint: 'Přijímá dřevo. Postav ho u lesa.' },
-  miningCamp: { name: 'Důl', hint: 'Přijímá zlato a kámen. Postav ho u ložiska.' },
-  mill: { name: 'Mlýn', hint: 'Přijímá jídlo. Postav ho u keřů.' },
+/** Vyšší stupně mají vysvětlení po prvním, pokud tu nemají vlastní. */
+const UNIT_HINT: Partial<Record<UnitKind, string>> = {
+  villager: 'Těží suroviny, staví a opravuje.',
+  soldier: 'Levná pěchota s mečem. Vylepšuje se až na šampiona.',
+  spearman: 'Dlouhé kopí zastaví jízdu. Proti ostatní pěchotě je slabý.',
+  archer: 'Střílí z dálky, zblízka dlouho nevydrží.',
+  skirmisher: 'Levný lovec lučištníků. Střely na něj skoro neplatí.',
+  cavalryArcher: 'Lučištník v sedle: vystřelí a ujede.',
+  handCannoneer: 'Silná rána proti pěchotě, ale míří hůř a nabíjí dlouho.',
+  scoutCavalry: 'Rychlý jezdec na průzkum a na mnichy. Zlato nestojí.',
+  knight: 'Těžká jízda, která prorazí skoro cokoli kromě kopiníků.',
+  camelRider: 'Velbloudi plaší koně, proti jízdě nemají konkurenci.',
+  batteringRam: 'Bourá budovy, šípy mu nevadí. Schová se do něj šest pěších.',
+  mangonel: 'Vrhá kameny na celou skupinu. Pozor, zraní i vlastní.',
+  scorpion: 'Jeho šíp projde celou řadou nepřátel.',
+  bombardCannon: 'Boří zdi a věže z velké dálky, zblízka je bezbranný.',
+  houfnice: 'Česká odpověď na každou hradbu: větší rána na větší ploše.',
+  monk: 'Léčí vlastní a přemlouvá cizí jednotky, ať přejdou k tobě.',
+  trebuchet: 'Bourá hrady přes celé pole. Jezdí složený a střílí, až se sám rozloží.',
+  eagleScout: 'Rychlý pěšák místo koní, dobrý na mnichy a stroje.',
+  longbowman: 'Lučištník, který dostřelí dál než kdokoli jiný.',
+  throwingAxeman: 'Pěšák, který hází sekerou na dálku.',
+  berserk: 'Tvrdý bojovník severu s velkou silou úderu.',
+  cataphract: 'Obrněný jezdec, který rozdupe pěchotu a kopí se nebojí.',
+  mameluke: 'Hází šavle z velblouda. Postrach jízdy.',
+  mangudai: 'Rychlý jízdní lučištník, který umí i na obléhací stroje.',
+  plumedArcher: 'Rychlý a odolný lučištník do džungle.',
+  hussiteWagon: 'Vůz plný střelců. Vydrží hodně a střílí z dálky.',
+  salina: 'Najede do řady pěšáků a cinkne. Uveze šest lidí, kopiníkům se radši vyhne.',
+  eliteSalina: 'Jednička. Vydrží víc, jezdí rychleji a uveze šest lidí.',
+  brnoDragon: 'Krokodýl, ale neříkej mu tak. Pomalý, tlustý, mimo boj se sám hojí.',
+  defenestrator: 'Bourá budovy a lidi z nich vyhazuje oknem. Zatím to vždycky přežili.',
+  golem: 'Hliněný obr se šémem na čele. Opraví ho vesničané kamenem, mnich ho umí jen na chvíli zastavit.',
+}
+
+const BUILDING_HINT: Record<BuildingKind, string> = {
+  townCenter: 'Cvičí vesničany, přijímá suroviny a posouvá tě do dalšího věku. Kdo přijde o poslední, prohrál.',
+  house: 'Zvyšuje strop populace.',
+  mill: 'Přijímá jídlo. Postav ho u keřů a pole dej kolem něj.',
+  lumberCamp: 'Přijímá dřevo. Postav ho u lesa.',
+  miningCamp: 'Přijímá zlato a kámen. Postav ho u ložiska.',
+  farm: 'Jídlo, které nedojde. Pracuje na ní jeden vesničan a sama se za dřevo oseje.',
+  barracks: 'Cvičí pěchotu.',
+  palisadeWall: 'Levný dřevěný plot. Zdrží, ale neubrání.',
+  palisadeGate: 'Pustí jen tvoje lidi. Jde postavit i místo dílku plotu.',
+  archeryRange: 'Cvičí lučištníky a další střelce.',
+  stable: 'Cvičí jízdu.',
+  blacksmith: 'Zlepšuje zbraně a zbroj celé armádě.',
+  market: 'Vymění suroviny za zlato a naopak.',
+  watchTower: 'Střílí na nepřátele v okolí. Se schovanými lidmi střílí víc.',
+  stoneWall: 'Pevná hradba. Bez obléhacích strojů se bourá dlouho.',
+  gate: 'Pustí jen tvoje lidi. Jde postavit i místo dílku hradby.',
+  siegeWorkshop: 'Staví beranidla, katapulty a další obléhací stroje.',
+  monastery: 'Cvičí mnichy, kteří léčí a přetahují cizí jednotky.',
+  castle: 'Nejsilnější obrana. Cvičí zvláštní jednotky národa a staví trebuchety.',
+  university: 'Zkoumá lepší budovy, věže a střelbu.',
+  fortifiedWall: 'Silnější hradba, která vydrží skoro třikrát tolik.',
+  guardTower: 'Silnější věž s větší ránou.',
+  keep: 'Nejsilnější věž na šípy.',
+  bombardTower: 'Věž s kanonem. Střílí pomalu, ale každá rána bolí.',
+  wonder: 'Když vydrží stát pět minut, vyhrál jsi.',
+  orloj: 'Jednou za 11 minut vydá kuličku se 111 zlaťáky. Sebere ji první vesničan, klidně cizí. Čas na něm nehledej.',
+  orlojPraha: 'Každých 10 minut vyjdou apoštolové a nepřátelé kolem zpomalí, protože koukají. Vydělává na turistech.',
+}
+
+type NamedTech = Exclude<TechId, `up:${UnitKind}`>
+
+const TECH_HINT: Record<NamedTech, string> = {
+  loom: 'Vesničané vydrží víc ran.',
+  wheelbarrow: 'Vesničané unesou víc a chodí rychleji.',
+  handCart: 'Vesničané unesou ještě víc a chodí ještě rychleji.',
+  doubleBitAxe: 'Rychlejší kácení.',
+  bowSaw: 'Ještě rychlejší kácení.',
+  twoManSaw: 'Nejrychlejší kácení.',
+  horseCollar: 'Pole vydrží déle, než se musí znovu osít.',
+  heavyPlow: 'Pole vydrží ještě déle a sedlák unese víc.',
+  cropRotation: 'Pole vydrží nejdéle.',
+  goldMining: 'Rychlejší těžba zlata.',
+  goldShaftMining: 'Ještě rychlejší těžba zlata.',
+  stoneMining: 'Rychlejší těžba kamene.',
+  stoneShaftMining: 'Ještě rychlejší těžba kamene.',
+  forging: 'Pěchota a jízda mají útok +1.',
+  ironCasting: 'Pěchota a jízda mají další útok +1.',
+  blastFurnace: 'Pěchota a jízda mají další útok +2.',
+  scaleMailArmor: 'Pěchota má brnění +1 proti úderu i střelám.',
+  chainMailArmor: 'Pěchota má další brnění +1 proti úderu i střelám.',
+  plateMailArmor: 'Pěchota má další brnění +1 proti úderu a +2 proti střelám.',
+  scaleBardingArmor: 'Jízda má brnění +1 proti úderu i střelám.',
+  chainBardingArmor: 'Jízda má další brnění +1 proti úderu i střelám.',
+  plateBardingArmor: 'Jízda má další brnění +1 proti úderu a +2 proti střelám.',
+  paddedArcherArmor: 'Střelci mají brnění +1 proti úderu i střelám.',
+  leatherArcherArmor: 'Střelci mají další brnění +1 proti úderu i střelám.',
+  ringArcherArmor: 'Střelci mají další brnění +1 proti úderu a +2 proti střelám.',
+  fletching: 'Střelci, věže, hrady a Town Center mají útok +1, střelci, věže a hrady i dosah +1.',
+  bodkinArrow: 'Střelci, věže, hrady a Town Center mají další útok +1, střelci, věže a hrady i dosah +1.',
+  bracer: 'Střelci, věže, hrady a Town Center mají další útok +1, střelci, věže a hrady i dosah +1.',
+  bloodlines: 'Všichni jezdci mají o 20 zdraví víc.',
+  husbandry: 'Jízda je o desetinu rychlejší.',
+  ballistics: 'Střelci, věže a hrady míří před běžící cíl, takže se jim hůř uhýbá.',
+  masonry: 'Budovy mají víc zdraví a lepší brnění.',
+  architecture: 'Budovy mají ještě víc zdraví a lepší brnění.',
+  guardTowerTech: 'Všechny strážní věže se změní na silnější hlídkové.',
+  keepTech: 'Všechny hlídkové věže se změní na tvrze.',
+  fortifiedWallTech: 'Všechny kamenné hradby zesílí, i ty, které už stojí.',
+  chemistry: 'Střelci, věže a hrady mají útok +1. Otevře cestu ke střelnému prachu.',
+  bombardTowerTech: 'Dovolí stavět věže s kanonem.',
+  siegeEngineers: 'Obléhací stroje dostřelí dál a budovy bourají o pětinu rychleji.',
+  conscription: 'Kasárna, střelnice, stáje a hrad cvičí o třetinu rychleji.',
+  hoardings: 'Hrady mají o 1000 zdraví víc.',
+  yeomen: 'Pěší střelci mají dosah +1 a věže útok +2.',
+  chivalry: 'Stáje cvičí o 40 % rychleji.',
+  bogsveigar: 'Lučištníci mají útok +1.',
+  counterweights: 'Mangonely a trebuchety mají o 15 % silnější ránu.',
+  drill: 'Stroje z obléhací dílny jezdí o polovinu rychleji.',
+  holcans: 'Orlí válečníci mají o 40 zdraví víc.',
+  wagenburgTactics: 'Ručničkáři, kanony a husitské vozy jsou o desetinu rychlejší.',
+  dragonInTownHall: 'Sundá draka ze stropu radnice. Hrad pak cvičí Brněnského draka, nejvýš tři naráz.',
+  dugUpTown: 'Samá výluka. Nepřátelé jsou kolem Town Center a hradů o 15 % pomalejší.',
+  trdelnik: 'Staročeská tradice, aspoň pro turisty. Vydělávají o polovinu víc.',
+  shem: 'Oživí hliněného obra. Hrad pak cvičí Golema, nejvýš tři naráz.',
+  feudalAge: 'Otevře střelnici, stáje, kovárnu, tržiště, věže a kamenné hradby.',
+  castleAge: 'Otevře hrad, rytíře, mnichy, obléhací stroje, univerzitu a další Town Center.',
+  imperialAge: 'Otevře nejvyšší vylepšení, trebuchety a střelný prach.',
+}
+
+const kindText = (k: EntityKind): Text => {
+  const { name } = defOf(k)
+  return { name, hint: isUnit(k) ? (UNIT_HINT[k] ?? UNIT_HINT[baseOf(k)] ?? '') : BUILDING_HINT[k] }
 }
 
 /** Jméno a krátké vysvětlení každé jednotky a budovy. */
-export const KIND_TEXT = Object.fromEntries(
-  [...UNIT_KINDS, ...BUILDING_KINDS].map((k) => [k, OWN[k] ?? { name: defOf(k).name, hint: '' }]),
-) as Record<EntityKind, Text>
+export const KIND_TEXT = Object.fromEntries([...UNIT_KINDS, ...BUILDING_KINDS].map((k) => [k, kindText(k)])) as Record<EntityKind, Text>
+
+const techText = (id: TechId): Text => {
+  const { name, replaces } = TECHS[id]
+  if (!id.startsWith('up:')) return { name, hint: TECH_HINT[id as NamedTech] }
+  const [from, to] = replaces as [UnitKind, UnitKind]
+  return { name, hint: `${UNITS[from].name} se změní na silnější stupeň: ${UNITS[to].name}. Platí i pro ty, kdo už stojí v poli.` }
+}
+
+/** Jméno a krátké vysvětlení každého výzkumu. */
+export const TECH_TEXT = Object.fromEntries(TECH_IDS.map((id) => [id, techText(id)])) as Record<TechId, Text>
 
 /** Jméno položky ve frontě budovy. */
-export const itemName = (kind: EntityKind | TechId): string => (kind in KIND_TEXT ? KIND_TEXT[kind as EntityKind] : TECHS[kind as TechId]).name
+export const itemName = (kind: EntityKind | TechId): string => (kind in KIND_TEXT ? KIND_TEXT[kind as EntityKind] : TECH_TEXT[kind as TechId]).name
 
 export const RESOURCE_TEXT: Record<ResourceKind, string> = { wood: 'Dřevo', food: 'Jídlo', gold: 'Zlato', stone: 'Kámen' }
+export const RESOURCE_OF: Record<ResourceKind, string> = { wood: 'dřeva', food: 'jídla', gold: 'zlata', stone: 'kamene' }
+
+export { AGE_NAME as AGE_TEXT } from '@shared/data/ages'
+/** „do feudálního věku“ */
+export const AGE_INTO: Record<Age, string> = {
+  dark: 'temného věku',
+  feudal: 'feudálního věku',
+  castle: 'hradního věku',
+  imperial: 'imperiálního věku',
+}
+
+
+/** Proti komu má jednotka bonus. */
+export const CLASS_TEXT: Record<ClassTag, string> = {
+  villager: 'vesničanům',
+  infantry: 'pěchotě',
+  shockInfantry: 'orlím válečníkům',
+  spearman: 'kopiníkům',
+  archer: 'střelcům',
+  skirmisher: 'harcovníkům',
+  mountedArcher: 'jízdním lučištníkům',
+  cavalry: 'jízdě',
+  camel: 'velbloudům',
+  mameluke: 'mamlúkům',
+  monk: 'mnichům',
+  gunpowder: 'střelnému prachu',
+  siege: 'obléhacím strojům',
+  heavySiege: 'beranidlům',
+  heavySiege2: 'válečným vozům',
+  uniqueUnit: 'zvláštním jednotkám',
+  ship: 'lodím',
+  building: 'budovám',
+  standardBuilding: 'budovám',
+  stoneDefense: 'věžím a hradbám',
+  wall: 'hradbám',
+  castle: 'hradům',
+}
