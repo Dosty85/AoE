@@ -130,6 +130,13 @@ export class GameView {
     this.hud.root.append(this.minimap.root)
     this.cleanup.mount(this.hud.root)
 
+    let zoom = settings.get().defaultZoom
+    scene.setZoom(zoom)
+    this.cleanup.add(
+      settings.subscribe(({ defaultZoom }) => {
+        if (defaultZoom !== zoom) scene.setZoom((zoom = defaultZoom))
+      }),
+    )
     this.cleanup.add(audio.attach({ driver, scene, units: art.units, selected: this.commander.selected }))
 
     const frame = (): void => this.update(scene.app.ticker.deltaMS / 1000)

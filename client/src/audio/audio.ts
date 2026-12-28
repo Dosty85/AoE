@@ -3,7 +3,7 @@ import type { Command } from '@shared/sim/step'
 import type { SimDriver } from '../game/driver'
 import type { Manifest } from '../render/frames'
 import { tileToWorld, worldToTile } from '../render/iso'
-import { settings } from '../settings'
+import { settings, volumes } from '../settings'
 import { Ambience } from './ambience'
 import type { SoundName } from './bank'
 import { Moment, SoundEvent, capture, soundEvents } from './events'
@@ -29,7 +29,6 @@ export interface Listened {
 }
 
 type Bus = 'effects' | 'ambient' | 'music'
-const VOLUME = { effects: 'volumeEffects', ambient: 'volumeAmbient', music: 'volumeMusic' } as const
 const UI: ReadonlySet<SoundName> = new Set(['click', 'denied', 'chat', 'victory', 'defeat', 'horn'])
 
 /**
@@ -175,10 +174,10 @@ class GameAudio {
 
   private applyVolumes(): void {
     if (!this.buses || !this.ctx) return
-    const now = settings.get()
-    const master = LEVEL * now.volumeMaster ** 2 // ucho slyší hlasitost zhruba kvadraticky
-    for (const k of Object.keys(VOLUME) as Bus[]) {
-      this.buses[k].gain.setTargetAtTime(master * now[VOLUME[k]] ** 2, this.ctx.currentTime, 0.03)
+    const now = volumes(settings.get())
+    const master = LEVEL * now.master ** 2 // ucho slyší hlasitost zhruba kvadraticky
+    for (const k of Object.keys(this.buses) as Bus[]) {
+      this.buses[k].gain.setTargetAtTime(master * now[k] ** 2, this.ctx.currentTime, 0.03)
     }
   }
 
@@ -190,7 +189,7 @@ class GameAudio {
   }
 
   private air(game: Listened): void {
-    this.music?.update(settings.get().volumeMusic > 0)
+    this.music?.update(volumes(settings.get()).music > 0)
     if (!this.ambience || !this.buses) return
     const ear = this.ear(game)
     const t = worldToTile(ear.x, ear.y)

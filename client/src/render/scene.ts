@@ -2,6 +2,7 @@ import { Application, Container } from 'pixi.js'
 import { Cleanup } from '../game/cleanup'
 import { clampToMap } from './camera'
 import { tileToWorld } from './iso'
+import { settings } from '../settings'
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v))
@@ -81,6 +82,15 @@ export class Scene {
     return new Scene(app)
   }
 
+  /** Přiblížení, střed obrazu zůstane na místě. */
+  setZoom(zoom: number): void {
+    const { width, height } = this.app.screen
+    const { world } = this
+    const k = zoom / world.scale.x
+    world.position.set(width / 2 - (width / 2 - world.x) * k, height / 2 - (height / 2 - world.y) * k)
+    world.scale.set(zoom)
+  }
+
   /** Vystředí kameru na grid pozici. */
   centerOn(gx: number, gy: number): void {
     const w = tileToWorld(gx, gy)
@@ -122,7 +132,7 @@ export class Scene {
       'wheel',
       (e) => {
         e.preventDefault()
-        const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12
+        const factor = 1.12 ** (e.deltaY < 0 ? settings.get().zoomSpeed : -settings.get().zoomSpeed)
         const next = clamp(this.world.scale.x * factor, 0.4, 2.5)
         const rect = canvas.getBoundingClientRect()
         const mx = e.clientX - rect.left

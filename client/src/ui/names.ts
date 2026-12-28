@@ -8,7 +8,7 @@ type Text = { name: string; hint: string }
 
 const OWN: Partial<Record<EntityKind, Text>> = {
   villager: { name: 'Vesničan', hint: 'Těží suroviny, staví a opravuje.' },
-  soldier: { name: 'Voják', hint: 'Bojuje zblízka a sám napadne nepřítele v dohledu.' },
+  soldier: { name: 'Domobrana', hint: 'Bojuje zblízka a sám napadne nepřítele v dohledu.' },
   townCenter: { name: 'Town Center', hint: 'Cvičí vesničany a přijímá suroviny. Kdo o něj přijde, prohrál.' },
   house: { name: 'Dům', hint: 'Zvyšuje strop populace.' },
   barracks: { name: 'Kasárna', hint: 'Cvičí pěchotu.' },

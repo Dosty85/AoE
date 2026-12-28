@@ -1,4 +1,5 @@
-import { Biome, PLAYER_COLORS } from '@shared/match'
+import { Biome } from '@shared/match'
+import { teamColor } from '../palette'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
 import { SimDriver } from './driver'
@@ -41,7 +42,7 @@ export class GameSession {
     const art = await loadSprites(state.map.biome)
     const scene = await Scene.create(this.mount)
     if (this.ended) return scene.dispose()
-    art.paint(settings.players.map((p) => PLAYER_COLORS[p.color]))
+    art.paint(settings.players.map((p) => teamColor(p.color)))
     this.scene = scene
     this.view = new GameView(scene, art, this.driver, () => this.on.leave())
     const { ticker } = scene.app

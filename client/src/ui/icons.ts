@@ -14,6 +14,11 @@ const svg = (body: string): string =>
 const outlined = (d: string, color: string, width: number): string =>
   `<path d="${d}" stroke="#1d1209" stroke-width="${width + 3}"/><path d="${d}" stroke="${color}" stroke-width="${width}"/>`
 
+const SPEAKER = '<path d="M5 18h8l12-10v32L13 30H5z" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/>'
+const NOTE =
+  outlined('M18 35V11l20-4v24', '#fbeecb', 4) +
+  '<ellipse cx="13" cy="36" rx="6" ry="5" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/><ellipse cx="33" cy="32" rx="6" ry="5" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/>'
+
 const DRAWN: Record<string, string> = {
   attackMove: svg(
     outlined('M6 34h9M4 26h7M10 42h9', '#ffb347', 3) +
@@ -30,6 +35,10 @@ const DRAWN: Record<string, string> = {
   ),
   page: svg(outlined('M12 12l12 12-12 12M25 12l12 12-12 12', '#fbeecb', 5)),
   menu: svg(outlined('M10 14h28M10 24h28M10 34h28', '#fbeecb', 4)),
+  sound: svg(SPEAKER + outlined('M31 17c4 4 4 10 0 14M36 11c8 8 8 18 0 26', '#fbeecb', 3)),
+  soundOff: svg(SPEAKER + outlined('M32 18l12 12M44 18L32 30', '#ff9a7c', 4)),
+  music: svg(NOTE),
+  musicOff: svg(NOTE + outlined('M7 7l34 34', '#ff9a7c', 4)),
   pause: svg(outlined('M17 12v24M31 12v24', '#fbeecb', 6)),
   play: svg('<path d="M15 9l24 15-24 15z" fill="#fbeecb" stroke="#1d1209" stroke-width="3"/>'),
   stone: svg(

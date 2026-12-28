@@ -1,9 +1,10 @@
 import { Entity, GameState, entityById } from '@shared/sim/state'
 import { ViewAction, cameraKey, isViewAction, keyAction } from '../input/hotkeys'
 import { Hover, Order } from '../input/orders'
+import { panVelocity } from '../input/pan'
 import { Point, pickInRect } from '../input/picking'
 import { Click, boxSelection, clickSelection, isDoubleClick, sameKind } from '../input/selection'
-import { PanKey, panDirection } from '../render/camera'
+import { PanKey } from '../render/camera'
 import { Scene } from '../render/scene'
 import { settings } from '../settings'
 import { Cleanup } from './cleanup'
@@ -75,9 +76,8 @@ export class Controls {
 
   moveCamera(dt: number): void {
     const { width, height } = this.scene.app.screen
-    const dir = panDirection(this.keys, this.pointer, width, height, this.overUi)
-    const speed = PAN_SPEED * settings.get().cameraSpeed * dt
-    if (dir.x || dir.y) this.scene.moveCamera(-dir.x * speed, -dir.y * speed)
+    const v = panVelocity(this.keys, this.pointer, width, height, this.overUi, settings.get())
+    if (v.x || v.y) this.scene.moveCamera(-v.x * PAN_SPEED * dt, -v.y * PAN_SPEED * dt)
   }
 
   private canvasPos(e: PointerEvent): Point {

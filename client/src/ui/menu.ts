@@ -1,5 +1,5 @@
-import { Settings, settings } from '../settings'
 import { el } from './dom'
+import { settingsPanel } from './settingsPanel'
 
 export interface MenuCallbacks {
   canPause: boolean
@@ -9,33 +9,10 @@ export interface MenuCallbacks {
   leave(): void
 }
 
-type SliderKey = 'cameraSpeed' | 'volumeMaster' | 'volumeEffects' | 'volumeAmbient' | 'volumeMusic'
-
 function button(label: string, onclick: () => void, className = 'plate'): HTMLButtonElement {
   const b = el('button', className, label)
   b.onclick = onclick
   return b
-}
-
-function slider(key: SliderKey, label: string, min: number, max: number): HTMLElement {
-  const input = el('input')
-  const out = el('output')
-  Object.assign(input, { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(settings.get()[key]) })
-  const show = (): void => void (out.textContent = `${Math.round(Number(input.value) * 100)} %`)
-  input.oninput = () => {
-    settings.set(key, Number(input.value))
-    show()
-  }
-  show()
-  return el('label', '', label, input, out)
-}
-
-function checkbox(key: keyof Settings & 'wasd', label: string): HTMLElement {
-  const input = el('input')
-  input.type = 'checkbox'
-  input.checked = settings.get()[key]
-  input.onchange = () => settings.set(key, input.checked)
-  return el('label', 'toggle', input, label)
 }
 
 /** Okna přes hru: nabídka, nastavení a potvrzení. Otevřené je nejvýš jedno. */
@@ -89,17 +66,8 @@ export class Menu {
   }
 
   private showSettings(): void {
-    this.show(
-      'Nastavení',
-      slider('cameraSpeed', 'Rychlost kamery', 0.4, 2.5),
-      checkbox('wasd', 'Kamera na W, A, S, D'),
-      el('small', '', 'Kamera jde vždy ovládat šipkami a okrajem okna. S touhle volbou W, A, S a D nespouštějí příkazy.'),
-      slider('volumeMaster', 'Celková hlasitost', 0, 1),
-      slider('volumeEffects', 'Zvuky hry', 0, 1),
-      slider('volumeAmbient', 'Zvuky přírody', 0, 1),
-      slider('volumeMusic', 'Hudba', 0, 1),
-      button('Hotovo', () => this.close()),
-    )
+    this.show('Nastavení', settingsPanel(true), button('Hotovo', () => this.close()))
+    this.root.firstElementChild!.classList.add('roomy')
   }
 
   private show(title: string, ...body: HTMLElement[]): void {

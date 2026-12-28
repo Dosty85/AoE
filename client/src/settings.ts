@@ -1,30 +1,88 @@
 // Nastavení hráče. Přežije zavření stránky, kdo ho používá, přihlásí se k odběru změn.
 
 export interface Settings {
-  cameraSpeed: number // násobek běžné rychlosti
+  cameraSpeed: number // násobek běžné rychlosti kamery z klávesnice
   wasd: boolean // WASD hýbe kamerou místo příkazů
+  edgeScroll: boolean // kamera jede, když je myš u kraje okna
+  edgeSpeed: number
+  zoomSpeed: number // násobek kroku kolečka
+  defaultZoom: number // přiblížení na začátku zápasu
+  confirmDemolish: boolean // zeptat se před zbořením a rozpuštěním
+  healthBars: HealthBars
+  palette: Palette
+  uiSize: number // násobek velikosti panelů a písma
+  muteAll: boolean // hlasitosti pod tím zůstanou, jak byly
+  muteMusic: boolean
   volumeMaster: number // hlasitosti 0–1
   volumeEffects: number
   volumeAmbient: number
   volumeMusic: number
 }
 
+export type HealthBars = 'always' | 'damaged' | 'selected'
+/** `safe` rozliší i barvoslepý hráč, viz palette.ts. */
+export type Palette = 'normal' | 'safe'
+
 export const DEFAULTS: Readonly<Settings> = {
   cameraSpeed: 1,
   wasd: false,
+  edgeScroll: true,
+  edgeSpeed: 1,
+  zoomSpeed: 1,
+  defaultZoom: 1,
+  confirmDemolish: true,
+  healthBars: 'damaged',
+  palette: 'normal',
+  uiSize: 1,
+  muteAll: false,
+  muteMusic: false,
   volumeMaster: 0.8,
   volumeEffects: 0.8,
   volumeAmbient: 0.5,
   volumeMusic: 0,
 }
 
-const RANGE = {
+/** Meze posuvníků. */
+export const RANGE = {
   cameraSpeed: [0.4, 2.5],
+  edgeSpeed: [0.4, 2.5],
+  zoomSpeed: [0.3, 3],
+  defaultZoom: [0.5, 2],
+  uiSize: [0.85, 1.3],
   volumeMaster: [0, 1],
   volumeEffects: [0, 1],
   volumeAmbient: [0, 1],
   volumeMusic: [0, 1],
 } as const
+const CHOICES = {
+  healthBars: ['always', 'damaged', 'selected'],
+  palette: ['normal', 'safe'],
+} as const
+const SWITCHES = ['wasd', 'edgeScroll', 'confirmDemolish', 'muteAll', 'muteMusic'] as const
+export type NumberKey = keyof typeof RANGE
+export type SwitchKey = (typeof SWITCHES)[number]
+
+const MUSIC_START = 0.4 // hudba je na začátku na nule, zapnutí tlačítkem musí být slyšet
+
+/** Slyšitelné hlasitosti, už i se ztlumením. */
+export function volumes(s: Readonly<Settings>): Record<'master' | 'effects' | 'ambient' | 'music', number> {
+  return {
+    master: s.muteAll ? 0 : s.volumeMaster,
+    effects: s.volumeEffects,
+    ambient: s.volumeAmbient,
+    music: s.muteMusic ? 0 : s.volumeMusic,
+  }
+}
+
+/** Co změní tlačítko hudby ve hře. */
+export function toggleMusic(s: Readonly<Settings>): Partial<Settings> {
+  if (volumes(s).music > 0) return { muteMusic: true }
+  return { muteMusic: false, volumeMusic: s.volumeMusic || MUSIC_START }
+}
+
+export const showsHealth = (mode: HealthBars, damaged: boolean, selected: boolean): boolean =>
+  selected || mode === 'always' || (mode === 'damaged' && damaged)
+
 const KEY = 'aoe.settings'
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>
@@ -33,7 +91,10 @@ function load(store: Store | null): Settings {
   const out = { ...DEFAULTS }
   try {
     const saved = JSON.parse(store?.getItem(KEY) ?? '{}') as Record<string, unknown>
-    if (typeof saved.wasd === 'boolean') out.wasd = saved.wasd
+    for (const k of SWITCHES) if (typeof saved[k] === 'boolean') out[k] = saved[k]
+    for (const k of Object.keys(CHOICES) as (keyof typeof CHOICES)[]) {
+      if ((CHOICES[k] as readonly unknown[]).includes(saved[k])) Object.assign(out, { [k]: saved[k] })
+    }
     for (const k of Object.keys(RANGE) as (keyof typeof RANGE)[]) {
       const v = saved[k]
       if (typeof v === 'number') out[k] = Math.max(RANGE[k][0], Math.min(RANGE[k][1], v))
@@ -47,17 +108,21 @@ function load(store: Store | null): Settings {
 export function createSettings(store: Store | null) {
   let current = load(store)
   const listeners = new Set<(s: Readonly<Settings>) => void>()
+  const change = (patch: Partial<Settings>): void => {
+    current = { ...current, ...patch }
+    try {
+      store?.setItem(KEY, JSON.stringify(current))
+    } catch {
+      // plné nebo zakázané úložiště: platí aspoň do zavření stránky
+    }
+    for (const fn of listeners) fn(current)
+  }
   return {
     get: (): Readonly<Settings> => current,
     set<K extends keyof Settings>(key: K, value: Settings[K]): void {
-      current = { ...current, [key]: value }
-      try {
-        store?.setItem(KEY, JSON.stringify(current))
-      } catch {
-        // plné nebo zakázané úložiště: platí aspoň do zavření stránky
-      }
-      for (const fn of listeners) fn(current)
+      change({ [key]: value })
     },
+    change,
     /** Vrací funkci pro odhlášení. */
     subscribe(fn: (s: Readonly<Settings>) => void): () => void {
       listeners.add(fn)
