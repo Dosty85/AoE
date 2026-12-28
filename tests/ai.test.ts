@@ -9,6 +9,7 @@ import { forecast } from '@shared/sim/ai/forecast'
 import { keepsWay } from '@shared/sim/ai/ground'
 import { isFighter } from '@shared/sim/ai/roles'
 import { benefit } from '@shared/sim/ai/progress'
+import { temperOf } from '@shared/sim/ai/profile'
 import { look } from '@shared/sim/ai/view'
 import { createMatch } from '@shared/sim/setup'
 import { GameState, isWorker, spawn } from '@shared/sim/state'
@@ -316,6 +317,14 @@ describe('výpočty', () => {
     expect(Math.abs(forecast(s, men(8, 0), men(8, 1)))).toBeLessThan(0.05)
     expect(forecast(s, men(5, 0), [center])).toBeLessThan(0)
     expect(forecast(s, men(20, 0), [center])).toBeGreaterThan(0)
+  })
+
+  it('povaha je v zápase stálá a lehký soupeř není útočník', () => {
+    const seeds = Array.from({ length: 300 }, (_, i) => i * 7919)
+    const drawn = seeds.map((s) => temperOf(s, 1, 'hard'))
+    expect(new Set(drawn).size).toBe(3)
+    expect(seeds.map((s) => temperOf(s, 1, 'hard'))).toEqual(drawn)
+    expect(seeds.some((s) => temperOf(s, 1, 'easy') === 'attacker')).toBe(false)
   })
 
   it('rozdělení vesničanů podle potřeby', () => {

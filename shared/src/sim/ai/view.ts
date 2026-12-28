@@ -4,7 +4,7 @@ import { Difficulty } from '../../match'
 import { Entity, GameState, Player, UnitKind, Vec, isUnit, isWorker } from '../state'
 import type { Command } from '../step'
 import { BotMemory, memoryOf } from './memory'
-import { PROFILES, Profile } from './profile'
+import { Profile, Temper, profileOf } from './profile'
 import { isCenter, isFighter } from './roles'
 
 /** Co má počítač při jednom rozhodnutí před sebou. */
@@ -46,7 +46,7 @@ export function knownFoes(state: GameState, me: number): Entity[] {
   return state.entities.filter((e) => e.hp > 0 && isFoe(state, me, e.owner))
 }
 
-export function look(state: GameState, me: number, level: Difficulty, send: (cmd: Command) => void): View {
+export function look(state: GameState, me: number, level: Difficulty, send: (cmd: Command) => void, temper: Temper = 'balanced'): View {
   const mine = state.entities.filter((e) => e.owner === me && e.hp > 0)
   const built = mine.filter((e) => !isUnit(e.kind) && e.buildLeft <= 0)
   const centers = built.filter((e) => isCenter(e.kind))
@@ -57,7 +57,7 @@ export function look(state: GameState, me: number, level: Difficulty, send: (cmd
     state,
     me,
     player: state.players[me],
-    profile: PROFILES[level],
+    profile: profileOf(level, temper),
     mem,
     send,
     workers: mine.filter((e) => isWorker(e) && !away.has(e.id)),

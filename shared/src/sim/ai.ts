@@ -8,7 +8,7 @@ import { wishes } from './ai/plan'
 import { barter, spend, tendBuildings } from './ai/production'
 import { shelter } from './ai/shelter'
 import { protectWorkers } from './ai/villagers'
-import { PROFILES } from './ai/profile'
+import { PROFILES, temperOf } from './ai/profile'
 import { View, look } from './ai/view'
 
 /** Rozhodnutí se dělí na tři díly, ať se práce rozloží do různých kroků. */
@@ -25,7 +25,7 @@ export function runBots(state: GameState, settings: MatchSettings, send: (cmd: C
     const { think } = PROFILES[bot]
     const at = (state.tick + me * 3) % think
     const part = PARTS.findIndex((_, i) => at === Math.floor((i * think) / PARTS.length))
-    if (part >= 0) PARTS[part](look(state, me, bot, (c) => send(c, me)))
+    if (part >= 0) PARTS[part](look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot)))
   })
 }
 

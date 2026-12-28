@@ -93,3 +93,29 @@ export const PROFILES: Record<Difficulty, Profile> = {
     careful: true,
   },
 }
+
+/** Povaha dá dvěma stejně silným soupeřům jiný styl. */
+export type Temper = 'attacker' | 'builder' | 'balanced'
+
+const TEMPERS: readonly Temper[] = ['balanced', 'attacker', 'builder']
+
+/** Losuje se ze semínka zápasu. Lehký soupeř útočník být nesmí. */
+export function temperOf(seed: number, player: number, level: Difficulty): Temper {
+  const mixed = Math.imul(seed ^ (player * 0x9e3779b1), 0x85ebca6b) >>> 16
+  const temper = TEMPERS[mixed % TEMPERS.length]
+  return level === 'easy' && temper === 'attacker' ? 'balanced' : temper
+}
+
+/** Úprava profilu podle povahy. Dřív, než má obtížnost v tabulce, neútočí ani útočník. */
+function shade(p: Profile, temper: Temper): Profile {
+  const { wave } = p
+  if (temper === 'attacker') return { ...p, workers: Math.round(p.workers * 0.85), waveGap: p.waveGap * 0.7, wave: { ...wave, first: Math.round(wave.first * 0.8) } }
+  if (temper === 'builder') return { ...p, workers: Math.round(p.workers * 1.15), firstAttack: p.firstAttack * 1.3 }
+  return p
+}
+
+const shaded = Object.fromEntries(
+  (Object.keys(PROFILES) as Difficulty[]).map((d) => [d, Object.fromEntries(TEMPERS.map((t) => [t, shade(PROFILES[d], t)]))]),
+) as Record<Difficulty, Record<Temper, Profile>>
+
+export const profileOf = (level: Difficulty, temper: Temper): Profile => shaded[level][temper]
