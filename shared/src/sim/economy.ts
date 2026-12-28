@@ -5,11 +5,12 @@ import { TECHS } from '../data/techs'
 import { tell, welcomeMigrants, zeal } from './customs'
 import { exitOf } from './exits'
 import { FARM_RANGE, farmOf, fieldTarget, freeFarms, gatherAt, loadOf, ripe, sourceOf } from './farm'
-import { groundOf, pathWithin } from './pathfinding'
+import { pathWithin } from './pathfinding'
 import { groupMove } from './movement'
 import { onFreeTile, spotFinder } from './spots'
 import { buildingDef, economyOf } from './stats'
 import { gainTech } from './research'
+import { afloat, groundFor } from './water'
 
 const SEARCH_RADIUS = 12 // jak daleko od původního zdroje hledat náhradu
 
@@ -17,7 +18,7 @@ const SEARCH_RADIUS = 12 // jak daleko od původního zdroje hledat náhradu
 function pathToDropoff(state: GameState, e: Entity, kind: ResourceKind): Vec[] | null {
   const drops = dropoffs(state, e, kind)
   for (const b of drops) {
-    const path = pathWithin(groundOf(state.map, e.owner), e.x, e.y, DROP_RANGE, (x, y) => footprintDist(b, x, y))
+    const path = pathWithin(groundFor(state.map, e), e.x, e.y, DROP_RANGE, (x, y) => footprintDist(b, x, y))
     if (path) return path
   }
   return null
@@ -127,7 +128,7 @@ export function gatherSystem(state: GameState, dt: number): void {
 }
 
 function release(state: GameState, b: Entity, kind: UnitKind): void {
-  const { x, y } = exitOf(state, b, b.rally ?? undefined)
+  const { x, y } = exitOf(state, b, b.rally ?? undefined, afloat(kind))
   const e = spawn(state, b.owner, kind, x, y)
   if (!b.rally) return
   const { x: gx, y: gy, resource } = b.rally

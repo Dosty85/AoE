@@ -15,6 +15,7 @@ export interface TechDef {
   civ?: string
   effects?: readonly Effect[]
   replaces?: readonly [string, string] // změní všechny stojící kusy na vyšší stupeň
+  raises?: readonly (readonly [string, string])[] // totéž pro víc linií najednou, co národ nemá, zůstane
   advances?: Age // přechod do dalšího věku
   slows?: { factor: number; radius: number; around: readonly BuildingKind[] } // zpomalí nepřátele u budov
 }
@@ -73,6 +74,8 @@ const rows = {
   dugUpTown: { name: 'Rozkopaný štatl', building: 'castle', age: 'castle', cost: { wood: 300, stone: 200 }, time: 40, civ: 'brnane', slows: { factor: 0.85, radius: 6, around: ['townCenter', 'castle'] } },
   trdelnik: { name: 'Trdelník', building: 'monastery', age: 'castle', cost: { food: 300, wood: 100 }, time: 40, civ: 'prazaci', effects: [{ stat: 'income', op: 'mul', value: 1.5 }] },
   shem: { name: 'Šém', building: 'castle', age: 'imperial', cost: { food: 700, gold: 500 }, time: 60, civ: 'prazaci' },
+  mediumWarships: { name: 'Válečné lodě', building: 'dock', age: 'castle', cost: { wood: 150, gold: 100 }, time: 50, raises: [['galley', 'warGalley'], ['fireGalley', 'fireShip']] },
+  heavyWarships: { name: 'Těžké válečné lodě', building: 'dock', age: 'imperial', cost: { wood: 400, gold: 315 }, time: 65, requires: 'mediumWarships', raises: [['warGalley', 'galleon'], ['fireShip', 'fastFireShip']] },
 } satisfies Record<string, TechDef>
 
 const ages = {
@@ -99,4 +102,7 @@ for (const kind of UNIT_KINDS) {
 for (const t of Object.values(table)) t.time = seconds(t.time, TEMPO.research)
 
 export const TECHS = table as Record<TechId, TechDef>
+/** Které stupně výzkum vymění za které. */
+export const raisesOf = ({ replaces, raises }: TechDef): readonly (readonly [string, string])[] => raises ?? (replaces ? [replaces] : [])
+
 export const TECH_IDS = Object.keys(table) as TechId[]

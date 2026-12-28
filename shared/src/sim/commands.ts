@@ -14,6 +14,7 @@ import { settle } from './purse'
 import { forgetSurvey } from './spots'
 import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
+import { onShore, shoreFree } from './water'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
 const AUTO_CREW = 3
@@ -21,8 +22,9 @@ const MAX_LINE = 60 // dílků zdi na jeden příkaz
 
 export { canAfford } from './purse'
 
-/** Lze na (cx,cy) s daným poloměrem postavit budovu? Jednotky neřeší, viz siteFree. */
-export function canPlace(map: GameMap, cx: number, cy: number, radius: number): boolean {
+/** Lze na (cx,cy) s daným poloměrem postavit budovu? Přístav (`shore`) jen na břeh. Jednotky neřeší, viz siteFree. */
+export function canPlace(map: GameMap, cx: number, cy: number, radius: number, shore = false): boolean {
+  if (shore) return shoreFree(map, cx, cy, radius)
   for (let dy = -radius; dy <= radius; dy++) {
     for (let dx = -radius; dx <= radius; dx++) {
       const t = tileAt(map, cx + dx, cy + dy)
@@ -43,7 +45,7 @@ const ownWall = (state: GameState, player: number, gx: number, gy: number): Enti
 export function siteFree(state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean {
   const radius = BUILDING_RADIUS[kind]
   if (BUILDINGS[kind].gate && ownWall(state, player, gx, gy)) return true
-  return canPlace(state.map, gx, gy, radius) && !state.entities.some((e) => e.owner !== player && standsOn(e, gx, gy, radius))
+  return canPlace(state.map, gx, gy, radius, onShore(kind)) && !state.entities.some((e) => e.owner !== player && standsOn(e, gx, gy, radius))
 }
 
 const units = (state: GameState, ids: number[]): Entity[] =>

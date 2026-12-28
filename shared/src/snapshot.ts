@@ -217,7 +217,7 @@ export class SnapshotDecoder {
     // napřed vytěžené dlaždice, na uvolněném místě už může stát nová budova
     for (const i of msg.depleted ?? []) {
       const t = state.map.tiles[i]
-      if (t) Object.assign(t, { resource: null, amount: 0, blocked: false })
+      if (t) Object.assign(t, { resource: null, amount: 0, blocked: t.terrain === 'water' })
     }
     if (msg.full) {
       state.wonders = !!msg.wonders

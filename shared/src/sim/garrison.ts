@@ -3,6 +3,7 @@ import { exitOf } from './exits'
 import { spotFinder } from './spots'
 import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, isUnit } from './state'
 import { defFor } from './stats'
+import { afloat } from './water'
 
 // Schované jednotky nejsou v `state.entities`, takže je nic nezasáhne. Drží je budova nebo vůz v `garrison`.
 
@@ -64,7 +65,7 @@ export function letOut(state: GameState, host: Entity, who: Entity[] = host.garr
   const out = [...who]
   host.garrison = host.garrison.filter((e) => !out.includes(e))
   for (const e of out) {
-    Object.assign(e, exitOf(state, host, to))
+    Object.assign(e, exitOf(state, host, to, afloat(e.kind)))
     putBack(state, e)
   }
 }

@@ -228,7 +228,7 @@ export function footprintDist(e: { x: number; y: number; radius: number }, x: nu
   return Math.sqrt(dx * dx + dy * dy)
 }
 
-/** Obsadí nebo uvolní půdorys budovy. Pole zůstane průchozí, brána jen pro majitele. */
+/** Obsadí nebo uvolní půdorys budovy. Pole zůstane průchozí, brána jen pro majitele, voda je pro pěší zavřená dál. */
 export function setBuildingBlocked({ map }: GameState, e: Entity, blocked: boolean): void {
   const { farm, gate } = BUILDINGS[e.kind as BuildingKind]
   for (let dy = -e.radius; dy <= e.radius; dy++) {
@@ -236,7 +236,10 @@ export function setBuildingBlocked({ map }: GameState, e: Entity, blocked: boole
       const t = tileAt(map, e.x + dx, e.y + dy)
       if (!t) continue
       if (farm) t.farm = blocked
-      else t.blocked = blocked
+      else {
+        t.blocked = blocked || t.terrain === 'water'
+        t.built = blocked
+      }
       if (gate) t.gate = blocked ? e.owner : undefined
     }
   }

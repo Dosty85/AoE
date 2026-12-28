@@ -3,12 +3,13 @@ import { BuildingDef } from '../data/buildings'
 import { Attack } from '../data/defs'
 import { UNITS, UnitDef } from '../data/units'
 import { Entity, GameState, Vec, defOf, entityById, footprintDist, isUnit, isWorker, setBuildingBlocked } from './state'
-import { findPath, groundOf, walkable } from './pathfinding'
+import { findPath, walkable } from './pathfinding'
 import { payBounty } from './customs'
 import { letOut } from './garrison'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { onFreeTile, spotFinder } from './spots'
 import { defFor } from './stats'
+import { groundFor } from './water'
 
 export { damageTo } from './shots'
 
@@ -65,7 +66,7 @@ function giveUp(state: GameState, e: Entity): void {
   const { home } = e
   endFight(e)
   e.pathCd = GIVE_UP
-  if (home && e.task === 'idle') e.path = findPath(groundOf(state.map, e.owner), e.x, e.y, home.x, home.y)
+  if (home && e.task === 'idle') e.path = findPath(groundFor(state.map, e), e.x, e.y, home.x, home.y)
 }
 
 const idle = (e: Entity): boolean => e.task === 'idle' && e.target === null && !e.path.length
@@ -129,7 +130,7 @@ function nearestAround(state: GameState, b: Entity, range: number): Entity | und
 
 /** Místo dál od nepřítele, kam střelec ustoupí. Prázdná cesta = není kam. */
 function retreat(state: GameState, e: Entity, foe: Entity, step: number): Vec[] {
-  const map = groundOf(state.map, e.owner)
+  const map = groundFor(state.map, e)
   let best: Vec | null = null
   let bd = dist(e, foe) + 0.5
   for (const [dx, dy] of AROUND) {
@@ -236,7 +237,7 @@ export function combatSystem(state: GameState, dt: number): void {
 export function attackMoveSystem(state: GameState): void {
   for (const e of state.entities) {
     if (e.task !== 'attackMove' || e.target !== null || e.path.length) continue
-    const path = e.dest && dist(e, e.dest) > 1 ? findPath(groundOf(state.map, e.owner), e.x, e.y, e.dest.x, e.dest.y) : []
+    const path = e.dest && dist(e, e.dest) > 1 ? findPath(groundFor(state.map, e), e.x, e.y, e.dest.x, e.dest.y) : []
     if (path.length) e.path = path
     else Object.assign(e, { task: 'idle', dest: null })
   }

@@ -1,11 +1,12 @@
-import { UNITS } from '../data/units'
+import { UNITS, UnitDef } from '../data/units'
 import { Entity, GameState, UnitKind, Vec, isUnit } from './state'
-import { Ground, explore, findPath, groundOf, nearestWalkable, straightPath, walkable } from './pathfinding'
+import { Ground, explore, findPath, nearestWalkable, straightPath, walkable } from './pathfinding'
 import { slowZones, slowed } from './customs'
 import { onFreeTile } from './spots'
-import { unitDef } from './stats'
+import { defFor } from './stats'
+import { afloat, groundFor } from './water'
 
-const speedOf = (state: GameState, e: Entity): number => unitDef(state.players[e.owner], e.kind as UnitKind).speed
+const speedOf = (state: GameState, e: Entity): number => (defFor(state, e) as UnitDef).speed
 const bodyOf = (e: Entity): number => UNITS[e.kind as UnitKind].body
 
 /** Trebuchet se před cestou složí. False = teď jet nemůže. */
@@ -122,7 +123,7 @@ function nudge(state: GameState, e: Entity, dx: number, dy: number): void {
   const [tx, ty] = [Math.round(e.x), Math.round(e.y)]
   const ok = (x: number, y: number): boolean => {
     const [nx, ny] = [Math.round(x), Math.round(y)]
-    return (nx === tx && ny === ty) || (!e.path.length && walkable(groundOf(state.map, e.owner), nx, ny))
+    return (nx === tx && ny === ty) || (!e.path.length && walkable(groundFor(state.map, e), nx, ny))
   }
   if (ok(e.x + dx, e.y)) e.x += dx
   if (ok(e.x, e.y + dy)) e.y += dy
@@ -131,11 +132,15 @@ function nudge(state: GameState, e: Entity, dx: number, dy: number): void {
 // ---- rozkazy k přesunu ----
 /**
  * Pošle skupinu k cíli, každého na vlastní dlaždici. Mapa se prohledá jednou od cíle a cesta je společná,
- * jen poslední kousek má každý svůj. Kdo se k cíli nedostane, dojde co nejblíž.
+ * jen poslední kousek má každý svůj. Kdo se k cíli nedostane, dojde co nejblíž. Lodě a pěší jdou zvlášť.
  */
 export function groupMove(state: GameState, units: Entity[], tx: number, ty: number): void {
+  for (const water of [false, true]) marchTogether(state, units.filter((e) => afloat(e.kind) === water), tx, ty)
+}
+
+function marchTogether(state: GameState, units: Entity[], tx: number, ty: number): void {
   if (!units.length) return
-  const map = groundOf(state.map, units[0].owner)
+  const map = groundFor(state.map, units[0])
   const clamp = (v: number): number => Math.max(0, Math.min(map.size - 1, Math.round(v)))
   tx = clamp(tx)
   ty = clamp(ty)
@@ -190,13 +195,13 @@ const at = (size: number, i: number): Vec => ({ x: i % size, y: Math.floor(i / s
 
 /** Dlaždice, ze které jednotka vychází. */
 function tileOf({ map }: GameState, e: Entity): number {
-  const from = nearestWalkable(groundOf(map, e.owner), Math.round(e.x), Math.round(e.y))!
+  const from = nearestWalkable(groundFor(map, e), Math.round(e.x), Math.round(e.y))!
   return from.y * map.size + from.x
 }
 
 /** Zastaví jednotku. Uvnitř staveniště ji nejdřív vyvede ven. */
 export function halt(state: GameState, e: Entity): void {
-  const out = onFreeTile(state, e) ? null : nearestWalkable(groundOf(state.map, e.owner), Math.round(e.x), Math.round(e.y))
+  const out = onFreeTile(state, e) ? null : nearestWalkable(groundFor(state.map, e), Math.round(e.x), Math.round(e.y))
   e.path = out ? [out] : []
 }
 
@@ -212,6 +217,6 @@ export function rerouteAround(state: GameState, cx: number, cy: number, radius: 
     const end = e.path[e.path.length - 1]
     // pracující a bojující si cestu najdou samy, ví, kam potřebují
     if (e.target !== null || e.task === 'gather' || e.task === 'build') halt(state, e)
-    else e.path = findPath(groundOf(state.map, e.owner), e.x, e.y, end.x, end.y)
+    else e.path = findPath(groundFor(state.map, e), e.x, e.y, end.x, end.y)
   }
 }
