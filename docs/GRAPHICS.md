@@ -15,7 +15,7 @@ Přepíše `client/public/sprites/` (1 až 2 minuty, potřebuje Chromium: `npx p
 Výsledek se commituje, pro hraní ani build se nic nerenderuje.
 
 ```bash
-npm run art -- nature            # jen jedna část: buildings, units, nature, grounds, life, icons
+npm run art -- nature            # jen jedna část: buildings, nations, units, nature, grounds, life, icons
 npm run art -- villager icons    # nebo vyjmenované atlasy, třeba nature_snow, grounds_jungle
 npm run art -- --preview nahled.png
 ```
@@ -27,7 +27,8 @@ Zbytek sady zůstane, jak byl. Naráz běží dva prohlížeče, `ART_JOBS=6` ji
 |---|---|
 | `studio.js` | kamera, světla, ořez, skládání atlasů |
 | `kit.js` | stavebnice: zdi z kamenů, hrázdění, tašky, došky, dveře, prapory |
-| `buildings.js` | budovy, staveniště, trosky, předměty na ikony |
+| `buildings/` | budovy ve stylech národů, staveniště, trosky |
+| `icons.js` | předměty na ikony v panelu |
 | `nature.js` | krajiny (`LANDS`): stromy, zlato, kámen, keře, podrost |
 | `life.js` | ptáci, ryby, motýli, listí a vločky |
 | `units.js` | postavy, kostra a pózy animací |
@@ -47,6 +48,63 @@ a zastínění ve spárách.
   komprese je rozpije do okolí.
 - Směr 0 = dolů po obrazovce, dál po směru hodin. Stejně ho počítá `facing()` v simulaci.
 - Měřítka, úplnost sady a velikost ke stažení hlídá `tests/sprites.test.ts`.
+
+## Budovy
+
+Seznam všech budov je `BUILDINGS` v `buildings/index.js`, vzhled národů je `STYLES` v `buildings/styles.js`. Budova si
+barvy, střechu, zdivo i tvar věže bere ze stylu, takže jeden model stačí pro všech deset národů.
+
+| Soubor | Co v něm je |
+|---|---|
+| `styles.js` | rodiny stylů (`FAMILIES`) a národy, které se od nich liší |
+| `builder.js` | stavebnice nad `Kit`: síň, věž, střechy, kopule, jurta, cimbuří podle stylu |
+| `props.js` | vozy, koně, terče a další drobnosti |
+| `town.js`, `economy.js`, `military.js`, `fortress.js`, `landmarks.js`, `sites.js` | modely |
+| `pieces.js` | z kterých dílků se skládá zeď |
+| `sheet.mjs` | kontaktní arch |
+
+```bash
+node tools/art/buildings/sheet.mjs arch.png house,castle britons,mayans            # řádky budovy, sloupce národy
+node tools/art/buildings/sheet.mjs arch.png mill vikings --zoom 0.5 --fires        # oddálené, i s místy ohňů
+npm run art -- nation_franks                                                       # atlas jednoho národa
+npm run art -- nations                                                             # všechny a společný
+```
+
+**Atlasy.** `nation_<národ>` má `civ` v manifestu, `nation_shared` ho nemá a patří do každého zápasu (pole, palisáda,
+staveniště, trosky). `buildings` je základní sada bez národů pod starými jmény.
+
+**Jména snímků.** V atlasu `house_franks`, `stoneWall_ne_franks`, ve hře s číslem hráče hned za budovou:
+`house_2_franks`, `stoneWall_2_ne_franks`. Společné jsou bez národa: `farm_2_ripe`, `site_1_0`, `rubble_1`.
+
+| Budova | Podoby |
+|---|---|
+| `house` | základní a `turned`, ať ulice nevypadá stejně |
+| `farm` | `plowed`, `sprout`, `green`, `ripe`, `spent` (vyčerpané) |
+| `dock` | `s`, `e`, `n`, `w`: kam míří molo |
+| `mill` + `mill_sails` | lopatky `0` až `7` se kreslí přes mlýn se stejnou kotvou, po osmém snímku zase první |
+| `palisadeWall`, `stoneWall`, `fortifiedWall` | `post` a ramena `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw` |
+| `palisadeGate`, `stoneGate` | `x_closed`, `x_open`, `y_closed`, `y_open`: podél gx nebo gy, 3×1 |
+| `site_<poloměr>` | `0` základy, `1` lešení, `2` krov |
+
+**Zdi.** Směry jsou v mřížce hry (`e` = gx + 1, `s` = gy + 1). Které dílky dlaždice potřebuje, řekne
+`wallPieces(joins)` z `pieces.js`, vrátí je v pořadí kreslení. Dlaždice ve stejné hloubce kreslit zleva doprava,
+jinak stín souseda padne na zeď.
+
+**Oheň a kouř.** Atlas má `fires` a `smoke`: jméno snímku → místa `[x, y]` v px při zoomu 1 vůči kotvě. Pořadí ohňů
+je pořadí, v jakém mají při poškození přibývat.
+
+### Nová budova
+
+1. Funkce `(team, styl, opts)` v souboru podle druhu, vrací `k.build()`. Počátek je uprostřed půdorysu, +x vpravo dolů,
+   +z vlevo dolů, 1 = dlaždice. Vesničan má výšku 0,76, okap dej nad něj. Vidět je jen strana `front` a `right`.
+2. Řádek v tabulce `TABLE` v `index.js`: poloměr, podoby, ohně.
+3. Podívat se na arch ve všech stylech, i na `--zoom 0.5`.
+4. Doplnit do seznamu v `tests/buildings-art.test.ts`. Test hlídá půdorys, barvy i ohně.
+
+### Nový národ
+
+Položka v `STYLES`: vyjít z rodiny a změnit, čím se liší. Atlas `nation_<národ>` vznikne sám. Div se vybírá podle
+`wonder`, nový tvar patří do `landmarks.js`.
 
 ## Krajiny
 
@@ -69,8 +127,8 @@ leží sníh.
   `fight`. Server ji posílá ve snapshotu spolu se směrem.
 - **Pohyb** mezi kroky simulace dopočítá `render/motion.ts`, stejně rychle při jakémkoli FPS.
 
-## Nová jednotka nebo budova
+## Nová jednotka
 
-1. Přidat model do `units.js` nebo `buildings.js`, jednotce animace do `ANIMS`, budově řádek do `BUILDINGS` v `main.js`.
-2. `npm run art -- jméno` (budovy jsou v jednom atlasu `buildings`), `npm test`.
-3. Ve hře se snímek jmenuje s číslem hráče: `lucistnik_2_walk_0_1`, `mlyn_0`. V atlasu je jen jednou, bez čísla.
+1. Přidat model do `units.js` a animace do `ANIMS`.
+2. `npm run art -- jméno`, `npm test`.
+3. Ve hře se snímek jmenuje s číslem hráče: `lucistnik_2_walk_0_1`. V atlasu je jen jednou, bez čísla.
