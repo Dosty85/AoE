@@ -106,7 +106,7 @@ describe('N-12: změnový snapshot', () => {
     const s = emptyGame(96)
     for (let i = 0; i < 200; i++) spawn(s, i % 2, 'villager', 2 + (i % 40) * 2, 2 + Math.floor(i / 40) * 4)
     const c = client(s, 0)
-    const full = c.sync()
+    c.sync()
     applyCommand(s, { type: 'move', ids: s.entities.slice(0, 50).map((e) => e.id), tx: 60, ty: 85 })
     let bytes = 0
     let walking = 0
@@ -117,7 +117,6 @@ describe('N-12: změnový snapshot', () => {
     }
     expect(walking / 200).toBeGreaterThan(49)
     const mbit = (bytes * 8) / 10 / 1e6
-    console.log(`změny ${mbit.toFixed(2)} Mb/s, první zpráva ${(full / 1024).toFixed(1)} kB`)
     expect(mbit).toBeLessThan(0.5)
   })
 })
