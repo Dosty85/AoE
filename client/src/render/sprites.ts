@@ -78,6 +78,10 @@ export class Sprites {
     return p
   }
 
+  has(name: string): boolean {
+    return this.pieces.has(name)
+  }
+
   /** Klikací tvar. U jednotek platí pro celou postavu bez ohledu na pózu. */
   mask(name: string): HitMask {
     return this.masks.get(name)!

@@ -1,0 +1,95 @@
+import { UNIT_KINDS, EntityKind } from '@shared/sim/state'
+import { ResourceKind } from '@shared/types'
+import { Sprites } from '../render/sprites'
+import { image } from './dom'
+import { KIND_TEXT } from './names'
+
+const svg = (body: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`,
+  )}`
+
+const outlined = (d: string, color: string, width: number): string =>
+  `<path d="${d}" stroke="#1d1209" stroke-width="${width + 3}"/><path d="${d}" stroke="${color}" stroke-width="${width}"/>`
+
+const DRAWN: Record<string, string> = {
+  attackMove: svg(
+    outlined('M6 34h9M4 26h7M10 42h9', '#ffb347', 3) +
+      '<path d="M41 5l-4 11-15 15-6-6L31 10z" fill="#e8edf2" stroke="#1d1209" stroke-width="2"/>' +
+      outlined('M13 22l13 13M18 31l-6 6', '#c9803b', 4),
+  ),
+  stop: svg(
+    '<path d="M16 4h16l12 12v16L32 44H16L4 32V16z" fill="#b8392a" stroke="#1d1209" stroke-width="2"/>' +
+      '<path d="M15 24h18" stroke="#fbeecb" stroke-width="6"/>',
+  ),
+  demolish: svg(
+    '<path d="M24 5c-11 0-17 7-17 16 0 6 3 10 7 12v8h20v-8c4-2 7-6 7-12 0-9-6-16-17-16z" fill="#eadfc4" stroke="#1d1209" stroke-width="2"/>' +
+      '<path d="M16 19a4 5 0 1 0 .1 0zM32 19a4 5 0 1 0 .1 0zM24 28l-2 5h4z" fill="#1d1209"/><path d="M20 36v5M24 36v5M28 36v5" stroke="#1d1209" stroke-width="2"/>',
+  ),
+  page: svg(outlined('M12 12l12 12-12 12M25 12l12 12-12 12', '#fbeecb', 5)),
+  menu: svg(outlined('M10 14h28M10 24h28M10 34h28', '#fbeecb', 4)),
+  pause: svg(outlined('M17 12v24M31 12v24', '#fbeecb', 6)),
+  play: svg('<path d="M15 9l24 15-24 15z" fill="#fbeecb" stroke="#1d1209" stroke-width="3"/>'),
+  stone: svg(
+    '<path d="M5 37l5-15 11-6 9 5 9 3 5 13z" fill="#9aa0a6" stroke="#1d1209" stroke-width="2"/>' +
+      '<path d="M10 22l9 5 2-11M19 27l-3 10M30 21l-4 9 5 7M26 30l-7-3" stroke="#5e646b" stroke-width="2"/>',
+  ),
+}
+
+/** Obrázky pro panely. Jednotky a budovy bere rovnou z herních spritů v barvě hráče, nová tedy ikonu nepotřebuje. */
+export class Icons {
+  private portraits = new Map<string, string>()
+
+  constructor(
+    private art: Sprites,
+    private team: number,
+  ) {}
+
+  src(name: string): string {
+    return DRAWN[name] ?? this.portrait(name as EntityKind)
+  }
+
+  /** Surovina z balíku ikon. Když obrázek chybí, zastoupí ho kreslený. */
+  resource(kind: ResourceKind | 'pop'): HTMLImageElement {
+    const i = image(`sprites/icons/${kind}.webp`)
+    i.onerror = () => {
+      i.onerror = null
+      if (DRAWN[kind]) i.src = DRAWN[kind]
+    }
+    return i
+  }
+
+  private portrait(kind: EntityKind): string {
+    let src = this.portraits.get(kind)
+    if (src === undefined) {
+      src = kind in KIND_TEXT ? this.draw(kind) : ''
+      this.portraits.set(kind, src)
+    }
+    return src
+  }
+
+  private draw(kind: EntityKind): string {
+    const name = Sprites.base(kind, this.team)
+    const { texture, scale, anchorX, anchorY } = this.art.get(name)
+    const { bounds: b } = this.art.mask(name)
+    const f = texture.frame
+    const px = (v: number): number => v / scale // world px -> px atlasu
+    const w = px(b.x1 - b.x0)
+    // u postavy stačí horní část těla, budova se vejde celá
+    const h = px(b.y1 - b.y0) * (UNIT_KINDS.has(kind) ? 0.62 : 1)
+    const side = Math.max(w, h) * 1.04
+    const x = f.x + anchorX * f.width + px(b.x0) + (w - side) / 2
+    const y = f.y + anchorY * f.height + px(b.y0) + (UNIT_KINDS.has(kind) ? 0 : (h - side) / 2)
+    const c = document.createElement('canvas')
+    c.width = c.height = 128
+    const ctx = c.getContext('2d')!
+    ctx.imageSmoothingQuality = 'high'
+    // výřez nesmí sáhnout na sousední sprite v atlasu
+    const k = 128 / side
+    ctx.beginPath()
+    ctx.rect((f.x - x) * k, (f.y - y) * k, f.width * k, f.height * k)
+    ctx.clip()
+    ctx.drawImage(texture.source.resource as ImageBitmap, x, y, side, side, 0, 0, 128, 128)
+    return c.toDataURL()
+  }
+}

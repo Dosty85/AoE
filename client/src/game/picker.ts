@@ -17,6 +17,7 @@ export class Picker {
     private art: Sprites,
     private state: GameState,
     private me: number,
+    private skin: (owner: number) => number,
     private entities: EntityLayer,
     private decor: DecorLayer,
   ) {}
@@ -37,7 +38,7 @@ export class Picker {
     for (const e of this.state.entities) {
       const s = this.entities.spriteOf(e.id)
       if (!s || !keep(e)) continue
-      const mask = this.art.mask(e.buildLeft > 0 ? `site_${e.radius}` : Sprites.base(e.kind, e.owner))
+      const mask = this.art.mask(e.buildLeft > 0 ? `site_${e.radius}` : Sprites.base(e.kind, this.skin(e.owner)))
       out.push({ id: e.id, x: s.x, y: s.y, order: s.zIndex, unit: isUnit(e.kind), radius: e.radius, mask })
     }
     return out
@@ -55,6 +56,7 @@ export class Picker {
 
   hoverAt(p: Point): Hover {
     return {
+      own: this.ownAt(p),
       enemy: this.entityAt(p, (e) => e.owner !== this.me && e.owner >= 0),
       resource: this.resourceAt(p),
       ground: this.tileAt(p),

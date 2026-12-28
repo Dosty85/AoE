@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { clampToMap, panDirection } from '../client/src/render/camera'
+import { PanKey, clampToMap, panDirection } from '../client/src/render/camera'
 import { tileToWorld, worldToGrid } from '../client/src/render/iso'
 
-const none = new Set<string>()
-const pan = (keys: string[], pointer: { x: number; y: number } | null) =>
+const none = new Set<PanKey>()
+const pan = (keys: PanKey[], pointer: { x: number; y: number } | null) =>
   panDirection(new Set(keys), pointer, 1000, 800)
 
 describe('směr posunu', () => {
@@ -14,17 +14,23 @@ describe('směr posunu', () => {
     expect(pan([], { x: 999, y: 400 })).toEqual({ x: 1, y: 0 })
   })
 
+  it('nad panelem posouvá až úplný kraj okna, ať jde klikat na tlačítka', () => {
+    const over = (y: number) => panDirection(none, { x: 500, y }, 1000, 800, true)
+    expect(over(15)).toEqual({ x: 0, y: 0 })
+    expect(over(0)).toEqual({ x: 0, y: -1 })
+  })
+
   it('uprostřed okna a mimo okno se nic neděje', () => {
     expect(pan([], { x: 500, y: 400 })).toEqual({ x: 0, y: 0 })
     expect(panDirection(none, null, 1000, 800)).toEqual({ x: 0, y: 0 })
   })
 
   it('klávesa a okraj ve stejném směru rychlost nezdvojí', () => {
-    expect(pan(['w'], { x: 500, y: 0 })).toEqual({ x: 0, y: -1 })
+    expect(pan(['up'], { x: 500, y: 0 })).toEqual({ x: 0, y: -1 })
   })
 
   it('protichůdné klávesy se vyruší', () => {
-    expect(pan(['a', 'arrowright'], null)).toEqual({ x: 0, y: 0 })
+    expect(pan(['left', 'right'], null)).toEqual({ x: 0, y: 0 })
   })
 })
 

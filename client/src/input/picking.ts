@@ -97,7 +97,7 @@ export function pickTarget(targets: PickTarget[], wx: number, wy: number, slack:
   return (hit ?? targets.find((t) => !t.unit && inFootprint(t, wx, wy)))?.id ?? null
 }
 
-/** Jednotky v rámečku (world px). Počítá se vnitřní polovina těla, ne náhodný dotyk kraje. */
+/** Co je v rámečku (world px). U jednotek se počítá vnitřní polovina těla, u budov střed půdorysu. */
 export function pickInRect(targets: PickTarget[], a: Point, b: Point): number[] {
   const x0 = Math.min(a.x, b.x)
   const x1 = Math.max(a.x, b.x)
@@ -105,7 +105,7 @@ export function pickInRect(targets: PickTarget[], a: Point, b: Point): number[] 
   const y1 = Math.max(a.y, b.y)
   return targets
     .filter((t) => {
-      if (!t.unit) return false
+      if (!t.unit) return t.x >= x0 && t.x <= x1 && t.y >= y0 && t.y <= y1
       const m = t.mask.bounds
       const insetX = (m.x1 - m.x0) / 4
       const insetY = (m.y1 - m.y0) / 4

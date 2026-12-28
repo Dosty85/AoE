@@ -9,6 +9,7 @@ import { makeSprite } from './spriteKit'
 /** Náhled umisťované budovy. Vždy nejvýš jeden. */
 export class Ghost {
   private sprite: Sprite | null = null
+  private kind: BuildingKind | null = null
 
   constructor(
     private art: Sprites,
@@ -18,6 +19,8 @@ export class Ghost {
 
   /** Náhled odpovídá režimu umisťování, starý se vždy uklidí. */
   show(kind: BuildingKind | null): void {
+    if (kind === this.kind) return
+    this.kind = kind
     this.sprite?.destroy()
     this.sprite = null
     if (!kind) return

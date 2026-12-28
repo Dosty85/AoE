@@ -53,9 +53,15 @@ describe('klik', () => {
 })
 
 describe('rámeček', () => {
-  it('vezme jednotky, jejichž tělo protíná, a budovy ne', () => {
+  it('vezme jednotky, jejichž tělo protíná', () => {
     const ts = [unit(1, 0, 0, 1), unit(2, 300, 0, 1), building(3, 0, 0, 1)]
     expect(pickInRect(ts, { x: 30, y: -30 }, { x: -30, y: -60 })).toEqual([1])
+  })
+
+  it('budovu vezme, jen když je v něm střed jejího půdorysu', () => {
+    const b = building(3, 0, 0, 1)
+    expect(pickInRect([b], { x: -10, y: -10 }, { x: 10, y: 10 })).toEqual([3])
+    expect(pickInRect([b], { x: 30, y: -30 }, { x: -30, y: -60 })).toEqual([])
   })
 
   it('jen lehký dotyk kraje nestačí', () => {
