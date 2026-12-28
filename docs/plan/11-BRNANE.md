@@ -146,7 +146,7 @@ spravedlivé a přesně tak hloupé, jak má být.
   },
   "units": {
     "salina": { "nameCs": "Šalina", "building": "castle", "age": "castle", "cost": { "wood": 120, "gold": 60 }, "hp": 170, "attack": 9, "attackType": "melee", "meleeArmor": 1, "pierceArmor": 5, "range": 0, "minRange": 0, "reload": 2, "speed": 1.2, "trainTime": 24, "sight": 5, "carries": 6, "classes": ["cavalry"], "bonus": { "infantry": 5 } },
-    "eliteSalina": { "nameCs": "Elitní šalina", "upgradeOf": "salina", "age": "imperial", "upgradeCost": { "food": 900, "gold": 650 }, "upgradeTime": 50, "cost": { "wood": 120, "gold": 60 }, "hp": 220, "attack": 12, "attackType": "melee", "meleeArmor": 2, "pierceArmor": 7, "range": 0, "minRange": 0, "reload": 2, "speed": 1.25, "trainTime": 22, "sight": 6, "carries": 6, "classes": ["cavalry"], "bonus": { "infantry": 8 } },
+    "eliteSalina": { "nameCs": "Elitní šalina", "upgradeFrom": "salina", "age": "imperial", "upgradeCost": { "food": 900, "gold": 650 }, "upgradeTime": 50, "cost": { "wood": 120, "gold": 60 }, "hp": 220, "attack": 12, "attackType": "melee", "meleeArmor": 2, "pierceArmor": 7, "range": 0, "minRange": 0, "reload": 2, "speed": 1.25, "trainTime": 22, "sight": 6, "carries": 6, "classes": ["cavalry"], "bonus": { "infantry": 8 } },
     "brnoDragon": { "nameCs": "Brněnský drak", "building": "castle", "age": "imperial", "requiresTech": "dragonInTownHall", "maxCount": 3, "cost": { "food": 150, "gold": 120 }, "hp": 260, "attack": 18, "attackType": "melee", "meleeArmor": 4, "pierceArmor": 6, "range": 0, "minRange": 0, "reload": 2, "speed": 0.8, "trainTime": 40, "sight": 5, "regenPerSecond": 1, "classes": [], "bonus": { "cavalry": 10 } }
   },
   "techs": {
