@@ -32,7 +32,7 @@ export function newsText(state: GameState, settings: MatchSettings | null, me: n
     case 'ally':
       return say(`${who} a ${other} jsou spojenci.`)
     case 'ending':
-      return say(`${who} ruší spojenectví, druhá strana: ${other}. Válka za 45 s.`, forMe && !mine)
+      return say(`${who} ruší spojenectví (${other}). Válka za 45 s.`, forMe && !mine)
     case 'dissolved':
       return say(`Vyhrát může jen jeden. ${who} a ${other} budou za 45 s ve válce.`, forMe)
     case 'war':

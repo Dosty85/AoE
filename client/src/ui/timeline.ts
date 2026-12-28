@@ -5,7 +5,7 @@ import { h, setText } from './elements'
 import { playerColor, playerName } from './players'
 import { MARKS, METRICS, clock, niceMax } from './summaryModel'
 
-const [W, H] = [860, 190]
+const [W, H] = [860, 166]
 const [LEFT, RIGHT, TOP, BOTTOM] = [48, 12, 22, 22]
 
 function svg(tag: string, attrs: Record<string, string | number>, text = ''): SVGElement {
@@ -51,9 +51,8 @@ export class Timeline {
 
   private x = (seconds: number): number => LEFT + (seconds / this.seconds) * (W - LEFT - RIGHT)
 
-  /** Hodnoty hráče od začátku do konce zápasu. */
   private values(id: number): number[] {
-    return [0, ...this.summary.timeline[id].map((s) => s[this.metric])]
+    return this.summary.timeline[id].map((s) => s[this.metric])
   }
 
   private draw(): void {
@@ -90,7 +89,7 @@ export class Timeline {
 
   /** Jména s hodnotami pod grafem: samy o sobě legenda, nad grafem čísla z daného okamžiku. */
   private readAt(index: number | null): void {
-    const last = this.summary.timeline[0].length
+    const last = this.summary.timeline[0].length - 1
     const i = Math.min(index ?? last, last)
     const items = this.settings.players.map((_, id) => {
       const key = h('i')

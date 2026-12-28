@@ -47,7 +47,7 @@ describe('texty a kanály', () => {
     expect([0, 1, 2].map((me) => newsText(s, settings, me, s.news[0])?.text)).toEqual(['Nabízíš spojenectví: Petr.', 'Eva ti nabízí spojenectví.', undefined])
     applyCommand(s, { type: 'diplomacy', player: 1, to: 0, act: 'accept' })
     applyCommand(s, { type: 'diplomacy', player: 1, to: 0, act: 'cancel' })
-    expect(newsText(s, settings, 0, s.news.at(-1)!)).toEqual({ text: 'Petr ruší spojenectví, druhá strana: Eva. Válka za 45 s.', alarm: true })
+    expect(newsText(s, settings, 0, s.news.at(-1)!)).toEqual({ text: 'Petr ruší spojenectví (Eva). Válka za 45 s.', alarm: true })
   })
 
   it('bez spojence se píše všem, se spojencem napřed jemu, padlý jen všem', () => {
@@ -77,6 +77,6 @@ describe('souhrn', () => {
   })
 
   it('osa grafu končí hezkým číslem', () => {
-    expect([0, 3, 7, 12, 99, 100, 5480].map(niceMax)).toEqual([4, 4, 10, 20, 100, 100, 10000])
+    expect([0, 3, 7, 12, 99, 100, 5480].map(niceMax)).toEqual([4, 4, 8, 20, 100, 100, 6000])
   })
 })

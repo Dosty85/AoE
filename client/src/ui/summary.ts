@@ -12,12 +12,14 @@ export interface SummaryActions {
   room(): void
 }
 
-function table(tab: Tab, state: GameState, settings: MatchSettings, me: number): HTMLElement {
+/** Národ je jen v první záložce, ostatní mají víc sloupců a méně místa. */
+function table(tab: Tab, withCiv: boolean, state: GameState, settings: MatchSettings, me: number): HTMLElement {
   const head = h('tr', '', h('th', '', 'Hráč'), ...tab.columns.map(([label]) => h('th', '', label)))
   const rows = state.summary!.players.map((p, id) => {
     const dot = h('i')
     dot.style.background = playerColor(settings, id)
-    const name = h('th', '', dot, playerName(settings, id), h('small', '', CIVS[settings.players[id].civ].name))
+    const name = h('th', '', dot, h('span', '', playerName(settings, id)))
+    if (withCiv) name.append(h('small', '', CIVS[settings.players[id].civ].name))
     return h('tr', id === me ? 'is-me' : '', name, ...tab.columns.map(([, value]) => h('td', '', value(p, id))))
   })
   return h('table', 'result-table', h('thead', '', head), h('tbody', '', ...rows))
@@ -42,7 +44,7 @@ export function summaryScreen(state: GameState, settings: MatchSettings, me: num
       b.setAttribute('aria-selected', String(k === i))
       b.tabIndex = k === i ? 0 : -1
     })
-    body.replaceChildren(table(tabs[i], state, settings, me))
+    body.replaceChildren(table(tabs[i], i === 0, state, settings, me))
   }
   list.onkeydown = (e) => {
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0

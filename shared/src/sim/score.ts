@@ -165,7 +165,8 @@ export function scoreSystem(state: GameState, dt: number): void {
     t.villagers = Math.max(t.villagers, counts[i][1])
   })
   if (state.tick % SIM_HZ === 0) refreshScores(state)
-  if (state.tick % (SAMPLE * SIM_HZ)) return
+  // první vzorek hned na začátku, další po deseti sekundách
+  if ((state.tick - 1) % (SAMPLE * SIM_HZ)) return
   state.players.forEach((_, i) => state.timeline[i].push([...counts[i], gatheredBy(state.tallies[i]), state.scores[i].total]))
 }
 

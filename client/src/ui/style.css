@@ -255,20 +255,22 @@
 .to-foes .chat-tag { background: #8a3220; }
 
 /* ---------- souhrn po zápase ---------- */
-.result { display: flex; flex-direction: column; gap: 10px; width: min(960px, 96vw); max-height: 96vh; padding: 16px 24px; overflow: auto; }
+.result { display: flex; flex-direction: column; gap: 9px; width: min(980px, 96vw); max-height: 97vh; padding: 12px 24px 14px; overflow: auto; }
+.result > * { flex: none; }
 .result header { text-align: center; }
-#ui .result h1 { font-size: 38px; line-height: 1.15; }
+#ui .result h1 { font-size: 34px; line-height: 1.15; }
 #ui .result h1 + p { font-size: 17px; }
 .result-tabs { display: flex; gap: 6px; }
 #ui .result-tabs .btn[aria-selected='true'] { background: var(--paper); color: var(--ink); text-shadow: none; font-weight: 600; }
-.result-body { min-height: 212px; }
+.result-body { min-height: 190px; }
 .result-table { width: 100%; border-collapse: collapse; border-radius: 5px; background: var(--paper); color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums lining-nums; }
-.result-table :is(th, td) { padding: 6px 10px; text-align: right; }
-.result-table thead th { font-size: 14px; line-height: 1.2; color: #5a3d16; vertical-align: bottom; }
+.result-table :is(th, td) { padding: 6px 10px; text-align: right; white-space: nowrap; }
+.result-table thead th { font-size: 14px; line-height: 1.15; color: #5a3d16; vertical-align: bottom; white-space: normal; }
 .result-table :is(th, td):first-child { text-align: left; }
 .result-table tbody tr { border-top: 1px solid rgba(90, 55, 15, 0.3); }
 .result-table .is-me { background: rgba(255, 250, 225, 0.5); }
-.result-table small { display: block; margin-left: 22px; font-weight: 400; color: #6b4a1e; }
+.result-table small { margin-left: 9px; font-weight: 400; color: #6b4a1e; }
+.result-table tbody th span { display: inline-block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 :is(.result-table, .timeline-readout) i { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 1px solid #1d1209; border-radius: 50%; vertical-align: -2px; }
 .result-foot { justify-content: flex-end; }
 .result-foot .note { margin-right: auto; }

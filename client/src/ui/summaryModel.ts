@@ -41,7 +41,7 @@ export const summaryTabs = (state: GameState): Tab[] => [
       ['Ztraceno', (p) => num(p.losses)],
       ['Zabití vesničané', (p) => num(p.villagersKilled)],
       ['Zbořeno', (p) => num(p.razed)],
-      ['Přišel o budovy', (p) => num(p.buildingsLost)],
+      ['Ztracené budovy', (p) => num(p.buildingsLost)],
       ['Zničeno za ztracené', (p) => ratio(p.killValue, p.lostValue)],
       ['Největší armáda', (p) => num(p.army)],
     ],
@@ -104,5 +104,5 @@ export const METRICS = ['Vojáci', 'Vesničané', 'Suroviny', 'Skóre'] as const
 /** Horní konec osy: nejbližší hezké číslo nad maximem. */
 export function niceMax(max: number): number {
   const step = 10 ** Math.floor(Math.log10(Math.max(max, 4)))
-  return [1, 2, 4, 5, 10].map((k) => k * step).find((v) => v >= max && v >= 4)!
+  return [1, 2, 4, 6, 8, 10].map((k) => k * step).find((v) => v >= max && v >= 4)!
 }

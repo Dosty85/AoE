@@ -121,6 +121,7 @@ button.plate:active { filter: brightness(0.9); }
 .dot { display: inline-block; flex: none; width: 0.85em; height: 0.85em; margin-right: 0.4em; border: 1px solid #1d1209; vertical-align: -0.08em; }
 .dip-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.4em; }
 .dip-panel { position: absolute; right: 0.8em; bottom: 15.2em; width: 33em; max-height: calc(100vh - 19em); overflow: auto; box-sizing: border-box; padding: 0.7em 0.9em 0.9em; border: 2px solid #1d1209; border-radius: 0.6em; }
+.dip-panel:focus { outline: none; }
 .dip-title { display: flex; align-items: center; justify-content: space-between; }
 .dip-title h3 { margin: 0; font-size: 1.25em; color: #e8cf8a; }
 .dip-panel p { margin: 0.1em 0 0.5em; font-size: 0.92em; color: #e6d3a3; }
@@ -134,7 +135,9 @@ button.plate:active { filter: brightness(0.9); }
 [data-relation='ending'] .dip-status, .dip-grid [data-relation='ending'] { color: #ffd24a; }
 .dip-score { margin-left: auto; }
 .dip-about { font-size: 0.92em; color: #d9c08a; }
-.dip-deals { display: flex; flex-direction: row-reverse; justify-content: flex-end; gap: 0.4em; margin-top: 0.3em; }
+.dip-deals { display: flex; gap: 0.4em; margin-top: 0.3em; }
+.dip-deals:empty { display: none; }
+.dip-deals .dip-deals { margin: 0; }
 .dip-gifts { display: flex; align-items: center; gap: 0.35em; margin-top: 0.35em; font-size: 0.92em; }
 .dip-gift { padding: 0.1em 0.45em; }
 .dip-gift img { width: 1.6em; height: 1.6em; }

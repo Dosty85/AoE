@@ -80,8 +80,7 @@ class Row {
     this.mute.hidden = !online || id === me || bot !== null
     this.mute.onclick = () => toggleMute(color)
     this.mute.dataset.color = String(color)
-    this.deals.append(this.mute)
-    this.root.append(head, this.about, this.deals, this.gifts)
+    this.root.append(head, this.about, el('div', 'dip-deals', this.deals, this.mute), this.gifts)
   }
 
   update(state: GameState, me: number, row: PlayerRow): void {
@@ -195,9 +194,10 @@ export class DiplomacyPanel {
     this.panel.setAttribute('aria-label', 'Diplomacie')
     this.panel.append(el('div', 'dip-title', el('h3', '', 'Diplomacie'), close), el('p', '', rule), ...this.rows.map((r) => r.root), this.grid.root)
     this.panel.hidden = true
-    // s fokusem v panelu patří mezerník a Enter jeho tlačítkům, ne hře
+    this.panel.tabIndex = -1
+    // s fokusem v panelu patří mezerník a Enter jeho tlačítkům, ostatní klávesy dál hrají
     this.panel.addEventListener('keydown', (e) => {
-      e.stopPropagation()
+      if (['Space', 'Enter', 'Escape', 'F4'].includes(e.code)) e.stopPropagation()
       if (e.code !== 'Escape' && e.code !== 'F4') return
       e.preventDefault()
       this.toggle()
@@ -211,7 +211,8 @@ export class DiplomacyPanel {
     this.toggleButton.setAttribute('aria-expanded', String(!this.panel.hidden))
     if (this.panel.hidden) return (document.activeElement as HTMLElement | null)?.blur()
     this.update()
-    this.panel.querySelector<HTMLElement>('.dip-row .deal:not([hidden])')?.focus()
+    const first = this.panel.querySelector<HTMLElement>('.dip-row .deal:not([hidden])') ?? this.panel
+    first.focus()
   }
 
   private act(to: number, act: Extract<Command, { type: 'diplomacy' }>['act']): void {
