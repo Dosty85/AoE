@@ -92,7 +92,7 @@ Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čty�
 - Zlato, kámen a keře mimo základny leží souměrně, část přímo uprostřed.
 - Na souši vede cesta mezi všemi základnami i ke každému ložisku. Kde by nebyla, generátor ji prošlápne nebo udělá brod.
 - Brod (`shallow`) jde přejít, stavět se na něm nedá.
-- Ostrovy nejsou propojené, bez lodí se na nich nedá vyhrát.
+- Ostrovy nejsou propojené, vojsko se vozí transportní lodí.
 - Temný les pro víc než dva hráče chce aspoň mapu 72 (`minSize`).
 
 ## Ovládání

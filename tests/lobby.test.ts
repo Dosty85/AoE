@@ -87,15 +87,15 @@ describe('začátek zápasu', () => {
     expect(startBlock(l)).not.toBe(null)
   })
 
-  it('Temný les potřebuje pro čtyři větší mapu a na ostrovy zatím nejsou lodě', () => {
+  it('Temný les potřebuje pro čtyři větší mapu, ostrovy se hrají na každé', () => {
     const l = room('Eva')
     for (const index of [1, 2, 3]) applyAction(l, 0, { t: 'slot', index, type: 'bot' })
     applyAction(l, 0, { t: 'map', mapType: 'blackForest', size: 48 })
     expect(startBlock(l)).toContain('větší mapa')
     applyAction(l, 0, { t: 'map', size: 72 })
     expect(startBlock(l)).toBe(null)
-    applyAction(l, 0, { t: 'map', mapType: 'islands' })
-    expect(startBlock(l)).toContain('lodě')
+    applyAction(l, 0, { t: 'map', mapType: 'islands', size: 48 })
+    expect(startBlock(l)).toBe(null)
   })
 
   it('sám hrát nejde, proti počítači ano', () => {
