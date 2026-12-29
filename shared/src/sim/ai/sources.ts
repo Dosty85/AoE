@@ -1,10 +1,11 @@
+import { SIM_HZ } from '../../constants'
 import { ResourceKind, tileAt } from '../../types'
 import { Entity, isDropoff, isUnit } from '../state'
 import { buildingDef, economyOf, unitDef } from '../stats'
 import { Source, Survey } from './memory'
 import { FAR, covered, terrain, walkField } from './ground'
 import { guess, statsOf } from './recall'
-import { WORKERS } from './roles'
+import { RESOURCES, WORKERS } from './roles'
 import { View, once } from './view'
 
 const KEEP = 400 // kroků, po které platí přehled ložisek
@@ -80,6 +81,22 @@ export function reachOf(field: Uint16Array, size: number, gx: number, gy: number
   }
   return best
 }
+
+const TRICKLE = 100 // míň surovin za chvíli už vojsko neuživí
+const STILL = 60 * SIM_HZ // jak dlouhá ta chvíle je
+
+/** Nic už nepřibývá: lidé stojí na prázdných polích, nemají kde těžit nebo se k práci nedostanou. */
+export const stalled = (v: View): boolean =>
+  once(v, 'stalled', () => {
+    const { income } = v.mem
+    const { tick, tallies } = v.state
+    const sum = RESOURCES.reduce((n, r) => n + tallies[v.me].gathered[r], 0)
+    if (!income.at || sum >= income.sum + TRICKLE) Object.assign(income, { sum, at: tick })
+    return tick - income.at > STILL
+  })
+
+/** Nic nepřibývá a ani není kde těžit, noví vesničané by nepomohli. */
+export const exhausted = (v: View): boolean => stalled(v) && !RESOURCES.some((r) => sources(v, r).length)
 
 const NOTHING = 40 // jako by surovina byla takhle daleko, když žádná není
 

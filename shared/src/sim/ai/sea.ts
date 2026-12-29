@@ -122,6 +122,13 @@ export const bases = (v: View): Base[] =>
       const owner = v.foes.find((f) => !isUnit(f.kind) && near(s)(f))?.owner ?? -1
       if (owner >= 0 || lost(v)) out.push({ at: { x: s.x, y: s.y }, foe: owner })
     })
+    // hlavní budova padla nebo stojí jinde: pluje se k nejbližší budově, o které ví
+    for (const foe of new Set(v.foes.map((f) => f.owner))) {
+      const left = v.foes.filter((f) => f.owner === foe && !isUnit(f.kind))
+      if (!left.length || out.some((b) => b.foe === foe)) continue
+      const { x, y } = left.reduce((a, b) => (dist(b, v.home) < dist(a, v.home) ? b : a))
+      out.push({ at: { x, y }, foe })
+    }
     return out
   })
 
