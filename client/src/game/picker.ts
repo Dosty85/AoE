@@ -3,7 +3,7 @@ import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
 import { Viewed, viewPick } from '../input/inspect'
 import { Hover, isAlly } from '../input/orders'
 import { PickTarget, Point, pickTarget } from '../input/picking'
-import { worldToTile } from '../render/iso'
+import { tileToWorld, worldToTile } from '../render/iso'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
 import { DecorLayer } from './decor'
@@ -69,8 +69,19 @@ export class Picker {
       enemy: this.entityAt(p, (e) => hostile(this.state, this.me, e.owner)),
       ally: this.entityAt(p, (e) => isAlly(this.state, this.me, e)),
       resource: this.resourceAt(p),
+      relic: this.relicAt(p),
       ground: this.tileAt(p),
     }
+  }
+
+  /** Relikvie pod kurzorem, i když míří na její vršek nad dlaždicí. */
+  private relicAt(p: Point): { gx: number; gy: number } | null {
+    const at = this.toWorld(p)
+    const hit = this.state.relics.find(({ x, y }) => {
+      const w = tileToWorld(x, y)
+      return Math.abs(at.x - w.x) < 30 && at.y > w.y - 46 && at.y < w.y + 20
+    })
+    return hit ? { gx: hit.x, gy: hit.y } : null
   }
 
   /** Dlaždice zdroje, na jehož sprite ukazuje bod (koruna stromu přesahuje na dlaždice za ním). */

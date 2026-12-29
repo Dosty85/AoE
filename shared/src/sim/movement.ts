@@ -2,11 +2,12 @@ import { UNITS, UnitDef } from '../data/units'
 import { Entity, GameState, UnitKind, Vec, isUnit } from './state'
 import { Ground, explore, findPath, nearestWalkable, straightPath, walkable } from './pathfinding'
 import { slowZones, slowed } from './customs'
+import { RELIC_SLOW } from './relics'
 import { onFreeTile } from './spots'
 import { defFor } from './stats'
 import { afloat, groundFor } from './water'
 
-const ownSpeed = (state: GameState, e: Entity): number => (defFor(state, e) as UnitDef).speed
+const ownSpeed = (state: GameState, e: Entity): number => (defFor(state, e) as UnitDef).speed * (e.relics ? RELIC_SLOW : 1)
 
 /** Jak rychle právě jde. Na společném pochodu drží krok se skupinou, za nepřítelem běží naplno. */
 export const speedOf = (state: GameState, e: Entity): number =>

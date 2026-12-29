@@ -8,6 +8,7 @@ import { ANIMALS, AnimalKind } from '../data/animals'
 import { UNITS, UnitKind } from '../data/units'
 import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
+import type { Duty } from './bell'
 import type { PlanStep } from './plan'
 import type { Fog } from './sight'
 import type { Stance } from './stance'
@@ -35,7 +36,7 @@ export interface Vec {
  * Trvalý úkol jednotky. Boj na obranu ho jen přeruší (viz `target`), pak se k němu jednotka vrátí.
  * Obyčejný přesun je 'idle' s cestou.
  */
-export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow' | 'guard'
+export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow' | 'guard' | 'relic'
 
 /** Trebuchet jezdí jen složený a střílí jen rozložený. */
 export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
@@ -80,9 +81,11 @@ export interface Entity {
   carry: number
   carryKind: ResourceKind | null
   site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, za kým jde ovce, nebo koho doprovází
-  dest: Vec | null // kam jde útok za pochodu nebo hlídka, nebo kde má loď vyložit
+  relics: number // relikvie, které nese mnich nebo má klášter, viz relics.ts
+  dest: Vec | null // kam jde útok za pochodu nebo hlídka, kde leží relikvie, nebo kde má loď vyložit
   post: Vec | null // druhý konec trasy hlídky, nebo místo, na které se obranný voják vrací
   plan: PlanStep[] // další rozkazy, viz plan.ts
+  duty: Duty | null // k čemu se vrátí, až dozvoní poplach, viz bell.ts
   goal: PlanStep | null // co právě plní; zná jen klient ze snapshotu, viz goalOf
   // --- boj ---
   stance: Stance // do čeho se pustí sama, viz stance.ts
@@ -145,6 +148,8 @@ export type Goods = (typeof GOODS)[number]
 
 /** Zprávy pro hráče. Text si k nim dá rozhraní. */
 export type NewsKind = 'bells' | 'apostles' | 'marble' | 'marbleTaken' | 'bounty' | 'migrants' | 'derby' | 'age' | 'wonder' | 'wonderLost'
+  | 'relic' | 'relicLost'
+  | 'alarm' | 'calm' // zvon v Town Center
   | 'offer' | 'declined' | 'expired' | 'ally' | 'ending' | 'dissolved' | 'war' | 'out' | 'resigned' | 'gift'
 
 export interface News {
@@ -157,7 +162,8 @@ export interface News {
   other?: number // druhý z dvojice
   to?: number[] // kdo ji smí vidět, chybí = všichni
   goods?: ResourceKind // co přišlo darem
-  amount?: number
+  amount?: number // u relikvie kolik jich má
+  total?: number // a kolik jich v zápase je
 }
 
 /** Vztah dvojice, a < b. Výpověď (`ending`) končí válkou. */
@@ -195,9 +201,11 @@ export interface GameState {
   nextId: number
   tick: number
   items: Item[]
+  relics: Vec[] // na zemi, uprostřed dlaždic; klient zná jen ty, o kterých hráč ví
   news: News[] // posledních pár sekund
   wonders: boolean // dá se vyhrát divem
   wonder: { id: number; player: number; until: number } | null // stojící div a tick, kdy vyhraje
+  ringing: boolean // zvoní mi zvon; zná jen klient ze snapshotu, viz bell.ts
   prices: Record<Goods, number> // zlato za stovku na tržišti
   rng: number // stav generátoru náhody, viz roll()
   // --- vztahy ---
@@ -222,7 +230,7 @@ export interface GameState {
 export function createState(map: GameMap, seed = 1): GameState {
   const prices = { wood: 100, food: 100, stone: 130 }
   return {
-    map, entities: [], players: [], shots: [], items: [], news: [], wonders: false, wonder: null, nextId: 1, tick: 0, prices, rng: seed,
+    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed,
     teams: [], diplomacy: 'locked', victory: 'shared', pacts: [], offers: [], fog: null,
     tallies: [], scores: [], timeline: [], marks: [],
     over: false, winners: [], truce: false, summary: null,
@@ -310,9 +318,11 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     carry: 0,
     carryKind: null,
     site: null,
+    relics: 0,
     dest: null,
     post: null,
     plan: [],
+    duty: null,
     goal: null,
     stance: 'aggressive',
     target: null,

@@ -13,6 +13,10 @@ export interface Told {
 type Who = 'all' | 'mine' | 'other'
 
 const NEWS: Record<string, { name: SoundName; who: Who }> = {
+  relic: { name: 'relic_placed', who: 'all' },
+  relicLost: { name: 'marble', who: 'all' },
+  alarm: { name: 'town_bell', who: 'mine' }, // zvon v Town Center
+  calm: { name: 'town_bell_clear', who: 'mine' },
   bells: { name: 'bells_brno', who: 'all' },
   apostles: { name: 'orloj', who: 'all' },
   marble: { name: 'marble', who: 'all' },

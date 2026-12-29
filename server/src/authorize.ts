@@ -14,6 +14,7 @@ export function authorize(state: GameState, cmd: Command, player: number): Comma
     case 'gift':
       return cmd.to !== player && state.players[cmd.to] ? { ...cmd, player } : null
     case 'trade':
+    case 'bell':
       return { ...cmd, player }
     case 'resign':
       return { type: 'resign', player }

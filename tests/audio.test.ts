@@ -450,6 +450,16 @@ describe('omezení hlasů', () => {
   })
 })
 
+describe('relikvie', () => {
+  it('zvednutí je slyšet, nošení a odložení v klášteře ne (o tom je zpráva)', () => {
+    const s = emptyGame()
+    const monk = spawn(s, 1, 'monk', 5, 5)
+    expect(names(s, () => (monk.relics = 1))).toEqual(['relic_pickup'])
+    expect(names(s, () => (monk.x = 6))).toEqual([])
+    expect(names(s, () => (monk.relics = 0))).toEqual([])
+  })
+})
+
 describe('výběr a rozkazy', () => {
   it('výběr zní podle toho, kdo je vybraný', () => {
     const s = emptyGame()

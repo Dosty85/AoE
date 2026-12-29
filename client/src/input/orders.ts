@@ -5,6 +5,7 @@ import { allied, hostile } from '@shared/sim/diplomacy'
 import { gatherAt } from '@shared/sim/farm'
 import { canHide } from '@shared/sim/garrison'
 import { isMonk, monkTarget } from '@shared/sim/monk'
+import { brings } from '@shared/sim/relics'
 import { hasStance } from '@shared/sim/stance'
 import { Entity, GameState, footprintDist, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
@@ -23,15 +24,16 @@ export interface Hover {
   own: Entity | null
   ally?: Entity | null // spojencova budova se dá opravit
   resource: Tile | null // zdroj trefený přes sprite (koruna stromu přesahuje svou dlaždici)
+  relic?: Tile | null
   ground: Tile
 }
 
 /** Druhy značek na zemi. */
 export type OrderKind = 'move' | 'gather' | 'attack' | 'attackMove' | 'patrol' | 'guard' | 'assist' | 'rally' | 'none'
 /** Druhy rozkazů. Jemnější než značky, každý má svůj kurzor. */
-export type Deed = OrderKind | 'garrison' | 'heal' | 'convert'
+export type Deed = OrderKind | 'garrison' | 'heal' | 'convert' | 'relic'
 
-const MARK: Partial<Record<Deed, OrderKind>> = { garrison: 'rally', heal: 'assist', convert: 'attack' }
+const MARK: Partial<Record<Deed, OrderKind>> = { garrison: 'rally', heal: 'assist', convert: 'attack', relic: 'gather' }
 
 /** Jakou značkou se rozkaz potvrdí na zemi. */
 export const markOf = (deed: Deed): OrderKind => MARK[deed] ?? (deed as OrderKind)
@@ -56,8 +58,10 @@ export function resolveOrder(state: GameState, selection: Entity[], hover: Hover
   const own = hover.own && !units.includes(hover.own) ? hover.own : null
   // sprite budovy zakrývá i dlaždice za ní, sběr na nich má proto přednost před úkrytem
   return (
+    (own && giveOrder(units, own)) ??
     (own && helpOrder(state, units, own)) ??
     (hover.ally && helpOrder(state, units, hover.ally, false)) ??
+    relicOrder(units, hover) ??
     gatherOrder(state, units, hover) ??
     (own && isShelter(own, state) ? hideOrder(state, units, own) : null) ??
     moveOrder(state, units, hover)
@@ -88,6 +92,17 @@ function helpOrder(state: GameState, units: Entity[], own: Entity, mine = true):
 function hideOrder(state: GameState, units: Entity[], host: Entity): Order | null {
   const fit = hasRoom(state, host) ? units.filter((e) => canHide(e, host)) : []
   return fit.length ? { kind: 'garrison', commands: [{ type: 'garrison', ids: idsOf(fit), targetId: host.id }] } : null
+}
+
+/** Mnich s relikvií ji do vlastního kláštera odnese. */
+function giveOrder(units: Entity[], host: Entity): Order | null {
+  const carriers = units.filter((e) => brings(e, host))
+  return carriers.length ? { kind: 'garrison', commands: [{ type: 'garrison', ids: idsOf(carriers), targetId: host.id }] } : null
+}
+
+function relicOrder(units: Entity[], { relic }: Hover): Order | null {
+  const monks = units.filter((e) => isMonk(e) && !e.relics)
+  return relic && monks.length ? { kind: 'relic', commands: [{ type: 'relic', ids: idsOf(monks), ...relic }] } : null
 }
 
 function gatherOrder(state: GameState, units: Entity[], hover: Hover): Order | null {
@@ -146,5 +161,6 @@ export function hoverOnTile(state: GameState, me: number, ground: Tile): Hover {
     state.entities.find(
       (e) => e.owner >= 0 && keep(e) && footprintDist(e, ground.gx, ground.gy) <= (isUnit(e.kind) ? 0.7 : 0),
     ) ?? null
-  return { enemy: at((e) => hostile(state, me, e.owner)), own: at((e) => e.owner === me), ally: at((e) => isAlly(state, me, e)), resource: null, ground }
+  const relic = state.relics.some((r) => r.x === ground.gx && r.y === ground.gy) ? ground : null
+  return { relic, enemy: at((e) => hostile(state, me, e.owner)), own: at((e) => e.owner === me), ally: at((e) => isAlly(state, me, e)), resource: null, ground }
 }

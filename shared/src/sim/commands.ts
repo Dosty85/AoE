@@ -3,6 +3,7 @@ import { BUILDING_RADIUS, Cost } from '../constants'
 import type { AnimalKind } from '../data/animals'
 import { BUILDINGS } from '../data/buildings'
 import { BuildingKind, Entity, GameState, Player, TrainItem, buildProgress, clearOrders, defOf, entityById, isAnimal, isGate, isGatherer, isUnit, isWorker, spawn } from './state'
+import { resume, ringBell } from './bell'
 import { buildBlock, researchBlock, trainBlock } from './availability'
 import { mayWorkOn, needsWork, startBuilding } from './build'
 import { allied, hostile, negotiate } from './diplomacy'
@@ -15,6 +16,7 @@ import { isMonk, monkTarget } from './monk'
 import { groupMove, halt, keepPace, rerouteAround } from './movement'
 import { append, isFree, mayOrder } from './plan'
 import { settle } from './purse'
+import { pushRelics, startFetching } from './relics'
 import { canSee, isExplored, knownById, secretlyCleared } from './sight'
 import { hasStance, setStance } from './stance'
 import { forgetSurvey, roomNear } from './spots'
@@ -75,7 +77,7 @@ const workers = (state: GameState, ids: number[]): Entity[] => units(state, ids)
 /** Stavitelé, když je hráč neurčil: nečinní poblíž, jinak nejbližší vesničan. */
 function pickBuilders(state: GameState, player: number, gx: number, gy: number): Entity[] {
   const all = state.entities
-    .filter((e) => e.owner === player && isWorker(e) && e.task !== 'build')
+    .filter((e) => e.owner === player && isWorker(e) && e.task !== 'build' && !e.duty)
     .map((e) => ({ e, idle: isFree(e) && !e.plan.length, d: Math.hypot(e.x - gx, e.y - gy) }))
     .sort((a, b) => a.d - b.d)
   const idle = all.filter((c) => c.idle && c.d <= AUTO_IDLE).slice(0, AUTO_CREW)
@@ -93,6 +95,7 @@ function place(state: GameState, player: number, wanted: BuildingKind, gx: numbe
   const { cost, time } = buildingDef(p, kind)
   settle(p, cost, -1)
   const site = spawn(state, player, kind, gx, gy, time)
+  pushRelics(state, site)
   forgetSurvey(state)
   return site
 }
@@ -204,6 +207,7 @@ function marchTo(state: GameState, movers: Entity[], tx: number, ty: number): vo
 
 export function applyCommand(state: GameState, cmd: Command): void {
   forgetSurvey(state)
+  if ('ids' in cmd) for (const e of units(state, cmd.ids)) e.duty = null // vlastní rozkaz platí víc než zvon
   if (!('ids' in cmd) || cmd.type === 'build' || cmd.type === 'buildLine') return execute(state, cmd)
   const crew = units(state, cmd.ids)
   if (cmd.type === 'stance') return crew.forEach((e) => setStance(e, cmd.stance))
@@ -345,11 +349,20 @@ function execute(state: GameState, cmd: Command): void {
       if (host) startHiding(state, units(state, cmd.ids), host)
       break
     }
+    case 'relic':
+      startFetching(state, units(state, cmd.ids), cmd.gx, cmd.gy)
+      break
     case 'ungarrison': {
       const host = entityById(state, cmd.id)
-      if (host) letOut(state, host)
+      if (!host) break
+      const out = host.garrison.filter((e) => !cmd.who || cmd.who.includes(e.id))
+      letOut(state, host, out)
+      for (const e of out) if (!host.garrison.includes(e)) resume(state, e)
       break
     }
+    case 'bell':
+      ringBell(state, cmd.player, cmd.on)
+      break
     case 'unload':
       for (const e of units(state, cmd.ids)) if (afloat(e.kind) && e.garrison.length) startUnloading(state, e, { x: cmd.tx, y: cmd.ty })
       break

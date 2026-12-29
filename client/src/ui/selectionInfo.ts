@@ -2,6 +2,7 @@ import { ANIMALS } from '@shared/data/animals'
 import { UNITS } from '@shared/data/units'
 import { needsWork } from '@shared/sim/build'
 import { isMonk } from '@shared/sim/monk'
+import { RELIC_GOLD, isMonastery } from '@shared/sim/relics'
 import { canSee, seesTile } from '@shared/sim/sight'
 import { Entity, GameState, Mode, buildProgress, defOf, entityById, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { buildingDef, defFor, economyOf } from '@shared/sim/stats'
@@ -48,6 +49,8 @@ function statsOf(state: GameState, e: Entity): UnitInfo['stats'] {
 /** Co jednotka zrovna dělá. Vychází jen z toho, co klient ví i po síti. */
 function doing(state: GameState, e: Entity): string {
   if (e.stun > 0) return `Stojí jako socha: ${Math.ceil(e.stun)} s`
+  if (e.relics) return e.task === 'garrison' ? 'Nese relikvii do kláštera' : 'Nese relikvii'
+  if (e.task === 'relic') return 'Jde pro relikvii'
   if (e.task === 'garrison') return 'Jde se schovat'
   if (isUnit(e.kind) && UNITS[e.kind].unpacked && e.act !== 'fight') return MODE_TEXT[e.mode]
   if (e.act === 'fight') {
@@ -95,6 +98,7 @@ function notesOf(state: GameState, e: Entity, me: number): string[] {
   if (pop) notes.push(`Populace +${pop}`)
   if (farm) notes.push(`Zbývá jídla: ${Math.ceil(e.food)} z ${economyOf(p).farmFood}`)
   if (arrows && maxArrows > 1) notes.push(`Šípů najednou: ${Math.min(maxArrows, arrows + e.garrison.length)}`)
+  if (isMonastery(e)) notes.push(e.relics ? `Relikvie: ${e.relics}, zlato +${number(e.relics * RELIC_GOLD)}/s` : 'Žádná relikvie')
   if (needsWork(e)) notes.push('Poškozená, vesničan ji opraví')
   return notes
 }

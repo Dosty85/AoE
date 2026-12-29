@@ -8,7 +8,7 @@ import type { CardItem } from '../client/src/input/commandCard'
 import { ageState, attackText, clock, newsLine, newsText, refusal, wonderText } from '../client/src/ui/newsText'
 import { emptyGame } from './helpers'
 
-const KINDS: NewsKind[] = ['bells', 'apostles', 'marble', 'marbleTaken', 'bounty', 'migrants', 'derby', 'age', 'wonder', 'wonderLost']
+const KINDS: NewsKind[] = ['relic', 'relicLost', 'alarm', 'calm', 'bells', 'apostles', 'marble', 'marbleTaken', 'bounty', 'migrants', 'derby', 'age', 'wonder', 'wonderLost']
 
 describe('zprávy ze hry', () => {
   it('každá má text pro mě i pro ostatní, bez dlouhých pomlček', () => {

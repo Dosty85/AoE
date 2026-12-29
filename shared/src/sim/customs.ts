@@ -16,7 +16,7 @@ const MARBLE_FAR = 8
 const PICK_RANGE = 0.75
 export const NEWS_KEPT = 10 * SIM_HZ // tak dlouho zpráva počká na rozhraní
 
-export function tell(state: GameState, kind: NewsKind, player: number, at?: Vec, more?: Pick<News, 'other' | 'to' | 'goods' | 'amount'>): void {
+export function tell(state: GameState, kind: NewsKind, player: number, at?: Vec, more?: Pick<News, 'other' | 'to' | 'goods' | 'amount' | 'total'>): void {
   state.news.push({ id: state.nextId++, tick: state.tick, kind, player, ...(at && { x: at.x, y: at.y }), ...more })
 }
 

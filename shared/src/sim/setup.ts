@@ -3,6 +3,8 @@ import { GameMap, tileAt } from '../types'
 import { populate } from './herds'
 import { generateMap, rotate } from './mapgen'
 import { EntityKind, GameState, addPlayer, createState, spawn } from './state'
+import { placeRelics } from './relicSpots'
+import { rememberRelics } from './relics'
 import { joinTeams } from './diplomacy'
 import { startFog } from './sight'
 import { economyOf } from './stats'
@@ -36,11 +38,13 @@ export function createMatch(s: MatchSettings): GameState {
   )
   if (s.mapType === 'arena') wallIn(state)
   populate(state, s.seed, s.mapType)
+  placeRelics(state, s.seed, s.mapType)
   state.teams = [...(s.teams ?? [])]
   state.diplomacy = s.diplomacy ?? 'locked'
   state.victory = s.victory ?? 'shared'
   joinTeams(state)
   startFog(state, s.fog ?? 'hidden')
+  rememberRelics(state)
   return state
 }
 

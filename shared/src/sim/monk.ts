@@ -30,9 +30,9 @@ export function convertible(e: Entity): boolean {
   return isUnit(e.kind) && !isAnimal(e.kind) && !(classes.includes('ship') && e.garrison.length) && !classes.includes('siege') && !classes.includes('heavySiege') && !classes.includes('monk')
 }
 
-/** Komu mnich na rozkaz pomůže nebo ublíží. Léčí i spojence. */
+/** Komu mnich na rozkaz pomůže nebo ublíží. Léčí i spojence. S relikvií v rukou nic z toho neumí. */
 export const monkTarget = (state: GameState, e: Entity, o: Entity): boolean =>
-  o !== e && (allied(state, e.owner, o.owner) ? wounded(o) : hostile(state, e.owner, o.owner) && convertible(o))
+  o !== e && !e.relics && (allied(state, e.owner, o.owner) ? wounded(o) : hostile(state, e.owner, o.owner) && convertible(o))
 
 function convert(state: GameState, monk: Entity, victim: Entity): void {
   monk.atkCd = RECHARGE
@@ -45,7 +45,7 @@ function convert(state: GameState, monk: Entity, victim: Entity): void {
   letOut(state, victim)
   countFall(state, victim, monk.owner)
   clearOrders(victim)
-  Object.assign(victim, { owner: monk.owner, plan: [], stance: 'aggressive' })
+  Object.assign(victim, { owner: monk.owner, plan: [], duty: null, stance: 'aggressive' })
   refresh(state, victim)
 }
 
@@ -77,7 +77,7 @@ function patient(state: GameState, e: Entity): Entity | null {
 
 export function monkSystem(state: GameState, dt: number): void {
   for (const e of state.entities) {
-    if (!isMonk(e)) continue
+    if (!isMonk(e) || e.relics) continue
     if (e.target === null) {
       if (isFree(e) && !e.plan.length && (state.tick + e.id) % SCAN_EVERY === 0) Object.assign(e, { target: patient(state, e)?.id ?? null, seenAt: state.tick })
       continue

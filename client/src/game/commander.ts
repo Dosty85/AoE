@@ -139,6 +139,10 @@ export class Commander {
       case 'stance':
         this.driver.command({ type: 'stance', ids: this.selection().filter((e) => hasStance(e.kind)).map((e) => e.id), stance: action.stance })
         break
+      case 'bell':
+      case 'bellOff':
+        this.driver.command({ type: 'bell', player: this.driver.me, on: action.type === 'bell' })
+        break
       case 'stop':
         this.stopAiming()
         this.driver.command({ type: 'stop', ids: this.selection().filter((e) => isUnit(e.kind)).map((e) => e.id) })
@@ -154,6 +158,11 @@ export class Commander {
   /** Vypustí posádky všech vybraných budov a vozů. */
   letOut(): void {
     for (const e of this.selection()) if (e.garrison.length) this.driver.command({ type: 'ungarrison', id: e.id })
+  }
+
+  /** Vypustí z budovy jen vybrané. */
+  letOutOnly(id: number, who: number[]): void {
+    this.driver.command({ type: 'ungarrison', id, who })
   }
 
   runKey(action: Exclude<KeyAction, ViewAction>): void {
