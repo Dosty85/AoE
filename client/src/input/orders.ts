@@ -29,6 +29,7 @@ export interface Hover {
   resource: Tile | null // zdroj trefený přes sprite (koruna stromu přesahuje svou dlaždici)
   relic?: Tile | null
   site?: SeenSite | null // legendární místo
+  front?: boolean // `own` je v tom bodě nakreslený před místem
   ground: Tile
 }
 
@@ -61,16 +62,18 @@ export function resolveOrder(state: GameState, selection: Entity[], hover: Hover
   if (hover.enemy) return foeOrder(state, units, hover.enemy)
 
   const own = hover.own && !units.includes(hover.own) ? hover.own : null
+  const shelter = own && isShelter(own, state) ? hideOrder(state, units, own) : null
   // sprite budovy zakrývá i dlaždice za ní, sběr na nich má proto přednost před úkrytem
   return (
     (own && giveOrder(units, own)) ??
     (own && helpOrder(state, units, own)) ??
     (hover.ally && helpOrder(state, units, hover.ally, false)) ??
+    (hover.front ? shelter : null) ??
     swordOrder(state, units, hover.site) ??
     relicOrder(units, hover) ??
     hengeOrder(units, hover.site, (ships) => moveOrder(state, ships, hover)) ??
     gatherOrder(state, units, hover) ??
-    (own && isShelter(own, state) ? hideOrder(state, units, own) : null) ??
+    shelter ??
     moveOrder(state, units, hover)
   )
 }

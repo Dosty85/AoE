@@ -1,4 +1,4 @@
-import { hostile } from '@shared/sim/diplomacy'
+import { allied, hostile } from '@shared/sim/diplomacy'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
 import { Viewed, pickSite, viewPick } from '../input/inspect'
@@ -70,21 +70,23 @@ export class Picker {
     const site = this.siteAt(p)
     // když je místo vidět, jsou budovy a zdroje v tom bodě až za ním; jednotky mají přednost vždycky
     const seen = (e: Entity | null): Entity | null => (site && e && !isUnit(e.kind) ? null : e)
+    const own = seen(this.ownAt(p))
     return {
-      own: seen(this.ownAt(p)),
+      own,
       enemy: seen(this.entityAt(p, (e) => hostile(this.state, this.me, e.owner))),
       ally: seen(this.entityAt(p, (e) => isAlly(this.state, this.me, e))),
       resource: site ? null : this.resourceAt(p),
       relic: this.relicAt(p),
       site,
+      front: !!site && !!own && !this.siteAt(p, (e) => e === own),
       ground: this.tileAt(p),
     }
   }
 
-  /** Legendární místo, do jehož kruhu nebo obrázku míří a nic ho tam nezakrývá. */
-  private siteAt(p: Point): SeenSite | null {
+  /** Legendární místo, do jehož kruhu nebo obrázku míří a nic ho tam nezakrývá. Vlastní a spojenecké jednotky kolem něj postávají běžně, ty se nepočítají. */
+  private siteAt(p: Point, blocks = (e: Entity): boolean => !isUnit(e.kind) || !allied(this.state, this.me, e.owner)): SeenSite | null {
     const w = this.toWorld(p)
-    const id = pickSite(this.siteTargets(), [...this.targets(() => true), ...this.resourceTargets()], w.x, w.y)
+    const id = pickSite(this.siteTargets(), [...this.targets(blocks), ...this.resourceTargets()], w.x, w.y)
     return this.state.seenSites.find((s) => s.id === id) ?? null
   }
 

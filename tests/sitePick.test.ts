@@ -6,17 +6,18 @@ import { Picker } from '../client/src/game/picker'
 import { resolveOrder } from '../client/src/input/orders'
 import { HitMask, fillGaps, maskFromAlpha } from '../client/src/input/picking'
 import { depth, tileToWorld } from '../client/src/render/iso'
-import { emptyGame, putResource } from './helpers'
+import { befriend, emptyGame, putResource } from './helpers'
 
 const AT = 14
 const block = (w: number, h: number): HitMask => maskFromAlpha(() => 255, w, h, 0.5, 0.9, 1)
 /** Dva kameny s překladem, mezi nimi je vidět skrz. */
 const ARCH = maskFromAlpha((x, y) => (y < 40 || x < 60 || x >= 140 ? 255 : 0), 200, 200, 0.5, 0.9, 1)
-const MASKS: Record<string, HitMask> = { site: ARCH, tree: block(80, 160), watchTower: block(100, 340), soldier: block(40, 60), villager: block(40, 60) }
+const MASKS: Record<string, HitMask> = { site: ARCH, tree: block(80, 160), watchTower: block(100, 340), ...Object.fromEntries(['soldier', 'villager', 'monk', 'sheep', 'deer'].map((k) => [k, block(40, 100)])), batteringRam: block(100, 100) }
 
 /** Místo a kolem něj svět, jak je nakreslený. Kurzor je `up` px nad středem místa. */
 function scene(kind: SiteKind): { s: GameState; order: (who: Entity | Entity[], up?: number) => string; add: (k: EntityKind, off: number, owner?: number) => Entity; tree: (off: number) => void } {
   const s = emptyGame(30)
+  s.diplomacy = 'free'
   s.seenSites = [{ id: 900, kind, x: AT, y: AT, radius: 1, readyAt: 0 }]
   const zIndex = (e: Entity): number => (isUnit(e.kind) ? depth(e.x, e.y) * 100 + 10 : buildingOrder(e, { flat: false } as never))
   const resources = new Map<number, object>()
@@ -75,6 +76,63 @@ describe('klik na legendární místo a co je před ním', () => {
       const { add, order } = scene('henge')
       add('watchTower', off).hp = 5
       expect(order(add('villager', 8)), `${off}`).toBe(wanted)
+    }
+  })
+
+  /** Dav hned před místem, že z něj kouká jen vršek. */
+  const crowd = ({ s }: ReturnType<typeof scene>, owner = 0): Entity[] => Array.from({ length: 12 }, (_, i) => spawn(s, owner, 'soldier', AT + 0.25 + (i % 4) * 0.25, AT + 0.25 + Math.floor(i / 4) * 0.25))
+
+  it('vlastní ani spojenecký dav klik nezakryje, na jílci ani dole, a vybraný voják taky ne', () => {
+    for (const [kind, deed] of [['sword', 'visit'], ['henge', 'watch']] as const) {
+      for (const owner of [0, 1]) {
+        const it = scene(kind)
+        befriend(it.s, 0, 1)
+        const men = crowd(it, owner)
+        const man = it.add('soldier', 8)
+        for (const up of [150, 60, 20, 0, -20]) expect(it.order(man, up), `${kind} ${owner} ${up}`).toBe(deed)
+        if (!owner) expect(it.order(men, 0), kind).toBe(deed)
+      }
+    }
+  })
+
+  it('beranidlo vpředu vojáka vezme dovnitř, plné nebo za místem ne', () => {
+    for (const [kind, deed] of [['sword', 'visit'], ['henge', 'watch']] as const) {
+      const { add, order } = scene(kind)
+      const man = add('soldier', 8)
+      const ram = add('batteringRam', 1)
+      expect(order(man, 0), kind).toBe('garrison')
+      expect(order([man, ram], 0), `${kind} vybrané`).toBe(deed)
+      ram.garrison = Array.from({ length: 6 }, () => ({}) as Entity)
+      expect(order(man, 0), `${kind} plné`).toBe(deed)
+      Object.assign(ram, { garrison: [], x: AT - 1, y: AT - 1 })
+      expect(order(man, 70), `${kind} vzadu`).toBe(deed)
+    }
+  })
+
+  it('raněného vpředu mnich léčí, ovci vesničan zabije, voják jde k místu', () => {
+    const { add, order } = scene('sword')
+    const [man, monk, worker] = [add('soldier', 8), add('monk', 8), add('villager', 8)]
+    const hurt = add('soldier', 1)
+    hurt.hp = 5
+    expect(order([monk, man], 0)).toBe('heal')
+    expect(order(man, 0)).toBe('visit')
+    hurt.x = 2
+    add('sheep', 1)
+    expect(order(worker, 0)).toBe('gather')
+    expect(order(man, 0)).toBe('visit')
+  })
+
+  it('nepřítel a cizí zvěř vpředu mají přednost', () => {
+    for (const [kind, deed] of [['sword', 'visit'], ['henge', 'watch']] as const) {
+      const { add, order } = scene(kind)
+      const man = add('soldier', 8)
+      expect(order(man, 0)).toBe(deed)
+      const foe = add('soldier', 1, 1)
+      expect(order(man, 0)).toBe('attack')
+      foe.x = 2
+      add('deer', 1, -1)
+      expect(order(man, 0)).toBe('attack')
+      expect(order(add('villager', 8), 0)).toBe('gather')
     }
   })
 
