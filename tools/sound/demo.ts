@@ -24,6 +24,16 @@ const CHAPTERS: { title: string; sec: number; cues: Cue[] }[] = [
   { title: 'trdelník', sec: 5.4, cues: [[0, 'trdelnik']] },
   { title: 'diplomacie: nabídka, spojenectví, válka', sec: 9, cues: [[0, 'ally_offer'], [2, 'ally'], [5, 'war']] },
   { title: 'nový věk', sec: 5, cues: [[0, 'age_castle']] },
+  { title: 'rybolov: síť do vody a nahoru, dvakrát', sec: 4, cues: [[0, 'fish_cast'], [0.8, 'fish_haul'], [2, 'fish_cast'], [2.8, 'fish_haul']] },
+  { title: 'zvířata v klidu: ovce, krocan, srna, kanec, vlk', sec: 7.5, cues: [[0, 'sheep'], [1.2, 'turkey'], [2.6, 'deer'], [3.6, 'boar'], [4.8, 'wolf']] },
+  { title: 'výběr ovce a krocana', sec: 1.6, cues: [[0, 'select_sheep'], [0.8, 'select_turkey']] },
+  { title: 'varování před útokem: kanec, vlk', sec: 3, cues: [[0, 'boar_attack'], [1.5, 'wolf_attack']] },
+  { title: 'rána a smrt: ovce, krocan, srna, kanec, vlk', sec: 10, cues: [[0, 'sheep_hurt'], [0.6, 'sheep_die'], [2, 'turkey_hurt'], [2.6, 'turkey_die'], [4, 'deer_hurt'], [4.6, 'deer_die'], [6, 'boar_hurt'], [6.6, 'boar_die'], [8.3, 'wolf_hurt'], [8.9, 'wolf_die']] },
+  { title: 'zvon na poplach a odvolání', sec: 7, cues: [[0, 'town_bell'], [3.8, 'town_bell_clear']] },
+  { title: 'relikvie: zvednutá, uložená v klášteře', sec: 4, cues: [[0, 'relic_pickup'], [1.6, 'relic_placed']] },
+  { title: 'postoj vojáků, dvakrát', sec: 1.4, cues: [[0, 'order_stance'], [0.7, 'order_stance']] },
+  { title: 'vítězství', sec: 5, cues: [[0, 'victory']] },
+  { title: 'porážka', sec: 6.2, cues: [[0, 'defeat']] },
 ]
 const MOODS: Mood[] = [...Array<Mood>(3).fill('calm'), ...Array<Mood>(2).fill('tension'), ...Array<Mood>(3).fill('battle')]
 const GAP = 0.3
