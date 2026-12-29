@@ -29,8 +29,8 @@ export const NATURE: Record<NatureKind, { harm: boolean; from: NatureLevel | nul
 /** Škodlivé, které míří na jednoho hráče. Ostatní platí pro všechny, nebo je na někoho pošle ten, kdo je spouští. */
 export const AIMED: ReadonlySet<NatureKind> = new Set<NatureKind>(['storm', 'pack', 'raid', 'tornado'])
 
-/** Místo znají všichni. U ostatních jen cíl, jeho spojenci a kdo tam vidí. */
-export const OPEN: ReadonlySet<NatureKind> = new Set<NatureKind>(['meteor', 'fog', 'rainbow'])
+/** Místo znají všichni: dobré události a mlha. U ostatních jen cíl, jeho spojenci a kdo tam vidí. */
+export const OPEN: ReadonlySet<NatureKind> = new Set<NatureKind>(['fog', 'rainbow', 'meteor', 'herd', 'pilgrims', 'merchant', 'mercenary', 'wreck', 'whale'])
 export const MARK_AHEAD = 3 // tak dlouho předem klient pozná, kam udeří blesk
 
 /** Co chodí v Rázu Jen na efekt. */
@@ -63,8 +63,8 @@ export const CLEAR = 14
 /** Smečka: kolik vlků, v jaké vzdálenosti od základny oběti projde a jak daleko od toho místa začíná a končí. */
 export const PACK = { wolves: 4, high: 6, edge: 20, legs: [10, 35], apart: 14, unseen: 8, radius: 4 } as const
 
-/** Tah zvěře: kolik srn, jak rychle táhnou (vesničan jde 0,8), jak vyplašená nedbá na cestu a jak široký je pruh u kraje mapy. */
-export const HERD = { deer: 8, pace: 0.7, startle: 2, band: 5, radius: 4 }
+/** Tah zvěře: kolik srn, jak rychle táhnou (vesničan jde 2,6), jak vyplašená nedbá na cestu a jak široký je pruh u kraje mapy. */
+export const HERD = { deer: 8, pace: 1.5, startle: 2, band: 5, radius: 4 }
 
 /** Bouřka: blesky jsou rozložené rovnoměrně po celé její době. Zdraví v HP, vzdálenosti v dlaždicích. */
 export const STORM = {

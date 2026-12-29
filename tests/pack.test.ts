@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { SIM_HZ } from '@shared/constants'
+import { NATURE, NatureKind, OPEN } from '@shared/data/nature'
 import { defaultSettings, MatchSettings, NatureLevel } from '@shared/match'
-import { candidates, startEvent, startNature } from '@shared/sim/nature'
+import { candidates, eventsFor, startEvent, startNature } from '@shared/sim/nature'
 import { createMatch } from '@shared/sim/setup'
+import { seesTile, startFog } from '@shared/sim/sight'
 import { applyCommand } from '@shared/sim/step'
 import { dist } from '@shared/sim/shots'
 import { Entity, GameState, spawn } from '@shared/sim/state'
@@ -112,15 +114,30 @@ describe('tah zvěře', () => {
     expect(deer(s)).toHaveLength(0)
   })
 
-  it('vesničan je loví jako ostatní, i cestou', () => {
-    const s = game()
+  it('jde rychlostí 1,5 a přejde i velkou mapu, než událost skončí', () => {
+    const s = game({}, 96)
+    const ev = startEvent(s, 'herd')!
+    run(s, 2)
+    const { x, y } = deer(s)[0]
+    run(s, 4)
+    const walked = Math.hypot(deer(s)[0].x - x, deer(s)[0].y - y) / 4
+    expect(walked).toBeGreaterThan(1.3)
+    expect(walked).toBeLessThan(1.6)
+    run(s, (ev.until - s.tick) / SIM_HZ)
+    expect(deer(s)).toHaveLength(0)
+  })
+
+  it('vesničan táhnoucí srnu dožene a uloví jako každou jinou', () => {
+    const s = game({}, 96)
     const ev = startEvent(s, 'herd')!
     run(s, 10)
     const prey = deer(s)[0]
-    const man = spawn(s, 0, 'villager', Math.round(prey.x) + 2, Math.round(prey.y) + 2)
+    const [start] = ev.path!
+    // vyráží zezadu, 8 dlaždic za stádem
+    const back = 8 / dist(prey, start)
+    const man = spawn(s, 0, 'villager', Math.round(prey.x + (start.x - prey.x) * back), Math.round(prey.y + (start.y - prey.y) * back))
     applyCommand(s, { type: 'attack', ids: [man.id], targetId: prey.id })
-    run(s, 180)
-    expect(deer(s).filter((d) => d.hp > 0)).toHaveLength(0)
+    run(s, 40)
     expect(prey.hp).toBe(0)
     expect(s.players[0].food).toBeGreaterThan(0)
     expect(ev.toll).toEqual({})
@@ -140,6 +157,25 @@ describe('tah zvěře', () => {
     expect(dist(prey, ev.path![2])).toBeLessThan(dist({ x, y }, ev.path![2]))
     run(s, 180)
     expect(deer(s)).toHaveLength(0)
+  })
+})
+
+describe('kdo o dobré události ví', () => {
+  it('místo a dráhu stáda dostane i ten, kdo z nich nic nevidí', () => {
+    const s = game({}, 96)
+    s.entities = s.entities.filter((e) => e.owner !== 1)
+    startFog(s, 'hidden')
+    const ev = startEvent(s, 'herd')!
+    const [seen] = eventsFor(s, 1)
+    for (const p of ev.path!) expect(seesTile(s, 1, p.x, p.y)).toBe(false)
+    expect(seen.at).toEqual(ev.at)
+    expect(seen.radius).toBe(ev.radius)
+    expect(seen.path).toEqual(ev.path)
+    expect(s.news.find((n) => n.nature === 'herd' && n.to!.includes(1))).toMatchObject(ev.at)
+  })
+
+  it('všem jsou otevřené dobré události a mlha, škodlivé zůstávají skryté', () => {
+    for (const [kind, { harm }] of Object.entries(NATURE)) expect([kind, OPEN.has(kind as NatureKind)]).toEqual([kind, !harm || kind === 'fog'])
   })
 })
 
