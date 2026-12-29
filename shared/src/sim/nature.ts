@@ -28,6 +28,7 @@ export interface NatureEvent {
   path?: Vec[]
   marks?: { x: number; y: number; at: number }[]
   ids?: number[]
+  to?: Vec // kam dojde, klient to neví
   toll: Record<number, { units: number; buildings: number }> // co komu zničila, viz CAPS
 }
 

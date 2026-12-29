@@ -15,7 +15,7 @@ export const NATURE: Record<NatureKind, { harm: boolean; from: NatureLevel | nul
   raid: { harm: true, from: 'medium', maps: LAND, warn: 25, lasts: 90 },
   tornado: { harm: true, from: 'high', maps: 'all', warn: 12, lasts: 40 },
   rainbow: { harm: false, from: null, maps: 'all', warn: 0, lasts: 90 }, // po bouřce
-  herd: { harm: false, from: 'low', maps: LAND, warn: 0, lasts: 90 },
+  herd: { harm: false, from: 'low', maps: LAND, warn: 0, lasts: 180 },
   pilgrims: { harm: false, from: 'low', maps: 'all', warn: 0, lasts: 180 },
   merchant: { harm: false, from: 'medium', maps: LAND, warn: 0, lasts: 180 },
   mercenary: { harm: false, from: 'medium', maps: LAND, warn: 0, lasts: 180 },
@@ -57,6 +57,14 @@ export const CAPS: Partial<Record<NatureKind, { units: number; buildings: number
   tornado: { units: 3, buildings: 1 },
   giant: { units: 8, buildings: 2 },
 }
+
+/** Tak daleko od každého Town Center zvířata z událostí chodí a usazují se. */
+export const CLEAR = 14
+/** Smečka: kolik vlků, v jaké vzdálenosti od základny oběti projde a jak daleko od toho místa začíná a končí. */
+export const PACK = { wolves: 4, high: 6, edge: 20, legs: [10, 35], apart: 14, unseen: 8, radius: 4 } as const
+
+/** Tah zvěře: kolik srn, jak rychle táhnou (vesničan jde 0,8), jak vyplašená nedbá na cestu a jak široký je pruh u kraje mapy. */
+export const HERD = { deer: 8, pace: 0.7, startle: 2, band: 5, radius: 4 }
 
 /** Bouřka: blesky jsou rozložené rovnoměrně po celé její době. Zdraví v HP, vzdálenosti v dlaždicích. */
 export const STORM = {

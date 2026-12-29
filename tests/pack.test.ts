@@ -1,0 +1,191 @@
+import { describe, expect, it } from 'vitest'
+import { SIM_HZ } from '@shared/constants'
+import { defaultSettings, MatchSettings, NatureLevel } from '@shared/match'
+import { candidates, startEvent, startNature } from '@shared/sim/nature'
+import { createMatch } from '@shared/sim/setup'
+import { applyCommand } from '@shared/sim/step'
+import { dist } from '@shared/sim/shots'
+import { Entity, GameState, spawn } from '@shared/sim/state'
+import { flood, freeGame, run } from './helpers'
+
+const MINUTE = 60 * SIM_HZ
+
+/** Dva hráči s Town Center v horních rozích, 10. minuta. Příroda sama nic neplánuje, události spouští test. */
+function game(over: Partial<MatchSettings> = {}, size = 60): GameState {
+  const state = freeGame(2, size)
+  const [player] = defaultSettings().players
+  startNature(state, defaultSettings({ nature: 'low', players: [player, player], ...over }), 1)
+  Object.assign(state.nature!, { nextAt: Infinity })
+  state.tick = 10 * MINUTE
+  return state
+}
+
+const wolves = (s: GameState): Entity[] => s.entities.filter((e) => e.kind === 'wolf')
+const halls = (s: GameState): Entity[] => s.entities.filter((e) => e.kind === 'townCenter')
+const nearestHall = (s: GameState, e: Entity): number => Math.min(...halls(s).map((h) => dist(h, e)))
+
+/** Běží po sekundách a vrátí, jak nejblíž se vlci dostali k Town Center. */
+function closest(s: GameState, seconds: number, owner: number): number {
+  const hall = halls(s).find((h) => h.owner === owner)!
+  let best = Infinity
+  for (let i = 0; i < seconds * 4; i++) {
+    run(s, 0.25)
+    for (const w of wolves(s)) best = Math.min(best, dist(w, hall))
+  }
+  return best
+}
+
+describe('smečka', () => {
+  it.each<[NatureLevel, number]>([['low', 4], ['medium', 4], ['high', 6]])('na %s přijde %i vlků po 15 s varování', (level, count) => {
+    const s = game({ nature: level })
+    const ev = startEvent(s, 'pack', 1)!
+    expect((ev.on - ev.start) / SIM_HZ).toBe(15)
+    expect((ev.until - ev.on) / SIM_HZ).toBe(90)
+    run(s, 14)
+    expect(wolves(s)).toHaveLength(0)
+    run(s, 1.5)
+    expect(wolves(s)).toHaveLength(count)
+    for (const w of wolves(s)) expect(w.owner).toBe(-1)
+  })
+
+  it('projde do 20 dlaždic od základny a po 90 s se usadí aspoň 14 dlaždic od každého Town Center', () => {
+    const s = game()
+    const ev = startEvent(s, 'pack', 1)!
+    const hall = halls(s)[1]
+    // směr na minimapě: z divočiny ke kraji základny
+    expect(ev.path).toHaveLength(2)
+    expect(ev.path![1]).toEqual(ev.at)
+    expect(dist(ev.at, hall)).toBeGreaterThanOrEqual(20)
+    expect(dist(ev.at, hall)).toBeLessThanOrEqual(21.5)
+    expect(dist(ev.path![0], hall)).toBeGreaterThan(20)
+    const best = closest(s, 105, 1)
+    expect(best).toBeGreaterThan(18.5)
+    expect(best).toBeLessThan(22)
+    for (const w of wolves(s)) {
+      expect(nearestHall(s, w)).toBeGreaterThanOrEqual(14)
+      expect(w.route).toBeUndefined()
+    }
+  })
+
+  it('napadne vesničana v cestě, strop škod jí neplatí a pak jde dál', () => {
+    const s = game()
+    const ev = startEvent(s, 'pack', 1)!
+    const men = [0, 1, 2, 3, 4].map((i) => spawn(s, 1, 'villager', ev.at.x, ev.at.y + i * 0.3))
+    run(s, 70)
+    expect(men.filter((m) => s.entities.includes(m))).toHaveLength(0)
+    expect(ev.toll).toEqual({})
+    run(s, 40)
+    for (const w of wolves(s)) expect(nearestHall(s, w)).toBeGreaterThanOrEqual(14)
+  })
+
+  it('dojde na místo, i když cíl mezitím prohraje', () => {
+    const s = game()
+    startEvent(s, 'pack', 1)
+    run(s, 20)
+    s.players[1].out = true
+    s.entities = s.entities.filter((e) => e.owner !== 1)
+    run(s, 90)
+    for (const w of wolves(s)) expect(w.route).toBeUndefined()
+  })
+})
+
+const deer = (s: GameState): Entity[] => s.entities.filter((e) => e.kind === 'deer')
+
+describe('tah zvěře', () => {
+  it('8 srn přejde mapu přes střed a na protějším kraji zmizí', () => {
+    const s = game()
+    const ev = startEvent(s, 'herd')!
+    expect(ev.targets).toEqual([])
+    expect(ev.path).toHaveLength(3)
+    const [start, middle, end] = ev.path!
+    expect(dist(middle, { x: 30, y: 30 })).toBeLessThanOrEqual(8)
+    const side = (at: { x: number; y: number }): number[] => [at.x, 59 - at.x, at.y, 59 - at.y]
+    expect(side(start).some((d, i) => d < 5 && side(end)[i ^ 1] < 5)).toBe(true)
+    run(s, 0.1)
+    expect(deer(s)).toHaveLength(8)
+    const passed = new Set<number>()
+    for (let i = 0; i < 180; i++) {
+      run(s, 1)
+      for (const d of deer(s)) if (dist(d, middle) < 6) passed.add(d.id)
+    }
+    expect(passed.size).toBe(8)
+    expect(deer(s)).toHaveLength(0)
+  })
+
+  it('vesničan je loví jako ostatní, i cestou', () => {
+    const s = game()
+    const ev = startEvent(s, 'herd')!
+    run(s, 10)
+    const prey = deer(s)[0]
+    const man = spawn(s, 0, 'villager', Math.round(prey.x) + 2, Math.round(prey.y) + 2)
+    applyCommand(s, { type: 'attack', ids: [man.id], targetId: prey.id })
+    run(s, 180)
+    expect(deer(s).filter((d) => d.hp > 0)).toHaveLength(0)
+    expect(prey.hp).toBe(0)
+    expect(s.players[0].food).toBeGreaterThan(0)
+    expect(ev.toll).toEqual({})
+  })
+
+  it('vyplašená uteče a pak pokračuje', () => {
+    const s = game()
+    const ev = startEvent(s, 'herd')!
+    run(s, 10)
+    const prey = deer(s)[0]
+    const { x, y } = prey
+    const scout = spawn(s, 0, 'scoutCavalry', Math.round(x), Math.round(y))
+    run(s, 1)
+    expect(Math.hypot(prey.x - x, prey.y - y)).toBeGreaterThan(2) // vyplašená běží naplno
+    s.entities = s.entities.filter((e) => e !== scout)
+    run(s, 8)
+    expect(dist(prey, ev.path![2])).toBeLessThan(dist({ x, y }, ev.path![2]))
+    run(s, 180)
+    expect(deer(s)).toHaveLength(0)
+  })
+})
+
+describe('tah zvěře v Temném lese', () => {
+  // ke krajům se odsud dá jen přes mýtiny základen
+  it('projde i kolem základny, když jinudy cesta nevede', () => {
+    for (const size of [96, 144]) {
+      const [p] = defaultSettings().players
+      const s = createMatch(defaultSettings({ seed: 1, size: size as 96, mapType: 'blackForest', nature: 'high', players: [p, p, p, p] }), 1)
+      s.nature!.nextAt = Infinity
+      s.tick = 10 * MINUTE
+      expect(startEvent(s, 'herd')).not.toBeNull()
+    }
+  })
+})
+
+describe('kam se nedá dojít', () => {
+  const wall = (s: GameState, x0: number, y0: number, x1: number, y1: number): void => flood(s.map, x0, y0, x1, y1)
+
+  it('k základně za vodou smečka nepřijde', () => {
+    const s = game()
+    wall(s, 40, 14, 59, 17)
+    wall(s, 40, 0, 43, 17)
+    // oběť je na ostrůvku v rohu, do 20 dlaždic od ní nic průchozího
+    wall(s, 26, 0, 39, 28)
+    wall(s, 40, 18, 59, 28)
+    expect(startEvent(s, 'pack', 1)).toBeNull()
+    expect(startEvent(s, 'pack', 0)).not.toBeNull()
+  })
+
+  it('bez cesty přes střed stádo nepřijde', () => {
+    const s = game()
+    wall(s, 18, 18, 41, 41)
+    expect(startEvent(s, 'herd')).toBeNull()
+  })
+
+  it('na Ostrovech se ani jedna nespustí', () => {
+    for (const mood of ['both', 'harsh', 'good'] as const) {
+      expect(candidates('high', mood, 'islands')).not.toContain('pack')
+      expect(candidates('high', mood, 'islands')).not.toContain('herd')
+    }
+    for (const seed of [1, 2, 3]) {
+      const s = createMatch(defaultSettings({ seed, size: 96, mapType: 'islands', nature: 'high' }), 1)
+      s.tick = 10 * MINUTE
+      expect(startEvent(s, 'pack', 0)).toBeNull()
+      expect(startEvent(s, 'herd')).toBeNull()
+    }
+  })
+})

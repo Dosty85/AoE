@@ -1,7 +1,9 @@
-import { nearestWalkable, walkable } from '../pathfinding'
+import { CLEAR, PACK } from '../../data/nature'
+import type { AnimalKind } from '../../data/animals'
+import { explore, groundOf, nearestWalkable, walkable } from '../pathfinding'
 import { dist } from '../shots'
 import { regionsFor } from '../spots'
-import type { Entity, GameState, Vec } from '../state'
+import { Entity, GameState, Vec, spawn } from '../state'
 import { afloat, groundFor } from '../water'
 import { chance, pick } from './luck'
 
@@ -43,4 +45,29 @@ export function tilesAround({ map: { size } }: GameState, at: Vec, radius: numbe
     for (let x = Math.max(0, Math.ceil(at.x - radius)); x <= Math.min(size - 1, at.x + radius); x++) if (dist({ x, y }, at) <= radius) out.push({ x, y })
   }
   return out
+}
+
+/** Cesta, která se od Town Center drží aspoň `clear` a od `shun` PACK.edge. Kdo už je blíž, víc se nepřiblíží. Null = nedá se tam dojít. */
+export function wayTo(state: GameState, from: Vec, to: Vec, shun?: Vec, clear: number = CLEAR): Vec[] | null {
+  const ground = groundOf(state.map, -1)
+  const tiles = [...ground.tiles]
+  const zones = state.entities.filter((e) => e.kind === 'townCenter').map((at) => ({ at: at as Vec, keep: clear }))
+  if (shun) zones.push({ at: shun, keep: PACK.edge })
+  for (const { at, keep } of zones) {
+    const r = Math.min(keep, dist(at, from) - 1)
+    for (const t of tilesAround(state, at, r)) tiles[t.y * ground.size + t.x] = { ...tiles[t.y * ground.size + t.x], blocked: true, gate: undefined }
+  }
+  const [tx, ty] = [Math.round(to.x), Math.round(to.y)]
+  const way = explore({ ...ground, tiles }, from.x, from.y, (x, y) => x === tx && y === ty, (x, y) => Math.hypot(x - tx, y - ty))
+  return way.end < 0 ? null : way.pathTo(way.end)
+}
+
+/** Zvířata na volných dlaždicích kolem místa, jen tam, odkud se k němu dá dojít. */
+export function release(state: GameState, kind: AnimalKind, at: Vec, count: number): Entity[] {
+  const label = regionsFor(state, -1, false)
+  const { size } = state.map
+  const home = label[at.y * size + at.x]
+  if (!home) return [] // mezitím ho někdo zastavěl
+  const open = tilesAround(state, at, 3).filter((t) => label[t.y * size + t.x] === home)
+  return open.sort((a, b) => dist(a, at) - dist(b, at)).slice(0, count).map((t) => spawn(state, -1, kind, t.x, t.y))
 }

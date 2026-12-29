@@ -80,6 +80,8 @@ export interface Entity {
   maxHp: number
   path: Vec[] // zbývající waypointy (středy dlaždic, poslední může být kdekoli v dlaždici)
   pace: number // tempo skupiny, se kterou jde, 0 = jde sama; v boji neplatí
+  route?: Vec[] // zvíře z události: kudy ještě jde, viz wildlife.ts
+  shun?: Vec // od tohohle místa se cestou drží dál, viz wayTo
   // --- jednotky ---
   task: UnitTask
   gather: GatherTarget | null
