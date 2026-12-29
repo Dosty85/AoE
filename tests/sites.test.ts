@@ -9,7 +9,7 @@ import { createMatch, matchMap } from '@shared/sim/setup'
 import { GameState, createState, spawn } from '@shared/sim/state'
 import { applyCommand, siteFree } from '@shared/sim/step'
 import { SnapMsg, SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
-import { faults, fieldOf, lay, wantedOn } from '../tools/mista'
+import { faults, fieldOf, lay, reachAt, wantedOn } from '../tools/mista'
 import { emptyGame, flood, foggyGame, run } from './helpers'
 
 const TYPES = Object.keys(MAPS) as MapType[]
@@ -94,8 +94,8 @@ describe('kam se položí', () => {
       }
     }
     expect(wrong).toEqual([])
-    expect(placed.some / placed.wanted).toBeGreaterThan(0.5)
-  }, 60_000)
+    expect(placed.some / placed.wanted).toBeGreaterThan(0.77)
+  }, 180_000)
 
   it('obětiště v harsh nechybí ani na mapě, kde se všichni pěšky nikam nedostanou', () => {
     const field = fieldOf('arena', 48, 4, 2)
@@ -103,20 +103,24 @@ describe('kam se položí', () => {
     expect(sitesOf(field.state)[0].kind).toBe('altar')
   })
 
-  it('co se nevejde, vynechá se, nejvýš 600 pokusů na místo', () => {
+  it('obětiště neskončí v uzavřeném lese, když jinam dojde víc hráčů', () => {
+    for (const players of [3, 4]) {
+      const field = fieldOf('arena', 48, players, 14)
+      const [altar] = lay(field, 'harsh', 14)
+      expect(faults(field, [altar], 'harsh')).toEqual([])
+      expect(reachAt(field, altar.x, altar.y)).toBeGreaterThan(0)
+    }
+  })
+
+  it('co se nevejde, vynechá se a na hledání místa se nelosuje', () => {
     const s = matchState(settings(2))
     flood(s.map, 0, 0, 47, 47)
-    const luck = { rng: 0 }
     startNature(s, settings(2), 7)
-    luck.rng = s.nature!.luck.rng
+    const luck = { ...s.nature!.luck }
     placeSites(s)
     expect(sitesOf(s)).toEqual([])
-    let draws = 0
-    while (luck.rng !== s.nature!.luck.rng && draws <= 600 * DRAWN[48]) {
-      roll(luck)
-      draws++
-    }
-    expect(draws).toBeLessThanOrEqual(600 * DRAWN[48])
+    for (let i = 0; i < DRAWN[48]; i++) roll(luck) // jen která to budou
+    expect(s.nature!.luck).toEqual(luck)
   })
 
   it('tajné číslo rozhoduje, co a kde bude, stejné dá totéž', () => {
@@ -183,6 +187,47 @@ describe('kdo o místě ví', () => {
     }
   })
 
+  it('v mlze platí, co hráč viděl naposledy, i po výpadku, a zbytečně se neposílá', () => {
+    const s = foggyGame()
+    const site = withSite(s, 20, 20)
+    const scout = spawn(s, 0, 'villager', 20, 23)
+    run(s, 0.3)
+    const c = client(s)
+    const old = { id: site.id, kind: 'horse', x: 20, y: 20, radius: 1, readyAt: 0 }
+    const go = (x: number, y: number): void => {
+      Object.assign(scout, { x, y })
+      run(s, 0.3)
+    }
+    go(4, 30)
+    Object.assign(site, { readyAt: 900, taken: true })
+    run(s, 0.3)
+    expect(c.sync().sites).toBeUndefined()
+    expect(c.state.seenSites).toEqual([old])
+    expect(client(s).state.seenSites).toEqual([old])
+    go(20, 23)
+    expect(c.sync().sites).toEqual([{ ...old, readyAt: 900, taken: true }])
+    go(4, 30)
+    expect(c.sync().sites).toBeUndefined()
+  })
+
+  it('co hráč vidí a co si jen pamatuje, chodí pořád ve stejném pořadí', () => {
+    const s = foggyGame()
+    const far = withSite(s, 30, 20)
+    s.nature!.sites.push({ ...far, id: s.nextId++, x: 12, y: 20 })
+    const scout = spawn(s, 0, 'villager', 30, 23)
+    for (const x of [30, 12, 30, 21]) {
+      scout.x = x
+      run(s, 0.3)
+    }
+    const c = client(s)
+    expect(c.state.seenSites).toHaveLength(2)
+    for (const x of [30, 12, 30]) {
+      scout.x = x
+      run(s, 0.3)
+      expect(c.sync().sites).toBeUndefined()
+    }
+  })
+
   it('na odkryté mapě zná všechna každý hned', () => {
     const s = foggyGame('revealed')
     withSite(s, 20, 20)
@@ -238,5 +283,50 @@ describe('na místě se nestaví', () => {
     const v = spawn(s, 0, 'villager', 8, 30)
     applyCommand(s, { type: 'build', player: 0, ids: [v.id], kind: 'house', gx: 20, gy: 20 })
     expect(v.path).toEqual([])
+  })
+
+  it('zeď přes neznámé místo nenechá mezeru mlčky, stavitel se tam jde podívat a pak staví', () => {
+    const s = foggyGame('explored')
+    withSite(s, 20, 20)
+    s.players[0].wood = 500
+    const v = spawn(s, 0, 'villager', 8, 30)
+    run(s, 0.3)
+    applyCommand(s, { type: 'buildLine', player: 0, ids: [v.id], kind: 'palisadeWall', gx: 14, gy: 20, tx: 26, ty: 20 })
+    const wall = s.entities.filter((e) => e.kind === 'palisadeWall')
+    expect(wall.map((e) => e.x)).toEqual([14, 15, 16, 17, 18, 22, 23, 24, 25, 26])
+    expect(v.task).toBe('idle')
+    expect(v.path.at(-1)!.x).toBeGreaterThan(17)
+    expect(v.plan).toEqual([{ type: 'assist', buildingId: wall[0].id }])
+    run(s, 90)
+    expect(sitesFor(s, 0)).toHaveLength(1)
+    expect(wall.every((e) => !e.buildLeft)).toBe(true)
+  })
+
+  it('zeď přes místo, o kterém hráč ví, nebo přes les, který zná, se staví rovnou', () => {
+    for (const known of [true, false]) {
+      const s = known ? emptyGame(40) : foggyGame('explored')
+      if (known) withSite(s, 20, 20)
+      else flood(s.map, 19, 20, 21, 20)
+      s.players[0].wood = 500
+      const v = spawn(s, 0, 'villager', 8, 30)
+      applyCommand(s, { type: 'buildLine', player: 0, ids: [v.id], kind: 'palisadeWall', gx: 14, gy: 20, tx: 26, ty: 20 })
+      expect([v.task, v.plan]).toEqual(['build', []])
+    }
+  })
+
+  it('se Shiftem si stavitel cestu k neznámému místu zařadí', () => {
+    const line = { type: 'buildLine', kind: 'palisadeWall', gx: 20, gy: 20, tx: 20, ty: 20 } as const
+    const house = { type: 'build', kind: 'house', gx: 20, gy: 20 } as const
+    for (const cmd of [line, house]) {
+      const s = foggyGame('explored')
+      withSite(s, 20, 20)
+      const v = spawn(s, 0, 'villager', 8, 30)
+      run(s, 0.3)
+      applyCommand(s, { type: 'move', ids: [v.id], tx: 8, ty: 34 })
+      applyCommand(s, { ...cmd, player: 0, ids: [v.id], queue: true })
+      expect(v.plan).toEqual([{ type: 'move', tx: 20, ty: 20 }])
+      run(s, 60)
+      expect(sitesFor(s, 0)).toHaveLength(1)
+    }
   })
 })

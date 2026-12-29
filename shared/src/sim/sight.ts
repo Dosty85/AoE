@@ -75,11 +75,6 @@ export function isExplored(state: GameState, player: number, gx: number, gy: num
   return ((state.fog!.explored[gy * state.map.size + gx] >> player) & 1) === 1
 }
 
-/** Viděl hráč dlaždici někdy doopravdy? Na rozdíl od isExplored nestačí, že zná terén. */
-export function hasSeen(state: GameState, player: number, gx: number, gy: number): boolean {
-  return eyesOf(state, player) === ALL || ((state.fog!.explored[gy * state.map.size + gx] >> player) & 1) === 1
-}
-
 function visible(seen: Uint8Array, eyes: number, size: number, e: Entity): boolean {
   if (eyes === ALL || (e.owner >= 0 && (eyes >> e.owner) & 1)) return true
   const [cx, cy, r] = [Math.round(e.x), Math.round(e.y), e.radius]

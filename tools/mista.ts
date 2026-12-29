@@ -45,6 +45,8 @@ const airAt = ({ state: { map } }: Field, x: number, y: number): number => {
   const far = map.starts.map((s) => Math.sqrt((s.x - x) ** 2 + (s.y - y) ** 2))
   return Math.max(...far) / Math.min(...far)
 }
+/** Kolik hráčů tam na začátku dojde pěšky. */
+export const reachAt = ({ state, ways }: Field, x: number, y: number): number => ways.filter((cost) => cost[y * state.map.size + x] < Infinity).length
 export function ratioAt(field: Field, x: number, y: number): number {
   if (field.type === 'islands') return airAt(field, x, y)
   const far = field.ways.map((cost) => cost[y * field.state.map.size + x])
@@ -102,11 +104,13 @@ export function faults(field: Field, sites: readonly Site[], mood: Mood): string
     })
     const better = roomy && step < LAST ? stepOf(fairest) < step : stepOf(fairest) < LAST || tightest < ratio
     if (ratio === Infinity) {
-      // pěšky se tam nedostanou všichni, rozhoduje vzdušná čára
-      const air = airAt(field, x, y)
+      // pěšky se tam nedostanou všichni: napřed co nejvíc hráčů, pak vzdušná čára
+      const [come, air] = [reachAt(field, x, y), airAt(field, x, y)]
       for (let b = 2; b < size - 2; b++) {
         for (let a = 2; a < size - 2; a++) {
-          if (airAt(field, a, b) < air - 1e-9 && open(field, radius, a, b, before, true)) return say('vzdušnou čarou by to šlo spravedlivěji')
+          const more = reachAt(field, a, b) - come
+          if (more < 0 || (!more && airAt(field, a, b) >= air - 1e-9) || !open(field, radius, a, b, before, true)) continue
+          return say(more ? `dojde jich tam ${come}, jinam by jich došlo ${come + more}` : 'vzdušnou čarou by to šlo spravedlivěji')
         }
       }
     }

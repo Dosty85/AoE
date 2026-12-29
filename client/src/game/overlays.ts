@@ -14,6 +14,7 @@ import { Sprites } from '../render/sprites'
 import { healthColor } from '../palette'
 import { settings, showsHealth } from '../settings'
 import { EntityLayer } from './entities'
+import { siteRing } from './sites'
 
 const MARK_COLOR: Record<OrderKind, number> = {
   move: 0x4cff5a,
@@ -89,7 +90,9 @@ export class Overlays {
 
   /** Obrys legendárního místa, které si hráč prohlíží. */
   drawSite({ x, y, radius }: SeenSite): void {
-    footprint(this.ground, x, y, radius).stroke({ width: 2, color: NEUTRAL, alpha: 0.95 })
+    const at = tileToWorld(x, y)
+    const { rx, ry } = siteRing(radius)
+    this.ground.ellipse(at.x, at.y, rx, ry).stroke({ width: 2, color: NEUTRAL, alpha: 0.95 })
   }
 
   private ring(e: Entity, color: number): void {
