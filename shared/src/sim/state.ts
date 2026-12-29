@@ -73,6 +73,7 @@ export interface Entity {
   hp: number
   maxHp: number
   path: Vec[] // zbývající waypointy (středy dlaždic, poslední může být kdekoli v dlaždici)
+  pace: number // tempo skupiny, se kterou jde, 0 = jde sama; v boji neplatí
   // --- jednotky ---
   task: UnitTask
   gather: GatherTarget | null
@@ -332,6 +333,7 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     food: 0,
     seenAt: 0,
     chant: 0,
+    pace: 0,
     stun: 0,
     trip: 0,
     ejectAt: 0,
@@ -375,5 +377,5 @@ export function entityById(state: GameState, id: number): Entity | undefined {
 
 /** Zruší, co jednotka dělá. Náklad v ruce a další rozkazy ve frontě zůstanou. */
 export function clearOrders(e: Entity): void {
-  Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, post: null, target: null, home: null, aim: null, path: [], pathCd: 0 })
+  Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, post: null, target: null, home: null, aim: null, path: [], pathCd: 0, pace: 0 })
 }

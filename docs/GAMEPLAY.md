@@ -82,6 +82,7 @@ Zblízka se na budovu dosáhne na 1.3 dlaždice. Kde se čísla liší od dokume
 - Těžba, za kterou něco čeká, skončí vytěžením vybraného zdroje (pole jednou sklizní) a odnesením nákladu. Stavba se Shiftem na těžbu nečeká.
 - Zeď se dostaví celá, teprve pak se jde na další rozkaz. Kdo se schová, pokračuje ve frontě, až vyjde ven.
 - **Hlídka** chodí mezi místem, kde stála, a cílem. Cestou bojuje jako útok za pochodu a pak se vrátí na trasu. S dalším rozkazem ve frontě skončí na nejbližším konci trasy.
+- **Skupina jde pohromadě:** na přesunu, útoku za pochodu i hlídce drží všichni tempo nejpomalejšího. Do boje vyrazí každý naplno.
 
 ## Postoje a doprovod
 Postoj říká, do čeho se voják pustí sám. Rozkaz hráče k útoku platí vždycky a pronásleduje se při něm v každém postoji.
