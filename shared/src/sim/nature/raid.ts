@@ -13,7 +13,8 @@ import { Band, areaOf, leaveBand, reaches } from './band'
 import { isSacred } from './harm'
 import { bases, probe, release } from './places'
 
-const TRIES = 3 // hledání místa, než se to vzdá
+const AREAS = 4 // oddělených částí mapy, než se hledání místa vzdá
+const TRIES = 3 // hledání v každé z nich: základna bývá v rohu, většina pokusů padne mimo mapu
 const THINK = SIM_HZ // jak často se rozhlédnou, na koho jít
 const STRAY = 2 // o kolik dlaždic smí kořist popojít, než se cesta hledá znovu
 
@@ -50,11 +51,15 @@ function breached(state: GameState, player: number, all: boolean): { ground: Gro
   return { ground: { ...ground, tiles }, walls }
 }
 
-/** První zeď nebo budova, která stojí v cestě ke kořisti. */
-function wallToward(state: GameState, player: number, from: Vec, goal: Vec): Entity | undefined {
-  const [gx, gy] = [Math.round(goal.x), Math.round(goal.y)]
+/** První zeď nebo budova, která stojí v cestě ke kořisti. Kořist, ke které by se nedošlo ani bez zdí, se přeskočí. */
+function wallToward(state: GameState, player: number, from: Vec, prey: readonly Entity[]): Entity | undefined {
   for (const all of [false, true]) {
     const { ground, walls } = breached(state, player, all)
+    const label = labelRegions(ground)
+    const door = nearestWalkable(ground, Math.round(from.x), Math.round(from.y))
+    const goal = door && prey.find((e) => reaches(state, label, label[door.y * ground.size + door.x], e))
+    if (!goal) continue
+    const [gx, gy] = [Math.round(goal.x), Math.round(goal.y)]
     const way = explore(ground, from.x, from.y, (x, y) => Math.max(Math.abs(x - gx), Math.abs(y - gy)) <= 1, (x, y) => Math.max(0, Math.hypot(x - gx, y - gy) - Math.SQRT2))
     if (way.end < 0) continue
     for (const { x, y } of way.pathTo(way.end)) {
@@ -65,26 +70,33 @@ function wallToward(state: GameState, player: number, from: Vec, goal: Vec): Ent
   return undefined
 }
 
-/** Z divočiny tam, kde má oběť nejvzdálenějšího vesničana nebo budovu. Zdi v cestě nevadí, ty si prosekají. */
+/** Z divočiny k nejvzdálenějšímu vesničanovi nebo budově oběti, ke kterým se dá dojít. Zdi v cestě nevadí, ty si prosekají. */
 function place(state: GameState, target: number | null): Place | null {
   if (state.nature!.mapType === 'islands' || target === null) return null
-  const [goal] = preyOf(state, target)
-  if (!goal) return null
-  const { size } = state.map
-  const at = { x: Math.round(goal.x), y: Math.round(goal.y) }
+  const { size, tiles } = state.map
   const { ground } = breached(state, target, true)
-  const door = nearestWalkable(ground, at.x, at.y)
-  if (!door) return null
   const label = labelRegions(ground)
-  const home = label[door.y * size + door.x]
+  // z každé oddělené oblasti stačí první cíl, ostatní v ní na tom jsou s cestou stejně
+  const goals = new Map<number, Vec>()
+  for (const e of preyOf(state, target)) {
+    const at = { x: Math.round(e.x), y: Math.round(e.y) }
+    const door = nearestWalkable(ground, at.x, at.y)
+    const area = door ? label[door.y * size + door.x] : 0
+    if (area && !goals.has(area)) goals.set(area, at)
+  }
+  if (!goals.size) return null
+  const home = homeOf(state, target)
   const owned = state.entities.filter((e) => e.owner >= 0)
   const avoid = bases(state)
-  const { tiles } = state.map
-  const wild = (t: Vec): boolean =>
-    label[t.y * size + t.x] === home && !tiles[t.y * size + t.x].blocked && avoid.every((b) => dist(b, t) >= CLEAR) && owned.every((e) => dist(e, t) >= RAID.unseen)
-  for (let i = 0; i < TRIES; i++) {
-    const start = probe(state, homeOf(state, target), RAID.from, wild)
-    if (start) return { at, radius: RAID.radius, path: [start, at] }
+  for (const apart of RAID.unseen) {
+    for (const [area, at] of [...goals].slice(0, AREAS)) {
+      const wild = (t: Vec): boolean =>
+        label[t.y * size + t.x] === area && !tiles[t.y * size + t.x].blocked && avoid.every((b) => dist(b, t) >= CLEAR) && owned.every((e) => dist(e, t) >= apart)
+      for (let i = 0; i < TRIES; i++) {
+        const start = probe(state, home, RAID.from, wild)
+        if (start) return { at, radius: RAID.radius, path: [start, at] }
+      }
+    }
   }
   return null
 }
@@ -116,7 +128,7 @@ function choose(state: GameState, { of, land }: Band, prey: readonly Entity[], m
   if (near.length) return near[0]
   const wall = entityById(state, men[0].prey ?? -1)
   if (wall && !isUnit(wall.kind) && wall.hp > 0) return wall
-  return prey.length ? wallToward(state, of, men[0], prey[0]) : undefined
+  return wallToward(state, of, men[0], prey)
 }
 
 /** Vyrazí spolu, tempem nejpomalejšího. Cestou se pustí do každého, koho smí, viz raids(). */

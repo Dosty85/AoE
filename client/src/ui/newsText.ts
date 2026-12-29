@@ -75,8 +75,8 @@ const LEGEND_TEXT: Partial<Record<SiteKind, Record<'prize' | 'lost', { mine: [st
 export const newsLine = ({ title, text }: Pick<Told, 'title' | 'text'>): string =>
   text ? `${title}${/[.!?:]$/.test(title) ? '' : '.'} ${text}` : title
 
-export const attackText = (target: EntityKind, beast: boolean): string =>
-  `${beast ? 'Napadlo tě zvíře!' : 'Útočí na tebe!'} Cíl: ${KIND_TEXT[target].name}. Mezerník tě tam přenese.`
+export const attackText = (target: EntityKind, beast: boolean, raid = false): string =>
+  `${raid ? 'Útočí nájezdníci!' : beast ? 'Napadlo tě zvíře!' : 'Útočí na tebe!'} Cíl: ${KIND_TEXT[target].name}. Mezerník tě tam přenese.`
 
 export const fireText = (building: BuildingKind): string => `Hoří ti ${KIND_TEXT[building].name}. Pošli vesničana opravovat. Mezerník tě tam přenese.`
 

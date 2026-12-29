@@ -337,7 +337,7 @@ export class GameView {
         this.tell(a.news)
         if (a.news.x !== undefined && a.news.y !== undefined && pings(a.news)) this.minimap.ping(a.news.x, a.news.y)
       } else {
-        this.hud.notify(attackText(a.target, a.beast))
+        this.hud.notify(attackText(a.target, a.beast, a.raid))
         if (!a.beast) this.coach?.attacked()
         this.minimap.ping(a.x, a.y)
       }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { SIM_HZ } from '@shared/constants'
 import { Age } from '@shared/data/ages'
-import { MERCHANT, NATURE, RAID } from '@shared/data/nature'
-import { UNIT_KINDS } from '@shared/data/units'
+import { MERCHANT, NATURE, RAID, RAID_TROOP } from '@shared/data/nature'
+import { UNIT_KINDS, UNITS } from '@shared/data/units'
 import { defaultSettings, MapType, MatchSettings } from '@shared/match'
 import { hostile } from '@shared/sim/diplomacy'
 import { eventsFor, NatureEvent, startEvent, startNature } from '@shared/sim/nature'
@@ -43,6 +43,18 @@ const hurt = (e: Entity): boolean => e.hp < e.maxHp
 function camp(s: GameState): { near: Entity[]; far: Entity } {
   const near = [0, 1].map((i) => spawn(s, 0, 'villager', 12 + i, 8))
   return { near, far: spawn(s, 0, 'villager', 24, 22) }
+}
+
+/** Vesničan hráče na ostrůvku uprostřed vody, dál od základny než kdokoli jiný. */
+function islet(s: GameState, owner = 0): Entity {
+  flood(s.map, 30, 0, 40, 10)
+  for (let y = 3; y <= 7; y++) for (let x = 33; x <= 37; x++) Object.assign(s.map.tiles[y * s.map.size + x], { terrain: 'grass', blocked: false })
+  return spawn(s, owner, 'villager', 35, 5)
+}
+
+/** Palisáda kolem základny hráče 0. */
+function wallOff(s: GameState): void {
+  for (let i = 0; i <= 16; i++) for (const [x, y] of [[16, i], [i, 16]]) if (!s.map.tiles[y * s.map.size + x].blocked) spawn(s, 0, 'palisadeWall', x, y)
 }
 
 /** Nájezd na hráče 0, který právě vyrazil z daného místa. */
@@ -100,12 +112,62 @@ describe('varování', () => {
       const away = dist(ev.path![0], hall(s, 0))
       expect(away).toBeGreaterThanOrEqual(RAID.from[0])
       expect(away).toBeLessThanOrEqual(RAID.from[1])
-      for (const e of s.entities) if (e.owner >= 0) expect(dist(e, ev.path![0])).toBeGreaterThanOrEqual(RAID.unseen)
+      for (const e of s.entities) if (e.owner >= 0) expect(dist(e, ev.path![0])).toBeGreaterThanOrEqual(RAID.unseen[0])
       expect(s.news.filter((n) => n.kind === 'omen')).toMatchObject([{ nature: 'raid', to: [1] }, { nature: 'raid', to: [0], player: 0, x: far.x, y: far.y }])
       run(s, 24)
       expect(raiders(s)).toHaveLength(0)
       run(s, 1)
       expect(raiders(s)).toHaveLength(3)
+    }
+  })
+
+  it('když nejvzdálenější vesničan stojí na ostrůvku, jdou na dalšího, ke kterému se dojde', () => {
+    const s = game()
+    const { far } = camp(s)
+    const castaway = islet(s)
+    for (let i = 0; i < 20; i++) expect(startEvent(s, 'raid', 0)?.at).toEqual({ x: far.x, y: far.y })
+    run(s, 45)
+    expect([alive(s, far), hurt(castaway)]).toEqual([false, false])
+  })
+
+  it('zazděný vesničan se dobývá, i když nejvzdálenější je na ostrůvku', () => {
+    const s = game()
+    tough(spawn(s, 0, 'villager', 6, 8))
+    islet(s)
+    wallOff(s)
+    raid(s, { x: 34, y: 30 }, { x: 6, y: 8 }).men.forEach(tough)
+    run(s, 30)
+    expect(s.entities.some((e) => e.kind === 'palisadeWall' && hurt(e))).toBe(true)
+  })
+
+  it('na zastavěné mapě vyrazí i z menší dálky, ale nikdy tak blízko, aby na někoho hned dosáhli', () => {
+    const s = game()
+    const { far } = camp(s)
+    // domky v rozestupech, volných 10 dlaždic kolem sebe nemá nic
+    for (let x = 4; x < 80; x += 14) for (let y = 4; y < 80; y += 14) if (dist({ x, y }, hall(s, 0)) > 4 && dist({ x, y }, hall(s, 1)) > 4) spawn(s, 1, 'house', x, y)
+    for (let i = 0; i < 20; i++) {
+      const [start] = startEvent(s, 'raid', 0)!.path!
+      const near = Math.min(...s.entities.filter((e) => e.owner >= 0).map((e) => dist(e, start)))
+      expect(near).toBeLessThan(RAID.unseen[0])
+      expect(near).toBeGreaterThanOrEqual(RAID.unseen.at(-1)!)
+    }
+    expect(alive(s, far)).toBe(true)
+    const reach = Object.values(RAID_TROOP).flatMap((ages) => Object.values(ages).flat()).map((kind) => UNITS[kind].attack!.range)
+    expect(RAID.unseen.at(-1)).toBeGreaterThan(Math.max(...reach))
+  })
+
+  it('ani z nejmenší dálky nepadne první rána dřív než 25 s po ohlášení', () => {
+    for (const age of Object.keys(RAID_TROOP.desert) as Age[]) {
+      const s = game()
+      for (const p of s.players) p.age = age
+      const { far } = camp(s)
+      tough(far)
+      const from = { x: far.x, y: far.y + RAID.unseen.at(-1)! }
+      startEvent(s, 'raid', 0, { at: { x: far.x, y: far.y }, radius: RAID.radius, path: [from, { x: far.x, y: far.y }] })
+      run(s, 25)
+      expect([age, hurt(far)]).toEqual([age, false])
+      run(s, 15)
+      expect([age, hurt(far)]).toEqual([age, true])
     }
   })
 
@@ -147,18 +209,35 @@ describe('co dělají', () => {
     expect(others.filter(hurt)).toEqual([])
   })
 
-  it('Town Center ani divu si nevšimnou, i když jim nic jiného nezbylo', () => {
+  it('Town Center ani divu se nedotknou, i když zůstanou celých 90 s hned vedle a Town Center po nich střílí', () => {
     const s = game()
-    const lost = spawn(s, 0, 'villager', 9, 9)
-    const wonder = spawn(s, 0, 'wonder', 14, 14)
+    const house = tough(spawn(s, 0, 'house', hall(s, 0).x + 4, hall(s, 0).y))
+    const wonder = spawn(s, 0, 'wonder', house.x + 4, house.y + 4)
     const { men } = raid(s)
     men.forEach(tough)
     for (let t = 0; t < 88; t++) {
       run(s, 1)
       for (const e of men) expect([hall(s, 0).id, wonder.id]).not.toContain(e.target)
     }
-    expect(alive(s, lost)).toBe(false)
+    expect(raiders(s)).toHaveLength(3)
+    expect(s.nature!.bands[0].flee).toBeNull()
+    expect([hurt(house), men.some(hurt)]).toEqual([true, true])
     expect([hurt(hall(s, 0)), hurt(wonder)]).toEqual([false, false])
+  })
+
+  it('pod palbou věže jdou dál po vesničanech, věže si nevšímají', () => {
+    const s = game()
+    const { far } = camp(s)
+    tough(far)
+    const tower = spawn(s, 0, 'watchTower', 26, 24)
+    const { men } = raid(s)
+    men.forEach(tough)
+    for (let t = 0; t < 40; t++) {
+      run(s, 1)
+      for (const e of men) expect(e.target).not.toBe(tower.id)
+    }
+    expect(men.some((e) => hurt(e) && e.hurtBy === 0)).toBe(true)
+    expect([hurt(far), hurt(tower)]).toEqual([true, false])
   })
 
   it('cizích lidí a budov si nevšímají, dokud jim nestojí v cestě nebo do nich nebuší', () => {
@@ -408,18 +487,51 @@ describe('odměna', () => {
 })
 
 describe('kdo okradl kupce', () => {
-  it('na toho jdou příští nájezdníci, i když by byl na řadě někdo jiný, a jen jednou', () => {
+  /** Tři hráči po sedmi vesničanech, kupce okradl hráč 1 a škod už zažil nejvíc. */
+  function theft(count = 7): GameState {
     const s = game({}, { players: 3 })
-    for (const p of [0, 1, 2]) for (let i = 0; i < 7; i++) spawn(s, p, 'villager', Math.abs(hall(s, p).x - 10 - i), Math.abs(hall(s, p).y - 9))
+    for (const p of [0, 1, 2]) for (let i = 0; i < (p === 1 ? count : 7); i++) spawn(s, p, 'villager', Math.abs(hall(s, p).x - 10 - i), Math.abs(hall(s, p).y - 9))
     const man = Object.assign(spawn(s, -1, 'merchant', 40, 40), { neutral: true, carry: MERCHANT.gold, route: [{ x: 1, y: 40 }] })
     rob(s, spawn(s, 1, 'knight', 41, 40), man)
-    Object.assign(s.nature!.hits[1], { count: 5, calmUntil: s.tick + 10 * MINUTE })
+    s.nature!.hits[1].count = 5
+    return s
+  }
+
+  it('na toho jdou příští nájezdníci, i když by byl na řadě někdo jiný, a jen jednou', () => {
+    const s = theft()
     expect(startEvent(s, 'pack')?.targets).not.toEqual([1]) // jiná škoda ho hledat nejde
     expect(s.nature!.wanted).toBe(1)
     expect(startEvent(s, 'raid')!.targets).toEqual([1])
     expect(s.nature!.wanted).toBeNull()
     expect(s.nature!.hits[1].count).toBe(6)
     expect(startEvent(s, 'raid')?.targets).not.toEqual([1])
+  })
+
+  it('v klidu po jiné škodě má pokoj, jdou na jiného a na něj až příště', () => {
+    const s = theft()
+    s.nature!.hits[1].calmUntil = s.tick + MINUTE
+    expect(startEvent(s, 'raid')!.targets).not.toEqual([1])
+    expect(s.nature!.wanted).toBe(1)
+    s.tick += MINUTE
+    expect(startEvent(s, 'raid')!.targets).toEqual([1])
+    expect(s.nature!.wanted).toBeNull()
+  })
+
+  it('s pěti vesničany má pokoj taky, dokud mu nepřibude šestý', () => {
+    const s = theft(5)
+    expect(startEvent(s, 'raid')!.targets).not.toEqual([1])
+    expect(s.nature!.wanted).toBe(1)
+    spawn(s, 1, 'villager', 60, 12)
+    expect(startEvent(s, 'raid')!.targets).toEqual([1])
+  })
+
+  it('když se k němu nedá dojít, jdou na jiného a on zůstane hledaný', () => {
+    const s = theft(0)
+    s.nature!.hits[1].count = 0 // i podle střídání by byl na řadě
+    islet(s, 1)
+    for (let i = 0; i < 6; i++) spawn(s, 1, 'villager', 33 + (i % 3), 4 + Math.floor(i / 3))
+    expect(startEvent(s, 'raid')!.targets).not.toEqual([1])
+    expect(s.nature!.wanted).toBe(1)
   })
 
   it('kdo už prohrál, toho nehledají', () => {

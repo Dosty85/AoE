@@ -6,7 +6,7 @@ import { allied } from '../diplomacy'
 import type { NatureEvent, Place, SeenEvent } from '../nature'
 import { seesTile } from '../sight'
 import type { GameState, Vec } from '../state'
-import { quarry, victim } from './fair'
+import { thief, victim } from './fair'
 import { RULES } from './registry'
 
 // Spuštění události a kdo o ní co ví.
@@ -25,9 +25,15 @@ export function startEvent(state: GameState, kind: NatureKind, target?: number |
   if (!nature || !rule) return null
   const show = isShow(nature.mood, kind)
   const seeks = target === undefined && AIMED.has(kind) && !show
-  const who = seeks ? (kind === 'raid' ? quarry(state) : victim(state)) : (target ?? null)
+  const wanted = seeks && kind === 'raid' ? thief(state) : null
+  let who = seeks ? (wanted ?? victim(state)) : (target ?? null)
   if (seeks && who === null) return null
-  const spot = here ?? rule.place(state, who)
+  let spot = here ?? rule.place(state, who)
+  if (!spot && wanted !== null) {
+    // k hledanému se nedá dojít, zatím tedy na jiného
+    who = victim(state, wanted)
+    spot = who === null ? null : rule.place(state, who)
+  }
   if (!spot) return null
   const { others = [], ...first } = spot
   const { warn, lasts } = NATURE[kind]
@@ -36,7 +42,7 @@ export function startEvent(state: GameState, kind: NatureKind, target?: number |
   nature.events.push(ev)
   announce(state, ev)
   if (seeks) {
-    if (kind === 'raid') nature.wanted = null
+    if (kind === 'raid' && who === nature.wanted) nature.wanted = null
     const hit = nature.hits[who!]
     hit.count++
     hit.calmUntil = Math.max(hit.calmUntil, ev.until + calmOf(nature.level) * SIM_HZ)

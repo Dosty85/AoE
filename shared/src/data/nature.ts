@@ -70,11 +70,12 @@ export const ARRIVE = 2 // takhle blízko bodu na cestě stačí dojít
 export const PACK = { wolves: 4, high: 6, edge: 20, legs: [10, 35], apart: 14, unseen: 8, radius: 4 } as const
 
 /**
- * Nájezdníci: odměna za každého a za celou bandu, jak daleko od základny oběti vyrazí a kolik dlaždic od všech, z jaké blízkosti
+ * Nájezdníci: odměna za každého a za celou bandu, jak daleko od základny oběti vyrazí a kolik dlaždic od všech (na zastavěné
+ * mapě stačí míň, ale vždy víc, než kam kdo z nich dostřelí), z jaké blízkosti
  * se pustí i do cizího, kdo jim stojí v cestě, a jak široký je pruh u kraje mapy, kde mizí. Kdo se do `stuck` sekund po odchodu
  * na kraj nedostal, zmizí, jakmile ho nikdo nevidí, nejpozději za `gone`.
  */
-export const RAID = { gold: 15, all: 60, from: [22, 36], unseen: 10, near: 3, band: 3, radius: 4, stuck: 60, gone: 90 } as const
+export const RAID = { gold: 15, all: 60, from: [22, 36], unseen: [10, 8, 6], near: 3, band: 3, radius: 4, stuck: 60, gone: 90 } as const
 /** Co cestou plení: krajní budovy. Věže jen rozestavěné. */
 export const PLUNDER: ReadonlySet<string> = new Set<BuildingKind>(['house', 'mill', 'lumberCamp', 'miningCamp', 'farm'])
 export const UNFINISHED: ReadonlySet<string> = new Set<BuildingKind>(['watchTower', 'guardTower', 'keep', 'bombardTower'])
