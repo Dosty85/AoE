@@ -101,7 +101,7 @@ function foreignNotes(state: GameState, me: number, e: Entity): string[] {
 }
 
 function notesOf(state: GameState, e: Entity, me: number): string[] {
-  if (isAnimal(e.kind) || isWild(e.kind) || isSpared(e)) return [textOf(e).hint]
+  if (isAnimal(e.kind) || isWild(e.kind) || isSpared(state, e)) return [textOf(e).hint]
   if (e.owner !== me) return foreignNotes(state, me, e)
   if (isUnit(e.kind)) {
     const words = says(e.kind)
@@ -122,7 +122,7 @@ function notesOf(state: GameState, e: Entity, me: number): string[] {
 /** Co ukázat o jedné jednotce nebo budově. U cizí (`me` není její majitel) jen to, co je na ní vidět. */
 export function unitInfo(state: GameState, e: Entity, me = e.owner): UnitInfo {
   const amount = Math.floor(e.carry)
-  const spared = isSpared(e) // zranit ho nejde, tak ať jeho čísla neklamou
+  const spared = isSpared(state, e) // zranit ho nejde, tak ať jeho čísla neklamou
   return {
     name: e.heroName ? `${e.heroName}, hrdina` : textOf(e).name,
     hp: Math.ceil(e.hp),

@@ -10,6 +10,7 @@ import './nature/all'
 import { isShow, startEvent } from './nature/events'
 import { eligible, mayHarm } from './nature/fair'
 import { Den, densFor, krakenSystem } from './nature/kraken'
+import { Giant, giantSystem } from './nature/giant'
 import { chance, pick } from './nature/luck'
 import { raidSystem } from './nature/raid'
 import { RULES } from './nature/registry'
@@ -71,6 +72,8 @@ export interface NatureState {
   bubbles: Vec[][] // o kterých z těch míst který hráč ví
   wanted: number | null // kdo okradl kupce, na toho půjdou příští nájezdníci
   wrath: { player: number | null; at: number } | null // uražený bůh: kdo ho urazil (null = nikdo, obr jde sám) a od kterého kroku smí poslat obra. Jednou za zápas, zpátky na null se nevrací
+  giant: Giant | null // jednou za zápas, zpátky na null se nevrací
+  damage: Record<number, Record<number, number>> // id příšery → hráč → kolik HP jí ubral
   bands: Band[] // nájezdníci na mapě, na útěku jsou i po své události
 }
 
@@ -91,7 +94,7 @@ export function startNature(state: GameState, s: MatchSettings, secret: number):
   const { nature: level = 'off', legends = false, mood = 'both', mapType } = s
   if (level === 'off' && !legends) return
   const hits = s.players.map(() => ({ count: 0, calmUntil: 0 }))
-  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], dens: densFor(s), bubbles: [], wanted: null, wrath: null, bands: [] }
+  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], dens: densFor(s), bubbles: [], wanted: null, wrath: null, giant: null, damage: {}, bands: [] }
   plan(state)
 }
 
@@ -154,6 +157,7 @@ export function natureSystem(state: GameState, dt: number): void {
     horseSystem(state)
     lairSystem(state)
     altarSystem(state)
+    giantSystem(state)
   }
   if (nature.dens.length) krakenSystem(state)
   for (const ev of [...nature.events]) {

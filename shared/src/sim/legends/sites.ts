@@ -9,6 +9,7 @@ import { waysFrom } from '../relicSpots'
 import { dist } from '../shots'
 import { seesTile } from '../sight'
 import { GameState, Vec, footprintDist } from '../state'
+import { giantAbout } from '../wild'
 import { wrathOf } from './altar'
 import { pulling } from './sword'
 
@@ -36,8 +37,8 @@ export interface Site {
   calmSince?: number // krok, od kdy je vzbuzená saň zase doma a nikoho nehoní
 }
 
-/** Co o místě ví klient. U meče je `readyAt` jen jeho vlastní čekání a `busy` krok, kdy skončí pokus, který tam právě běží. */
-export type SeenSite = Pick<Site, 'id' | 'kind' | 'x' | 'y' | 'radius' | 'readyAt' | 'taken'> & { busy?: number } & SeenAltar
+/** Co o místě ví klient. U meče je `readyAt` jen jeho vlastní čekání a `busy` krok, kdy skončí pokus, který tam právě běží. `numb` = saň teď nejde vzbudit. */
+export type SeenSite = Pick<Site, 'id' | 'kind' | 'x' | 'y' | 'radius' | 'readyAt' | 'taken'> & { busy?: number; numb?: true } & SeenAltar
 /** U obětiště: jeho šance, že boha urazí, do kdy bůh někomu žehná, čím, když jemu, a že v Rázu Drsné oběti nepřijímá. */
 interface SeenAltar {
   wrath?: number
@@ -162,16 +163,16 @@ export function sitesFor(state: GameState, me: number): SeenSite[] {
     .map((s): SeenSite => {
       const { id, kind, x, y, radius, readyAt, taken, rest } = s
       const pull = pulling(state, s)
-      return { id, kind, x, y, radius, readyAt: rest?.[me] ?? readyAt, ...(taken && { taken }), ...(pull && { busy: pull.since + SWORD.takes * SIM_HZ }), ...(kind === 'altar' && altarFor(state, me, s)) }
+      return { id, kind, x, y, radius, readyAt: rest?.[me] ?? readyAt, ...(taken && { taken }), ...(pull && { busy: pull.since + SWORD.takes * SIM_HZ }), ...(kind === 'lair' && !taken && giantAbout(state) && { numb: true as const }), ...(kind === 'altar' && altarFor(state, me, s)) }
     })
   const before = (nature.known[me] ?? []).filter((s) => !sees(state, me, s))
   return [...now, ...before].sort((a, b) => a.id - b.id)
 }
 
-/** Každý si zapamatuje, co z míst právě vidí. Paměť je ve stavu hry, takže o ni nepřijde ani ten, kdo vypadl. */
+/** Každý si zapamatuje, co z míst právě vidí, jen ne jak tvrdě saň spí, to se mění. Paměť je ve stavu hry, takže o ni nepřijde ani ten, kdo vypadl. */
 export function rememberSites(state: GameState): void {
   const { nature, players } = state
-  if (nature?.legends) nature.known = players.map((p) => sitesFor(state, p.id))
+  if (nature?.legends) nature.known = players.map((p) => sitesFor(state, p.id).map(({ numb, ...site }) => site))
 }
 
 /** Legendární místo, do kterého by zasáhla budova. Klient najde jen to, o kterém ví. */

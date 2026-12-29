@@ -15,6 +15,7 @@ export interface Catalog {
   ready(unit: string): boolean
   units: Manifest['units']
   civs: readonly string[] // národ každého hráče
+  god?: God // bůh mapy, podle něj vypadá obr
 }
 
 /** Jen stín. Kreslí se, když není po ruce ani náhrada. */
@@ -33,7 +34,6 @@ const ALIAS: Record<string, string> = {
 
 /** Kdo zastupuje postavy bez hráče, než dostanou vlastní model. S modelem řádek zmizí. */
 export const WILD_STANDIN: Partial<Record<WildKind, string>> = {
-  giant: 'golem',
   piper: 'villager',
 }
 const artName = (kind: string): string => ALIAS[kind] ?? WILD_STANDIN[kind as WildKind] ?? kind
@@ -95,21 +95,26 @@ function chain(kind: string): string[] {
   return c
 }
 
+const ofGod = (thing: string, god: God): string => `${thing}${god[0].toUpperCase()}${god.slice(1)}`
+
+/** Obr má podobu podle boha, který ho poslal. */
+const dressed = (cat: Pick<Catalog, 'god'>, kind: string): string => (kind === 'giant' ? ofGod(kind, cat.god ?? 'perun') : kind)
+
 /** Vesničané a vesničanky se střídají podle id. */
-const variants = (kind: string, id: number): string[] => (kind === 'villager' && id % 2 ? ['villagerWoman', ...chain(kind)] : chain(kind))
+const variants = (cat: Pick<Catalog, 'god'>, kind: string, id: number): string[] => (kind === 'villager' && id % 2 ? ['villagerWoman', ...chain(kind)] : chain(dressed(cat, kind)))
 
 /** Který atlas stáhnout, null = nic vhodného v sadě není. */
-export const atlasFor = (cat: Pick<Catalog, 'units'>, kind: string, id = 0): string | null => variants(kind, id).find((k) => k in cat.units) ?? null
+export const atlasFor = (cat: Pick<Catalog, 'units' | 'god'>, kind: string, id = 0): string | null => variants(cat, kind, id).find((k) => k in cat.units) ?? null
 
 /** Čí obrázky kreslit teď hned, null = zatím jen stín. */
-export const drawnAs = (cat: Catalog, kind: string, id = 0): string | null => variants(kind, id).find((k) => cat.ready(k)) ?? null
+export const drawnAs = (cat: Catalog, kind: string, id = 0): string | null => variants(cat, kind, id).find((k) => cat.ready(k)) ?? null
 
 /** Pod jakým jménem má portrét obětiště kterého boha. */
-export const altarLook = (god: God): string => `altar${god[0].toUpperCase()}${god.slice(1)}`
+export const altarLook = (god: God): string => ofGod('altar', god)
 
 /** Portrét je v sadě pro každou jednotku, náhradu potřebuje jen druh, který grafika nezná. */
-export const portraitOf = (cat: Pick<Catalog, 'has'>, kind: string): string | null =>
-  chain(kind).map((k) => `portrait_${k}`).find((f) => cat.has(f)) ?? null
+export const portraitOf = (cat: Pick<Catalog, 'has' | 'god'>, kind: string): string | null =>
+  chain(dressed(cat, kind)).map((k) => `portrait_${k}`).find((f) => cat.has(f)) ?? null
 
 const INSTEAD: Record<string, string[]> = {
   build: ['chop', 'fight'],

@@ -24,7 +24,7 @@ export interface SelectionCallbacks {
 }
 
 /** Cizí jednotka nebo budova, případně dlaždice se zdrojem a jméno jeho obrázku, nebo legendární místo. */
-export type ViewedModel = Entity | { tile: number; picture: string } | { legend: SiteKind; taken?: true; awake: boolean; notes?: string[] } | null
+export type ViewedModel = Entity | { tile: number; picture: string } | { legend: SiteKind; taken?: true; awake: boolean; numb?: true; notes?: string[] } | null
 
 /** Obrázek, nebo jméno, když obrázek není. */
 function face(): { nodes: HTMLElement[]; show(src: string, name: string): void } {
@@ -132,7 +132,7 @@ export class SelectionPanel {
     this.stats.replaceChildren(left, ...notes.map((n) => el('span', 'doing', n)))
   }
 
-  private showSite(site: { legend: SiteKind; taken?: true; awake: boolean; notes?: string[] }): void {
+  private showSite(site: { legend: SiteKind; taken?: true; awake: boolean; numb?: true; notes?: string[] }): void {
     const kind = site.legend
     const god = kind === 'altar' && this.settings ? godOf(this.settings.mapType) : null
     const name = god ? `${SITE_TEXT.altar.name} ${GOD_TEXT[god].of}` : SITE_TEXT[kind].name

@@ -28,7 +28,7 @@ import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
 import { startUnloading } from './transport'
 import { drop } from './victory'
-import { startVisit } from './visit'
+import { skipVisit, startVisit } from './visit'
 import { afloat, onShore, shoreFree } from './water'
 import { isMerchant, isSpared, staysPut } from './wild'
 
@@ -51,8 +51,9 @@ export function canPlace(map: GameMap, cx: number, cy: number, radius: number, s
   return true
 }
 
+/** Překáží jednotka stavbě? Obr stavby překračuje. */
 const standsOn = (e: Entity, gx: number, gy: number, radius: number): boolean =>
-  isUnit(e.kind) && Math.max(Math.abs(Math.round(e.x) - gx), Math.abs(Math.round(e.y) - gy)) <= radius
+  isUnit(e.kind) && e.kind !== 'giant' && Math.max(Math.abs(Math.round(e.x) - gx), Math.abs(Math.round(e.y) - gy)) <= radius
 
 /** Vlastní dílek zdi, který může nahradit brána. */
 const ownWall = (state: GameState, player: number, gx: number, gy: number): Entity | undefined =>
@@ -67,7 +68,7 @@ export function siteKnown(state: GameState, player: number, kind: BuildingKind, 
   return true
 }
 
-/** Volné místo pro budovu i s ohledem na jednotky: cizí překáží, vlastní uhnou a cizí, o kterých hráč neví, taky. Postava, která drží místo, a legendární místo překáží vždycky. */
+/** Volné místo pro budovu i s ohledem na jednotky: cizí překáží, vlastní uhnou a cizí, o kterých hráč neví, taky. Postava, která drží místo, a legendární místo překáží vždycky, obr nikdy. */
 export function siteFree(state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean {
   const radius = BUILDING_RADIUS[kind]
   if (BUILDINGS[kind].gate && ownWall(state, player, gx, gy)) return true
@@ -248,7 +249,7 @@ function attack(state: GameState, ids: number[], targetId: number): void {
       startHunting(state, e, foe)
       continue
     }
-    if (e.id === foe.id || foe.hp <= 0 || !foreign || isSpared(foe)) continue
+    if (e.id === foe.id || foe.hp <= 0 || !foreign || isSpared(state, foe)) continue
     if (isMonk(e) ? !monkTarget(state, e, foe) : !defOf(e.kind).attack) continue
     clearOrders(e)
     if (canSee(state, e.owner, foe)) Object.assign(e, { target: foe.id, seenAt: state.tick })
@@ -348,7 +349,10 @@ export function planSystem(state: GameState): void {
     if (n >= STARTS) continue
     started.set(e.owner, n + 1)
     const step = e.plan.shift()!
-    if (!mayOrder(state, e.owner, step)) continue
+    if (!mayOrder(state, e.owner, step)) {
+      if (step.type === 'visit') skipVisit(state, e, step.targetId, step.gift)
+      continue
+    }
     // každý dojde ve vlastní chvíli, proto si volné místo hledá sám
     const place = step.type === 'move' || step.type === 'attackMove' || step.type === 'patrol' ? roomNear(state, e, step.tx, step.ty) : null
     const { pace } = e

@@ -1,5 +1,6 @@
 import { SIM_HZ } from '../../constants'
-import { FEW_WORKERS, HARM_FROM, WONDER_PEACE } from '../../data/nature'
+import { FEW_WORKERS, HARM_FROM, WONDER_PEACE, calmOf } from '../../data/nature'
+import type { NatureEvent } from '../nature'
 import { GameState, isWorker } from '../state'
 import { pick } from './luck'
 
@@ -12,6 +13,16 @@ function workers(state: GameState): number[] {
     for (const g of e.garrison) if (isWorker(g)) n[g.owner]++
   }
   return n
+}
+
+/** Má tolik vesničanů, že po škodlivé události neprohraje? */
+export const isStrong = (state: GameState, player: number): boolean => workers(state)[player] > FEW_WORKERS
+
+/** Škodlivá událost si našla oběť: počítá se jí do střídání a po ní má klid. */
+export function countHit(state: GameState, { targets: [who], until }: NatureEvent): void {
+  const { hits, level } = state.nature!
+  hits[who].count++
+  hits[who].calmUntil = Math.max(hits[who].calmUntil, until + calmOf(level) * SIM_HZ)
 }
 
 /** Na koho teď škodlivá událost smí mířit. */

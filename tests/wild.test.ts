@@ -308,7 +308,7 @@ describe('stojící postavu nic neposune', () => {
 
   it('vzbuzená saň se s ostatními rozestoupí jako každý', () => {
     const s = emptyGame(30)
-    const all = [spawn(s, -1, 'san', 15, 15), spawn(s, -1, 'giant', 15, 15)]
+    const all = [spawn(s, -1, 'san', 15, 15), spawn(s, -1, 'soldier', 15, 15)]
     run(s, 5)
     expect(all.every((e) => e.x !== 15 || e.y !== 15)).toBe(true)
   })
@@ -329,9 +329,9 @@ describe('stojící postavu nic neposune', () => {
     expect([figure.x, figure.y]).toEqual([20, 20])
   })
 
-  it('tornádo ji neodhodí, obra ano', () => {
+  it('tornádo neodhodí ji ani obra, vojáka ano', () => {
     const s = emptyGame(30)
-    for (const [e, moved] of [[neutral(s, 'san', 10, 10), false], [neutral(s, 'trojanHorse', 14, 10), false], [spawn(s, -1, 'giant', 18, 10), true]] as const) {
+    for (const [e, moved] of [[neutral(s, 'san', 10, 10), false], [neutral(s, 'trojanHorse', 14, 10), false], [spawn(s, -1, 'giant', 18, 10), false], [spawn(s, -1, 'soldier', 22, 10), true]] as const) {
       const { x } = e
       toss(s, e, { x: x - 1, y: 10 }, 3)
       expect(e.x !== x, e.kind).toBe(moved)

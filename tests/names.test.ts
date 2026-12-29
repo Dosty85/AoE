@@ -23,6 +23,8 @@ describe('texty ke všemu, co hráč ve hře potká', () => {
   it('jeskyně mluví o chrápání, jen když saň opravdu spí', () => {
     expect(siteHint('lair')).toBe(SITE_TEXT.lair.hint)
     expect(siteHint('lair', { awake: true })).toContain('vzhůru')
+    expect(siteHint('lair', { numb: true })).toBe('Saň teď spí jako zabitá, chodí tu obr.')
+    expect(siteHint('lair', { numb: true, awake: true })).toContain('vzhůru')
     expect(siteHint('lair', { taken: true })).toContain('mrtvá')
     expect(siteHint('henge', { taken: true })).toBe(SITE_TEXT.henge.hint)
   })

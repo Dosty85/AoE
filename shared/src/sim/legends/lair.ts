@@ -7,6 +7,7 @@ import { dist } from '../shots'
 import { canSee } from '../sight'
 import { goBack, takes } from '../stance'
 import { Entity, GameState, clearOrders, entityById, isAnimal, isUnit, spawn } from '../state'
+import { isNumb } from '../wild'
 import type { Site } from './sites'
 
 // Saň v jeskyni: spí na zlatě a sama si nikoho nevšímá.
@@ -27,8 +28,9 @@ export function placeLair(state: GameState): void {
 const nearby = (state: GameState, san: Entity): Entity[] =>
   state.entities.filter((e) => e.owner >= 0 && Math.abs(e.x - san.x) <= LAIR.near && isUnit(e.kind) && !isAnimal(e.kind) && dist(e, san) <= LAIR.near)
 
-/** Spící saň vzbudí zásah od hráče, nebo když je u ní někdo moc dlouho. */
+/** Spící saň vzbudí zásah od hráče, nebo když je u ní někdo moc dlouho. Dokud chodí obr, nic. */
 function doze(state: GameState, site: Site, san: Entity): void {
+  if (isNumb(state, san)) return void delete site.nearSince
   const near = nearby(state, san)
   if (!near.length) delete site.nearSince
   else site.nearSince ??= state.tick

@@ -49,6 +49,18 @@ describe('zvuky z rozdílu dvou stavů', () => {
     expect(names(s, () => (site.buildLeft = 0))).toEqual(['built'])
   })
 
+  it('než přijde obr, duní zem každému, i kdo neví kde', () => {
+    const s = emptyGame()
+    const on = 30 * SIM_HZ
+    const giant: SeenEvent = { id: 1, kind: 'giant', start: 0, on, until: on + 90 * SIM_HZ, show: false }
+    for (const event of [giant, { ...giant, at: { x: 9, y: 9 }, radius: 3 }]) {
+      s.seenEvents = [event]
+      s.tick = 0
+      const at = Array.from({ length: on + 100 }, (_, i) => i + 1).filter(() => names(s, () => s.tick++).includes('rumble')).map((t) => t / SIM_HZ)
+      expect(at).toEqual([4, 9, 14, 19, 24, 29])
+    }
+  })
+
   it('blesk zahřmí v místě a v okamžiku úderu, během varování hřmí z dálky', () => {
     const s = emptyGame()
     const on = 15 * SIM_HZ

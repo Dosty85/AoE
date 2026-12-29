@@ -15,6 +15,7 @@ import { isTwister } from '../render/tornado'
 import type { SoundName } from './bank'
 import { AGE_SOUND, CRIES, Crier, FALLEN, TRAINED, Voice, collapseSound, impactSound, launchSound, voiceOf } from './kinds'
 import { Told, newsSound } from './news'
+import { ROLL } from '../render/tremor'
 
 const STOCK: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 const GATE_REACH = 1.6 // jako v game/entities.ts, ať brána vrzne, když se otevře
@@ -220,16 +221,15 @@ function progress(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
   }
 }
 
-const ROLL = { first: 4, every: 5 } // s, kdy během varování hřmí z dálky
 const ROAR = 3 // s, po kolika hřmí tornádo tam, kde zrovna je
 
-/** Hrom při úderu blesku a dopadu meteoritu, před bouřkou a tornádem jen z dálky. Co je bez místa, je jinde a slyšet není. */
+/** Hrom při úderu blesku a dopadu meteoritu, před bouřkou a tornádem jen z dálky. Co je bez místa, je jinde a slyšet není, obra cítí všichni. */
 function weather(prev: Moment, next: Moment, out: SoundEvent[]): void {
   const now = (tick: number): boolean => tick > prev.tick && tick <= next.tick
   for (const e of next.events) {
     const { kind, at, start, on, until, marks } = e
     if (kind === 'meteor' && at && now(on)) say(out, 'thunder', at)
-    if ((kind !== 'storm' && kind !== 'tornado') || !at) continue
+    if (kind !== 'giant' && ((kind !== 'storm' && kind !== 'tornado') || !at)) continue
     for (let t = start + ROLL.first * SIM_HZ; t < on; t += ROLL.every * SIM_HZ) if (now(t)) out.push({ name: 'rumble' })
     if (isTwister(e)) for (let t = on; t < until; t += ROAR * SIM_HZ) if (now(t)) say(out, 'rumble', funnelAt(e, t))
     for (const m of marks ?? []) if (now(m.at)) say(out, 'thunder', m)

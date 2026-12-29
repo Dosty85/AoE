@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UNITS, UNIT_KINDS, UnitKind } from '@shared/data/units'
 import type { NewsKind } from '@shared/sim/state'
 import { capture, soundEvents } from '../client/src/audio/events'
-import { FALLEN, blowSound, buildingSound, collapseSound, impactSound, launchSound, matterOf, voiceOf } from '../client/src/audio/kinds'
+import { FALLEN, blowSound, buildingSound, collapseSound, impactSound, launchSound, matterOf, stepsOf, voiceOf } from '../client/src/audio/kinds'
 import { isAlert } from '../client/src/audio/mix'
 import { newsSound } from '../client/src/audio/news'
 import { NATURE, NatureKind } from '@shared/data/nature'
@@ -101,6 +103,15 @@ describe('zprávy ze hry', () => {
       s.news.push({ id: 5, tick: 1, kind: kind as NewsKind, player: 0, other: 1 })
       expect(soundEvents(before, capture(s), me).length, kind).toBe(1)
     }
+  })
+
+  it('obr dupe jako kámen, na každý krok jednou', () => {
+    expect([voiceOf('giant'), matterOf('giant'), FALLEN[voiceOf('giant') as 'golem']]).toEqual(['golem', 'stone', 'collapse_stone'])
+    expect(blowSound('giant', 'house', 0)).toBe('golem_hit')
+    const manifest = JSON.parse(readFileSync(resolve(__dirname, '../client/public/sprites/manifest.json'), 'utf8'))
+    expect(stepsOf('giant')).toEqual({ name: 'golem_step', every: manifest.units.giantPerun.walk.time / 2 })
+    expect(stepsOf('golem')).toEqual({ name: 'golem_step', every: 0.67 })
+    expect(stepsOf('soldier')).toBeUndefined()
   })
 
   it('trojský kůň ťuká každému, komu zpráva přišla, a rozbíjí se jako dřevo', () => {

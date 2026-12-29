@@ -23,8 +23,8 @@ export function wrathOf(state: GameState, player: number): number {
   if (!nature) return seenAltar(state)?.wrath ?? 0
   const site = altarOf(state)
   if (!site || nature.wrath || nature.mood !== 'both') return 0
-  const { first, more, most } = ALTAR.wrath
-  return Math.min(most, Math.round((first + more * (site.tries[player] ?? 0)) * 100) / 100)
+  const { first, more } = ALTAR.wrath
+  return Math.min(1, Math.round((first + more * (site.tries[player] ?? 0)) * 100) / 100)
 }
 
 /** Čím bůh hráči právě žehná. Klient ví jen o svém. */

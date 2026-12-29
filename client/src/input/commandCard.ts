@@ -233,8 +233,9 @@ function offerBlock(state: GameState, me: number, site: SeenSite, gift: Gift): s
 /** Jak se bůh může tvářit, než hráč zaplatí. */
 function wrathFacts({ wrath = 0, closed }: SeenSite, mood: Mood): string[] {
   if (closed) return []
-  if (wrath) return [`Šance, že se bůh rozhněvá a pošle obra: ${Math.round(wrath * 100)}\u00a0%.`, `S každou tvou obětí je o ${ALTAR.wrath.more * 100}\u00a0% vyšší.`]
-  return [mood === 'good' ? 'Bůh je tu laskavý, nikdy se nerozhněvá.' : 'Podruhé se bůh už nerozhněvá.']
+  if (!wrath) return [mood === 'good' ? 'Bůh je tu laskavý, nikdy se nerozhněvá.' : 'Bůh se už nerozhněvá.']
+  const grows = wrath < 1 ? [`S každou tvou obětí je o ${ALTAR.wrath.more * 100}\u00a0% vyšší.`] : []
+  return [`Šance, že se bůh rozhněvá a pošle obra: ${Math.round(wrath * 100)}\u00a0%.`, ...grows]
 }
 
 /** Panel obětiště: co bohovi dát, co za to a jak moc se u toho riskuje. `by` = koho hráč s obětí posílá. */

@@ -23,6 +23,20 @@ describe('pravý klik', () => {
     })
   })
 
+  it('na saň, která kvůli obrovi tvrdě spí, neútočí nikdo a důvod je u kurzoru', () => {
+    const { s, vil, sol, hover } = setup()
+    const san = Object.assign(spawn(s, -1, 'san', 12, 12), { neutral: true })
+    const lair = { id: 99, kind: 'lair' as const, x: 12, y: 12, radius: 2, readyAt: 0 }
+    s.seenSites = [lair]
+    expect(resolveOrder(s, [vil, sol], hover({ enemy: san })).kind).toBe('attack')
+    s.seenSites = [{ ...lair, numb: true }]
+    const refused = { kind: 'none', commands: [], note: 'Saň teď spí jako zabitá, chodí tu obr' }
+    expect(resolveOrder(s, [vil, sol], hover({ enemy: san }))).toEqual(refused)
+    expect(resolveAttackMove(s, [sol], hover({ enemy: san }))).toEqual(refused)
+    san.neutral = false
+    expect(resolveOrder(s, [sol], hover({ enemy: san })).kind).toBe('attack')
+  })
+
   it('na strom = těží jen vesničané', () => {
     const { s, vil, sol, hover } = setup()
     expect(resolveOrder(s, [vil, sol], hover({ resource: { gx: 6, gy: 6 } }))).toEqual({

@@ -201,7 +201,12 @@ export class EntityLayer {
       const a = this.art.units[unit].die
       return a ? unitFrame(unit, last.owner, 'die', last.face, frameAt(t, a.frames, a.time, true)) : SHADOW
     }
-    const s = this.litter.addChild(makeSprite(this.art, name(0), x, y))
+    const s = makeSprite(this.art, name(0), x, y)
+    if (last.kind === 'giant') {
+      // padlý obr je větší než keř i kámen pod ním, na zemi mezi troskami by ho nebylo vidět
+      s.zIndex = depth(last.x, last.y) * 100 + 9
+      this.objects.addChild(s)
+    } else this.litter.addChild(s)
     this.remains.push({ sprite: s, name, age: 0, stay: unit ? 6 : 25 })
   }
 }

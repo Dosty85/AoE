@@ -7,7 +7,7 @@ import type { Manifest } from '../render/frames'
 import { atlasFor } from '../render/looks'
 import type { SoundName } from './bank'
 import type { SoundEvent } from './events'
-import { CHARGE, STEPS, blowSound, voiceOf } from './kinds'
+import { CHARGE, blowSound, stepsOf, voiceOf } from './kinds'
 
 /** Ve které části cyklu animace přijde úder. */
 const HIT: Record<string, number> = { chop: 0.625, mine: 0.625, fight: 0.625, build: 0.625, forage: 0.45 }
@@ -64,7 +64,7 @@ export class Rhythm {
   private due(s: GameState, e: Entity, b: Beat, before: number): SoundName | null {
     const passed = (time: number, hit: number): boolean => Math.floor(b.since / time - hit) > Math.floor(before / time - hit)
     if (e.act === 'walk') {
-      const step = STEPS[voiceOf(e.kind)]
+      const step = stepsOf(e.kind)
       return step && passed(step.every, 0.2) ? step.name : null
     }
     if (e.act === 'forage' && UNITS[e.kind as UnitKind].fisher) {

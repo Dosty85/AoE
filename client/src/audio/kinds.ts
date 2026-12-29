@@ -14,7 +14,7 @@ export type Voice = 'villager' | 'soldier' | 'archer' | 'horse' | 'camel' | 'sie
 export type Matter = 'flesh' | 'armour' | 'wood' | 'stone'
 
 /** První stupeň řady, vyšší stupně znějí stejně. */
-const ODD: Record<string, Voice> = { salina: 'tram', brnoDragon: 'dragon', san: 'dragon', golem: 'golem', trojanHorse: 'siege', kraken: 'dragon' }
+const ODD: Record<string, Voice> = { salina: 'tram', brnoDragon: 'dragon', san: 'dragon', golem: 'golem', giant: 'golem', trojanHorse: 'siege', kraken: 'dragon' }
 const CROSSBOWS = new Set<string>(['crossbowman', 'arbalester'])
 
 const BY_CLASS: [ClassTag, Voice][] = [
@@ -145,6 +145,10 @@ export const STEPS: Partial<Record<Voice, { name: SoundName; every: number }>> =
   tram: { name: 'tram_roll', every: 1 },
   golem: { name: 'golem_step', every: 0.67 },
 }
+
+/** Zvuk kroků jednotky. Obr má delší krok než golem, na jeden cyklus chůze dva. */
+export const stepsOf = (kind: EntityKind): { name: SoundName; every: number } | undefined =>
+  kind === 'giant' ? { name: 'golem_step', every: 0.81 } : STEPS[voiceOf(kind)]
 
 /** Čím se kdo ohlásí, když se pustí do boje zblízka. */
 export const CHARGE: Partial<Record<Voice, SoundName>> = { tram: 'tram_bell', dragon: 'dragon_growl' }

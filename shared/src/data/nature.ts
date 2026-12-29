@@ -60,12 +60,12 @@ export const calmOf = (level: NatureLevel): number => (level === 'high' ? 3 : 4)
 export const FEW_WORKERS = 5 // kdo má tolik vesničanů nebo míň, toho si škodlivá událost nevybere
 export const CROWD = 5 // od tolika hráčů míří škodlivá událost na dva
 
-/** Kolik jednotek a budov smí událost jednomu hráči zničit. Kdo tu není, strop nemá. */
-export const CAPS: Partial<Record<NatureKind, { units: number; buildings: number }>> = {
+/** Kolik jednotek a budov smí událost jednomu hráči zničit, se `shared` všem dohromady. Kdo tu není, strop nemá. */
+export const CAPS: Partial<Record<NatureKind, { units: number; buildings: number; shared?: true }>> = {
   storm: { units: 3, buildings: 1 },
   fire: { units: 3, buildings: 1 },
   tornado: { units: 3, buildings: 1 },
-  giant: { units: 8, buildings: 2 },
+  giant: { units: 8, buildings: 2, shared: true },
 }
 
 /** Tak daleko od každého Town Center zvířata z událostí chodí a usazují se. */
@@ -227,8 +227,18 @@ export const ALTAR = {
   work: 1.15, // za jídlo: kolikrát rychleji vesničané těží a staví
   repair: { every: 2, part: 0.01 }, // za dřevo: jaký díl zdraví se budovám vrátí a po kolika s
   heal: { every: 1, hp: 1 }, // za zlato: kolik HP se vrátí jednotkám a po kolika s
-  wrath: { first: 0.1, more: 0.2, most: 0.9, from: 8 * 60 }, // šance hněvu, o kolik každou další obětí téhož hráče roste, její strop a od kdy obr smí přijít
+  wrath: { first: 0.1, more: 0.2, from: 8 * 60 }, // šance hněvu, o kolik každou další obětí téhož hráče roste a od kdy obr smí přijít
 } as const satisfies { price: Record<Gift, number> } & Record<string, unknown>
+
+/** Obr: kdy přijde sám, když nikdo neobětoval, jak dlouho počká na toho, kdo boha urazil a má málo vesničanů, a kolik zlata si rozdělí, kdo ho skolí. */
+export const GIANT = {
+  alone: 14 * 60,
+  waits: 3 * 60,
+  gold: 500,
+  edge: 20, // od kraje mapy přijde nejmíň tolik dlaždic od každého Town Center
+  hall: 5, // blíž k žádnému nedojde
+  radius: 3, // kruh, kde je o něm vědět
+} as const
 
 /** Který bůh sídlí na které mapě. */
 export type God = 'perun' | 'poseidon' | 'zeus' | 'kukulkan'

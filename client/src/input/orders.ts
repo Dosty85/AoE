@@ -11,7 +11,8 @@ import { hasStance } from '@shared/sim/stance'
 import { Entity, GameState, footprintDist, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 import type { SeenSite } from '@shared/sim/legends/sites'
-import { isMerchant, isSpared } from '@shared/sim/wild'
+import { isMerchant, isNumb, mayStrike } from '@shared/sim/wild'
+import { NUMB_SAN } from '../ui/names'
 import { hasRoom, isShelter } from './hiding'
 import { natureOrder } from './natureOrders'
 import { altarOrder } from './offering'
@@ -80,7 +81,7 @@ export function resolveOrder(state: GameState, selection: Entity[], hover: Hover
     (hover.ally && helpOrder(state, units, hover.ally, false)) ??
     (hover.front ? shelter : null) ??
     swordOrder(state, units, hover.site) ??
-    altarOrder(units, hover.site) ??
+    altarOrder(units, hover.site, () => moveOrder(state, units, hover.ground)) ??
     relicOrder(units, hover) ??
     hengeOrder(units, hover.site, (ships) => moveOrder(state, ships, hover.ground)) ??
     gatherOrder(state, units, hover) ??
@@ -110,6 +111,7 @@ export function resolveHide(state: GameState, selection: Entity[], { own }: Hove
 }
 
 function foeOrder(state: GameState, units: Entity[], foe: Entity): Order {
+  if (isNumb(state, foe)) return { ...NONE, note: NUMB_SAN }
   const able = units.filter((e) => (isMonk(e) ? monkTarget(state, e, foe) : isWorker(e) || isFighter(e.kind)))
   if (!able.length) return NONE
   return { kind: able.every(isMonk) ? 'convert' : 'attack', commands: [{ type: 'attack', ids: idsOf(able), targetId: foe.id }] }
@@ -198,8 +200,8 @@ export function resolveGuard(selection: Entity[], { own, ally, stranger }: Hover
 
 export const isAlly = (state: GameState, me: number, e: Entity): boolean => e.owner !== me && allied(state, me, e.owner)
 
-/** Cizí postava pod kurzorem je nepřítel, nebo pocestný, kterého nejde napadnout. */
-export const strangerOr = (e: Entity | null): Pick<Hover, 'enemy' | 'stranger'> => (e && isSpared(e) ? { enemy: null, stranger: e } : { enemy: e, stranger: null })
+/** Cizí postava pod kurzorem je nepřítel, nebo pocestný, kterého nejde napadnout. Tvrdě spící saň zůstává nepřítelem, ať hráč dostane důvod. */
+export const strangerOr = (e: Entity | null): Pick<Hover, 'enemy' | 'stranger'> => (e?.neutral && !mayStrike(e) ? { enemy: null, stranger: e } : { enemy: e, stranger: null })
 
 /** Co stojí na dlaždici. Pro příkazy zadané přes minimapu, kde není na co mířit přesně. */
 export function hoverOnTile(state: GameState, me: number, ground: Tile): Hover {
