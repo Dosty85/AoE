@@ -26,9 +26,9 @@ export function pullOn(state: GameState, e: Entity, site: Site): boolean {
   return state.tick - site.pull.since >= SWORD.takes * SIM_HZ
 }
 
-/** Kdo všechno o hrdinovi ví, a kdo ne. */
-function witnesses(state: GameState, hero: Entity): { near: number[]; far: number[] } {
-  const near = state.players.map((p) => p.id).filter((id) => allied(state, id, hero.owner) || canSee(state, id, hero))
+/** Kdo všechno o hrdinovi ví, a kdo ne. `at` = on sám, nebo loď, na které je. */
+function witnesses(state: GameState, hero: Entity, at = hero): { near: number[]; far: number[] } {
+  const near = state.players.map((p) => p.id).filter((id) => allied(state, id, hero.owner) || canSee(state, id, at))
   return { near, far: state.players.map((p) => p.id).filter((id) => !near.includes(id)) }
 }
 
@@ -63,12 +63,12 @@ export function drawSword(state: GameState, e: Entity, site: Site): void {
   if (far.length) tell(state, 'omen', -1, undefined, { legend: 'sword', to: far })
 }
 
-/** Hrdina padl nebo ho rozpustili: meč je hned zpátky. */
-export function returnSword(state: GameState, hero: Entity): void {
+/** Hrdina padl nebo ho rozpustili: meč je hned zpátky. Kdo se utopil, má polohu z místa, kde nastoupil, platí `at` lodi. */
+export function returnSword(state: GameState, hero: Entity, at = hero): void {
   const site = state.nature?.sites.find((s) => s.unit === hero.id)
   if (!site) return
   mark(state, site, null)
-  const { near, far } = witnesses(state, hero)
-  tell(state, 'lost', hero.owner, hero, { legend: 'sword', to: near })
+  const { near, far } = witnesses(state, hero, at)
+  tell(state, 'lost', hero.owner, at, { legend: 'sword', to: near })
   if (far.length) tell(state, 'harmless', -1, undefined, { legend: 'sword', to: far })
 }

@@ -24,7 +24,7 @@ import { cursorCss, cursorFor } from '../client/src/ui/cursor'
 import { siteHint } from '../client/src/ui/names'
 import { newsText } from '../client/src/ui/newsText'
 import { unitInfo } from '../client/src/ui/selectionInfo'
-import { befriend, emptyGame, foggyGame, freeGame, run } from './helpers'
+import { befriend, emptyGame, flood, foggyGame, freeGame, run } from './helpers'
 
 const settings = (over: Partial<MatchSettings> = {}): MatchSettings => defaultSettings({ legends: true, ...over })
 
@@ -143,11 +143,12 @@ describe('jak dlouho a jak často', () => {
     luck(s, false)
     const men = Array.from({ length: 12 }, (_, i) => spawn(s, i % 2, 'soldier', 24 + (i % 4), 18 + Math.floor(i / 4)))
     for (const owner of [0, 1]) applyCommand(s, visit(men.filter((e) => e.owner === owner), site))
-    for (let t = 0; t < 200; t++) {
+    for (let t = 0; t < 300; t++) {
       run(s, 0.05)
       expect(men.filter((e) => e.act === 'pull').length).toBeLessThanOrEqual(1)
     }
-    expect(men.filter((e) => e.tried)).toHaveLength(1)
+    // druhý hráč počkal, až bude volno
+    expect(men.filter((e) => e.tried).map((e) => e.owner).sort()).toEqual([0, 1])
     expect(men.every((e) => e.task === 'idle')).toBe(true)
   })
 
@@ -309,6 +310,75 @@ describe('návrat meče', () => {
   }
 })
 
+describe('fronta u kamene', () => {
+  it('i nejvzdálenější ze čtyřiceti stojících kolem kamene se dostane na řadu', () => {
+    for (const n of [20, 40]) {
+      const s = freeGame(2)
+      const site = withSword(s)
+      const men = Array.from({ length: n }, () => spawn(s, 0, 'soldier', 28, 20))
+      applyCommand(s, { type: 'move', ids: men.map((e) => e.id), tx: 20, ty: 20 })
+      run(s, 20)
+      const away = (e: Entity): number => Math.hypot(e.x - site.x, e.y - site.y)
+      const far = men.reduce((a, b) => (away(b) > away(a) ? b : a))
+      expect(away(far)).toBeGreaterThan(SWORD.reach)
+      applyCommand(s, visit(far, site))
+      run(s, 12)
+      expect(far.tried, `${n}`).toBe(true)
+    }
+  })
+
+  it('kam se dojít nedá, tam se nejde', () => {
+    const s = freeGame(2)
+    const site = withSword(s)
+    flood(s.map, 16, 16, 24, 24)
+    flood(s.map, 19, 19, 21, 21, 'grass')
+    const man = spawn(s, 0, 'soldier', 28, 20)
+    applyCommand(s, visit(man, site))
+    run(s, 0.5)
+    expect(man).toMatchObject({ x: 28, y: 20, task: 'idle', path: [] })
+  })
+
+  /** Cizí voják táhne a můj k tomu dojde. */
+  function queue(): { s: GameState; site: Site; foe: Entity; man: Entity } {
+    const s = freeGame(3)
+    befriend(s, 0, 1)
+    const site = withSword(s)
+    luck(s, false)
+    const [man, foe] = [spawn(s, 0, 'soldier', 23, 20), beside(s, 1)]
+    applyCommand(s, visit(man, site))
+    applyCommand(s, visit(foe, site))
+    run(s, 3)
+    expect(foe.act).toBe('pull')
+    expect(man).toMatchObject({ task: 'visit', act: 'idle', path: [] })
+    return { s, site, foe, man }
+  }
+
+  it('kdo přijde, když táhne jiný, počká a pak to zkusí', () => {
+    const { s, foe, man } = queue()
+    run(s, 2.5)
+    expect(foe.tried).toBe(true)
+    expect(man.act).toBe('pull')
+    run(s, 5)
+    expect(man).toMatchObject({ tried: true, task: 'idle' })
+  })
+
+  it('čekání skončí jiným rozkazem, vytaženým mečem i vlastní minutou', () => {
+    const ends: Record<string, (q: ReturnType<typeof queue>) => void> = {
+      stop: ({ s, man }) => applyCommand(s, { type: 'stop', ids: [man.id] }),
+      'meč je pryč': ({ s }) => luck(s, true),
+      'minuta běží': ({ s, site }) => (site.rest = { 0: s.tick + 60 * SIM_HZ }),
+    }
+    for (const [how, end] of Object.entries(ends)) {
+      const q = queue()
+      end(q)
+      run(q.s, 8)
+      expect(q.foe.tried, how).toBe(true)
+      expect(q.man.tried, how).toBeUndefined()
+      expect(q.man.task, how).toBe('idle')
+    }
+  })
+})
+
 describe('co se kdo dozví', () => {
   /** Meč daleko od měst, hráč 0 u něj má vojáka, hráč 1 tam nevidí. */
   function hidden(): { s: GameState; site: Site } {
@@ -327,6 +397,25 @@ describe('co se kdo dozví', () => {
     man.hp = 0
     run(s, 0.05)
     expect(news(s)).toEqual([{ kind: 'lost', player: 0, to: [0], placed: true }, { kind: 'harmless', player: -1, to: [1], placed: false }])
+  })
+
+  it('kdo se utopil s lodí, padl tam, kde se potopila, a ne kde nastoupil', () => {
+    for (const watched of ['přístav', 'potopení'] as const) {
+      const { s, site } = hidden()
+      const man = makeHero(s, site)
+      const ship = spawn(s, 0, 'transportShip', 33, 33)
+      s.entities = s.entities.filter((e) => e !== man)
+      ship.garrison = [man]
+      if (watched === 'přístav') spawn(s, 1, 'villager', man.x + 1, man.y)
+      else spawn(s, 1, 'villager', 34, 33)
+      run(s, 0.5)
+      s.news = []
+      ship.hp = 0
+      run(s, 0.05)
+      const sees = watched === 'potopení'
+      expect(news(s).map(({ kind, to }) => ({ kind, to })), watched).toEqual(sees ? [{ kind: 'lost', to: [0, 1] }] : [{ kind: 'lost', to: [0] }, { kind: 'harmless', to: [1] }])
+      expect(s.news.find((n) => n.kind === 'lost'), watched).toMatchObject({ x: 33, y: 33 })
+    }
   })
 
   it('nezdar se řekne jen tomu, kdo to zkusil', () => {

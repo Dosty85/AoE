@@ -175,7 +175,8 @@ export function newsText({ kind, player, other: second, to, goods, amount, total
       return x === undefined ? line(far) : line(here, hint, mine && NATURE[nature!].harm)
     }
     case 'harmless': {
-      if (legend) return mine ? SWORD_STUCK : SWORD_BACK
+      if (legend === 'sword') return mine ? SWORD_STUCK : SWORD_BACK
+      if (legend) return line(`${SITE_TEXT[legend].name}: nic se nestalo.`)
       const { here, far } = natureText(nature!, settings)
       return line(x === undefined ? far : here, 'Jen na pohled, nic neudělá.')
     }

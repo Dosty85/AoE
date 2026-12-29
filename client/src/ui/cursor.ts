@@ -71,6 +71,11 @@ const STONE =
   '<path d="M18.5 8h3v14h-3z" fill="#e8edf2" stroke="#222" stroke-width="1.5"/><path d="M15 11h10M20 5v5" stroke="#222" stroke-width="5"/><path d="M15 11h10M20 5v5" stroke="#ffd24a" stroke-width="2.5"/>' +
   '<path d="M10 29l2-8 6-3 7 1 4 10z" fill="#a9b0b8" stroke="#222" stroke-width="1.5"/>'
 
+// Stonehenge: dva kameny s překladem
+const STONES =
+  '<path d="M3 3l9 2-7 7z" fill="#9fe0f5" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M11 15h5v14h-6zM22 15h5l1 14h-6z" fill="#a9b0b8" stroke="#222" stroke-width="1.5"/><path d="M9 10h20v5H9z" fill="#c3cad2" stroke="#222" stroke-width="1.5"/>'
+
 const CSS: Record<CursorName, string> = {
   default: 'default',
   select: 'pointer',
@@ -88,6 +93,7 @@ const CSS: Record<CursorName, string> = {
   convert: svg(STAFF, 'help'),
   relic: svg(RELIC, 'grab'),
   visit: svg(STONE, 'pointer'),
+  watch: svg(STONES, 'pointer'),
   build: 'copy',
   forbidden: 'not-allowed',
 }

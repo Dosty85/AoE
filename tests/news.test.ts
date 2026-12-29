@@ -111,6 +111,17 @@ describe('zprávy ze hry', () => {
     expect(pings({ ...at, kind: 'omen', legend: 'lair' })).toBe(true)
   })
 
+  it('o meči mluví, jen když jde o meč', () => {
+    const told = (legend: 'altar' | 'sword', player: number) => newsText({ id: 1, tick: 1, kind: 'harmless', legend, player }, emptyGame(), 0, null)!
+    expect(told('sword', 0).title).toContain('Meč')
+    expect(told('sword', -1).title).toContain('Excalibur')
+    for (const player of [0, -1]) {
+      const { title, text } = told('altar', player)
+      expect(title).toContain('Obětiště')
+      expect(`${title} ${text}`).not.toMatch(/meč|excalibur/i)
+    }
+  })
+
   it('mlhu nazve podle mapy', () => {
     const omen = { id: 1, tick: 1, kind: 'omen' as const, nature: 'fog' as const, player: -1, x: 4, y: 5 }
     const title = (mapType: MapType): string => newsText(omen, emptyGame(), 0, defaultSettings({ mapType }))!.title

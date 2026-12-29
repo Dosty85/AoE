@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { HENGE } from '@shared/data/nature'
 import { defaultSettings } from '@shared/match'
-import { Site } from '@shared/sim/legends/sites'
+import { Site, sitesFor } from '@shared/sim/legends/sites'
 import { startNature } from '@shared/sim/nature'
 import { sightFactor } from '@shared/sim/nature/fog'
 import { seesTile, startFog } from '@shared/sim/sight'
 import { Entity, GameState, spawn } from '@shared/sim/state'
 import { applyCommand } from '@shared/sim/step'
 import { NOTICE } from '@shared/sim/diplomacy'
-import { befriend, freeGame, run } from './helpers'
+import { FORMATIONS } from '@shared/sim/formation'
+import { hoverOnTile, resolveOrder, Hover } from '../client/src/input/orders'
+import { groundTarget, maskFromAlpha, pickTarget } from '../client/src/input/picking'
+import { tileToWorld, worldToTile } from '../client/src/render/iso'
+import { cursorCss, cursorFor } from '../client/src/ui/cursor'
+import { befriend, flood, freeGame, run } from './helpers'
 
 const AT = 28
 
@@ -110,5 +115,70 @@ describe('Stonehenge', () => {
     s.nature!.events.push({ kind: 'fog', start: 0, on: 0, until: 1e6, at: { x: AT, y: AT }, radius: 0 } as never)
     expect(sightFactor(s)).toBeLessThan(1)
     expect(reach(s, 0)).toBe(Math.floor(HENGE.sight * sightFactor(s)))
+  })
+})
+
+describe('pravý klik na kameny', () => {
+  /** Kurzor `up` px nad středem kamenů. Místo se pozná podle obrázku, dlaždice pod kurzorem je až za ním. */
+  function above(s: GameState, up: number): Hover {
+    s.seenSites = sitesFor(s, 0)
+    const at = tileToWorld(AT, AT)
+    const mask = maskFromAlpha(() => 255, 260, 220, 0.5, 0.8, 1)
+    const id = pickTarget(s.seenSites.map((site) => ({ ...groundTarget(site), mask })), at.x, at.y - up, 0)
+    return { ...hoverOnTile(s, 0, worldToTile(at.x, at.y - up)), site: s.seenSites.find((site) => site.id === id) }
+  }
+  function click(s: GameState, men: Entity[], up: number) {
+    const order = resolveOrder(s, men, above(s, up))
+    for (const c of order.commands) applyCommand(s, c)
+    return order
+  }
+  /** Místo hráč zná, ale nikdo u něj nestojí. */
+  function known(): GameState {
+    const s = withHenge()
+    s.nature!.known[0] = [{ id: s.nature!.sites[0].id, kind: 'henge', x: AT, y: AT, radius: 1, readyAt: 0 }]
+    return s
+  }
+  const crowd = (s: GameState, n: number): Entity[] => Array.from({ length: n }, (_, i) => spawn(s, 0, i % 3 ? 'soldier' : 'archer', 18 + (i % 4), 26 + Math.floor(i / 4)))
+
+  it('na horní část obrázku pošle vojáka ke kamenům a ten pak vidí', () => {
+    for (const up of [40, 80, 120, 150]) {
+      const s = known()
+      const man = spawn(s, 0, 'soldier', 20, 28)
+      const order = click(s, [man], up)
+      expect(order).toMatchObject({ kind: 'watch', note: `Postaví se ke kamenům, uvidíš na ${HENGE.sight} dlaždic` })
+      run(s, 20)
+      expect(reach(s, 0), `${up} px`).toBe(HENGE.sight)
+    }
+  })
+
+  it('skupina v každé formaci a každé velikosti skončí s výhledem', () => {
+    for (const formation of FORMATIONS) {
+      for (const n of [2, 5, 12, 17]) {
+        const s = known()
+        const men = crowd(s, n)
+        for (const e of men) e.formation = formation
+        click(s, men, 120)
+        run(s, 25)
+        expect(reach(s, 0), `${formation} ${n}`).toBe(HENGE.sight)
+      }
+    }
+  })
+
+  it('loď jede dál tam, kam hráč klikl, a budova tam má vlajku', () => {
+    const s = known()
+    flood(s.map, 2, 40, 10, 50)
+    const [ship, man] = [spawn(s, 0, 'galley', 5, 45), spawn(s, 0, 'soldier', 20, 28)]
+    const { ground } = above(s, 120)
+    const move = { type: 'move', tx: ground.gx, ty: ground.gy }
+    expect(resolveOrder(s, [ship], above(s, 120))).toMatchObject({ kind: 'move', commands: [{ ...move, ids: [ship.id] }] })
+    expect(resolveOrder(s, [ship, man], above(s, 120)).commands).toEqual([{ type: 'move', ids: [man.id], tx: AT, ty: AT }, { ...move, ids: [ship.id] }])
+    const hall = s.entities.find((e) => e.owner === 0 && e.kind === 'townCenter')!
+    expect(resolveOrder(s, [hall], above(s, 120))).toMatchObject({ kind: 'rally', commands: [ground] })
+  })
+
+  it('má svůj kurzor', () => {
+    expect(cursorFor({ placing: null, canOrder: true, order: 'watch', overOwn: false })).toBe('watch')
+    expect(cursorCss('watch')).toContain('svg')
+    expect(cursorCss('watch')).not.toBe(cursorCss('visit'))
   })
 })

@@ -3,11 +3,12 @@ import { Site, SeenSite, siteById, sitesFor } from './legends/sites'
 import { drawSword, isFootman, pullOn, pulling } from './legends/sword'
 import { hire } from './nature/mercenary'
 import { isSoldier, rob } from './nature/merchant'
+import { findPath } from './pathfinding'
 import { dist } from './shots'
 import { knownById } from './sight'
-import { spotFinder } from './spots'
-import { Entity, EntityKind, GameState, clearOrders, entityById, footprintDist, isAnimal, isUnit } from './state'
-import { afloat } from './water'
+import { Goal, spotFinder } from './spots'
+import { Entity, EntityKind, GameState, Vec, clearOrders, entityById, footprintDist, isAnimal, isUnit } from './state'
+import { afloat, groundFor } from './water'
 
 // Návštěva: jednotka dojde k pocestnému nebo k legendárnímu místu a tam jedná. Co se stane, ví obsluha ve VISITS.
 
@@ -57,8 +58,8 @@ export function visitBlock(state: GameState, player: number, targetId: number, _
   if (seen.kind === 'mercenary' && state.players[player].gold < MERCENARY.price) return 'poor'
   if (seen.kind === 'sword') {
     if (visitor?.tried) return 'tried'
-    const { readyAt, busy = 0 } = seen.at as SeenSite
-    if (readyAt > state.tick || (busy > state.tick && !pullsIt(state, targetId, visitor))) return 'waiting'
+    const { readyAt, busy = -1 } = seen.at as SeenSite
+    if (readyAt > state.tick || (busy >= state.tick && !pullsIt(state, targetId, visitor))) return 'waiting'
   }
   return null
 }
@@ -82,6 +83,13 @@ function arrive(state: GameState, e: Entity, kind: VisitKind, targetId: number):
   else VISITS[kind]!(state, e, siteById(state, targetId)!, gift)
 }
 
+/** U kamene už všude někdo stojí: vmáčkne se mezi ně. Null = dojít se tam nedá. */
+function squeeze(state: GameState, e: Entity, goal: Goal, reach: number): Vec[] | null {
+  const path = findPath(groundFor(state.map, e), e.x, e.y, goal.x, goal.y)
+  const end = path[path.length - 1]
+  return end && footprintDist(goal, end.x, end.y) <= reach ? path : null
+}
+
 function approach(state: GameState, e: Entity): void {
   const id = e.site!
   const seen = visitTarget(state, e.owner, id)
@@ -96,11 +104,15 @@ function approach(state: GameState, e: Entity): void {
   if (footprintDist(goal, e.x, e.y) <= reach) {
     e.path = []
     if (!seen) return clearOrders(e)
-    if (sword && !visitBlock(state, e.owner, id, e.gift, e) && !pullOn(state, e, siteById(state, id)!)) return
+    if (sword) {
+      const block = visitBlock(state, e.owner, id, e.gift, e)
+      if (block === 'waiting' && (seen.at as SeenSite).readyAt <= state.tick) return // táhne jiný, počká, až bude volno
+      if (!block && !pullOn(state, e, siteById(state, id)!)) return
+    }
     return arrive(state, e, seen.kind, id)
   }
   if (e.pathCd > 0 || (e.path.length && e.aim && dist(e.aim, goal) <= STRAY)) return
-  const path = spotFinder(state, e)(goal, reach)
+  const path = spotFinder(state, e)(goal, reach) ?? (sword ? squeeze(state, e, goal, reach) : null)
   if (path?.length) Object.assign(e, { path, aim: e.dest, pathCd: RETRY })
   else if (seen && 'path' in seen.at && seen.at.path.length) e.pathCd = RETRY // kolem jdoucího je plno, zkusí to za chvíli
   else clearOrders(e)
