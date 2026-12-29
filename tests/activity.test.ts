@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { snapEntity } from '@shared/protocol'
 import { facing } from '@shared/sim/activity'
 import { spawn } from '@shared/sim/state'
 import { applyCommand } from '@shared/sim/step'
@@ -32,12 +31,12 @@ describe('co jednotka dělá', () => {
     expect([v.act, v.face]).toEqual([act, 1])
   })
 
-  it('bojuje čelem k nepříteli a klient se to dozví', () => {
+  it('bojuje čelem k nepříteli', () => {
     const s = emptyGame()
     const a = spawn(s, 0, 'soldier', 5, 5)
     const b = spawn(s, 1, 'villager', 4, 5)
     applyCommand(s, { type: 'attack', ids: [a.id], targetId: b.id })
     run(s, 0.2)
-    expect(snapEntity(a)).toMatchObject({ act: 'fight', face: 3 })
+    expect(a).toMatchObject({ act: 'fight', face: 3 })
   })
 })

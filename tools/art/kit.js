@@ -34,9 +34,47 @@ const blade = (() => {
   g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0.8, 0.6, 0, 0.8, 0.6, 0, 0.9, 0.4], 3))
   return g
 })()
-const GEO = { box, cyl, ball, cone, stone, leaf, blade }
+/** Hladký zašpičatělý sloup, výška i průměr 1. */
+const bullet = new THREE.LatheGeometry([[0.5, 0], [0.5, 0.06], [0.46, 0.09], [0.47, 0.3], [0.46, 0.5], [0.42, 0.66], [0.33, 0.8], [0.2, 0.91], [0.08, 0.98], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y)), 40)
+export const GEO = { box, cyl, ball, cone, stone, leaf, blade, bullet, glow: box }
+/** Díly, které nejsou matné: žár ve výhni svítí sám, hladký kámen se leskne. */
+const SPECIAL = {
+  glow: () => new THREE.MeshBasicMaterial(),
+  bullet: () => new THREE.MeshPhongMaterial({ shininess: 50, specular: 0x6a7078 }),
+}
 
 export const DEG = Math.PI / 180
+const HALF_PI = Math.PI / 2
+
+/** Poprašek shora: sníh nebo mech na plochách otočených k nebi. `from` = od jakého sklonu drží. */
+export function dust(group, color, from) {
+  const c = new THREE.Color(color)
+  group.traverse((o) => {
+    if (!o.material) return
+    const before = o.material.onBeforeCompile
+    const flat = o.material.side === THREE.DoubleSide
+    o.material.onBeforeCompile = (s) => {
+      before(s)
+      s.vertexShader = s.vertexShader
+        .replace('void main() {', 'varying vec3 vAt;\nvoid main() {')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vec4 dustAt = vec4(transformed, 1.);
+          #ifdef USE_INSTANCING
+            dustAt = instanceMatrix * dustAt;
+          #endif
+          vAt = (modelMatrix * dustAt).xyz;`)
+      s.fragmentShader = s.fragmentShader
+        .replace('void main() {', 'varying vec3 vAt;\nvoid main() {')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float up = (vec4(normalize(vNormal), 0.) * viewMatrix).y;
+          ${flat ? 'up = abs(up);' : ''}
+          up += .16 * sin(vAt.x * 23. + 2. * sin(vAt.z * 17.)) * sin(vAt.z * 21. + vAt.y * 9.);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)}), smoothstep(${from.toFixed(2)}, ${(from + 0.22).toFixed(2)}, up));`)
+    }
+    o.material.customProgramCacheKey = () => `dust ${color} ${from} ${before}`
+  })
+  return group
+}
 const tmp = new THREE.Object3D()
 const col = new THREE.Color()
 
@@ -69,11 +107,17 @@ export class Kit {
     list.push([this.stack.at(-1).clone().multiply(tmp.matrix), col.clone()])
   }
 
+  /** Míří osa +z současného natočení (případně zvednutá o `up`) ke kameře? Odvrácené plochy nemusí mít detaily. */
+  seen(up = 0) {
+    const e = this.stack.at(-1).elements
+    return (e[8] + e[10]) * 0.612 * Math.cos(up) + 0.5 * Math.sin(up) > -0.01
+  }
+
   build() {
     const group = new THREE.Group()
     for (const [geo, list] of Object.entries(this.parts)) {
       const flat = geo === 'leaf' || geo === 'blade'
-      const mat = new THREE.MeshLambertMaterial({ side: flat ? THREE.DoubleSide : THREE.FrontSide })
+      const mat = SPECIAL[geo]?.() ?? new THREE.MeshLambertMaterial({ side: flat ? THREE.DoubleSide : THREE.FrontSide })
       if (geo === 'blade') {
         // stéblo svítí z obou stran stejně, jinak je polovina trávy černá
         mat.onBeforeCompile = (s) => {
@@ -85,7 +129,7 @@ export class Kit {
         mesh.setMatrixAt(i, m)
         mesh.setColorAt(i, c)
       })
-      mesh.castShadow = mesh.receiveShadow = true
+      mesh.castShadow = mesh.receiveShadow = geo !== 'glow'
       mesh.frustumCulled = false
       group.add(mesh)
     }
@@ -100,7 +144,7 @@ export class Kit {
     const len = d.length()
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())
     const e = new THREE.Euler().setFromQuaternion(q, 'YXZ')
-    this.add(opt.geo ?? 'box', (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, t, len, opt.t2 ?? t, color, {
+    this.add(opt.geo ?? 'box', (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, opt.wide ?? t, len, opt.t2 ?? t, color, {
       rot: [e.x, e.y, e.z],
       ...opt,
     })
@@ -163,7 +207,7 @@ export class Kit {
 
   window(w, h, shutters = true) {
     this.add('box', 0, 0, 0.0, w + 0.035, h + 0.035, 0.03, 0x4a3120, { vary: 0.05 })
-    this.add('box', 0, 0, 0.012, w, h, 0.02, 0x1c1a1c, { vary: 0 })
+    this.add('box', 0, 0, 0.012, w, h, 0.02, 0x1c1b1a, { vary: 0 })
     this.add('box', 0, 0, 0.026, 0.012, h, 0.01, 0x4a3120)
     this.add('box', 0, 0, 0.026, w, 0.012, 0.01, 0x4a3120)
     if (shutters)
@@ -178,15 +222,27 @@ export class Kit {
     const { r } = this
     const len = Math.hypot(run, rise)
     const pitch = Math.atan2(rise, run)
+    const detail = this.seen(HALF_PI - pitch)
     this.at(0, 0, 0, [pitch - Math.PI / 2, 0, 0], () => {
       // teď y = po ploše nahoru, z = ven z plochy
       const span = (v) => [-w / 2 + left * (v / len), w / 2 - right * (v / len)]
       const steps = 14
       for (let i = 0; i < steps; i++) {
         const [a, b] = span(((i + 0.5) / steps) * len)
-        this.add('box', (a + b) / 2, ((i + 0.5) / steps) * len, -0.02, Math.max(0.001, b - a), len / steps + 0.004, 0.03, kind === 'thatch' ? 0x7d6430 : 0x4a2c1c, { vary: 0 })
+        this.add('box', (a + b) / 2, ((i + 0.5) / steps) * len, -0.02, Math.max(0.001, b - a), len / steps + 0.004, 0.03, kind === 'thatch' ? 0x7d6430 : kind === 'felt' ? color : 0x4a2c1c, { vary: 0 })
       }
-      if (kind === 'thatch') {
+      if (!detail) return
+      if (kind === 'felt') {
+        const rows = Math.max(1, Math.round(len / 0.12))
+        for (let i = 0; i < rows; i++) {
+          const [a, b] = span(((i + 0.5) / rows) * len)
+          const n = Math.max(1, Math.round((b - a) / 0.14))
+          for (let j = 0; j < n; j++) this.add('box', a + ((j + 0.5) / n) * (b - a), ((i + 0.5) / rows) * len, 0.004 + r(0.006), (b - a) / n + 0.002, len / rows + 0.01, 0.02, color, { vary: 0.06, hue: 0.004 })
+        }
+        const n = Math.max(2, Math.round(w / 0.24))
+        const [a, b] = span(len)
+        for (let i = 0; i <= n; i++) this.beam((i / n - 0.5) * w * 0.98, 0, 0.022, a + (i / n) * (b - a), len, 0.022, 0.013, 0x7a5a38)
+      } else if (kind === 'thatch') {
         const n = Math.round(w * len * 5200)
         for (let i = 0; i < n; i++) {
           const v = Math.pow(r(), 1.05) * len
@@ -206,8 +262,8 @@ export class Kit {
           const [a, b] = span(v)
           for (let x = a - (row % 2) * tw * 0.5; x < b; x += tw) {
             const cx = Math.min(Math.max(x + tw / 2, a + tw * 0.3), b - tw * 0.3)
-            const moss = r() < 0.05
-            this.add(kind === 'tile' ? 'cyl' : 'box', cx, v + rowH * 0.3, 0.014, tw * 0.98, rowH * 1.45, kind === 'tile' ? 0.034 : 0.016, moss ? 0x77743c : color, {
+            const moss = r() < 0.03
+            this.add(kind === 'tile' ? 'cyl' : 'box', cx, v + rowH * 0.3, 0.014, tw * 0.98, rowH * 1.45, kind === 'tile' ? 0.034 : 0.016, moss ? (kind === 'tile' ? 0x77743c : 0x5e6242) : color, {
               rot: [0.13 + r.around(0.03), 0, r.around(0.035)],
               vary: 0.12,
               hue: 0.01,
@@ -237,7 +293,7 @@ export class Kit {
   gable(w, d, rise, opt = {}) {
     for (const back of [false, true])
       this.at(0, 0, 0, back ? Math.PI : 0, () => this.at(0, 0, d / 2, 0, () => this.slope(w, d / 2, rise, opt)))
-    this.at(0, rise, 0, 0, () => this.ridge(w, opt))
+    this.at(0, rise, 0, 0, () => this.ridge(w, { ...opt, color: opt.ridgeColor ?? opt.color }))
   }
 
   /** Valbová střecha, hřeben podél x. */
@@ -247,7 +303,7 @@ export class Kit {
       this.at(0, 0, 0, back, () => this.at(0, 0, d / 2, 0, () => this.slope(w, d / 2, rise, { ...opt, left: k, right: k })))
     for (const side of [Math.PI / 2, -Math.PI / 2])
       this.at(0, 0, 0, side, () => this.at(0, 0, w / 2, 0, () => this.slope(d, k, rise, { ...opt, left: d / 2 - 0.001, right: d / 2 - 0.001 })))
-    if (w > d) this.at(0, rise, 0, 0, () => this.ridge(w - d, opt))
+    if (w > d) this.at(0, rise, 0, 0, () => this.ridge(w - d, { ...opt, color: opt.ridgeColor ?? opt.color }))
     for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1]]) {
       const n = Math.round(Math.hypot(k, k, rise) / 0.06)
       for (let i = 0; i < n; i++) {

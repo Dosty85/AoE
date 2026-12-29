@@ -1,13 +1,13 @@
 # AoE RTS
 
 Zjednodušená **izometrická real‑time strategie** v duchu Age of Empires II — běží v prohlížeči,
-s **1v1 multiplayerem** přes autoritativní server.
+s **multiplayerem pro 2 až 4 hráče** přes autoritativní server.
 
 **Stack:** TypeScript · Vite · PixiJS v8 (render) · Node + `ws` (server).
 **Grafika:** vlastní 3D modely vyrenderované do spritů (`npm run art`), terén kreslí shader.
 Hotové obrázky jsou v repozitáři, pro hraní ani build se nic nerenderuje.
 
-🎮 **Živá hra:** http://37.235.109.6/ — otevři, klikni **Multiplayer**, kamarád otevře tutéž adresu.
+🎮 **Živá hra:** http://37.235.109.6/ — otevři, klikni **Založit místnost** a kamarádovi pošli odkaz.
 
 ## Rychlý start (lokálně)
 ```bash
@@ -15,7 +15,7 @@ npm install
 npm run dev      # klient → http://localhost:5180
 npm run server   # herní server (:8080) — jen pro multiplayer
 ```
-V menu zvol **Hra na tomto PC** (single‑player vs AI, server netřeba) nebo **Multiplayer**.
+V menu zvol **Hrát proti počítači** (server netřeba) nebo **Založit místnost**.
 
 ## Ovládání
 | Akce | Ovládání |
@@ -23,7 +23,8 @@ V menu zvol **Hra na tomto PC** (single‑player vs AI, server netřeba) nebo **
 | Výběr | levý klik / tažení rámečkem |
 | Pohyb / těžba / útok | pravý klik (zem / zdroj / nepřítel) |
 | Výcvik a stavba | panel vlevo dole; `Esc` zruší umisťování |
-| Kamera | WASD / šipky / okraje obrazovky / prostřední tlačítko |
+| Kamera | šipky (WASD jde zapnout v nastavení) / okraje obrazovky / prostřední tlačítko |
+| Rozhovor | `Enter` (jen v multiplayeru) |
 | Zoom | kolečko · **Minimapa** klik = přesun kamery |
 
 Cíl: znič nepřátelský Town Center. Ztráta vlastního = porážka.
@@ -46,7 +47,7 @@ oddělené vrstvy nad ní. Detaily v [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md
 ```
 shared/src/sim/   čistá herní logika (step, pathfinding, economy, combat, setup)
 client/src/       render (PixiJS), game (view + driver), ui (HUD, minimapa)
-server/src/       jeden proces: statika (dist/) + WebSocket + autoritativní Room
+server/src/       jeden proces: statika (dist/) + WebSocket + víc místností se zápasy
 tools/            vlastní 3D modely a jejich render do spritů
 deploy/           systemd unit + deploy skript
 ```

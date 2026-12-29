@@ -14,7 +14,19 @@ describe('podklad terénu', () => {
     expect(at(w, 8, 0, 0)).toEqual([0, 0, 0, 0])
     expect(at(w, 8, 1, 1)).toEqual([255, 0, 0, 0])
     expect(at(w, 8, 2, 2)).toEqual([0, 0, 255, 0])
-    expect(at(w, 8, 3, 3)).toEqual([0, 0, 0, 255])
+    expect(at(w, 8, 3, 3)[3]).toBeGreaterThan(180)
+  })
+
+  it('voda je od břehu dál hlubší a brod nejmělčí', () => {
+    const { map } = emptyGame(12)
+    for (let y = 2; y < 10; y++) for (let x = 2; x < 10; x++) map.tiles[y * 12 + x].terrain = 'water'
+    map.tiles[5 * 12 + 2].terrain = 'shallow'
+    const w = groundWeights(map)
+    const depth = (x: number, y: number) => at(w, 12, x, y)[3]
+    expect(depth(2, 5)).toBeGreaterThan(110)
+    expect(depth(2, 5)).toBeLessThan(depth(2, 7))
+    expect(depth(2, 7)).toBeLessThan(depth(3, 7))
+    expect(depth(3, 7)).toBeLessThan(depth(5, 6))
   })
 
   it('kolem budovy se vyšlape hlína, ale ne do vody', () => {
@@ -25,6 +37,6 @@ describe('podklad terénu', () => {
     expect(at(w, 12, 6, 6)[1]).toBeGreaterThan(200)
     expect(at(w, 12, 4, 6)[1]).toBeGreaterThan(0)
     expect(at(w, 12, 11, 6)[1]).toBe(0)
-    expect(at(w, 12, 8, 6)).toEqual([0, 0, 0, 255])
+    expect(at(w, 12, 8, 6)[1]).toBe(0)
   })
 })

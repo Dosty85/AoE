@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { spawn } from '@shared/sim/state'
+import { Alerts } from '../client/src/game/alerts'
+import { emptyGame } from './helpers'
+
+describe('upozornění', () => {
+  it('útok ohlásí jednou s místem, další až po chvíli nebo jinde', () => {
+    const s = emptyGame(40)
+    const v = spawn(s, 0, 'villager', 3, 4)
+    const far = spawn(s, 0, 'villager', 30, 30)
+    const a = new Alerts(0)
+    expect(a.observe(s, 0)).toEqual([])
+    v.hp -= 5
+    expect(a.observe(s, 1)).toEqual([{ kind: 'attack', x: 3, y: 4 }])
+    v.hp -= 5
+    expect(a.observe(s, 2)).toEqual([])
+    far.hp -= 5
+    expect(a.observe(s, 3)).toEqual([{ kind: 'attack', x: 30, y: 30 }])
+    v.hp -= 5
+    expect(a.observe(s, 20)).toHaveLength(1)
+  })
+
+  it('rány soupeře a opravy nehlásí', () => {
+    const s = emptyGame()
+    const foe = spawn(s, 1, 'villager', 3, 4)
+    const mine = spawn(s, 0, 'villager', 5, 4)
+    mine.hp = 10
+    const a = new Alerts(0)
+    a.observe(s, 0)
+    foe.hp -= 5
+    mine.hp += 5
+    expect(a.observe(s, 1)).toEqual([])
+  })
+
+  it('dokončenou budovu ohlásí jednou', () => {
+    const s = emptyGame()
+    const h = spawn(s, 0, 'house', 5, 5, 3)
+    const a = new Alerts(0)
+    a.observe(s, 0)
+    h.buildLeft = 0
+    expect(a.observe(s, 1)).toEqual([{ kind: 'built', x: 5, y: 5, building: 'house' }])
+    expect(a.observe(s, 2)).toEqual([])
+  })
+
+  it('plnou populaci ohlásí ve chvíli, kdy se naplní', () => {
+    const s = emptyGame()
+    for (let i = 0; i < 4; i++) spawn(s, 0, 'villager', i, 0)
+    const a = new Alerts(0)
+    a.observe(s, 0)
+    const last = spawn(s, 0, 'villager', 6, 0)
+    expect(a.observe(s, 1)).toEqual([{ kind: 'popFull' }])
+    expect(a.observe(s, 2)).toEqual([])
+    s.entities = s.entities.filter((e) => e !== last)
+    a.observe(s, 3)
+    s.entities.push(last)
+    expect(a.observe(s, 40)).toEqual([{ kind: 'popFull' }])
+  })
+
+  it('pamatuje si poslední místo, kam skočí mezerník', () => {
+    const s = emptyGame()
+    const v = spawn(s, 0, 'villager', 3, 4)
+    const a = new Alerts(0)
+    expect(a.last).toBe(null)
+    a.observe(s, 0)
+    v.hp--
+    a.observe(s, 1)
+    expect(a.last).toEqual({ x: 3, y: 4 })
+  })
+})

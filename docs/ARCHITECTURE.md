@@ -1,7 +1,7 @@
 # Architektura
 
 ## Přehled
-Webová izometrická RTS (Age of Empires II „lite") s autoritativním 1v1 multiplayerem.
+Webová izometrická RTS (Age of Empires II „lite") s autoritativním multiplayerem pro 2 až 4 hráče.
 Stack: **TypeScript** napříč, **Vite** (build/dev), **PixiJS v8** (WebGL render), **Node + `ws`** (server).
 
 Klíčová myšlenka: **herní simulace je čistá a sdílená**. Stejný kód běží na klientu (single‑player)
@@ -29,42 +29,91 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 | **Render** | `client/src/render/` | PixiJS scéna, izo projekce, grafika (art). |
 | **Hra/vstup** | `client/src/game/` | `GameView` (sprity, výběr, příkazy, kamera) + `SimDriver` (lokální/síťový). |
 | **UI** | `client/src/ui/` | HUD, minimapa (mimo Pixi, DOM/canvas). |
-| **Server** | `server/src/` | HTTP statika + WebSocket + autoritativní `Room`. |
+| **Místnost** | `shared/src/lobby.ts`, `client/src/app.ts` | Pravidla před zápasem a střídání obrazovek menu → místnost → hra. |
+| **Server** | `server/src/` | HTTP statika + WebSocket, víc místností (`Gateway`, `Room`, `Match`). |
 
 ## Sdílená simulace (`shared/src/sim`)
-- **`state.ts`** — datový model: `GameState { map, entities[], players[], over, winner, tick }`,
-  `Entity`, `Player`. Pomocné: `spawn`, `popUsed/popCap`, `checkVictory`, `createState`.
-- **`step.ts`** — `step(state, dt)` (orchestruje systémy) a `applyCommand(state, cmd)`. `Command` =
-  `move | gather | train | build | attack`. Také `formationTargets`, `canPlace`, `canAfford`.
-- **`pathfinding.ts`** — A\* na gridu (8 směrů, zákaz prořezávání rohů), `nearestWalkable`.
-- **`economy.ts`** — stavový automat těžby (vesničan → zdroj → návrat do dropoffu), výcvik z fronty, výstavba.
-- **`combat.ts`** — auto‑zaměřování, útok/cooldown, smrt, odstranění mrtvých.
-- **`mapgen.ts`** + **`rng.ts`** — deterministická generace mapy (mulberry32; stejný seed = stejná mapa).
-- **`setup.ts`** — `initMatch` / `clearBaseAreas` — deterministické rozmístění základen (běží na serveru
-  i klientu, aby seděl terén).
+- **`data/`** — tabulky jednotek, budov a map. Druhy (`UnitKind`, `BuildingKind`) se odvozují z nich a systémy čtou
+  jen vlastnosti, nikdy se neptají na konkrétní druh. Nová jednotka = nový řádek v tabulce a grafika.
+- **`state.ts`** — datový model `GameState`, `Entity`, `Player`, `Shot`. `entities` jsou vždy seřazené podle id.
+- **`step.ts`** — typ `Command` a `step(state, dt)`. Příkazy provádí **`commands.ts`** (`applyCommand`, `canPlace`, `siteFree`).
+- **`pathfinding.ts`** — A\*/Dijkstra na gridu (8 směrů, zákaz prořezávání rohů), oblasti dosažitelnosti.
+- **`movement.ts`** — chůze, rozestupy, přesun skupiny (jedno hledání od cíle pro všechny), obcházení nových budov.
+- **`water.ts`** — kdo patří na vodu (`afloat`, `groundFor`) a kde smí stát přístav. **`transport.ts`** — nakládání a vyložení.
+- **`herds.ts`** — rozmístění zvířat, **`wildlife.ts`** — jejich chování, **`hunt.ts`** — lov. Zvíře je `Entity` s `isAnimal`, divoké má
+  majitele -1. Zabité zůstává ve stavu s `hp` 0 a `food`, dokud ho někdo nesní nebo se nezkazí.
+- **`spots.ts`** — místa k stání po půl dlaždici. Kdo těží, staví nebo bojuje, zabere si vlastní.
+- **`economy.ts`**, **`build.ts`**, **`combat.ts`** — těžba a výcvik, stavba a opravy, boj a střely.
+- **`diplomacy.ts`** — vztahy po dvojicích. Kdo smí na koho, rozhoduje všude jen `hostile(state, a, b)`, nikdy porovnání
+  majitelů. Pomoc a opravy řídí `allied`. Čí oči hráč používá, říká `sharesSight`.
+- **`sight.ts`** — mlha války, viz níže.
+- **`victory.ts`** — kdo vypadl, kdo vyhrál (`winners`), smír. **`score.ts`** — počítadla, vzorec skóre a souhrn po zápase.
+- **`ai.ts`** + **`ai/`** — počítačový soupeř. Posílá stejné příkazy jako člověk a o cizích ví jen to, co `knownTo`.
+  Voda je v `sea.ts` (ostrovy, místo k vylodění, tabulka podle obtížnosti), `harbor.ts` (přístav, ryby, stavba lodí),
+  `fleet.ts` (průzkum a hlídky) a `landing.ts` (plavba s vojskem), mniši a věže v `support.ts`.
+- **`botDiplomacy.ts`** — jak počítač odpovídá na nabídky spojenectví. Sílu ostatních odhaduje z toho, co viděl.
+- **`mapgen.ts`** + **`rng.ts`** — mapa ze seedu. Běží na serveru i v prohlížeči, proto jen základní aritmetika a `sqrt`.
+- **`setup.ts`** — `createMatch` (celý začátek) a `matchMap` (jen krajina, budovy dostane klient ze snapshotu).
 
-Pořadí v `step`: pohyb → `gatherSystem` → `trainSystem` → `constructionSystem` → `combatSystem` →
-`removeDead` → `checkVictory`.
+`task` je trvalý úkol jednotky, `target` boj, který ho jen přeruší. Nečinná jednotka má `task` i `act` rovné `idle`.
+
+Pořadí v `step`: diplomacie → pohyb a rozestupy → těžba → stavba → výcvik → boj a střely → útok za pochodu → `removeDead` →
+činnost pro animace → skóre → `checkVictory` → výhled.
+
+### Mlha války (`sight.ts`)
+`state.fog` drží na dlaždici bity hráčů: kdo ji vidí (`seen`) a kdo ji zná (`explored`). Výhled se přepočítá každý pátý krok,
+změna spojenectví, prohra a konec zápasu platí hned. `fog: null` znamená, že každý vidí všechno, tak začínají testy bez nastavení zápasu.
+
+- Dotazy: `canSee(state, hráč, entita)`, `seesTile`, `isExplored`, `knownTo` (vše, o čem hráč ví), `knownById`, `knownCleared`,
+  `exploredPercent`. Majitel -1 (příroda) vidí všechno.
+- Cizí budova, která zmizí z dohledu, zůstane v `memory` tak, jak vypadala, dokud hráč její místo zase neuvidí. Jednotky ani
+  zvířata se nepamatují. Paměť je ve stavu hry, takže přežije výpadek hráče a stejnou má hra bez serveru.
+- Počítačoví hráči mají stejnou mlhu jako člověk.
 
 ## Multiplayer model
 **Autoritativní server s pevným tickem** (ne deterministický lockstep — vyhýbáme se peklu determinismu floatů).
 - Klient posílá **příkazy** (`{t:'cmd', cmd}`), ne stav.
-- Server (`server/src/room.ts`) drží jediný `GameState`, tickuje na `SIM_HZ` (20 Hz), ověřuje vlastnictví
-  entit (`sanitize`) a broadcastuje **snapshot** všem.
+- Server drží pro každý zápas jeden `GameState` (`server/src/match.ts`), tickuje na `SIM_HZ` (20 Hz), ověřuje
+  vlastnictví entit (`authorize.ts`) a posílá **snapshot** všem v místnosti.
 - Klient (`NetDriver`) nahradí stav ze snapshotu a renderuje; pozice sprite **lerpuje** pro plynulost mezi snapshoty.
 
 ### Protokol (`shared/src/protocol.ts`)
-- **S→C** `ServerMsg`:
-  - `init` `{ seed, size, you, players }` — při připojení; klient si vygeneruje mapu ze `seed`.
-  - `snap` `{ tick, players[], ents[], depleted[], over, winner }` — periodický stav. `ents` jsou
-    **kompaktní** (`EntitySnap`: id, owner, kind, x, y, hp, maxHp, buildLeft, radius). `depleted` = indexy
-    vytěžených dlaždic (klient odstraní dekoraci).
-- **C→S** `ClientMsg`: `{ t:'cmd', cmd }`.
+Klient se první zprávou představí (`hello` s otiskem složky `shared` a případně tajným klíčem). Jiný otisk =
+server odpoví `version` a hráč obnoví stránku. Otisky vkládá build (`tools/build-id.mjs`), při vývoji je to `dev`.
+
+- **C→S** `ClientMsg`: `create`, `join`, `leave`, `start`, `chat`, `rooms`, změny v místnosti (`LobbyAction`:
+  `me`, `map`, `slot`) a `cmd` s příkazem do hry. Tvar každé zprávy ověřuje `server/src/messages.ts`.
+- **S→C** `ServerMsg`: `joined` (tajný klíč a dosavadní rozhovor), `room` (celý stav místnosti), `chat`, `rooms`, `error`,
+  `gone` (místnost už není), `replaced` (hráč pokračuje v jiné záložce), `init` (nastavení zápasu, z něj si klient
+  postaví stejnou mapu) a `snap`.
+- **`snap`** nese 20× za sekundu změny od minulé zprávy (`shared/src/snapshot.ts`). Server má pro každého klienta `SnapshotEncoder`,
+  klient `SnapshotDecoder`. Po návratu hráče začíná nový. První zpráva má `full` a nese všechno. Entita se posílá jako id, maska polí a jen změněné
+  hodnoty. Frontu, shromaždiště, úkol a zásoby dostane jen majitel, skóre majitel a spojenci,
+  nabídku spojenectví jen ti dva. Posílá se jen to, co vrátí `knownTo`: co je v mlze, k hráči vůbec nedorazí. Totéž platí pro
+  věci na zemi, vytěžené zdroje, místa ve zprávách a střely (`shotView.ts` nechá jen viditelný kus letu a zamlčí střelce).
+  `del` jsou padlí, `hid` ti, kdo jen zmizeli z dohledu nebo se schovali. Podle toho klient pozná, kde má nechat mrtvolu. Čísla všech hráčů přijdou až s koncem zápasu (`over.summary`). 200 jednotek, z nichž 50 jde, je asi 0,13 Mb/s.
+
+Co mlha neskryje: seed mapy klient mít musí, takže upravený klient zná terén a výchozí suroviny. Z čísel id jde odhadnout, kolik věcí
+už ve hře vzniklo.
+
+### Rozhovor
+`chat` nese kanál `all`, `allies` nebo `foes`. Příjemce určuje server podle vztahů ve chvíli, kdy zprávu dostane, a pamatuje
+si je i pro historii po návratu. Ztlumení hráče je jen v prohlížeči.
+
+### Místnost a výpadky
+- Pravidla místnosti (kdo smí co měnit, kdy jde začít) jsou v `shared/src/lobby.ts`. Hra proti počítači je tatáž
+  místnost bez serveru.
+- Klíč k místu je v `sessionStorage`. Po výpadku se `Connection` připojuje znovu a server hráče vrátí na jeho místo.
+  Místo drží 2 minuty, místnost bez lidí minutu. Zápas mezitím běží dál, stojí jen když v něm není nikdo.
+- Po zápase se místnost hned vrátí do stavu před hrou, výsledek zůstává jen na obrazovkách hráčů.
+- Limity (spojení, místnosti a začátky zápasů na adresu, zprávy a příkazy za sekundu) jsou v `server/src/gateway.ts`.
+- Kolik jednotek smí hráč v jednom kroku rozhýbat, hlídá `match.ts`: velké rozkazy nad limit počkají ve frontě na další kroky.
+- Klientovi, který nestíhá číst, se snapshoty vynechají a pošlou sloučené. Kdo nečte vůbec, toho server odpojí (`room.ts`).
 
 ### Driver abstrakce (`client/src/game/driver.ts`)
 `SimDriver { state, me, command(c), tick(dt) }`:
-- **`LocalDriver`** — single‑player: drží stav, `command` aplikuje lokálně, `tick` volá `step`; obsahuje
-  jednoduché AI (nepřátelští vojáci míří na můj Town Center).
+- **`LocalDriver`** — single‑player: celou hru drží ve `world` a `state` pro rozhraní z ní skládá stejným
+  `SnapshotEncoder` a `SnapshotDecoder` jako server, takže i tady jde vidět jen to, co hráč zná.
 - **`NetDriver`** — `command` pošle na server, `tick` nic nedělá (stav řídí snapshoty).
 
 `GameView` je na driveru nezávislý — stejný render/vstup pro obě varianty.
@@ -73,30 +122,57 @@ Pořadí v `step`: pohyb → `gatherSystem` → `trainSystem` → `constructionS
 Jeden Node proces:
 - **`index.ts`** — `http.createServer` se statickým handlerem (`static.ts`) **+** `WebSocketServer({ server })`
   na stejném portu. `PORT`/`STATIC_DIR` z env.
-- **`room.ts`** — autoritativní místnost: tick loop, fronta příkazů, validace vlastnictví, snapshoty,
-  detekce vytěžených dlaždic (diff vůči referenční mapě).
-- **`static.ts`** — minimální statický file server pro `dist/` (MIME + SPA fallback).
+- **`gateway.ts`** — kdo je připojený, seznam místností, limity a rozdělení zpráv.
+- **`room.ts`** — jedna místnost: hráči, rozhovor, výpadky a návraty, začátek a konec zápasu.
+- **`match.ts`** — jeden zápas: fronta příkazů, krok simulace. O spojeních nic neví.
+- **`static.ts`** — soubory z `dist/`. Co má otisk v adrese (`/assets/*`, `?v=`), smí prohlížeč držet napořád, zbytek
+  ověří podle ETag. Texty posílá zabalené (br, gzip).
 
 ## Mapa souborů
 ```
 shared/src/
-  constants.ts        # rozměry, ceny, staty, balanc (viz docs/GAMEPLAY.md)
+  constants.ts        # rozměry, dosahy, společné konstanty (viz docs/GAMEPLAY.md)
   types.ts            # GameMap, MapTile, ResourceKind
   protocol.ts         # síťové zprávy
-  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,economy,combat,step}.ts
+  snapshot.ts         # změnové snapshoty, filtr podle mlhy
+  shotView.ts         # střela očima hráče
+  data/{units,buildings,maps,defs}.ts
+  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,step,water,transport,herds,wildlife,hunt,sight}.ts
+  match.ts, lobby.ts, civs.ts   # nastavení zápasu, pravidla místnosti, národy
 client/
   index.html
-  src/main.ts                 # menu (single/multiplayer), bootstrap
-  src/render/{iso,sprites,ground,groundMap,scatter,motion,scene,camera,orderMarks}.ts
-  src/input/{picking,orders,placement}.ts   # rozhodování o vstupu, bez PixiJS a testované
-  src/game/{view,driver}.ts
-  src/ui/{hud,minimap,cursor,blockText}.ts
+  src/{main,app,player}.ts    # start, střídání obrazovek, zapamatované jméno a klíč
+  src/net/connection.ts       # WebSocket s automatickým návratem
+  src/render/{iso,sprites,sheets,looks,smoke,ground,groundMap,fog,fogLevels,scatter,motion,scene,camera,orderMarks}.ts
+  src/settings.ts             # nastavení hráče v localStorage, subscribe pro změny
+  src/input/{picking,orders,placement,selection,groups,hotkeys,commandCard}.ts   # rozhodování o vstupu, bez PixiJS a testované
+  src/game/{view,driver,session}.ts   # view jen skládá vrstvy a řídí smyčku
+  src/game/{entities,decor,overlays,ghost,spriteKit}.ts   # kreslení
+  src/game/{controls,commander,picker,alerts,cleanup}.ts  # události, příkazy, upozornění, úklid
+  src/ui/{hud,cardPanel,selectionPanel,menu,minimap}.ts, hud.css   # panely (DOM)
+  src/ui/{names,players,selectionInfo,minimapView,cursor,blockText}.ts  # texty a výpočty bez DOM
+  src/ui/settingsPanel.ts, settings.css  # nastavení, stejné v menu, v místnosti i ve hře
+  src/ui/overview.ts, overview.css, pictures.ts  # přehled národů (DOM)
+  src/ui/{civTree,civDiff,effectText,nearest}.ts  # strom, rozdíly a popisy z tabulek přes stats.ts, bez DOM
+  src/palette.ts, input/pan.ts # barvy hráčů i pro barvoslepé, rychlost kamery
+  src/ui/{mainMenu,lobby,mapPreview,chat,notices,elements}.ts, style.css   # menu, místnost, rozhovor
+  src/audio/                  # zvuk: události z rozdílu stavů, rytmus práce, hlasy, krajina, hudba (API v audio.ts)
   public/sprites/             # 3D-renderované PNG + manifest.json (commitnuté)
-server/src/{index,room,static}.ts
+server/src/{index,gateway,room,match,messages,validate,authorize,limit,static}.ts
 tools/art/   # vlastní 3D modely → sprity (npm run art)
-deploy/{aoe.service, deploy.sh}
+tools/sound/ # vlastní syntéza zvuků → pět MP3 pásů a client/src/audio/bank.ts (npm run sound)
+deploy/{aoe.service, deploy.sh, activate.sh, test-deploy.sh}
 vite.config.ts, tsconfig.json, package.json           # v rootu
 ```
 
 Viz též [GAMEPLAY.md](GAMEPLAY.md), [GRAPHICS.md](GRAPHICS.md), [DEVELOPMENT.md](DEVELOPMENT.md),
 [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Zvuk
+
+- **Kategorie, ne jednotky.** `audio/kinds.ts` odvodí z tabulek (třídy, druh střely, cena), jak druh zní. Nová jednotka nebo budova se ozve sama, jmenovitě jsou tam jen žerty a řemesla budov.
+- **Události z rozdílu stavů.** `events.ts` porovná dva otisky stavu, takže zvuk funguje stejně místně i po síti. `rhythm.ts` přidává údery, kroky a práci v rytmu animací.
+- **Zprávy a diplomacie.** Co přijde do `state.news`, ozve se podle tabulky `NEWS` v `news.ts`: druh zprávy → zvuk a kdo ho slyší (`all`, `mine` = `player`, `other` = druhý z dvojice). Nová zpráva potřebuje jen řádek tam. Z `game/view.ts` se ke zprávám nic nepřehrává, znělo by to dvakrát. Nový věk hlásí `players[].age`.
+- **Pásy.** `zaklad` se stáhne hned, `boj` a `krajina` se začátkem zápasu, `vzacne` a `hudba` až při prvním použití. Dohromady musí mít pod 3 MB (hlídá test).
+- **Směs.** `mix.ts` drží hlasitost, přednost, strop a odstup každého zvuku, `voices.ts` rozhodne, co zazní (28 hlasů, strop na skupinu, opakování slábne). `mixer.ts` má sběrnice podle nastavení, pod poplachem ztlumí hudbu a na konci drží strop.
+- **Hudba.** `compose.ts` skládá takt po taktu, `mood.ts` určuje náladu (klid, napětí, bitva). Nálada jen přidává vrstvy, tempo a harmonie běží dál. Stupnice a nástroj melodie jsou podle slohu národa.

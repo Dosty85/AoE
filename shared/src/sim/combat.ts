@@ -1,15 +1,147 @@
-import { COMBAT } from '../constants'
-import { Entity, GameState, entityById, footprintDist, isUnit, setBuildingBlocked } from './state'
-import { pathWithin } from './pathfinding'
+import { HELP_RANGE, LEASH, SIM_HZ, WORKER_LEASH } from '../constants'
+import { BuildingDef } from '../data/buildings'
+import { Attack } from '../data/defs'
+import { UNITS, UnitDef } from '../data/units'
+import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, isAnimal, isUnit, isWorker, setBuildingBlocked } from './state'
+import { findPath, walkable } from './pathfinding'
+import { payBounty } from './customs'
+import { allied, hostile } from './diplomacy'
+import { letOut } from './garrison'
+import { weaponFor } from './hunt'
+import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
+import { countFall } from './score'
+import { canSee, lostSight } from './sight'
+import { onFreeTile, spotFinder } from './spots'
+import { defFor } from './stats'
+import { afloat, groundFor } from './water'
+import { isCarcass, layDown, provoke } from './wildlife'
 
-/** Nejbližší nepřátelská entita v dohledu (jiný hráč, ne příroda). */
-function enemyInSight(state: GameState, e: Entity, sight: number): Entity | null {
+export { damageTo } from './shots'
+
+const SCAN_EVERY = 4 // kroků mezi rozhlédnutími nečinné jednotky
+const REACH_SLACK = 0.1 // o kolik smí soused jednotku odstrčit, než musí znovu dojít
+const WAIT_RANGE = 3 // o kolik dál čeká, kdo se k cíli nevejde
+const REPATH = 0.4 // s, nejkratší čas mezi hledáním cesty za pohyblivým cílem
+const WAIT = 1 // s, za jak dlouho zkusí volné místo znovu, kdo se nevešel
+const CALM = 5 // s bez zásahu, než se jednotka začne sama léčit
+const GIVE_UP = 2 // s, na jak dlouho nechá být cíl, který vzdal
+const STEP_BACK = 1 // s, jak často ustupuje střelec, který má nepřítele moc blízko
+const DANGER = 3 // blíž než tolik dlaždic si střelec nikoho zblízka nepustí, když má kam ustoupit
+const STEADY = 0.2 // s, jak dlouho před výstřelem stojí a míří, tím ho pronásledovatel dohání
+const KEEP_BACK = 8 // dál od místa, kde boj začal, už necouvá
+const AROUND = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]] as const
+
+/** Dosáhne jednotka na cíl z místa, kde stojí? */
+export const inReach = (state: GameState, e: Entity, target: Entity): boolean =>
+  footprintDist(target, e.x, e.y) <= (weaponFor(e, target, defFor(state, e).attack)?.range ?? 0) + REACH_SLACK
+
+const isWall = (e: Entity): boolean => defOf(e.kind).classes.includes('wall')
+
+/** Nejbližší nepřítel v dohledu, kterého hráč opravdu vidí. Jednotky mají přednost před budovami, zdi jsou poslední. Beranidla si vybírají jen budovy, `walls` hledá jen zdi. */
+function enemyInSight(state: GameState, e: Entity, sight: number, min = 0, walls = false): Entity | null {
+  const onlyBuildings = walls || (isUnit(e.kind) && UNITS[e.kind].siege)
   let best: Entity | null = null
-  let bd = sight
+  let bd = Infinity
   for (const o of state.entities) {
-    if (o.owner === e.owner || o.owner < 0 || o.hp <= 0) continue
+    // většina je daleko, tu vyřadí jedno odečtení
+    if (Math.abs(o.x - e.x) > sight + o.radius || o.hp <= 0 || isAnimal(o.kind) || !hostile(state, e.owner, o.owner)) continue
+    const unit = isUnit(o.kind)
+    if (unit && onlyBuildings) continue
+    if (outOfReach(e, o)) continue
+    const wall = isWall(o)
+    if (walls && !wall) continue
     const d = footprintDist(o, e.x, e.y)
-    if (d < bd) {
+    if (d >= sight || d < min || !canSee(state, e.owner, o)) continue
+    const score = unit ? d : wall ? d + 2 * sight : d + sight
+    if (score < bd) {
+      bd = score
+      best = o
+    }
+  }
+  return best
+}
+
+/** Na cizí loď z břehu nebo na břeh z lodi má smysl mířit, jen když je to kousek. Bez toho by čekal na nedostupný cíl. */
+function outOfReach(e: Entity, o: Entity): boolean {
+  if (!isUnit(e.kind) || afloat(e.kind) === afloat(o.kind)) return false
+  const range = UNITS[e.kind].attack?.range ?? 0
+  return footprintDist(o, e.x, e.y) > (range < 2 ? range + REACH_SLACK : range + WAIT_RANGE)
+}
+
+/** Pustí se do cíle sám od sebe. Úkol mu zůstane, vrátí se k němu po boji. */
+function engage(state: GameState, e: Entity, foe: Entity): void {
+  Object.assign(e, { target: foe.id, seenAt: state.tick, home: { x: e.x, y: e.y }, aim: null, path: [], pathCd: 0 })
+}
+
+function endFight(e: Entity): void {
+  Object.assign(e, { target: null, home: null, aim: null, path: [] })
+}
+
+/** Nechá cíl být a jde zpátky, odkud vyběhl. */
+function giveUp(state: GameState, e: Entity): void {
+  const { home } = e
+  endFight(e)
+  e.pathCd = GIVE_UP
+  if (e.gather?.animal !== undefined) clearOrders(e) // kořist, ke které se nedá dojít
+  if (home && e.task === 'idle') e.path = findPath(groundFor(state.map, e), e.x, e.y, home.x, home.y)
+}
+
+const idle = (e: Entity): boolean => e.task === 'idle' && e.target === null && !e.path.length
+const aggressive = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].aggressive
+
+/** Napadená jednotka se brání a nečinní vojáci poblíž jí pomůžou, i spojenečtí. Kdo je spojenec obou, zůstane stranou. */
+function alarm(state: GameState, victim: Entity, foe: Entity): void {
+  for (const o of state.entities) {
+    if (!allied(state, o.owner, victim.owner) || !hostile(state, o.owner, foe.owner) || !aggressive(o) || !idle(o) || o.pathCd > 0) continue
+    if (o === victim || dist(o, victim) <= HELP_RANGE) engage(state, o, foe)
+  }
+  if (!isUnit(victim.kind) || victim.hp <= 0 || !defOf(victim.kind).attack) return
+  if (isWorker(victim) && !isUnit(foe.kind)) return // na věže se s motykou nechodí
+  const now = victim.target === null ? undefined : entityById(state, victim.target)
+  // od budovy, kterou si vybral sám, se obrátí proti jednotce
+  if (now && !(victim.home && !isUnit(now.kind) && isUnit(foe.kind))) return
+  const ordered = victim.task === 'idle' && victim.path.length > 0 && !now // přesun na rozkaz hráče
+  if (!ordered && victim.pathCd <= 0) engage(state, victim, foe)
+}
+
+const hurt: Hurt = (state, target, damage, owner, by) => {
+  target.hp -= damage
+  target.hurtAt = state.tick
+  target.hurtBy = owner
+  if (!by || !hostile(state, by.owner, target.owner)) return
+  if (isAnimal(target.kind)) provoke(state, target, by)
+  else alarm(state, target, by)
+}
+
+function strike(state: GameState, e: Entity, target: Entity, attack: Attack): void {
+  if (attack.selfDestruct && e.hp <= 0) return // potopená už nevybuchne
+  e.atkCd = attack.reload
+  if (attack.shot) launch(state, e, target, attack)
+  else smash(state, e, target, attack, hurt)
+  if (attack.selfDestruct) Object.assign(e, { hp: 0, hurtBy: -1 })
+}
+
+function buildingFight(state: GameState, b: Entity, def: BuildingDef, attack: Attack): void {
+  if (b.buildLeft > 0 || b.atkCd > 0) return
+  let foe = b.target === null ? undefined : entityById(state, b.target)
+  if (!foe || foe.hp <= 0 || !hostile(state, b.owner, foe.owner) || footprintDist(b, foe.x, foe.y) > attack.range || !canSee(state, b.owner, foe)) {
+    foe = nearestAround(state, b, attack.range)
+    b.target = foe?.id ?? null
+  }
+  if (!foe) return
+  b.atkCd = attack.reload
+  const arrows = Math.min(def.maxArrows, def.arrows + b.garrison.length)
+  for (let i = 0; i < arrows; i++) launch(state, b, foe, attack)
+}
+
+/** Nejbližší nepřátelská jednotka od půdorysu budovy. */
+function nearestAround(state: GameState, b: Entity, range: number): Entity | undefined {
+  let best: Entity | undefined
+  let bd = range
+  for (const o of state.entities) {
+    if (Math.abs(o.x - b.x) > range + b.radius || o.hp <= 0 || !isUnit(o.kind) || isAnimal(o.kind) || !hostile(state, b.owner, o.owner)) continue
+    const d = footprintDist(b, o.x, o.y)
+    if (d <= bd && canSee(state, b.owner, o)) {
       bd = d
       best = o
     }
@@ -17,46 +149,168 @@ function enemyInSight(state: GameState, e: Entity, sight: number): Entity | null
   return best
 }
 
+/** Místo dál od nepřítele, kam střelec ustoupí. Prázdná cesta = není kam. */
+export function retreat(state: GameState, e: Entity, foe: Entity, step: number): Vec[] {
+  const map = groundFor(state.map, e)
+  let best: Vec | null = null
+  let bd = dist(e, foe) + 0.5
+  for (const [dx, dy] of AROUND) {
+    const [x, y] = [Math.round(e.x + dx * step), Math.round(e.y + dy * step)]
+    const d = dist({ x, y }, foe)
+    if (d <= bd || !walkable(map, x, y)) continue
+    bd = d
+    best = { x, y }
+  }
+  return best ? findPath(map, e.x, e.y, best.x, best.y) : []
+}
+
+/** Nepřítel je blíž než minimální dosah: vezme si jiný cíl, nebo ustoupí. */
+function tooClose(state: GameState, e: Entity, foe: Entity, sight: number, min: number): void {
+  if (e.pathCd > 0 || (e.path.length && !e.aim)) return // už ustupuje
+  e.pathCd = STEP_BACK
+  const other = e.home && enemyInSight(state, e, sight, min)
+  if (other) Object.assign(e, { target: other.id, aim: null, path: [] })
+  else Object.assign(e, { aim: null, path: retreat(state, e, foe, min + 1) })
+}
+
+/** Nejbližší nepřítel, který bije zblízka a je skoro u střelce. */
+function chaser(state: GameState, e: Entity): Entity | null {
+  let best: Entity | null = null
+  let bd = DANGER
+  for (const o of state.entities) {
+    if (Math.abs(o.x - e.x) >= bd || o.hp <= 0 || !isUnit(o.kind) || isWorker(o) || !hostile(state, e.owner, o.owner)) continue
+    const { attack } = UNITS[o.kind]
+    const d = dist(o, e)
+    if (!attack || attack.shot || d >= bd || !canSee(state, e.owner, o)) continue
+    bd = d
+    best = o
+  }
+  return best
+}
+
+/** Střelec, který si boj vybral sám, mezi ranami couvá před tím, kdo ho dobíhá. True = zrovna ustupuje. */
+function fallBack(state: GameState, e: Entity, def: UnitDef): boolean {
+  if (!e.home || e.atkCd <= STEADY || !def.classes.includes('archer')) return false
+  if (e.path.length && !e.aim) return true
+  if (e.pathCd > 0 || dist(e, e.home) > KEEP_BACK) return false
+  const foe = chaser(state, e)
+  if (!foe) return false
+  e.pathCd = REPATH
+  const path = retreat(state, e, foe, 2)
+  if (path.length) Object.assign(e, { aim: null, path })
+  return path.length > 0
+}
+
+/** Může střílet hned? Trebuchet se napřed rozloží. */
+function ready(e: Entity, def: UnitDef): boolean {
+  if (!def.unpacked || e.mode === 'unpacked') return true
+  if (e.mode === 'packed') Object.assign(e, { mode: 'unpacking', modeCd: def.unpacked.time })
+  return false
+}
+
+function unitFight(state: GameState, e: Entity, def: UnitDef, weapon: Attack): void {
+  let attack = weapon
+  const sight = Math.max(def.sight, attack.range)
+  let foe = e.target === null ? undefined : entityById(state, e.target)
+  if (e.target !== null && (!foe || foe.hp <= 0 || !(hostile(state, e.owner, foe.owner) || (foe.owner === e.owner && isAnimal(foe.kind))))) {
+    endFight(e)
+    foe = undefined
+  }
+  if (!foe) {
+    const looks = e.task === 'attackMove' || (aggressive(e) && idle(e))
+    if (!looks || e.pathCd > 0 || (state.tick + e.id) % SCAN_EVERY) return
+    foe = enemyInSight(state, e, sight) ?? undefined
+    if (!foe) return
+    engage(state, e, foe)
+  }
+  if (lostSight(state, e, foe)) return giveUp(state, e)
+  if (e.home && dist(e, e.home) > (isWorker(e) ? WORKER_LEASH : LEASH)) return giveUp(state, e)
+  attack = weaponFor(e, foe, weapon)!
+  if (attack.minRange && footprintDist(foe, e.x, e.y) < attack.minRange) return tooClose(state, e, foe, sight, attack.minRange)
+
+  // k budově dojde až na své místo, ať se vojáci rozestoupí kolem; jednotku bije, jak na ni dosáhne
+  if (inReach(state, e, foe) && onFreeTile(state, e) && (!e.path.length || isUnit(foe.kind))) {
+    if (fallBack(state, e, def)) return
+    e.path = []
+    if (!ready(e, def) || e.atkCd > 0 || !canSee(state, e.owner, foe)) return
+    // sám od sebe nestřílí do vlastních, na rozkaz ano
+    if (!(e.home && attack.friendlyFire && hurtsOwnMore(state, e, foe, attack))) strike(state, e, foe, attack)
+    if (def.ejects) throwOut(state, e, foe, def.ejects)
+    return
+  }
+  const moved = !e.aim || dist(e.aim, foe) > 0.75
+  if (e.pathCd > 0 || (e.path.length && !moved)) return
+  const find = spotFinder(state, e)
+  const close = find(foe, attack.range)
+  const path = close ?? find(foe, attack.range + WAIT_RANGE)
+  if (!path) {
+    // cíl je odříznutý: kdo si ho vybral sám, vezme místo něj zeď, která stojí v cestě
+    const wall = e.home && !isWall(foe) && !isAnimal(e.kind) ? enemyInSight(state, e, sight, 0, true) : null
+    if (wall) Object.assign(e, { target: wall.id, aim: null })
+    else giveUp(state, e)
+    return
+  }
+  e.aim = { x: foe.x, y: foe.y }
+  e.path = path
+  e.pathCd = close ? REPATH : WAIT
+}
+
+/** Mimo boj se některé jednotky léčí samy. */
+function heal(state: GameState, e: Entity, hp: number): void {
+  if (e.target === null && state.tick - e.hurtAt > CALM * SIM_HZ) e.hp = Math.min(e.maxHp, e.hp + hp)
+}
+
+/** Defenestrace: jeden ze schovaných letí ven. Odře se, ale přežije to. */
+function throwOut(state: GameState, e: Entity, building: Entity, { every, damage }: NonNullable<UnitDef['ejects']>): void {
+  if (!building.garrison.length || state.tick < e.ejectAt) return
+  e.ejectAt = state.tick + every * SIM_HZ
+  const [poor] = building.garrison
+  letOut(state, building, [poor], e)
+  poor.hp = Math.max(Math.min(1, poor.hp), poor.hp - damage)
+}
+
 export function combatSystem(state: GameState, dt: number): void {
+  landShots(state, hurt)
   for (const e of state.entities) {
-    if (!isUnit(e.kind)) continue
     if (e.atkCd > 0) e.atkCd -= dt
     if (e.pathCd > 0) e.pathCd -= dt
-    const stat = COMBAT[e.kind]
+    if (e.stun > 0) {
+      e.stun -= dt
+      continue
+    }
+    if (e.hp <= 0 && isAnimal(e.kind)) continue
+    const def = defFor(state, e)
+    if (isUnit(e.kind) && (def as UnitDef).regen) heal(state, e, (def as UnitDef).regen! * dt)
+    if (!def.attack) continue
+    if (isUnit(e.kind)) unitFight(state, e, def as UnitDef, def.attack)
+    else buildingFight(state, e, def as BuildingDef, def.attack)
+  }
+}
 
-    let tgt = e.target != null ? entityById(state, e.target) ?? null : null
-    if (tgt && tgt.hp <= 0) {
-      tgt = null
-      e.target = null
-    }
-    // auto-zaměření, když je voják nečinný
-    if (!tgt && e.aggro && e.path.length === 0 && e.task !== 'gather') {
-      tgt = enemyInSight(state, e, stat.sight)
-      e.target = tgt ? tgt.id : null
-    }
-    if (!tgt) continue
-
-    const d = footprintDist(tgt, e.x, e.y)
-    if (d <= stat.range) {
-      e.path = []
-      if (e.atkCd <= 0) {
-        tgt.hp -= stat.damage
-        e.atkCd = stat.cooldown
-      }
-    } else if (e.path.length === 0 && e.pathCd <= 0) {
-      const goal = tgt
-      const path = pathWithin(state.map, e.x, e.y, stat.range, (x, y) => footprintDist(goal, x, y))
-      if (path) e.path = path
-      else e.pathCd = 1 // cíl je odříznutý, celou mapu neprohledávej každý krok
-    }
+/** Útok za pochodu: po boji pokračuje k cíli, na místě skončí. */
+export function attackMoveSystem(state: GameState): void {
+  for (const e of state.entities) {
+    if (e.task !== 'attackMove' || e.target !== null || e.path.length) continue
+    const path = e.dest && dist(e, e.dest) > 1 ? findPath(groundFor(state.map, e), e.x, e.y, e.dest.x, e.dest.y) : []
+    if (path.length) e.path = path
+    else Object.assign(e, { task: 'idle', dest: null })
   }
 }
 
 /** Odstraní entity s hp<=0, uvolní dlaždice po budovách. */
 export function removeDead(state: GameState): void {
-  if (!state.entities.some((e) => e.hp <= 0)) return
+  for (const e of state.entities) if (e.hp <= 0 && isCarcass(e)) layDown(e)
+  const fallen = (e: Entity): boolean => e.hp <= 0 && !isCarcass(e)
+  if (!state.entities.some(fallen)) return
   for (const e of state.entities) {
-    if (e.hp <= 0 && !isUnit(e.kind)) setBuildingBlocked(state, e, false)
+    if (fallen(e) && !isUnit(e.kind)) setBuildingBlocked(state, e, false)
   }
-  state.entities = state.entities.filter((e) => e.hp > 0)
+  const dead = state.entities.filter(fallen)
+  state.entities = state.entities.filter((e) => !fallen(e))
+  for (const e of dead) {
+    if (afloat(e.kind)) for (const g of e.garrison) countFall(state, g, e.hurtBy) // kdo byl na potopené lodi, utopí se s ní
+    else if (e.garrison.length) letOut(state, e)
+    payBounty(state, e)
+    countFall(state, e, e.hurtBy)
+  }
 }

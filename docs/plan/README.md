@@ -1,5 +1,7 @@
 # Plán: aby se to hrálo jako Age of Empires II
 
+> **Co se řeší teď, je v [08-ZADANI.md](08-ZADANI.md).** Zjištění níž popisují hru před opravami.
+
 Stav k 28. 12. 2026, commit `e89e5ef`. Priorita je **ovladatelnost a grafika**. Hratelnost je popsaná,
 ale jde až potom.
 
@@ -25,6 +27,13 @@ ale jde až potom.
 | [05-HRATELNOST.md](05-HRATELNOST.md) | Úkoly pro mechaniky `H-01` až `H-16` |
 | [06-TESTY.md](06-TESTY.md) | Jak nic nerozbít, úkoly `T-01` až `T-09` |
 | [07-ROADMAP.md](07-ROADMAP.md) | Pořadí prací, závislosti, kdy je fáze hotová |
+| [08-ZADANI.md](08-ZADANI.md) | Zadání další etapy: co zbývá, v jakém pořadí, kdy je hotovo |
+| [09-NARODY-A-JEDNOTKY.md](09-NARODY-A-JEDNOTKY.md) | Rešerše: národy, jednotky, věky včetně imperiálního, data v JSON |
+| [10-BUDOVY-MAPY-PRIRODA.md](10-BUDOVY-MAPY-PRIRODA.md) | Rešerše: budovy, typy map, příroda, místnost před hrou |
+| [11-BRNANE.md](11-BRNANE.md) | Brňané: žertovný národ, ale vyvážený |
+| [12-PRAZACI.md](12-PRAZACI.md) | Pražáci: soupeř Brňanů |
+| [13-DIPLOMACIE-SKORE-PREHLED.md](13-DIPLOMACIE-SKORE-PREHLED.md) | Rešerše a zadání: diplomacie, skóre, přehled národů, nastavení, chat, soupeř, vyvážení |
+| [14-VYVAZENI.md](14-VYVAZENI.md) | Vyvážení jednotek a národů: změny, příčiny, měření |
 
 ## Pravidla pro každou změnu
 

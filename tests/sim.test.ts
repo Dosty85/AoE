@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { BUILDING_COST, BUILD_TIME, CARRY_CAP, COMBAT, TRAIN_TIME, UNIT_COST } from '@shared/constants'
+import { BUILDING_COST, BUILD_TIME, CARRY_CAP, TRAIN_TIME, UNIT_COST } from '@shared/constants'
+import { damageTo } from '@shared/sim/combat'
+import { UNITS } from '@shared/data/units'
 import { generateMap } from '@shared/sim/mapgen'
 import { findPath } from '@shared/sim/pathfinding'
 import { popCap, popUsed, spawn } from '@shared/sim/state'
@@ -91,11 +93,12 @@ describe('ekonomika', () => {
     const s = emptyGame()
     const cap = popCap(s, 0)
     const wood = s.players[0].wood
-    applyCommand(s, { type: 'build', player: 0, kind: 'house', gx: 4, gy: 4 })
+    const v = spawn(s, 0, 'villager', 6, 4)
+    applyCommand(s, { type: 'build', ids: [v.id], player: 0, kind: 'house', gx: 4, gy: 4 })
     expect(s.players[0].wood).toBe(wood - BUILDING_COST.house.wood!)
     expect(canPlace(s.map, 4, 4, 0)).toBe(false)
     expect(popCap(s, 0)).toBe(cap)
-    run(s, BUILD_TIME.house + 0.1)
+    run(s, BUILD_TIME.house + 1)
     expect(popCap(s, 0)).toBe(cap + 5)
   })
 })
@@ -105,8 +108,8 @@ describe('boj a konec hry', () => {
     const s = emptyGame()
     spawn(s, 0, 'soldier', 5, 5)
     const foe = spawn(s, 1, 'villager', 6, 5)
-    step(s, 0.05)
-    expect(foe.hp).toBe(foe.maxHp - COMBAT.soldier.damage)
+    run(s, 0.3)
+    expect(foe.hp).toBe(foe.maxHp - damageTo(foe, UNITS.soldier.attack!))
   })
 
   it('zničená budova zmizí a uvolní dlaždice', () => {
@@ -122,6 +125,6 @@ describe('boj a konec hry', () => {
     const s = newMatch()
     s.entities.find((e) => e.owner === 1 && e.kind === 'townCenter')!.hp = 0
     step(s, 0.05)
-    expect([s.over, s.winner]).toEqual([true, 0])
+    expect([s.over, s.winners]).toEqual([true, [0]])
   })
 })

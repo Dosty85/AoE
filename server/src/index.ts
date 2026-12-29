@@ -1,9 +1,10 @@
-import { createServer } from 'node:http'
+import { createServer, IncomingMessage } from 'node:http'
 import { join } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
-import { Room } from './room'
+import { SIM_HZ } from '@shared/constants'
+import { PROTOCOL } from '@shared/protocol'
+import { Gateway } from './gateway'
 import { createStaticHandler } from './static'
-import { parseMessage } from './validate'
 
 const PORT = Number(process.env.PORT ?? 8080)
 const STATIC_DIR = process.env.STATIC_DIR ?? join(process.cwd(), 'dist')
@@ -13,38 +14,30 @@ const HEARTBEAT_MS = 15_000
 // Jeden proces: HTTP servíruje statický klient (dist/) a na stejném portu běží WebSocket.
 const server = createServer(createStaticHandler(STATIC_DIR))
 const wss = new WebSocketServer({ server, maxPayload: MAX_MESSAGE })
-
-// MVP: jediná místnost pro 2 hráče. (Lobby s více místnostmi lze přidat později.)
-const room = new Room(12345)
-room.start()
-
+const gateway = new Gateway()
 const alive = new WeakSet<WebSocket>()
 
-wss.on('connection', (ws) => {
+/** Adresa hráče. Hlavičce věříme jen od proxy na stejném stroji. */
+function addressOf(req: IncomingMessage): string {
+  const ip = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '')
+  const forwarded = String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim()
+  return forwarded && (ip === '127.0.0.1' || ip === '::1') ? forwarded : ip
+}
+
+wss.on('connection', (ws, req) => {
   // bez posluchače by chyba spojení (vadný rámec, moc velká zpráva) shodila celý proces
   ws.on('error', (err) => console.log(`[server] chyba spojení: ${err.message}`))
-
-  const player = room.addClient(ws)
-  if (player === null) {
-    console.log('[server] plno, spojení odmítnuto')
+  if (!gateway.connect(ws, addressOf(req))) {
+    ws.close()
     return
   }
-  console.log(`[server] hráč ${player} připojen`)
   alive.add(ws)
   ws.on('pong', () => alive.add(ws))
-
-  ws.on('message', (data) => {
-    const cmd = parseMessage(data.toString())
-    if (cmd) room.receive(ws, cmd)
-  })
-
-  ws.on('close', () => {
-    room.removeClient(ws)
-    console.log(`[server] hráč ${player} odpojen`)
-  })
+  ws.on('message', (data) => gateway.receive(ws, data.toString()))
+  ws.on('close', () => gateway.disconnect(ws))
 })
 
-// Uspaný počítač nebo výpadek sítě nepošle close a držel by slot.
+// Uspaný počítač nebo výpadek sítě nepošle close a držel by místo.
 setInterval(() => {
   for (const ws of wss.clients) {
     if (!alive.delete(ws)) ws.terminate()
@@ -52,6 +45,8 @@ setInterval(() => {
   }
 }, HEARTBEAT_MS)
 
+setInterval(() => gateway.tick(), 1000 / SIM_HZ)
+
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[server] AoE RTS běží na http://0.0.0.0:${PORT}  (statika: ${STATIC_DIR})`)
+  console.log(`[server] AoE RTS běží na http://0.0.0.0:${PORT}  (statika: ${STATIC_DIR}, verze ${PROTOCOL})`)
 })

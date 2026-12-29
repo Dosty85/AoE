@@ -4,68 +4,185 @@ Zjednodušená obdoba AoE2. Cíl: **zničit nepřátelský Town Center**. Ztrát
 (`checkVictory` v `shared/src/sim/state.ts`).
 
 ## Suroviny
-Tři suroviny (kámen vynechán): **dřevo** 🪵, **jídlo** 🍖, **zlato** 🪙. Na mapě jako dlaždice se zdrojem:
-- les → dřevo, ložisko (písek) → zlato, keř → jídlo.
-Vesničan těží do kapacity, vrátí náklad do **Town Center** (dropoff), pak se vrací ke zdroji; po vytěžení
-si sám najde nejbližší zdroj stejného druhu.
+Čtyři: **dřevo**, **jídlo**, **zlato** a **kámen**. Začíná se s 200 / 200 / 100 / 200.
 
-## Jednotky a budovy
-| Entita | HP | Rychlost (dl/s) | Půdorys |
-|--------|----|-----|---------|
-| Vesničan | 40 | 2.6 | 1×1 |
-| Voják | 70 | 2.2 | 1×1 |
-| Town Center | 1000 | — | 3×3 (radius 1) |
-| Dům | 250 | — | 1×1 |
-| Kasárna | 500 | — | 1×1 |
+| Zdroj | Na dlaždici |
+|---|---|
+| strom | 100 dřeva |
+| keř | 125 jídla |
+| zlato | 400 |
+| kámen | 250 |
 
-## Ceny a časy
-| Akce | Cena | Čas |
-|------|------|-----|
-| Vesničan (Town Center) | 50 jídlo | 6 s |
-| Voják (Kasárna) | 60 jídlo + 20 zlato | 8 s |
-| Dům | 30 dřevo | 8 s |
-| Kasárna | 150 dřevo | 14 s |
-| Town Center | 350 dřevo | 30 s |
+| pole | 175 jídla, pak se samo oseje za 60 dřeva |
+| hejno ryb | 200 u břehu, 225 na hloubce |
+| ovce, krocan / srna / kanec | 100 / 140 / 340 jídla, zabité se pomalu kazí |
 
-## Populace
-`pop = 5 (základ) + 5 × postavený dům`, strop `MAX_POP = 200`. Výcvik je blokován při dosažení stropu
-(zařazené ve frontě se počítají). Funkce `popUsed/popCap` v `state.ts`.
+Vesničan těží do plného nákladu a nosí ho do nejbližšího skladu, který tu surovinu bere. Pak se vrací.
+Když zdroj dojde nebo je kolem něj plno, vezme si nejbližší stejného druhu.
 
-## Ekonomika (konstanty)
 | Konstanta | Hodnota | Význam |
 |-----------|---------|--------|
 | `CARRY_CAP` | 10 | kolik vesničan unese |
-| `GATHER_RATE` | 1.3 / s | rychlost těžby |
+| `GATHER` ve `stats.ts` | dřevo 1.3, zlato 1.27, kámen 1.2, bobule 1.03, pole 1.07, ovce 1.1, zvěř 1.37, ryby od břehu 1.43, rybářská loď 2 / s | rychlost těžby |
 | `GATHER_RANGE` | 1.6 | dosah k těžbě |
 | `DROP_RANGE` | 1.8 | dosah k odložení do budovy |
 
+## Tabulky
+Jednotky, budovy, technologie a národy jsou v `shared/src/data/`. Řádky mají původní čísla z `docs/plan/09` až `12`,
+na naše tempo je převádí `tempo.ts` (výcvik × 0.25, stavba a výzkum × 0.3, rychlost × 2.5, doba mezi údery × 0.5).
+Skutečné hodnoty hráče i s národem a technologiemi počítá jen `shared/src/sim/stats.ts`.
+
+Odchylky od dokumentů: vesničan chodí 2.6, vojáci vidí aspoň na 7 dlaždic, Town Center má brnění proti úderu 2 místo 3,
+dům stojí 30 a kasárna 150 dřeva. `soldier` je domobrana, první stupeň pěchoty.
+
+| | Cena | Čas | HP | Útok | Dosah | Úder za |
+|--|--|--|--|--|--|--|
+| Vesničan | 50 jídla | 6 s | 25 | 3 | 1 | 1 s |
+| Domobrana | 60 jídla, 20 zlata | 5 s | 40 | 4 | 1 | 1 s |
+
+Zblízka se na budovu dosáhne na 1.3 dlaždice. Kde se čísla liší od dokumentů kvůli vyvážení a jak se to měří, je v
+[plan/14-VYVAZENI.md](plan/14-VYVAZENI.md).
+
+## Věky a výzkum
+- Čtyři věky. Do dalšího jsou potřeba dvě různé budovy z předchozího (`AGE_NEEDS`), do posledního stačí i hrad.
+- Zkoumá se ve frontě budovy vedle výcviku, zrušení vrátí celou cenu. Totéž nejde zkoumat dvakrát.
+- Vylepšení linie změní i jednotky, které už stojí nebo čekají ve frontě. Poměr zdraví zůstane, stejně u věží a zdí.
+
+### Stavění a opravy
+- Staví vesničani, bez nich stavba stojí. Každý další stavitel přidá třetinu rychlosti.
+- Přerušené staveniště počká. Zbourání rozestavěné budovy vrátí cenu za to, co ještě nestojí.
+- Příkaz bez stavitelů vezme až tři nečinné vesničany do 10 dlaždic, jinak nejbližšího. Ten se pak vrátí k práci.
+- Po dokončení jde vesničan na další vlastní staveniště do 12 dlaždic, od nového skladu rovnou těžit, jinak je volný.
+- Oprava trvá čtyřikrát déle než stavba a z nuly stojí polovinu ceny. Když dojdou suroviny, zastaví se.
+- Na cizí jednotku se stavět nedá, vlastní uhnou. Komu vede cesta přes novou budovu, ten ji obejde.
+
+### Pole, zdi, brány a posádka
+- Pole je průchozí a pracuje na něm jeden vesničan. Prázdné se oseje samo, bez dřeva sedlák počká.
+- Zeď se staví po řadě, i šikmá je neprůchozí. Brána je 1×1, pustí jen majitele a dá se postavit místo dílku vlastní zdi.
+- Do budov s posádkou se schová kdokoli kromě strojů, do beranidla a šaliny jen pěší. Každý schovaný přidá věži, hradu
+  nebo Town Center jeden šíp. Po zboření všichni vyjdou ven.
+- Tržiště mění po stovkách za zlato s přirážkou 30 %. Každý obchod cenu posune o 3, ceny jsou společné všem.
+
+## Voda a lodě
+- Lodě jezdí po vodě a brodech, na břeh nesmějí. Přístav se staví na břehu a sám se natočí k vodě.
+- Rybářská loď loví všechna hejna, vesničan jen ta u břehu. Ryby přijímá jen přístav.
+- Transportní loď uveze 20 jednotek i se stroji. Pro toho, kdo na ni nedojde, dopluje k nejbližšímu břehu. Potopená vezme náklad s sebou.
+- Zápalná loď vybuchne jednou a zraní i vlastní. Lodě se můžou schovat v přístavu.
+
+## Zvířata
+- **Ovce a krocan** patří tomu, kdo je najde první, a chodí za ním. Co se pase u Town Center, je jeho od začátku. Cizí jde odvést, když ji nikdo nehlídá.
+- **Srna** před vojákem a po zásahu utíká. **Kanec** se brání a samotného vesničana zabije. **Vlci** útočí ve smečce, když je někdo blízko.
+- Vesničan divokou zvěř loví lukem ze tří dlaždic a maso pak nosí do mlýna nebo Town Center.
+- Zvířata se nepočítají do populace, skóre ani do vítězství.
+
+## Populace
+5 základ + 5 za každý hotový dům, strop `MAX_POP = 200`. Počítají se i jednotky ve frontě a schované.
+Zrušení výcviku vrátí celou cenu.
+
 ## Boj
-Auto‑zaměřování: jednotka s `aggro` (vojáci) si v dohledu sama najde nejbližší nepřátelskou entitu,
-když je nečinná. Pravým klikem na nepřítele zadáš cílený útok.
+`poškození = max(1, max(0, útok − brnění proti danému typu) + bonusy proti třídám)`
 
-| | Damage | Dosah | Cooldown | Dohled |
-|--|--------|-------|----------|--------|
-| Vesničan | 3 | 1.2 | 1.3 s | 4 |
-| Voják | 11 | 1.3 | 1.0 s | 7 |
+- Nečinný voják napadne nepřítele v dohledu, jednotky mají přednost před budovami. Dál než 12 dlaždic sám nepronásleduje.
+- Napadený se brání. Vesničan se od práce vzdálí nejvýš 4 dlaždice a pak se k ní vrátí. Nečinní vojáci do 9 dlaždic přijdou na pomoc.
+- Kdo jde na rozkaz, útoku si nevšímá. Útok za pochodu cestou bojuje a pak pokračuje.
+- Každý bojující má u cíle vlastní místo. Na koho nezbylo, čeká opodál.
+- Střela letí na místo, kde cíl byl, takže se jí dá uhnout. S balistikou míří před něj. Náhoda je součást stavu hry.
+- Kameny zraní všechny kolem, ke kraji o polovinu méně, a i vlastní. Šíp škorpionu projde celou řadou.
+- Lučištníci a další střelci před nepřítelem zblízka mezi výstřely couvají, nejvýš 8 dlaždic. Na rozkaz hráče stojí a střílí.
+- Kdo má minimální dosah, od bližšího nepřítele ustoupí. Trebuchet střílí jen rozložený.
+- Beranidla a trebuchety si samy vybírají jen budovy. Zdi napadnou vojáci až jako poslední, nebo když stojí v cestě.
+- **Mnich** léčí kolem sebe a přetahuje cizí jednotky na 9 dlaždic: od 4. sekundy čtvrtinová šance každou sekundu, v 10. jistě.
+- **Town Center střílí**: šíp za 5 poškození každou sekundu na 6 dlaždic. Poškození dopadne až se šípem.
+- Pět úvodních jednotek ho nezboří. Osmnáct vojáků, které slušný hráč nacvičí kolem 5. minuty, už ano.
 
-Budovy neútočí (žádné věže). Po smrti (`hp ≤ 0`) je entita odstraněna; u budov se uvolní dlaždice.
+## Mlha války
+V místnosti se volí mapa na začátku: **neznámá** (výchozí), **známý terén** (krajina je vidět, soupeř ne), nebo **všechno odkryté**.
 
-## Mapa
-Čtvercový grid **48×48**, deterministicky generovaný ze seedu (`mapgen.ts`): tráva, jezera (neprůchodná
-voda), shluky lesů, ložiska zlata, keře. Základny se rozmísťují do protilehlých rohů a okolí se vyčistí
-(voda→tráva), aby základna stála na souši (`setup.ts`).
+- Neprozkoumané je černé. Kde už hráč byl a teď tam nevidí, je krajina ztlumená a cizí budovy jsou tak, jak je viděl naposledy.
+- Každá jednotka a budova vidí na svůj dohled, staveniště jen dlaždici kolem sebe. Spojenci výhled sdílejí, s výpovědí to končí.
+- Napadnout jde jen to, co je vidět. Na zapamatovanou budovu se vyrazí útokem za pochodu.
+- Kdo zmizí z dohledu na 3 sekundy, toho jednotky přestanou honit.
+- Na neznámém místě se nedá stavět.
+- Kdo vypadl, vidí všechno, po zápase také ostatní.
+
+## Konec hry
+Kdo přijde o poslední hotové Town Center nebo se vzdá, prohrál a jeho jednotky zmizí. Ostatní hrají dál, poslední vyhrává.
+Když jsou všichni živí navzájem spojenci, vyhráli společně. V pevném týmu vyhrává i ten, kdo už padl.
+Když má zápas zapnuté `wonders`, vyhraje i ten, kdo postaví div a 5 minut ho ubrání.
+
+## Spojenci
+Režim se volí v místnosti: každý sám, 2 na 2, lidé proti počítačům, vlastní týmy, volná diplomacie. Vztahy se za hry mění jen
+ve volné diplomacii (panel F4).
+
+- Spojenectví vzniká souhlasem obou, nabídka platí 30 s, po odmítnutí jde zopakovat za minutu.
+- Zrušení dá 45 s výpovědi: ještě se neútočí a brány jsou průchozí, ale už si nepomáhají. Po začátku války jde nová dohoda za 2 minuty.
+- Spojenci na sebe neútočí, projdou si branami, brání se, léčí se a opravují si budovy. Kameny zraní i spojence.
+- S tržištěm jde spojenci poslat 100 nebo 500 surovin, odesílatel platí 30 % navíc.
+- Dohoda, po které nezbude nepřítel, končí smírem. S volbou „jen jeden hráč“ poslední spojenci dostanou výpověď.
+
+## Skóre
+Ceny jsou prosté součty surovin. O vítězi skóre nerozhoduje, soupeřovo je vidět až po zápase.
+
+- **Boj**: 0,2 × cena zničených nebo přetažených nepřátel, počítá se poslední zásah.
+- **Ekonomika**: 0,1 × suroviny donesené do skladu.
+- **Aktivita**: 0,2 × cena technologií a věků + 0,1 × cena postavených budov bez vlastnoručně zbořených + 1 za minutu práce vesničana
+  + 10 za procento prozkoumané mapy, i na odkryté mapě.
+
+## Brňané a Pražáci
+Zvláštnosti, které nejsou jen číslo v tabulce, jsou v `shared/src/sim/customs.ts`: zvony každých 11 minut, kulička z orloje,
+rozkopaný štatl, turisté, náplava, apoštolové každých 10 minut, vyhazování z budov a derby. Čísla jsou v `docs/plan/11` a `12`.
+
+## Počítačový soupeř na vodě
+| | Lehký | Střední | Těžký |
+|---|---|---|---|
+| Přístavů nejvýš | 1 | 1 | 2 |
+| Rybářských lodí nejvýš | 2 | 5 | 10 |
+| Válečných lodí nejvýš | 1 | 4 | 8 |
+| Transportů najednou | 1 | 2 | 2 |
+| Loď na průzkum od | 5:30 | 3:30 | 2:30 |
+
+- Na ostrovech najde nepřítele lodí, naloží vojsko a vyloží ho na břeh mimo dostřel Town Center. Další vlny vozí stejně.
+- Těžký posílá válečné lodě i na cizí přístavy.
+- Na pobřeží staví přístav, jen když blízko zná dost ryb, vojsko posílá po souši. Na mapách bez moře lodě nestaví.
+- Kdo na ostrově nemá suroviny ani loď a pět minut nemůže nic změnit, vzdá se, pokud nemá spojence.
+- Střední vycvičí jednoho mnicha, těžký až tři: léčí a přetahují drahé jednotky, přes moře nejezdí.
+- Těžký postaví až dvě věže tam, kde na něj někdo útočil.
+- Nabídku spojenectví posuzuje podle toho, co viděl. Zbytek cizí síly odhaduje.
+
+## Mapy
+Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čtyři hráči. Recepty jsou v `shared/src/data/maps.ts`.
+
+- Každá základna má kolem sebe totéž, jen pootočené: dva lesy, keře, zlato, kámen a pár osamocených stromů do 10 dlaždic.
+- Zlato, kámen a keře mimo základny leží souměrně, část přímo uprostřed.
+- Na souši vede cesta mezi všemi základnami i ke každému ložisku. Kde by nebyla, generátor ji prošlápne nebo udělá brod.
+- Brod (`shallow`) jde přejít, stavět se na něm nedá.
+- Ostrovy nejsou propojené, vojsko se vozí transportní lodí.
+- Temný les pro víc než dva hráče chce aspoň mapu 72 (`minSize`).
 
 ## Ovládání
 | Akce | Ovládání |
 |------|----------|
-| Výběr | levý klik na jednotku nebo budovu / tažení rámečkem (jen vlastní jednotky), Shift přidá |
+| Výběr | levý klik na jednotku nebo budovu / tažení rámečkem (jen vlastní jednotky), Shift přidá nebo ubere. Dvojklik nebo Ctrl + klik vezme všechny stejné na obrazovce, rámeček dá přednost vojsku |
+| Skupiny | Ctrl nebo Alt + 1–9 uloží, Shift + číslo přidá, číslo vybere, dvakrát rychle přesune kameru |
+| Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V B` pole panelu, `Delete` smazat, mezerník poslední událost, `P` pauza (jen proti počítači), `F2` přehled národů, `F4` diplomacie, `F10` nabídka, `Esc` zrušit |
 | Pohyb | pravý klik na zem |
-| Těžba | pravý klik na zdroj (vesničan) |
+| Těžba | pravý klik vesničanem na zdroj nebo vlastní pole |
+| Lov, porážka ovce | pravý klik vesničanem na zvíře |
+| Transport | pravý klik vojskem na loď naloží, pravý klik naloženou lodí na břeh vyloží |
 | Útok | pravý klik na nepřítele |
-| Výcvik / stavba | panel vlevo dole (dle vybrané budovy/vesničana), Shift + klik staví další, `Esc` nebo pravý klik zruší stavbu |
-| Kamera | WASD / šipky / okraje obrazovky / prostřední tlačítko |
+| Výcvik, výzkum, stavba | panel vlevo dole, každá věc má pevné pole. `V` listuje stavbami: hospodářské, vojenské, hradby. Shift + klik staví další, `Esc` nebo pravý klik zruší |
+| Zdi | tah myší odkud kam, náhled ukáže počet dílků a cenu. Brána jde postavit do vlastní zdi, pole se samo přisune k mlýnu |
+| Kamera | šipky (WASD jde zapnout v nastavení) / okraje obrazovky / prostřední tlačítko |
 | Zoom | kolečko |
-| Kurzor | ukazuje, co udělá pravý klik (jít, těžit, útočit, nelze) |
-| Minimapa | klik = přesun kamery |
+| Kurzor | ukazuje, co udělá pravý klik (těžit, útočit, opravit, schovat, léčit, přemluvit, nelze) |
+| Minimapa | klik nebo tažení = přesun kamery, pravý klik = rozkaz |
+| Útok za pochodu, stop | `Z` a klik na cíl, `X` |
+| Shromaždiště | pravý klik s vybranou budovou, která cvičí |
+| Pomoc se stavbou, oprava | pravý klik vesničanem na vlastní rozestavěnou nebo poškozenou budovu nebo na Golema |
+| Posádka | pravý klik na Town Center, věž, hrad nebo vůz, do ostatních budov Alt + pravý klik. `C` zamíří schování nebo vypustí všechny ven |
+| Mnich | pravý klik na vlastního zraněného léčí, na cizí jednotku přemlouvá |
+| Tržiště | horní řada kupuje, prostřední prodává po stovce, se Shiftem pětkrát |
+| Věk | tlačítko nahoře ukazuje postup, klik vybere Town Center |
+| Fronta | jednotky i výzkumy, Shift = pět jednotek najednou, klik na obrázek zruší a vrátí cenu |
 
-Všechny hodnoty jsou v `shared/src/constants.ts` — snadné doladění balancu na jednom místě.
+Jednotky a budovy jsou v tabulkách `shared/src/data/units.ts` a `buildings.ts`, ostatní čísla v `shared/src/constants.ts`.

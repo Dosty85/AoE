@@ -1,48 +1,89 @@
-import { GameMap } from '../types'
-import { GameState, addPlayer, spawn } from './state'
+import { CivId, MatchSettings } from '../match'
+import { GameMap, tileAt } from '../types'
+import { populate } from './herds'
+import { generateMap, rotate } from './mapgen'
+import { EntityKind, GameState, addPlayer, createState, spawn } from './state'
+import { joinTeams } from './diplomacy'
+import { startFog } from './sight'
+import { economyOf } from './stats'
 
-type Spot = [number, number]
-
-/** Rohové pozice základen podle počtu hráčů (zrcadlené). */
-export function baseCorners(size: number, players: number): Spot[] {
-  const all: Spot[] = [
-    [9, 9],
-    [size - 10, size - 10],
-    [size - 10, 9],
-    [9, size - 10],
-  ]
-  return all.slice(0, players)
+/** Krajina bez budov. Ty klient dostane od serveru. */
+export function matchMap(s: MatchSettings): GameMap {
+  const map = generateMap(s.seed, s.size, s.mapType, s.players.length)
+  map.starts = seatTeams(map, s.teams ?? [])
+  return map
 }
 
-/**
- * Vyčistí okolí základen (voda → tráva, odstraní suroviny, odblokuje).
- * Deterministické — spouští shodně server i klient, aby seděl terén.
- */
-export function clearBaseAreas(map: GameMap, players: number, corners = baseCorners(map.size, players)): void {
-  const { size } = map
-  for (const [cx, cy] of corners) {
-    for (let gy = cy - 4; gy <= cy + 7; gy++) {
-      for (let gx = cx - 4; gx <= cx + 4; gx++) {
-        if (gx < 0 || gy < 0 || gx >= size || gy >= size) continue
-        const t = map.tiles[gy * size + gx]
-        if (t.terrain === 'water') t.terrain = 'grass'
-        t.resource = null
-        t.amount = 0
-        t.blocked = false
+/** Spojenci dostanou sousední základny po obvodu mapy. Bez týmů zůstane pořadí generátoru. */
+function seatTeams({ starts, size }: GameMap, teams: readonly (number | null)[]): GameMap['starts'] {
+  const group = starts.map((_, i) => (teams[i] == null ? i : teams.indexOf(teams[i])))
+  if (group.every((g, i) => g === i)) return starts
+  const corner = ({ x, y }: { x: number; y: number }): number => (y < size / 2 ? (x < size / 2 ? 0 : 1) : x < size / 2 ? 3 : 2)
+  const around = [...starts].sort((a, b) => corner(a) - corner(b))
+  const order = starts.map((_, i) => i).sort((a, b) => group[a] - group[b] || a - b)
+  const seats = [...starts]
+  order.forEach((player, i) => (seats[player] = around[i]))
+  return seats
+}
+
+/** Založí zápas. Jediné místo, kde vzniká stav hry, ať server i klient mají totéž. */
+export function createMatch(s: MatchSettings): GameState {
+  const state = createState(matchMap(s), s.seed)
+  state.wonders = !!s.wonders
+  initMatch(
+    state,
+    s.players.map((p) => p.civ),
+  )
+  if (s.mapType === 'arena') wallIn(state)
+  populate(state, s.seed, s.mapType)
+  state.teams = [...(s.teams ?? [])]
+  state.diplomacy = s.diplomacy ?? 'locked'
+  state.victory = s.victory ?? 'shared'
+  joinTeams(state)
+  startFog(state, s.fog ?? 'hidden')
+  return state
+}
+
+const WALL_AT = 12 // dlaždic od Town Center, uvnitř prstence lesa
+/** Brány směrem do středu mapy a do boku. Bok bývá jen jeden, druhý zakrývá les. */
+const GATES: readonly [number, number][] = [[9, 8], [WALL_AT, 0], [0, WALL_AT]]
+
+/** Aréna: mezery v lesním prstenci kolem základny zavře hradba s branami. */
+function wallIn(state: GameState): void {
+  const { map } = state
+  map.starts.forEach((s, owner) => {
+    const gates = GATES.map((g) => rotate([...g], s.turn))
+    for (let dy = -WALL_AT; dy <= WALL_AT; dy++) {
+      for (let dx = -WALL_AT; dx <= WALL_AT; dx++) {
+        if (Math.round(Math.sqrt(dx * dx + dy * dy)) !== WALL_AT) continue
+        const [x, y] = [s.x + dx, s.y + dy]
+        if (!tileAt(map, x, y) || tileAt(map, x, y)!.blocked) continue
+        spawn(state, owner, gates.some(([gx, gy]) => gx === dx && gy === dy) ? 'gate' : 'stoneWall', x, y)
       }
     }
-  }
+  })
 }
 
-/** Rozmístí základny a jednotky pro N hráčů. */
-export function initMatch(state: GameState, players = 2, corners = baseCorners(state.map.size, players), soldiers = 0): void {
-  clearBaseAreas(state.map, players, corners)
-  corners.forEach(([cx, cy], owner) => {
-    addPlayer(state)
-    spawn(state, owner, 'townCenter', cx, cy)
-    spawn(state, owner, 'house', cx + 3, cy - 2)
-    spawn(state, owner, 'barracks', cx - 1, cy + 5)
-    for (const [dx, dy] of [[2, 0], [2, 1], [1, 2]]) spawn(state, owner, 'villager', cx + dx, cy + dy)
-    for (let i = 0; i < soldiers; i++) spawn(state, owner, 'soldier', cx + 3, cy + 2 + i)
+/** Výchozí základna: co kde stojí vůči Town Center. Pootočí se podle rohu mapy. */
+const CAMP: readonly [EntityKind, number, number][] = [
+  ['townCenter', 0, 0],
+  ['house', 3, -2],
+  ['barracks', -1, 5],
+  ['villager', 2, 0],
+  ['villager', 2, 1],
+  ['villager', 1, 2],
+]
+
+/** Vesničané navíc, když je národ dostane. */
+const EXTRA: typeof CAMP = [['villager', 2, -1]]
+
+/** Rozmístí základny všech hráčů, pro které je mapa udělaná. */
+export function initMatch(state: GameState, civs: CivId[] = []): void {
+  state.map.starts.forEach(({ x, y, turn }, owner) => {
+    const p = addPlayer(state, civs[owner])
+    for (const [kind, ox, oy] of [...CAMP, ...EXTRA.slice(0, economyOf(p).villagers)]) {
+      const [dx, dy] = rotate([ox, oy], turn)
+      spawn(state, owner, kind, x + dx, y + dy)
+    }
   })
 }

@@ -3,6 +3,8 @@ import * as THREE from 'three'
 // Izometrie hry: dlaždice 128×64 px, kamera 30° nad zemí. x = gx (doprava dolů), z = gy (doleva dolů).
 export const PX = 64 * Math.SQRT2 // px na jednu dlaždici při zoomu 1
 export const RES = 2 // sprity mají dvojnásobné rozlišení (retina a přiblížení)
+/** Klíčová barva hráče: v obrázcích je purpurová, hra ji při kreslení vymění (render/teamBatcher.ts). */
+export const KEY = 0xaa00aa
 const ELEV = Math.PI / 6
 const VIEW = new THREE.Vector3(Math.cos(ELEV) / Math.SQRT2, Math.sin(ELEV), Math.cos(ELEV) / Math.SQRT2)
 const SUN = new THREE.Vector3(-0.3, 0.95, 0.72).normalize() // zleva shora, stín padá doprava dozadu
@@ -50,7 +52,7 @@ const outMat = new THREE.ShaderMaterial({
               + texture2D(t, u + vec2(0., px.y)) + texture2D(t, u - vec2(0., px.y))) / (4. * n);
       vec3 rgb = tone(col(c));
       if (b.a > .98) rgb += (rgb - tone(col(b))) * sharp;
-      gl_FragColor = vec4(clamp(rgb, 0., 1.), clamp(c.a, 0., 1.)); }`,
+      gl_FragColor = vec4(clamp(rgb, 0., 1.), clamp((c.a - .035) / .965, 0., 1.)); }`, // bez sotva znatelného závoje kolem stínu
   uniforms: { t: { value: null }, n: { value: 1 }, px: { value: new THREE.Vector2() }, sharp: { value: 0.45 } },
   blending: THREE.NoBlending,
   depthTest: false,
@@ -68,14 +70,16 @@ function init() {
 /**
  * Vyfotí model. Snímek je průměr mnoha průchodů, každý s jedním směrem světla (slunce nebo kus oblohy),
  * z toho jsou měkké stíny i zastínění spár. Vrací canvas s průhledností a stínem na zemi.
+ * `only: 'shadow'` = jen stín na zemi, bez modelu.
  * `box` = výřez v px při zoomu 1 vůči kotvě (počátek modelu na zemi).
  */
-export function shoot(model, box, { passes = 64, shadow = 0.62, reach = 3, ground = true, res = RES } = {}) {
+export function shoot(model, box, { passes = 64, shadow = 0.62, reach = 3, ground = true, only = '', res = RES } = {}) {
   if (!renderer) init()
   const w = Math.round((box.x1 - box.x0) * res)
   const h = Math.round((box.y1 - box.y0) * res)
   const scene = new THREE.Scene()
   scene.add(model)
+  if (only === 'shadow') model.traverse((o) => o.material && Object.assign(o.material, { colorWrite: false, depthWrite: false }))
 
   const cam = new THREE.OrthographicCamera(box.x0 / PX, box.x1 / PX, -box.y0 / PX, -box.y1 / PX, 0.1, 200)
   cam.position.copy(VIEW).multiplyScalar(60)
@@ -178,22 +182,33 @@ export function trim({ canvas, anchorX, anchorY }, faint = 9) {
 
 const PAD = 6 // mezera, aby se při oddálení sousední snímky nemíchaly
 
-/** Složí snímky do jednoho obrázku po řádcích. */
+const MAX = 4096 // větší texturu slabší grafika nevezme
+
+/** Složí snímky po řádcích do obrázků nejvýš 4096 px vysokých. */
 export function pack(frames, width) {
   const names = Object.keys(frames).sort((a, b) => frames[b].canvas.height - frames[a].canvas.height)
-  const out = {}
-  let [x, y, row] = [0, 0, 0]
+  const sheets = []
+  let [x, y, row, out] = [0, 0, 0, null]
   for (const n of names) {
     const { canvas, anchorX, anchorY } = frames[n]
     if (x + canvas.width > width) [x, y, row] = [0, y + row + PAD, 0]
+    if (!out || y + canvas.height > MAX) {
+      sheets.push({ frames: (out = {}) })
+      ;[x, y, row] = [0, 0, 0]
+    }
     out[n] = [x, y, canvas.width, canvas.height, Math.round(anchorX * 10) / 10, Math.round(anchorY * 10) / 10]
     x += canvas.width + PAD
     row = Math.max(row, canvas.height)
+    const sheet = sheets.at(-1)
+    sheet.height = y + row
+    sheet.width = Math.max(sheet.width ?? 0, x - PAD)
   }
-  const atlas = document.createElement('canvas')
-  atlas.width = width
-  atlas.height = y + row
-  const ctx = atlas.getContext('2d')
-  for (const n of names) ctx.drawImage(frames[n].canvas, out[n][0], out[n][1])
-  return { atlas, frames: out }
+  return sheets.map(({ frames: out, height, width }) => {
+    const atlas = document.createElement('canvas')
+    atlas.width = width
+    atlas.height = height
+    const ctx = atlas.getContext('2d')
+    for (const n of Object.keys(out)) ctx.drawImage(frames[n].canvas, out[n][0], out[n][1])
+    return { atlas, frames: out }
+  })
 }

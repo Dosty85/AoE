@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import { generateMap } from '@shared/sim/mapgen'
+import { initMatch } from '@shared/sim/setup'
+import { GameState, UnitKind, createState, spawn } from '@shared/sim/state'
+import { nearestWalkable } from '@shared/sim/pathfinding'
+import { applyCommand, step } from '@shared/sim/step'
+
+// Hranice jsou volné, aby test nepadal na vytíženém stroji: naměřeno 10 ms na rozkaz a 0,9 ms na krok.
+
+function battle(size: 48 | 96, kinds: readonly UnitKind[] = ['soldier']): { s: GameState; ids: number[][] } {
+  const s = createState(generateMap(11, size, 'arabia', 2))
+  initMatch(s)
+  const ids = s.map.starts.map(({ x, y }, p) =>
+    Array.from({ length: 100 }, (_, i) => {
+      const at = nearestWalkable(s.map, Math.min(size - 1, x - 5 + (i % 12)), Math.min(size - 1, y - 5 + Math.floor(i / 12)))!
+      return spawn(s, p, kinds[i % kinds.length], at.x, at.y).id
+    }),
+  )
+  return { s, ids }
+}
+
+const best = (runs: number, fn: () => number): number => Math.min(...Array.from({ length: runs }, fn))
+
+describe('výkon', () => {
+  it('rozkaz pro 200 jednotek na velké mapě', () => {
+    const ms = best(5, () => {
+      const { s, ids } = battle(96)
+      const t = performance.now()
+      applyCommand(s, { type: 'move', ids: ids.flat(), tx: 48, ty: 48 })
+      return performance.now() - t
+    })
+    expect(ms).toBeLessThan(50)
+  })
+
+  it('zeď přes cestu velké armády', () => {
+    const ms = best(3, () => {
+      const { s, ids } = battle(96)
+      const { x, y } = s.map.starts[0]
+      const [east, south] = [x < 48 ? 1 : -1, y < 48 ? 1 : -1]
+      s.players[0].wood = 9999
+      applyCommand(s, { type: 'move', ids: ids[0], tx: x + 60 * east, ty: y + 40 * south })
+      const t = performance.now()
+      applyCommand(s, { type: 'buildLine', player: 0, ids: [], kind: 'palisadeWall', gx: x + 12 * east, gy: y - 8 * south, tx: x + 12 * east, ty: y + 50 * south })
+      return performance.now() - t
+    })
+    expect(ms).toBeLessThan(150)
+  })
+
+  it('krok bitvy 200 jednotek', () => {
+    const ms = best(3, () => {
+      const { s, ids } = battle(48)
+      applyCommand(s, { type: 'attackMove', ids: ids[0], tx: 24, ty: 24 })
+      applyCommand(s, { type: 'attackMove', ids: ids[1], tx: 24, ty: 24 })
+      const t = performance.now()
+      for (let i = 0; i < 400; i++) step(s, 0.05)
+      return (performance.now() - t) / 400
+    })
+    expect(ms).toBeLessThan(3)
+  })
+
+  it('krok bitvy se střelami, stroji a mnichy', () => {
+    const ms = best(3, () => {
+      const { s, ids } = battle(48, ['champion', 'arbalester', 'paladin', 'onager', 'scorpion', 'halberdier', 'monk', 'cappedRam'])
+      for (const p of [0, 1]) applyCommand(s, { type: 'attackMove', ids: ids[p], tx: 24, ty: 24 })
+      const t = performance.now()
+      for (let i = 0; i < 400; i++) step(s, 0.05)
+      return (performance.now() - t) / 400
+    })
+    expect(ms).toBeLessThan(4)
+  })
+})

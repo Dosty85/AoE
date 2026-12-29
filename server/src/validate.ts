@@ -1,11 +1,15 @@
-import type { BuildingKind, UnitKind } from '@shared/sim/state'
+import { BUILDING_KINDS } from '@shared/data/buildings'
+import { TECH_IDS } from '@shared/data/techs'
+import { UNIT_KINDS } from '@shared/data/units'
+import { GIFTS } from '@shared/sim/market'
+import { GOODS } from '@shared/sim/state'
 import type { Command } from '@shared/sim/step'
 
 // Vše od klienta je nedůvěryhodné: typy v TypeScriptu tady nic nezaručují.
 const MAX_IDS = 400
+const RESOURCES = ['wood', 'food', 'gold', 'stone'] as const
+const ACTS = ['offer', 'accept', 'decline', 'cancel'] as const
 const MAX_COORD = 1000
-const UNITS: readonly UnitKind[] = ['villager', 'soldier']
-const BUILDINGS: readonly BuildingKind[] = ['townCenter', 'house', 'barracks']
 
 type Raw = Record<string, unknown>
 
@@ -26,23 +30,47 @@ export function parseCommand(c: unknown): Command | null {
     case 'attack':
       return isIds(c.ids) && isId(c.targetId) ? { type: 'attack', ids: c.ids, targetId: c.targetId } : null
     case 'train':
-      return isId(c.buildingId) && oneOf(UNITS, c.unit) ? { type: 'train', buildingId: c.buildingId, unit: c.unit } : null
+      return isId(c.buildingId) && oneOf(UNIT_KINDS, c.unit) ? { type: 'train', buildingId: c.buildingId, unit: c.unit } : null
     case 'build':
       // hráče doplní místnost podle spojení
-      return oneOf(BUILDINGS, c.kind) && isCoord(c.gx) && isCoord(c.gy)
-        ? { type: 'build', player: -1, kind: c.kind, gx: c.gx, gy: c.gy }
+      return isIds(c.ids) && oneOf(BUILDING_KINDS, c.kind) && isCoord(c.gx) && isCoord(c.gy)
+        ? { type: 'build', player: -1, ids: c.ids, kind: c.kind, gx: c.gx, gy: c.gy }
         : null
+    case 'buildLine':
+      return isIds(c.ids) && oneOf(BUILDING_KINDS, c.kind) && isCoord(c.gx) && isCoord(c.gy) && isCoord(c.tx) && isCoord(c.ty)
+        ? { type: 'buildLine', player: -1, ids: c.ids, kind: c.kind, gx: c.gx, gy: c.gy, tx: c.tx, ty: c.ty }
+        : null
+    case 'garrison':
+      return isIds(c.ids) && isId(c.targetId) ? { type: 'garrison', ids: c.ids, targetId: c.targetId } : null
+    case 'ungarrison':
+      return isId(c.id) ? { type: 'ungarrison', id: c.id } : null
+    case 'unload':
+      return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'unload', ids: c.ids, tx: c.tx, ty: c.ty } : null
+    case 'trade':
+      return oneOf(GOODS, c.goods) && typeof c.buy === 'boolean' ? { type: 'trade', player: -1, goods: c.goods, buy: c.buy } : null
+    case 'attackMove':
+      return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'attackMove', ids: c.ids, tx: c.tx, ty: c.ty } : null
+    case 'stop':
+      return isIds(c.ids) ? { type: 'stop', ids: c.ids } : null
+    case 'assist':
+      return isIds(c.ids) && isId(c.buildingId) ? { type: 'assist', ids: c.ids, buildingId: c.buildingId } : null
+    case 'research':
+      return isId(c.buildingId) && oneOf(TECH_IDS, c.tech) ? { type: 'research', buildingId: c.buildingId, tech: c.tech } : null
+    case 'cancelTrain':
+      return isId(c.buildingId) && isId(c.index) ? { type: 'cancelTrain', buildingId: c.buildingId, index: c.index } : null
+    case 'rally':
+      return isId(c.buildingId) && isCoord(c.gx) && isCoord(c.gy)
+        ? { type: 'rally', buildingId: c.buildingId, gx: c.gx, gy: c.gy }
+        : null
+    case 'demolish':
+      return isId(c.id) ? { type: 'demolish', id: c.id } : null
+    case 'diplomacy':
+      return isId(c.to) && oneOf(ACTS, c.act) ? { type: 'diplomacy', player: -1, to: c.to, act: c.act } : null
+    case 'gift':
+      return isId(c.to) && oneOf(RESOURCES, c.goods) && oneOf(GIFTS, c.amount) ? { type: 'gift', player: -1, to: c.to, goods: c.goods, amount: c.amount } : null
+    case 'resign':
+      return { type: 'resign', player: -1 }
     default:
       return null
-  }
-}
-
-/** Text zprávy od klienta -> příkaz, nebo null když nedává smysl. */
-export function parseMessage(text: string): Command | null {
-  try {
-    const msg: unknown = JSON.parse(text)
-    return isRaw(msg) && msg.t === 'cmd' ? parseCommand(msg.cmd) : null
-  } catch {
-    return null
   }
 }

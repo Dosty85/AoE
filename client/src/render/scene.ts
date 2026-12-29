@@ -1,6 +1,8 @@
 import { Application, Container } from 'pixi.js'
+import { Cleanup } from '../game/cleanup'
 import { clampToMap } from './camera'
 import { tileToWorld } from './iso'
+import { settings } from '../settings'
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v))
@@ -18,6 +20,7 @@ export class Scene {
   /** Velikost mapy v dlaždicích, střed obrazu z ní nesmí vyjet. */
   mapSize = Infinity
 
+  private cleanup = new Cleanup()
   private dragging = false
   private lastX = 0
   private lastY = 0
@@ -79,6 +82,15 @@ export class Scene {
     return new Scene(app)
   }
 
+  /** Přiblížení, střed obrazu zůstane na místě. */
+  setZoom(zoom: number): void {
+    const { width, height } = this.app.screen
+    const { world } = this
+    const k = zoom / world.scale.x
+    world.position.set(width / 2 - (width / 2 - world.x) * k, height / 2 - (height / 2 - world.y) * k)
+    world.scale.set(zoom)
+  }
+
   /** Vystředí kameru na grid pozici. */
   centerOn(gx: number, gy: number): void {
     const w = tileToWorld(gx, gy)
@@ -86,6 +98,12 @@ export class Scene {
       this.app.screen.width / 2 - w.x * this.world.scale.x,
       this.app.screen.height / 2 - w.y * this.world.scale.y,
     )
+  }
+
+  /** Zruší plátno i s obsahem. Volat až po GameView.dispose(). Textury zůstanou pro další hru. */
+  dispose(): void {
+    this.cleanup.run()
+    this.app.destroy({ removeView: true }, { children: true })
   }
 
   private setupCamera(): void {
@@ -98,11 +116,11 @@ export class Scene {
       this.lastX = e.clientX
       this.lastY = e.clientY
     })
-    window.addEventListener('pointerup', (e) => {
+    this.cleanup.listen(window, 'pointerup', (e) => {
       if (e.button === 1) this.dragging = false
     })
-    window.addEventListener('blur', () => (this.dragging = false))
-    window.addEventListener('pointermove', (e) => {
+    this.cleanup.listen(window, 'blur', () => (this.dragging = false))
+    this.cleanup.listen(window, 'pointermove', (e) => {
       if (!this.dragging) return
       this.moveCamera(e.clientX - this.lastX, e.clientY - this.lastY)
       this.lastX = e.clientX
@@ -114,7 +132,7 @@ export class Scene {
       'wheel',
       (e) => {
         e.preventDefault()
-        const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12
+        const factor = 1.12 ** (e.deltaY < 0 ? settings.get().zoomSpeed : -settings.get().zoomSpeed)
         const next = clamp(this.world.scale.x * factor, 0.4, 2.5)
         const rect = canvas.getBoundingClientRect()
         const mx = e.clientX - rect.left

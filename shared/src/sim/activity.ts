@@ -1,11 +1,13 @@
-import { CARRY_CAP, COMBAT, GATHER_RANGE } from '../constants'
+import { BUILD_RANGE, GATHER_RANGE } from '../constants'
 import { ResourceKind } from '../types'
+import { inReach } from './combat'
+import { FARM_RANGE, farmOf, loadOf } from './farm'
 import { Entity, GameState, entityById, footprintDist, isUnit } from './state'
 
 /** Co jednotka právě dělá, podle toho se vybírá animace. */
 export type Activity = 'idle' | 'walk' | 'chop' | 'mine' | 'forage' | 'fight'
 
-const WORK: Record<ResourceKind, Activity> = { wood: 'chop', gold: 'mine', food: 'forage' }
+const WORK: Record<ResourceKind, Activity> = { wood: 'chop', gold: 'mine', stone: 'mine', food: 'forage' }
 
 /** Směr 0–7: 0 = dolů po obrazovce, dál po směru hodinových ručiček. */
 export function facing(dx: number, dy: number): number {
@@ -15,11 +17,15 @@ export function facing(dx: number, dy: number): number {
 function current(state: GameState, e: Entity): { act: Activity; to: { x: number; y: number } | null } {
   if (e.path.length) return { act: 'walk', to: e.path[0] }
   const foe = e.target === null ? undefined : entityById(state, e.target)
-  if (foe && isUnit(e.kind) && footprintDist(foe, e.x, e.y) <= COMBAT[e.kind].range) return { act: 'fight', to: foe }
+  if (foe && inReach(state, e, foe)) return { act: 'fight', to: foe }
   const g = e.gather
-  if (e.task === 'gather' && g && e.carry < CARRY_CAP && Math.hypot(e.x - g.gx, e.y - g.gy) <= GATHER_RANGE) {
+  const farm = e.task === 'gather' && g ? farmOf(state, g) : undefined
+  if (farm) return { act: farm.food > 0 && e.carry < loadOf(state, e) && footprintDist(farm, e.x, e.y) <= FARM_RANGE ? 'forage' : 'idle', to: null }
+  if (e.task === 'gather' && g && e.carry < loadOf(state, e) && Math.hypot(e.x - g.gx, e.y - g.gy) <= GATHER_RANGE) {
     return { act: WORK[g.kind], to: { x: g.gx, y: g.gy } }
   }
+  const site = e.task === 'build' && e.site !== null ? entityById(state, e.site) : undefined
+  if (site && footprintDist(site, e.x, e.y) <= BUILD_RANGE) return { act: 'chop', to: site }
   return { act: 'idle', to: null }
 }
 

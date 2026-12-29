@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { startMulti } from './test_start.mjs'
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--ignore-gpu-blocklist'] })
 const mkPage = async () => {
@@ -10,16 +11,10 @@ const mkPage = async () => {
   return p
 }
 
-const join = async (p) => {
-  await p.getByText('Multiplayer').click()
-  await p.waitForFunction(() => window.__aoe && window.__aoe.state.entities.length > 0, { timeout: 6000 })
-}
-
 const p1 = await mkPage()
-await join(p1)
-const me1 = await p1.evaluate(() => window.__aoe.me)
 const p2 = await mkPage()
-await join(p2)
+await startMulti(p1, p2, 'revealed') // jeden sleduje jednotku druhého
+const me1 = await p1.evaluate(() => window.__aoe.me)
 const me2 = await p2.evaluate(() => window.__aoe.me)
 console.log('hráč v záložce 1:', me1, '| v záložce 2:', me2)
 

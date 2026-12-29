@@ -1,17 +1,17 @@
-import { OrderKind } from '../input/orders'
+import { Deed } from '../input/orders'
 
-export type CursorName = 'default' | 'select' | 'move' | 'gather' | 'attack' | 'build' | 'forbidden'
+export type CursorName = 'default' | 'select' | 'build' | 'forbidden' | Exclude<Deed, 'none'>
 
 export interface CursorState {
   placing: 'ok' | 'blocked' | null
-  hasUnits: boolean
-  order: OrderKind // výsledek resolveOrder pro místo pod kurzorem
+  canOrder: boolean // je vybraný někdo, kdo přijímá rozkazy
+  order: Deed // co by klik v místě pod kurzorem udělal
   overOwn: boolean
 }
 
 export function cursorFor(s: CursorState): CursorName {
   if (s.placing) return s.placing === 'ok' ? 'build' : 'forbidden'
-  if (!s.hasUnits) return s.overOwn ? 'select' : 'default'
+  if (!s.canOrder) return s.overOwn ? 'select' : 'default'
   return s.order === 'none' ? 'forbidden' : s.order
 }
 
@@ -28,12 +28,40 @@ const AXE =
   '<path d="M9 9l18 18" stroke="#222" stroke-width="6"/><path d="M9 9l18 18" stroke="#a9713b" stroke-width="3"/>' +
   '<path d="M3 3c6-2 12 0 15 4l-11 11C3 15 1 9 3 3z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>'
 
+// útok za pochodu: oranžový meč s čárkami pohybu, ať se neplete s obyčejným útokem
+const SWORD_MARCH =
+  SWORD.replace('#e8edf2', '#ffb347') +
+  '<path d="M3 17l6 6M3 25l3 3" stroke="#222" stroke-width="5"/><path d="M3 17l6 6M3 25l3 3" stroke="#ffb347" stroke-width="2.5"/>'
+const HAMMER =
+  '<path d="M9 9l18 18" stroke="#222" stroke-width="6"/><path d="M9 9l18 18" stroke="#a9713b" stroke-width="3"/>' +
+  '<path d="M3 11L11 3l6 6-8 8z" fill="#c3cad2" stroke="#222" stroke-width="1.5"/>'
+const FLAG =
+  '<path d="M4 3v25" stroke="#222" stroke-width="5"/><path d="M4 3v25" stroke="#d9c08a" stroke-width="2.5"/>' +
+  '<path d="M6 4l18 6-18 7z" fill="#4c9be8" stroke="#222" stroke-width="1.5"/>'
+
+const HOUSE =
+  '<path d="M3 3l9 2-7 7z" fill="#7fd0ff" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M8 19l10-9 10 9v10H8z" fill="#e8d3a0" stroke="#222" stroke-width="1.5"/><path d="M15 29v-7h6v7" fill="#5d4024" stroke="#222" stroke-width="1.5"/>'
+const CROSS =
+  '<path d="M3 3l9 2-7 7z" fill="#8dffb0" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M16 10h6v6h6v6h-6v6h-6v-6h-6v-6h6z" fill="#8dffb0" stroke="#222" stroke-width="1.5"/>'
+const STAFF =
+  '<path d="M3 3l9 2-7 7z" fill="#d79bff" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M12 28l9-13" stroke="#222" stroke-width="5"/><path d="M12 28l9-13" stroke="#a9713b" stroke-width="2.5"/>' +
+  '<circle cx="23" cy="12" r="4.5" fill="#d79bff" stroke="#222" stroke-width="1.5"/>'
+
 const CSS: Record<CursorName, string> = {
   default: 'default',
   select: 'pointer',
   move: 'default',
   gather: svg(AXE, 'grab'),
   attack: svg(SWORD, 'crosshair'),
+  attackMove: svg(SWORD_MARCH, 'crosshair'),
+  assist: svg(HAMMER, 'grab'),
+  rally: svg(FLAG, 'cell'),
+  garrison: svg(HOUSE, 'pointer'),
+  heal: svg(CROSS, 'help'),
+  convert: svg(STAFF, 'help'),
   build: 'copy',
   forbidden: 'not-allowed',
 }

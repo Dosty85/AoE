@@ -11,11 +11,13 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
       - run: npm run build:all
+      - name: Skripty nasazení a zkouška nasazení nanečisto
+        run: bash -n deploy/deploy.sh && bash deploy/test-deploy.sh

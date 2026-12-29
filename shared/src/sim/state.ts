@@ -1,32 +1,64 @@
 import { GameMap, ResourceKind, tileAt } from '../types'
-import { BASE_POP, BUILDING_RADIUS, MAX_POP, POP_PER_HOUSE } from '../constants'
-
+import { BASE_POP, MAX_POP, START } from '../constants'
+import type { Age } from '../data/ages'
+import { BUILDINGS, BuildingKind } from '../data/buildings'
+import { Cost, EntityDef, ShotKind } from '../data/defs'
+import type { TechId } from '../data/techs'
+import { ANIMALS, AnimalKind } from '../data/animals'
+import { UNITS, UnitKind } from '../data/units'
+import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
+import type { Fog } from './sight'
+import { Mark, Sample, Score, Summary, Tally, freshTally, noScore } from './score'
+import { buildingDef, defFor, economyOf } from './stats'
 
-export type UnitKind = 'villager' | 'soldier'
-export type BuildingKind = 'townCenter' | 'house' | 'barracks'
+export type { BuildingKind } from '../data/buildings'
+export type { UnitKind } from '../data/units'
 export type EntityKind = UnitKind | BuildingKind
 
-export const UNIT_KINDS: ReadonlySet<EntityKind> = new Set<EntityKind>(['villager', 'soldier'])
-export const isUnit = (k: EntityKind): k is UnitKind => UNIT_KINDS.has(k)
+export const isUnit = (k: EntityKind | TechId): k is UnitKind => k in UNITS
+export const defOf = (k: EntityKind): EntityDef => (isUnit(k) ? UNITS[k] : BUILDINGS[k])
+export const isGate = (e: Entity): boolean => !isUnit(e.kind) && BUILDINGS[e.kind].gate
+export const isAnimal = (k: EntityKind | TechId): k is AnimalKind => k in ANIMALS
+/** Umí těžit: vesničan, nebo rybářská loď. */
+export const isGatherer = (e: Entity): boolean => isUnit(e.kind) && (UNITS[e.kind].worker || !!UNITS[e.kind].fisher)
+export const isWorker = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].worker
 
 export interface Vec {
   x: number
   y: number
 }
 
-export type UnitTask = 'idle' | 'gather'
+/**
+ * Trvalý úkol jednotky. Boj na obranu ho jen přeruší (viz `target`), pak se k němu jednotka vrátí.
+ * Obyčejný přesun je 'idle' s cestou.
+ */
+export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'garrison' | 'unload' | 'follow'
+
+/** Trebuchet jezdí jen složený a střílí jen rozložený. */
+export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
+export type Mode = (typeof MODES)[number]
 
 export interface GatherTarget {
   gx: number
   gy: number
   kind: ResourceKind
+  farm?: number // id pole, gx a gy jsou jeho střed
+  animal?: number // id zvířete, gx a gy jsou tam, kde naposled bylo
+  beast?: AnimalKind // jeho druh, ať lovec pokračuje stejným
 }
 
+/** Položka fronty v budově: jednotka, nebo výzkum. */
 export interface TrainItem {
-  kind: UnitKind
+  kind: UnitKind | TechId
   left: number // zbývající sekundy
   total: number
+  paid?: Cost // co se vrátí při zrušení, klient nezná
+}
+
+/** Shromaždiště. Na surovině se nový vesničan rovnou pustí do těžby. */
+export interface Rally extends Vec {
+  resource: ResourceKind | null
 }
 
 export interface Entity {
@@ -37,26 +69,54 @@ export interface Entity {
   y: number
   hp: number
   maxHp: number
-  speed: number // dlaždice za sekundu (0 = nehybné, budovy)
-  path: Vec[] // zbývající waypointy (středy dlaždic)
-  // --- jednotky (vesničan) ---
+  path: Vec[] // zbývající waypointy (středy dlaždic, poslední může být kdekoli v dlaždici)
+  // --- jednotky ---
   task: UnitTask
   gather: GatherTarget | null
   carry: number
   carryKind: ResourceKind | null
-  harvestT: number
+  site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, nebo za kým jde ovce
+  dest: Vec | null // kam jde útok za pochodu, nebo kde má loď vyložit
   // --- boj ---
   target: number | null // id zaměřeného nepřítele
+  home: Vec | null // odkud se samo pustilo do boje, null = cíl určil hráč
+  aim: Vec | null // kde byl cíl, když se k němu plánovala cesta
   atkCd: number // zbývající cooldown útoku
-  pathCd: number // za jak dlouho znovu hledat cestu k nedostupnému cíli
-  aggro: boolean // sám zaměřuje nepřátele v dosahu (vojáci ano)
+  pathCd: number // za jak dlouho smí znovu hledat cestu k cíli
+  mode: Mode // jen trebuchet, ostatní jsou pořád 'packed'
+  modeCd: number // zbývající sekundy skládání nebo rozkládání
+  hurtAt: number // tick posledního zásahu
+  hurtBy: number // hráč, který zasáhl naposled
   // --- vzhled ---
   act: Activity
   face: number // směr pohledu 0–7, viz facing()
   // --- budovy ---
   queue: TrainItem[]
-  buildLeft: number // >0 = ve výstavbě, 0 = hotovo
+  rally: Rally | null
+  buildLeft: number // zbývající sekundy stavby jedním vesničanem, 0 = hotovo
   radius: number // půdorys (poloměr v dlaždicích)
+  food: number // zbývající jídlo na poli nebo maso zvířete
+  seenAt: number // tick, kdy byl cíl naposledy vidět
+  chant: number // jak dlouho mnich přetahuje, sekundy
+  stun: number // zbývající sekundy ochromení
+  trip: number // jak dlouho jde vesničan za prací, sekundy
+  ejectAt: number // tick, od kdy smí znovu někoho vyhodit z budovy
+  garrison: Entity[] // schovaní uvnitř, v `entities` nejsou
+}
+
+/** Letící střela. Poškození dopadne až s ní. */
+export interface Shot {
+  id: number
+  kind: ShotKind
+  from: Vec
+  to: Vec // kde byl cíl při výstřelu
+  target: number
+  start: number // tick výstřelu
+  land: number // tick dopadu
+  damage: number // pro zamýšlený cíl
+  by: number // kdo střílel
+  owner: number
+  unit: EntityKind
 }
 
 export interface Player {
@@ -64,54 +124,125 @@ export interface Player {
   wood: number
   food: number
   gold: number
+  stone: number
+  out: boolean // prohrál nebo se vzdal
+  civ: CivId // prázdný = bez bonusů
+  age: Age
+  techs: TechId[] // jen přibývají; o soupeři je klient nezná
+}
+
+/** S čím se obchoduje. */
+export const GOODS = ['wood', 'food', 'stone'] as const
+export type Goods = (typeof GOODS)[number]
+
+/** Zprávy pro hráče. Text si k nim dá rozhraní. */
+export type NewsKind = 'bells' | 'apostles' | 'marble' | 'marbleTaken' | 'bounty' | 'migrants' | 'derby' | 'age' | 'wonder' | 'wonderLost'
+  | 'offer' | 'declined' | 'expired' | 'ally' | 'ending' | 'dissolved' | 'war' | 'out' | 'resigned' | 'gift'
+
+export interface News {
+  id: number
+  tick: number
+  kind: NewsKind
+  player: number // koho se týká
+  x?: number
+  y?: number
+  other?: number // druhý z dvojice
+  to?: number[] // kdo ji smí vidět, chybí = všichni
+  goods?: ResourceKind // co přišlo darem
+  amount?: number
+}
+
+/** Vztah dvojice, a < b. Výpověď (`ending`) končí válkou. */
+export interface Pact {
+  a: number
+  b: number
+  state: 'war' | 'ending' | 'ally'
+  until: number // krok, kdy výpověď skončí, nebo do kdy po začátku války nejde nová dohoda
+  broke: number // kdo spojenectví naposled zrušil, -1 = nikdo
+}
+
+/** Nabídka spojenectví. Odmítnutá zůstává, dokud nejde nabídnout znovu. */
+export interface Offer {
+  from: number
+  to: number
+  until: number
+  refused: boolean
+}
+
+/** Věc na zemi, kterou sebere první vesničan. */
+export interface Item {
+  id: number
+  kind: 'marble'
+  x: number
+  y: number
+  gold: number
+  until: number // tick, kdy zmizí
 }
 
 export interface GameState {
   map: GameMap
-  entities: Entity[]
+  entities: Entity[] // vždy seřazené podle id
   players: Player[]
+  shots: Shot[]
   nextId: number
   tick: number
+  items: Item[]
+  news: News[] // posledních pár sekund
+  wonders: boolean // dá se vyhrát divem
+  wonder: { id: number; player: number; until: number } | null // stojící div a tick, kdy vyhraje
+  prices: Record<Goods, number> // zlato za stovku na tržišti
+  rng: number // stav generátoru náhody, viz roll()
+  // --- vztahy ---
+  teams: (number | null)[] // týmy ze začátku zápasu
+  diplomacy: NonNullable<MatchSettings['diplomacy']>
+  victory: NonNullable<MatchSettings['victory']>
+  pacts: Pact[] // každá dvojice jednou, hledá se přes pactOf
+  offers: Offer[]
+  fog: Fog | null // null = všichni vidí všechno, viz sight.ts
+  // --- skóre ---
+  tallies: Tally[]
+  scores: Score[] // přepočítává se jednou za sekundu; klient zná jen svoje a spojenců
+  timeline: Sample[][] // vzorky po deseti sekundách, podle hráčů
+  marks: Mark[]
+  // --- konec ---
   over: boolean
-  winner: number | null
+  winners: number[] // prázdné = remíza nebo smír
+  truce: boolean
+  summary: Summary | null // čísla všech hráčů, až po konci
 }
 
-export function createState(map: GameMap): GameState {
-  return { map, entities: [], players: [], nextId: 1, tick: 0, over: false, winner: null }
-}
-
-/** Hráč je poražen, když ztratí všechny Town Center. Zbude-li jeden, vyhrává. */
-export function checkVictory(state: GameState): void {
-  if (state.over || state.players.length < 2) return
-  const alive: number[] = []
-  for (let p = 0; p < state.players.length; p++) {
-    if (state.entities.some((e) => e.owner === p && e.kind === 'townCenter')) alive.push(p)
-  }
-  if (alive.length <= 1) {
-    state.over = true
-    state.winner = alive[0] ?? null
+export function createState(map: GameMap, seed = 1): GameState {
+  const prices = { wood: 100, food: 100, stone: 130 }
+  return {
+    map, entities: [], players: [], shots: [], items: [], news: [], wonders: false, wonder: null, nextId: 1, tick: 0, prices, rng: seed,
+    teams: [], diplomacy: 'locked', victory: 'shared', pacts: [], offers: [], fog: null,
+    tallies: [], scores: [], timeline: [], marks: [],
+    over: false, winners: [], truce: false, summary: null,
   }
 }
 
-export function addPlayer(state: GameState, wood = 200, food = 200, gold = 100): Player {
-  const p: Player = { id: state.players.length, wood, food, gold }
+export function addPlayer(state: GameState, civ: CivId = ''): Player {
+  const p: Player = { id: state.players.length, ...START, out: false, civ, age: 'dark', techs: [] }
+  p.food += economyOf(p).food
+  for (let a = 0; a < p.id; a++) state.pacts.push({ a, b: p.id, state: 'war', until: 0, broke: -1 })
   state.players.push(p)
+  state.tallies.push(freshTally())
+  state.scores.push(noScore())
+  state.timeline.push([])
   return p
 }
 
-export function playerById(state: GameState, id: number): Player | undefined {
-  return state.players[id]
-}
+/** Odnese se sem tahle surovina? */
+export const isDropoff = (k: EntityKind, r: ResourceKind): boolean => !isUnit(k) && BUILDINGS[k].drops.includes(r)
 
-export const isDropoff = (k: EntityKind): boolean => k === 'townCenter'
-
-/** Využitá populace hráče = jednotky + zařazené ve frontách. */
+/** Využitá populace hráče = jednotky, i schované, a zařazené ve frontách. */
 export function popUsed(state: GameState, owner: number): number {
   let n = 0
   for (const e of state.entities) {
-    if (e.owner !== owner) continue
+    if (e.owner !== owner || isAnimal(e.kind)) continue
+    n += e.garrison.length
     if (isUnit(e.kind)) n++
-    else n += e.queue.length
+    else for (const q of e.queue) if (isUnit(q.kind)) n++
   }
   return n
 }
@@ -120,78 +251,118 @@ export function popUsed(state: GameState, owner: number): number {
 export function popCap(state: GameState, owner: number): number {
   let cap = BASE_POP
   for (const e of state.entities) {
-    if (e.owner === owner && e.kind === 'house' && e.buildLeft <= 0) cap += POP_PER_HOUSE
+    if (e.owner === owner && !isUnit(e.kind) && e.buildLeft <= 0) cap += buildingDef(state.players[owner], e.kind).pop
   }
   return Math.min(cap, MAX_POP)
 }
 
-const STATS: Record<EntityKind, { hp: number; speed: number; radius: number }> = {
-  villager: { hp: 40, speed: 2.6, radius: 0 },
-  soldier: { hp: 70, speed: 2.2, radius: 0 },
-  townCenter: { hp: 1000, speed: 0, radius: BUILDING_RADIUS.townCenter },
-  house: { hp: 250, speed: 0, radius: BUILDING_RADIUS.house },
-  barracks: { hp: 500, speed: 0, radius: BUILDING_RADIUS.barracks },
+/** Hotová část stavby 0–1. */
+export function buildProgress(e: Entity): number {
+  return e.buildLeft > 0 ? 1 - e.buildLeft / defOf(e.kind).time : 1
 }
 
 /** Vzdálenost bodu od nejbližší dlaždice půdorysu (u jednotky od jejího středu). */
-export function footprintDist(e: Entity, x: number, y: number): number {
+export function footprintDist(e: { x: number; y: number; radius: number }, x: number, y: number): number {
   const dx = Math.max(0, Math.abs(x - e.x) - e.radius)
   const dy = Math.max(0, Math.abs(y - e.y) - e.radius)
-  return Math.hypot(dx, dy)
+  return Math.sqrt(dx * dx + dy * dy)
 }
 
-/** Nastaví/zruší blokaci půdorysu budovy. */
-export function setBuildingBlocked(state: GameState, e: Entity, blocked: boolean): void {
-  const cx = Math.round(e.x)
-  const cy = Math.round(e.y)
+/** Obsadí nebo uvolní půdorys budovy. Pole zůstane průchozí, brána jen pro majitele, voda je pro pěší zavřená dál. */
+export function setBuildingBlocked({ map }: GameState, e: Entity, blocked: boolean): void {
+  const { farm, gate } = BUILDINGS[e.kind as BuildingKind]
   for (let dy = -e.radius; dy <= e.radius; dy++) {
     for (let dx = -e.radius; dx <= e.radius; dx++) {
-      const t = tileAt(state.map, cx + dx, cy + dy)
-      if (t) t.blocked = blocked
+      const t = tileAt(map, e.x + dx, e.y + dy)
+      if (!t) continue
+      if (farm) t.farm = blocked
+      else {
+        t.blocked = blocked || t.terrain === 'water'
+        t.built = blocked
+      }
+      if (gate) t.gate = blocked ? e.owner : undefined
     }
   }
 }
 
-export function spawn(
-  state: GameState,
-  owner: number,
-  kind: EntityKind,
-  x: number,
-  y: number,
-  buildLeft = 0,
-): Entity {
-  const s = STATS[kind]
-  const id = state.nextId++
-  const e: Entity = {
+/** Nová entita v klidu, zatím nikam nezařazená. Skládá ji i klient ze snapshotu. */
+export function createEntity(id: number, owner: number, kind: EntityKind, x: number, y: number): Entity {
+  const { hp } = defOf(kind)
+  return {
     id,
     owner,
     kind,
     x,
     y,
-    hp: s.hp,
-    maxHp: s.hp,
-    speed: s.speed,
+    hp,
+    maxHp: hp,
     path: [],
     task: 'idle',
     gather: null,
     carry: 0,
     carryKind: null,
-    harvestT: 0,
+    site: null,
+    dest: null,
     target: null,
+    home: null,
+    aim: null,
     atkCd: 0,
     pathCd: 0,
-    aggro: kind === 'soldier',
+    mode: 'packed',
+    modeCd: 0,
+    hurtAt: -1e9,
+    hurtBy: -1,
     act: 'idle',
     face: (id * 3) % 8, // ať skupina nestojí v pozoru
     queue: [],
-    buildLeft: isUnit(kind) ? 0 : buildLeft,
-    radius: s.radius,
+    rally: null,
+    buildLeft: 0,
+    radius: isUnit(kind) ? 0 : BUILDINGS[kind].radius,
+    food: 0,
+    seenAt: 0,
+    chant: 0,
+    stun: 0,
+    trip: 0,
+    ejectAt: 0,
+    garrison: [],
+  }
+}
+
+const SITE_HP = 0.1 // zdraví staveniště bez práce
+
+export function spawn(state: GameState, owner: number, kind: EntityKind, x: number, y: number, buildLeft = 0): Entity {
+  const e = createEntity(state.nextId++, owner, kind, x, y)
+  e.hp = e.maxHp = defFor(state, e).hp
+  if (isAnimal(kind)) e.food = ANIMALS[kind].meat
+  if (!isUnit(kind)) {
+    e.buildLeft = buildLeft
+    if (buildLeft > 0) e.hp = Math.ceil(e.maxHp * SITE_HP)
+    if (kind === 'farm') e.food = economyOf(state.players[owner]).farmFood
+    setBuildingBlocked(state, e, true)
   }
   state.entities.push(e)
-  if (!isUnit(kind)) setBuildingBlocked(state, e, true)
   return e
 }
 
+/** Kolik zdraví přibude za sekundu práce jednoho stavitele. */
+export const buildHpRate = (e: Entity): number => (e.maxHp * (1 - SITE_HP)) / defOf(e.kind).time
+
+/** Entity jsou seřazené podle id, stačí půlit interval. */
 export function entityById(state: GameState, id: number): Entity | undefined {
-  return state.entities.find((e) => e.id === id)
+  const { entities } = state
+  let lo = 0
+  let hi = entities.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    const e = entities[mid]
+    if (e.id === id) return e
+    if (e.id < id) lo = mid + 1
+    else hi = mid - 1
+  }
+  return undefined
+}
+
+/** Zruší úkoly jednotky. Náklad v ruce zůstane. */
+export function clearOrders(e: Entity): void {
+  Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, target: null, home: null, aim: null, path: [], pathCd: 0 })
 }

@@ -1,5 +1,7 @@
 # Pořadí prací
 
+> Původní plán. Aktuální pořadí je v [08-ZADANI.md](08-ZADANI.md).
+
 Každá fáze končí hratelnou verzí a dá se nasadit samostatně.
 
 | Fáze | Obsah | Hotovo, když |

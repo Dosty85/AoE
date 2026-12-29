@@ -1,130 +1,105 @@
-import { MAP_SIZE, SIM_DT } from '@shared/constants'
-import { generateMap } from '@shared/sim/mapgen'
-import { createState, Entity, GameState } from '@shared/sim/state'
+import { SIM_DT } from '@shared/constants'
+import { defaultSettings, MatchSettings } from '@shared/match'
+import { runBots } from '@shared/sim/ai'
+import { answerOffers } from '@shared/sim/botDiplomacy'
+import { createState, GameState } from '@shared/sim/state'
 import { applyCommand, Command, step } from '@shared/sim/step'
-import { EntitySnap, ServerMsg } from '@shared/protocol'
-import { clearBaseAreas, initMatch } from '@shared/sim/setup'
+import { ClientMsg, ServerMsg } from '@shared/protocol'
+import { SnapMsg, SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
+import { createMatch, matchMap } from '@shared/sim/setup'
 
 const MAX_CATCH_UP = 0.25 // s; po delším záseku se hra nedohání skokem
 
+function singlePlayer(): MatchSettings {
+  const s = defaultSettings()
+  s.players[1] = { ...s.players[1], name: 'Počítač', bot: 'medium' }
+  return s
+}
+
 /** Abstrakce nad zdrojem simulace — lokální (single-player) nebo síťový (server). */
 export interface SimDriver {
-  readonly state: GameState
+  readonly settings: MatchSettings
+  readonly state: GameState // jen to, co hráč ví; mlhu už odfiltroval server nebo LocalDriver
   readonly me: number
   command(c: Command): void
   tick(dt: number): void
 }
 
 // ---------------- LOKÁLNÍ (single-player + jednoduché AI) ----------------
+/** Drží celou hru a rozhraní z ní dostává totéž, co by poslal server: jen změny a jen to, co hráč vidí. */
 export class LocalDriver implements SimDriver {
+  readonly world: GameState // celá pravda, rozhraní na ni nesahá
   readonly state: GameState
   readonly me = 0
-  private readonly enemy = 1
+  private encoder = new SnapshotEncoder(this.me)
+  private decoder = new SnapshotDecoder(this.me)
   private pending = 0 // čas, který simulace ještě neodehrála
 
-  constructor(map = generateMap(12345, MAP_SIZE)) {
-    this.state = createState(map)
-    initMatch(this.state, 2, [[9, map.size - 10], [map.size - 10, 9]], 2)
-    // AI: nepřátelští vojáci vyrazí na můj Town Center
-    const myTc = this.state.entities.find((e) => e.owner === this.me && e.kind === 'townCenter')!
-    for (const s of this.state.entities) {
-      if (s.owner === this.enemy && s.kind === 'soldier') s.target = myTc.id
-    }
+  constructor(readonly settings: MatchSettings = singlePlayer()) {
+    this.world = createMatch(settings)
+    this.state = createState(matchMap(settings))
+    this.sync()
+  }
+
+  private sync(): void {
+    this.decoder.apply(this.state, this.encoder.encode(this.world))
   }
 
   command(c: Command): void {
-    applyCommand(this.state, c)
+    applyCommand(this.world, c)
+    this.sync() // i při pauze je hned vidět, co hráč zadal
   }
 
   /** Simulace běží po pevných krocích, aby výsledek nezávisel na FPS. */
   tick(dt: number): void {
     this.pending = Math.min(this.pending + dt, MAX_CATCH_UP)
+    const { tick } = this.world
     while (this.pending >= SIM_DT - 1e-9) {
-      step(this.state, SIM_DT)
+      runBots(this.world, this.settings)
+      answerOffers(this.world, this.settings)
+      step(this.world, SIM_DT)
       this.pending -= SIM_DT
     }
+    if (this.world.tick !== tick) this.sync()
   }
 }
 
 // ---------------- SÍŤOVÝ (autoritativní server) ----------------
-function fromSnap(es: EntitySnap): Entity {
-  return {
-    id: es.id,
-    owner: es.owner,
-    kind: es.kind,
-    x: es.x,
-    y: es.y,
-    hp: es.hp,
-    maxHp: es.maxHp,
-    speed: 0,
-    path: [],
-    task: 'idle',
-    gather: null,
-    carry: 0,
-    carryKind: null,
-    harvestT: 0,
-    target: null,
-    atkCd: 0,
-    pathCd: 0,
-    aggro: false,
-    queue: [],
-    buildLeft: es.buildLeft,
-    radius: es.radius,
-    act: es.act,
-    face: es.face,
-  }
-}
-
 function clearDepleted(map: GameState['map'], depleted: number[]): void {
   for (const idx of depleted) {
     const t = map.tiles[idx]
-    if (t) Object.assign(t, { resource: null, amount: 0, blocked: false })
+    if (t) Object.assign(t, { resource: null, amount: 0, blocked: t.terrain === 'water' })
   }
 }
 
 export class NetDriver implements SimDriver {
+  readonly settings: MatchSettings
   readonly state: GameState
   readonly me: number
-  private ws: WebSocket
+  private snapshots: SnapshotDecoder
 
-  private constructor(ws: WebSocket, state: GameState, me: number) {
-    this.ws = ws
-    this.state = state
-    this.me = me
-    ws.onmessage = (ev) => this.onMessage(ev.data as string)
+  constructor(
+    { settings, you, depleted }: Extract<ServerMsg, { t: 'init' }>,
+    private send: (msg: ClientMsg) => void,
+  ) {
+    this.settings = settings
+    this.state = createState(matchMap(settings))
+    this.me = you
+    this.snapshots = new SnapshotDecoder(you)
+    this.resume(depleted)
   }
 
-  static connect(url: string): Promise<NetDriver> {
-    return new Promise((resolve, reject) => {
-      const ws = new WebSocket(url)
-      ws.onerror = () => reject(new Error('WebSocket chyba — běží server? (npm run server)'))
-      ws.onmessage = (ev) => {
-        const msg: ServerMsg = JSON.parse(ev.data as string)
-        if (msg.t === 'init') {
-          const map = generateMap(msg.seed, msg.size)
-          clearBaseAreas(map, msg.players) // sjednoť terén základen se serverem
-          clearDepleted(map, msg.depleted)
-          resolve(new NetDriver(ws, createState(map), msg.you))
-        } else if (msg.t === 'full') {
-          reject(new Error('Hra je plná, zkus to později.'))
-        }
-      }
-    })
+  /** Po návratu ze ztraceného spojení dožene, co se mezitím vytěžilo. Zbytek přinese první úplná zpráva. */
+  resume(depleted: number[]): void {
+    clearDepleted(this.state.map, depleted)
   }
 
-  private onMessage(data: string): void {
-    const msg: ServerMsg = JSON.parse(data)
-    if (msg.t !== 'snap') return
-    this.state.tick = msg.tick
-    this.state.entities = msg.ents.map(fromSnap)
-    this.state.players = msg.players.map((p, i) => ({ id: i, wood: p.wood, food: p.food, gold: p.gold }))
-    this.state.over = msg.over
-    this.state.winner = msg.winner
-    clearDepleted(this.state.map, msg.depleted)
+  snap(msg: SnapMsg): void {
+    this.snapshots.apply(this.state, msg)
   }
 
-  command(c: Command): void {
-    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'cmd', cmd: c }))
+  command(cmd: Command): void {
+    this.send({ t: 'cmd', cmd })
   }
 
   tick(): void {
