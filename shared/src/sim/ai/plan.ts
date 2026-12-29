@@ -17,6 +17,8 @@ import { View, dist, once, workerCount } from './view'
 import { Wish, allowed, raise } from './wish'
 
 const BASE_REACH = 14 // jak daleko od středu základny smí stát domy a kasárna
+const CASTLE_REACH = 24 // hrad je velký, místo se pro něj hledá i dál
+const MASONS = 5 // hrad se staví dlouho
 const WORKER_PART = 0.4 // jaká část surovin smí padnout na vesničany
 const FEW = 10 // tolik jich chce vždycky
 const PAYBACK = 150 // s, za jak dlouho se musí nový sklad vrátit
@@ -131,6 +133,15 @@ function single(v: View, kind: BuildingKind): Wish | null {
   return raise(v, kind, 3, near(v, kind), { calm: true, late: true })
 }
 
+/** Hrad kvůli zvláštní jednotce. Když na něj kámen je, nečeká na vojsko ani na klid: hodí se i k obraně. */
+function castle(v: View): Wish | null {
+  const kind = 'castle'
+  if (!v.profile.castle || !allowed(v, kind) || count(v, (b) => b.kind === kind)) return null
+  const ready = v.player.stone >= (buildingDef(v.player, kind).cost.stone ?? 0)
+  if (!ready && v.army.length < TROOP) return null
+  return raise(v, kind, MASONS, () => near(v, kind)() ?? findSite(v, kind, v.home, CASTLE_REACH), { calm: !ready, late: true })
+}
+
 /** Na ostrově není kam pro další jídlo a dřevo, přebytek zlata za ně promění tržiště. */
 const spareGold = (v: View): Wish | null => (v.apart && v.profile.kinds > 1 && v.player.gold > SPARE ? single(v, 'market') : null)
 
@@ -141,7 +152,7 @@ function timber(v: View): Wish | null {
   return raise(v, kind, 3, near(v, kind))
 }
 
-/** Kovárna k vylepšením, dílna na beranidla, tržiště, než dojde zlato nebo dřevo, a hrad kvůli zvláštní jednotce. */
+/** Kovárna k vylepšením, dílna na beranidla, tržiště, než dojde zlato nebo dřevo. */
 function extras(v: View): (Wish | null)[] {
   if (v.army.length < TROOP) return [spareGold(v)]
   const { profile } = v
@@ -149,7 +160,6 @@ function extras(v: View): (Wish | null)[] {
     profile.upgrades ? single(v, 'blacksmith') : null,
     profile.rams ? single(v, UNITS[RAMS[0]].trainedAt) : null,
     profile.kinds > 1 && (scarce(v, 'gold') || scarce(v, 'wood')) ? single(v, 'market') : spareGold(v),
-    profile.castle ? single(v, 'castle') : null,
   ]
 }
 
@@ -181,6 +191,7 @@ export const wishes = (v: View): Wish[] =>
       ...advance(v, workerGoal(v), (k) => neededSite(v, k)),
       improve(v),
       ...extras(v),
+      castle(v),
       tower(v),
       clergy(v),
       center(v),
