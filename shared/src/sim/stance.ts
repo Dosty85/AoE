@@ -1,5 +1,6 @@
 import { UNITS } from '../data/units'
 import { allied } from './diplomacy'
+import { raids } from './nature/band'
 import { findPath } from './pathfinding'
 import { Entity, EntityKind, GameState, Vec, footprintDist, isUnit } from './state'
 import { defFor } from './stats'
@@ -28,6 +29,7 @@ export const placeOf = (e: Entity): Vec => e.home ?? (e.task === 'idle' ? e.post
 
 /** Smí se do nepřítele pustit sám? `hit` = nepřítel právě bije jeho nebo někoho vedle. */
 export function takes(state: GameState, e: Entity, foe: Entity, hit = false): boolean {
+  if (e.raider) return raids(state, e, foe, hit)
   if (e.stance === 'aggressive') return true
   if (e.stance === 'passive') return false
   const range = weaponFor(e, foe, defFor(state, e).attack)?.range ?? 0

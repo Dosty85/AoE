@@ -1,4 +1,5 @@
 import type { Age } from './ages'
+import type { BuildingKind } from './buildings'
 import type { UnitKind } from './units'
 import type { MapSize, MapType, Mood, NatureLevel } from '../match'
 
@@ -67,6 +68,49 @@ export const CLEAR = 14
 export const ARRIVE = 2 // takhle blízko bodu na cestě stačí dojít
 /** Smečka: kolik vlků, v jaké vzdálenosti od základny oběti projde a jak daleko od toho místa začíná a končí. */
 export const PACK = { wolves: 4, high: 6, edge: 20, legs: [10, 35], apart: 14, unseen: 8, radius: 4 } as const
+
+/**
+ * Nájezdníci: odměna za každého a za celou bandu, jak daleko od základny oběti vyrazí a kolik dlaždic od všech, z jaké blízkosti
+ * se pustí i do cizího, kdo jim stojí v cestě, a jak široký je pruh u kraje mapy, kde mizí. Kdo se do `stuck` sekund po odchodu
+ * na kraj nedostal, zmizí, jakmile ho nikdo nevidí, nejpozději za `gone`.
+ */
+export const RAID = { gold: 15, all: 60, from: [22, 36], unseen: 10, near: 3, band: 3, radius: 4, stuck: 60, gone: 90 } as const
+/** Co cestou plení: krajní budovy. Věže jen rozestavěné. */
+export const PLUNDER: ReadonlySet<string> = new Set<BuildingKind>(['house', 'mill', 'lumberCamp', 'miningCamp', 'farm'])
+export const UNFINISHED: ReadonlySet<string> = new Set<BuildingKind>(['watchTower', 'guardTower', 'keep', 'bombardTower'])
+
+type Look = 'desert' | 'bandits' | 'nomads' | 'jungle'
+/** Jak vypadají podle krajiny. Na Ostrovech nejsou. */
+export const RAIDERS: Record<Exclude<MapType, 'islands'>, Look> = {
+  arabia: 'desert', coast: 'desert', blackForest: 'bandits', rivers: 'bandits', goldRush: 'nomads', arena: 'nomads', yucatan: 'jungle',
+}
+/** Kdo přijde podle nejvyššího věku na mapě: 3, 4, 6 a 8. */
+export const RAID_TROOP: Record<Look, Record<Age, readonly UnitKind[]>> = {
+  desert: {
+    dark: ['scoutCavalry', 'soldier', 'soldier'],
+    feudal: ['scoutCavalry', 'scoutCavalry', 'manAtArms', 'archer'],
+    castle: ['camelRider', 'camelRider', 'camelRider', 'longSwordsman', 'longSwordsman', 'cavalryArcher'],
+    imperial: ['heavyCamelRider', 'heavyCamelRider', 'heavyCamelRider', 'mameluke', 'mameluke', 'longSwordsman', 'longSwordsman', 'longSwordsman'],
+  },
+  bandits: {
+    dark: ['soldier', 'soldier', 'soldier'],
+    feudal: ['manAtArms', 'manAtArms', 'archer', 'archer'],
+    castle: ['longSwordsman', 'longSwordsman', 'longSwordsman', 'crossbowman', 'crossbowman', 'lightCavalry'],
+    imperial: ['twoHandedSwordsman', 'twoHandedSwordsman', 'twoHandedSwordsman', 'arbalester', 'arbalester', 'hussar', 'hussar', 'hussar'],
+  },
+  nomads: {
+    dark: ['scoutCavalry', 'scoutCavalry', 'soldier'],
+    feudal: ['scoutCavalry', 'scoutCavalry', 'scoutCavalry', 'archer'],
+    castle: ['lightCavalry', 'lightCavalry', 'lightCavalry', 'mangudai', 'mangudai', 'longSwordsman'],
+    imperial: ['hussar', 'hussar', 'hussar', 'hussar', 'mangudai', 'mangudai', 'mangudai', 'longSwordsman'],
+  },
+  jungle: {
+    dark: ['eagleScout', 'eagleScout', 'soldier'],
+    feudal: ['eagleScout', 'eagleScout', 'eagleScout', 'archer'],
+    castle: ['eagleWarrior', 'eagleWarrior', 'eagleWarrior', 'eagleWarrior', 'plumedArcher', 'plumedArcher'],
+    imperial: ['eliteEagleWarrior', 'eliteEagleWarrior', 'eliteEagleWarrior', 'eliteEagleWarrior', 'eliteEagleWarrior', 'plumedArcher', 'plumedArcher', 'plumedArcher'],
+  },
+}
 
 /** Tah zvěře: kolik srn, jak rychle táhnou (vesničan jde 2,6), jak vyplašená nedbá na cestu a jak široký je pruh u kraje mapy. */
 export const HERD = { deer: 8, pace: 1.5, startle: 2, band: 5, radius: 4 }

@@ -11,6 +11,7 @@ import { guards } from './guard'
 import { weaponFor } from './hunt'
 import { openHorse } from './legends/horse'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
+import { payRaider } from './nature/band'
 import { BY_NATURE, isSacred } from './nature/harm'
 import { Nearby } from './nearby'
 import { isFree } from './plan'
@@ -336,6 +337,7 @@ export function removeDead(state: GameState): void {
     else if (e.garrison.length) letOut(state, e)
     payBounty(state, e)
     if (e.kind === 'trojanHorse') openHorse(state, e)
+    if (e.raider) payRaider(state, e)
     countFall(state, e, e.hurtBy)
   }
 }

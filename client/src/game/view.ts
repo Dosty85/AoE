@@ -28,7 +28,7 @@ import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
 import { KIND_TEXT, RESOURCE_OF, TECH_TEXT } from '../ui/names'
 import { ageState, attackText, fireText, newsLine, newsText, wonderText } from '../ui/newsText'
-import { playerColor } from '../ui/players'
+import { entityColor, playerColor } from '../ui/players'
 import type { ViewedModel } from '../ui/selectionPanel'
 import { Alerts, pings } from './alerts'
 import { Cleanup } from './cleanup'
@@ -172,7 +172,7 @@ export class GameView {
       resign: () => driver.command({ type: 'resign', player: me }),
       leave: () => on.leave(),
     })
-    this.minimap = new Minimap(state.map, this.levels, (owner) => playerColor(match, owner), {
+    this.minimap = new Minimap(state.map, this.levels, (e) => entityColor(match, e), {
       jump: centerOn,
       order: (gx, gy, queue) => {
         const hover = hoverOnTile(state, me, { gx, gy })
@@ -294,6 +294,7 @@ export class GameView {
     const site = this.viewedSite()
     if (site) this.overlays.drawSite(site)
     this.overlays.drawCarriers(this.state)
+    this.overlays.drawRaiders(this.state)
     const pointed = this.coach?.target
     if (pointed) this.overlays.drawPointer(pointed, this.time, this.viewRect())
     this.drawItems()

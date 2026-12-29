@@ -6,6 +6,7 @@ import { merchant } from './merchant'
 import { meteor } from './meteor'
 import { pack } from './pack'
 import { pilgrims } from './pilgrims'
+import { raid } from './raid'
 import { rainbow } from './rainbow'
 import { RULES } from './registry'
 import { storm } from './storm'
@@ -13,4 +14,4 @@ import { whale } from './whale'
 import { wreck } from './wreck'
 
 // Seznam všech událostí. Načítá ho nature.ts, takže nová se přidá jen sem.
-Object.assign(RULES, { storm, fire, fog, pack, rainbow, herd, meteor, wreck, whale, mercenary, merchant, pilgrims } satisfies typeof RULES)
+Object.assign(RULES, { storm, fire, fog, pack, rainbow, herd, meteor, wreck, whale, mercenary, merchant, pilgrims, raid } satisfies typeof RULES)

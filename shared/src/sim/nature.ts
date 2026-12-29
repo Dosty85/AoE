@@ -3,10 +3,12 @@ import { AIMED, CROWD, DRAWS, GIFTS_FROM, NATURE, NatureKind, PACE, SHOWS, SWAY,
 import { MapType, MatchSettings, Mood, NATURES, NatureLevel } from '../match'
 import { horseSystem } from './legends/horse'
 import type { SeenSite, Site } from './legends/sites'
+import type { Band } from './nature/band'
 import './nature/all'
 import { isShow, startEvent } from './nature/events'
 import { eligible, mayHarm } from './nature/fair'
 import { chance, pick } from './nature/luck'
+import { raidSystem } from './nature/raid'
 import { RULES } from './nature/registry'
 import { smoulder } from './nature/storm'
 import type { GameState, Vec } from './state'
@@ -63,6 +65,7 @@ export interface NatureState {
   sites: Site[] // legendární místa, viz legends/sites.ts
   known: SeenSite[][] // co z nich který hráč viděl naposledy
   wanted: number | null // kdo okradl kupce, na toho půjdou příští nájezdníci
+  bands: Band[] // nájezdníci na mapě, na útěku jsou i po své události
 }
 
 /** Kde událost je a co se o ní ví předem. Každé místo v `others` je hned další událost téhož druhu, třeba pro každý ostrov jedna. */
@@ -82,7 +85,7 @@ export function startNature(state: GameState, s: MatchSettings, secret: number):
   const { nature: level = 'off', legends = false, mood = 'both', mapType } = s
   if (level === 'off' && !legends) return
   const hits = s.players.map(() => ({ count: 0, calmUntil: 0 }))
-  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], wanted: null }
+  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], wanted: null, bands: [] }
   plan(state)
 }
 
@@ -140,6 +143,7 @@ export function natureSystem(state: GameState, dt: number): void {
   const { nature } = state
   if (!nature) return
   if (nature.burning.length) smoulder(state, dt)
+  if (nature.bands.length) raidSystem(state)
   if (nature.sites.length) horseSystem(state)
   for (const ev of [...nature.events]) {
     if (ev.start === state.tick) continue // spustil ji někdo v tomhle kroku, běží až od příštího

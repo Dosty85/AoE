@@ -30,6 +30,12 @@ export function victim(state: GameState): number | null {
   return pick(state, open.filter((p) => hits[p].count === least))
 }
 
+/** Na koho jdou nájezdníci: kdo okradl kupce, má přednost před střídáním i klidem, ale jen dokud hraje. */
+export function quarry(state: GameState): number | null {
+  const { wanted } = state.nature!
+  return wanted !== null && !state.players[wanted].out ? wanted : victim(state)
+}
+
 /** Smí teď začít něco škodlivého? Na začátku zápasu a těsně před vítězstvím divem ne. */
 export const mayHarm = (state: GameState): boolean =>
   state.tick >= HARM_FROM * SIM_HZ && (!state.wonder || state.wonder.until - state.tick >= WONDER_PEACE * SIM_HZ)

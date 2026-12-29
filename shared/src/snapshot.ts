@@ -82,7 +82,15 @@ const FIELDS: readonly Field[] = [
   field<number>((e, mine) => (mine ? STANCES.indexOf(e.stance) : 0), (e, v) => (e.stance = STANCES[v])),
   field<number>((e, mine) => (mine ? FORMATIONS.indexOf(e.formation) : 0), (e, v) => (e.formation = FORMATIONS[v])),
   field<number>((e, mine) => (mine && isLoose(e) ? 1 : 0), (e, v) => (e.loose = v === 1)),
-  field<number>((e) => (e.neutral ? 1 : 0), (e, v) => (e.neutral = v === 1)),
+  // bez majitele: pocestný, nebo nájezdník
+  field<number>(
+    (e) => (e.neutral ? 1 : e.raider ? 2 : 0),
+    (e, v) => {
+      e.neutral = v === 1
+      if (v === 2) e.raider = true
+      else delete e.raider
+    },
+  ),
   // co mu vzala příroda, jen pro majitele, a do kdy hoří, to je vidět; bez přírody se neposílá
   field<number[] | null>(
     (e, mine) => ((mine && e.spoiled) || e.burnUntil ? [mine ? unspoiled(e) - Math.ceil(e.hp) : 0, e.burnUntil] : null),
