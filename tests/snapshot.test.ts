@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { defaultSettings } from '@shared/match'
 import { SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
+import { startEvent, startNature } from '@shared/sim/nature'
+import { startFog } from '@shared/sim/sight'
 import { GameState, addPlayer, createState, spawn } from '@shared/sim/state'
 import { applyCommand, step } from '@shared/sim/step'
 import { befriend, emptyGame, freeGame, newMatch, putResource, run } from './helpers'
@@ -242,5 +245,35 @@ describe('vztahy a skóre ve snapshotu', () => {
     applyCommand(s, { type: 'diplomacy', player: 0, to: 1, act: 'cancel' })
     c.sync()
     expect(c.state.news.map((n) => n.kind)).toEqual(['ally', 'ending'])
+  })
+})
+
+describe('návrat do hry uprostřed události', () => {
+  it('kdo se připojí znovu během bouřky, ví o ní totéž co ten, kdo nevypadl', () => {
+    const s = freeGame(3, 60)
+    const [player] = defaultSettings().players
+    startNature(s, defaultSettings({ nature: 'high', players: [player, player, player] }), 1)
+    s.nature!.nextAt = Infinity
+    startFog(s, 'hidden')
+    const stayed = [0, 1].map((p) => client(s, p))
+    const ev = startEvent(s, 'storm', 1)!
+    const sync = (): void => stayed.forEach((c) => c.sync())
+    // do chvíle, kdy je blesk ohlášený a ještě neuhodil
+    while (!ev.marks?.some((m) => m.at > s.tick + 1)) {
+      step(s, 0.05)
+      sync()
+    }
+    const back = [0, 1].map((p) => client(s, p)) // nový kodér jako po výpadku
+    back.forEach((c) => c.sync())
+    expect(back.map((c) => c.state.seenEvents)).toEqual(stayed.map((c) => c.state.seenEvents))
+    expect(back[1].state.seenEvents[0].marks).toHaveLength(1)
+    expect(back[0].state.seenEvents[0].at).toBeUndefined() // cizí bouřka zůstane i po návratu tajná
+    // a dál už jim chodí stejné změny
+    for (let i = 0; i < 300; i++) {
+      step(s, 0.05)
+      sync()
+      back.forEach((c) => c.sync())
+    }
+    expect(back.map((c) => c.state.seenEvents)).toEqual(stayed.map((c) => c.state.seenEvents))
   })
 })

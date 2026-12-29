@@ -2,10 +2,12 @@ import { SIM_HZ } from '../../constants'
 import { EntityDef } from '../../data/defs'
 import { GameMap, MapTile } from '../../types'
 import { isFarm } from '../farm'
+import { eventsFor } from '../nature/events'
 import { Ground, groundOf } from '../pathfinding'
 import { exploredPercent, knowsLand, knownCleared, seesTile } from '../sight'
-import { Entity, GameState, defOf, entityById, isUnit } from '../state'
+import { Entity, GameState, defOf, entityById, isAnimal, isUnit } from '../state'
 import { defFor } from '../stats'
+import { natureOf } from '../wildlife'
 import { BotMemory, memoryOf } from './memory'
 
 // Co počítač ví o tom, na co zrovna nevidí. Platí pro něj totéž co pro člověka: budovy si pamatuje mlha,
@@ -32,6 +34,17 @@ export function lastSeen(state: GameState, me: number, mem: BotMemory, foes: rea
     else out.push(unit)
   }
   return out
+}
+
+const PACK_AREA = 12 // jak daleko od ohlášeného místa patří vlk ke smečce
+
+/** Vidění nepřátelé bez hráče. Z vlků jen smečka z události a ten, kdo zrovna kouše, a bez přírody (`nature`) žádný, to je obyčejná zvěř. */
+export function wildSeen(state: GameState, me: number, seen: readonly Entity[], nature: boolean): Entity[] {
+  const roams = (e: Entity): boolean => e.owner < 0 && e.hp > 0 && !e.neutral && isUnit(e.kind)
+  const wild = seen.filter((e) => roams(e) && (!isAnimal(e.kind) || (nature && natureOf(e) === 'hunter')))
+  if (!wild.some((e) => isAnimal(e.kind))) return wild
+  const packs = eventsFor(state, me).flatMap((ev) => (ev.kind === 'pack' && ev.at ? [ev.at] : []))
+  return wild.filter((e) => !isAnimal(e.kind) || e.act === 'fight' || packs.some((at) => Math.hypot(e.x - at.x, e.y - at.y) <= PACK_AREA))
 }
 
 /** Jednotky, které viděl před chvílí a teď na ně nevidí. */

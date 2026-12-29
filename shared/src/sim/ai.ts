@@ -10,6 +10,7 @@ import { leadVoyage } from './ai/landing'
 import { assignWorkers } from './ai/economy'
 import { wishes } from './ai/plan'
 import { barter, spend, tendBuildings } from './ai/production'
+import { dodge, mend } from './ai/nature'
 import { fetchRelics } from './ai/relics'
 import { scout } from './ai/scout'
 import { shelter } from './ai/shelter'
@@ -35,7 +36,8 @@ export function runBots(state: GameState, settings: MatchSettings, send: (cmd: C
     const part = PARTS.findIndex((_, i) => at === Math.floor((i * think) / PARTS.length))
     if (part < 0) return
     if (part === 0 && PROFILES[bot].help) proposeTreaty(state, settings, me, (c) => send(c, me))
-    PARTS[part](look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType))
+    const nature = (settings.nature ?? 'off') !== 'off' || !!settings.legends
+    PARTS[part](look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType, nature))
   })
 }
 
@@ -43,6 +45,7 @@ function fight(v: View): void {
   const foes = threats(v)
   scout(v)
   seaScout(v)
+  dodge(v)
   shelter(v)
   protectWorkers(v, foes)
   noteAttack(v, foes)
@@ -61,6 +64,7 @@ function fight(v: View): void {
 }
 
 function build(v: View): void {
+  mend(v)
   tendBuildings(v)
   barter(v)
   spend(v, wishes(v), threats(v).length > 0)

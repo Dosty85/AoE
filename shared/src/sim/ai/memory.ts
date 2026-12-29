@@ -1,5 +1,6 @@
 import { UnitKind } from '../../data/units'
 import { ResourceKind } from '../../types'
+import type { PlanStep } from '../plan'
 import { Entity, GameState, Vec } from '../state'
 
 export interface Wave {
@@ -80,10 +81,11 @@ export interface BotMemory {
   attacked: (Vec & { tick: number })[] // kde na základnu někdo útočil
   courted: { next: number; asked: Map<number, { at: number; times: number }> } // komu už nabídl spojenectví a kdy o tom zas bude přemýšlet
   herd: Vec | null // kde naposledy viděl srny, ke kterým nemá sklad
+  dodging: Map<number, { until: number; back: PlanStep[] }> // kdo uhýbá blesku, do kterého kroku a k čemu se pak vrátí
   shiftAt: number // tick, od kdy smí zase přesouvat vesničany mezi surovinami
 }
 
-const blank = (): BotMemory => ({ sea: { shoals: null, isles: null, main: null, port: null, voyage: null, scout: null, sites: new Map(), looked: [] }, waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, income: { sum: 0, at: 0 }, choice: null, met: new Map(), scout: null, scoutAt: 0, tried: [], attacked: [], courted: { next: 0, asked: new Map() }, herd: null, shiftAt: 0 })
+const blank = (): BotMemory => ({ sea: { shoals: null, isles: null, main: null, port: null, voyage: null, scout: null, sites: new Map(), looked: [] }, waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, income: { sum: 0, at: 0 }, choice: null, met: new Map(), scout: null, scoutAt: 0, tried: [], attacked: [], courted: { next: 0, asked: new Map() }, herd: null, dodging: new Map(), shiftAt: 0 })
 
 // Paměť visí na stavu zápasu: víc místností ani odveta se nepletou a se zápasem zmizí i ona.
 const memories = new WeakMap<GameState, Map<number, BotMemory>>()

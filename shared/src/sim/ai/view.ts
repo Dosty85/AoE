@@ -7,7 +7,7 @@ import { Entity, GameState, Player, UnitKind, Vec, isAnimal, isUnit, isWorker } 
 import type { Command } from '../step'
 import { BotMemory, memoryOf } from './memory'
 import { Profile, Temper, profileOf } from './profile'
-import { lastSeen } from './recall'
+import { lastSeen, wildSeen } from './recall'
 import { isCenter, isFighter } from './roles'
 
 /** Co má počítač při jednom rozhodnutí před sebou. */
@@ -29,6 +29,7 @@ export interface View {
   home: Vec
   seen: readonly Entity[] // všechno, o čem ví. Nic cizího se odjinud nebere
   foes: Entity[] // kdo je vidět a budovy, které si pamatuje
+  wild: Entity[] // kdo je vidět z nepřátel bez hráče: nájezdníci, příšery a smečka
   recalled: Entity[] // nepřátelé, kteří před chvílí zmizeli z očí
   friends: Entity[] // hotové budovy spojenců
   known: Map<string, unknown> // co už se při tomhle rozhodnutí spočítalo, viz once()
@@ -47,7 +48,7 @@ export const seconds = (state: GameState): number => state.tick / SIM_HZ
 /** Je hráč `b` živý nepřítel hráče `a`? Jediné místo, kde se o tom soupeř rozhoduje. */
 export const isFoe = (state: GameState, a: number, b: number): boolean => b >= 0 && !state.players[b].out && hostile(state, a, b)
 
-export function look(state: GameState, me: number, level: Difficulty, send: (cmd: Command) => void, temper: Temper = 'balanced', map: MapType = 'arabia'): View {
+export function look(state: GameState, me: number, level: Difficulty, send: (cmd: Command) => void, temper: Temper = 'balanced', map: MapType = 'arabia', nature = false): View {
   const seen = knownTo(state, me)
   const mine = seen.filter((e) => e.owner === me && e.hp > 0)
   const built = mine.filter((e) => !isUnit(e.kind) && e.buildLeft <= 0)
@@ -66,7 +67,7 @@ export function look(state: GameState, me: number, level: Difficulty, send: (cmd
     apart: !!MAPS[map].apart,
     profile: profileOf(level, temper),
     mem,
-    send,
+    send: heedful(mem, state.tick, send),
     workers: mine.filter((e) => isWorker(e) && !away.has(e.id)),
     army: mine.filter((e) => isFighter(e.kind)),
     built,
@@ -75,6 +76,7 @@ export function look(state: GameState, me: number, level: Difficulty, send: (cmd
     home: { x, y },
     seen,
     foes,
+    wild: wildSeen(state, me, seen, nature),
     recalled: lastSeen(state, me, mem, foes),
     friends: seen.filter((e) => e.owner >= 0 && e.owner !== me && !isUnit(e.kind) && e.hp > 0 && e.buildLeft <= 0 && allied(state, me, e.owner)),
     known: new Map(),
@@ -82,6 +84,16 @@ export function look(state: GameState, me: number, level: Difficulty, send: (cmd
 }
 
 export const isFree = (e: Entity): boolean => e.task === 'idle' && e.target === null && !e.path.length
+
+/** Kdo zrovna uhýbá blesku, toho do rány nic jiného neodvolá. Pozdější rozkaz platí víc než návrat k práci. */
+function heedful(mem: BotMemory, tick: number, send: (cmd: Command) => void): (cmd: Command) => void {
+  return (cmd) => {
+    if (!mem.dodging.size || !('ids' in cmd)) return send(cmd)
+    const ids = cmd.ids.filter((id) => (mem.dodging.get(id)?.until ?? 0) <= tick)
+    for (const id of ids) mem.dodging.delete(id)
+    if (ids.length) send({ ...cmd, ids })
+  }
+}
 
 /** Kolik jednotek splňujících podmínku se právě cvičí. */
 export const queued = (v: View, test: (k: UnitKind) => boolean): number =>

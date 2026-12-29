@@ -19,6 +19,7 @@ import { stalled, supply } from './sources'
 import { View, dist, isFree, middle, once, queued, seconds } from './view'
 
 const GUARD = 9 // jak daleko od budovy už nepřítel ohrožuje základnu
+const OUTING = 15 // dál od budov se na nájezdníky a vlky nechodí
 const STAGE = 14 // kolik dlaždic před cílem se vlna seřadí
 const CLOSE = 10 // co je takhle blízko vlny, s tím bojuje
 const PATIENCE = 20 // s, jak dlouho se čeká na opozdilce
@@ -30,10 +31,10 @@ const RESERVE = 15 // na míň vojáků už suroviny nestačí: šetří se na j
 export const HOPELESS = 60 // s bez jednotek a bez naděje na další, pak se vzdá
 export const LAST_WAIT = 120 // s, jak dlouho se čeká na příznivější poslední útok
 
-/** Nepřátelé, kteří jsou u mých budov nebo bijí moje lidi. */
+/** Nepřátelé, i bez hráče, kteří jsou u mých budov nebo bijí moje lidi. */
 export function threats(v: View): Entity[] {
   const mine = [...v.built, ...v.sites]
-  return v.foes.filter((f) => {
+  return [...v.foes, ...v.wild].filter((f) => {
     if (!isUnit(f.kind) || afloat(f.kind)) return false // na lodě vojsko nedosáhne
     if (isWorker(f) && f.act !== 'fight') return false
     return mine.some((b) => Math.abs(b.x - f.x) < GUARD + b.radius && footprintDist(b, f.x, f.y) < GUARD) || v.workers.some((w) => dist(w, f) < 5)
@@ -83,9 +84,10 @@ const shooters = (v: View, near: Vec): Entity[] =>
 /** Obrana základny. Vojáci jdou proti nepříteli, a když je silnější, počkají na něj u střílející budovy. */
 export function defend(v: View, foes: Entity[]): void {
   const home = guards(v)
-  if (!foes.length || !home.length) return
-  const near = [...foes].sort((a, b) => dist(a, v.home) - dist(b, v.home) || a.id - b.id)[0]
-  const pack = v.foes.filter((f) => isFighter(f.kind) && dist(f, near) < CLOSE + 4)
+  const close = foes.filter((f) => f.owner >= 0 || v.built.some((b) => footprintDist(b, f.x, f.y) < OUTING))
+  if (!close.length || !home.length) return
+  const near = close.sort((a, b) => dist(a, v.home) - dist(b, v.home) || a.id - b.id)[0]
+  const pack = [...v.foes.filter((f) => isFighter(f.kind)), ...v.wild.filter((f) => !afloat(f.kind))].filter((f) => dist(f, near) < CLOSE + 4)
   const brave = !v.profile.careful || forecast(v.state, [...home, ...shooters(v, near)], pack) > -0.2
   const to = brave ? near : v.home
   const ready = home.filter((e) => e.target === null && (e.task !== 'attackMove' || !e.dest || dist(e.dest, to) > 5) && dist(e, to) > 3)
