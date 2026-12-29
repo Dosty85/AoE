@@ -138,6 +138,30 @@ export const DRAWN_ISLES = 1 // na Ostrovech
  */
 export const SITE = { hall: 14, fair: [1.25, 1.5, 2.2], apart: 6 } as const
 
+/** Obětiště: co stojí oběť a co za ni bůh dá. */
+export const ALTAR = {
+  price: { food: 200, wood: 200, gold: 100 },
+  lasts: 90, // s, jak dlouho bůh žehná
+  every: 120, // s, než si vezme další oběť, od kohokoli
+  work: 1.15, // za jídlo: kolikrát rychleji vesničané těží a staví
+  repair: { every: 2, part: 0.01 }, // za dřevo: jaký díl zdraví se budovám vrátí a po kolika s
+  heal: { every: 1, hp: 1 }, // za zlato: kolik HP se vrátí jednotkám a po kolika s
+  wrath: { first: 0.1, more: 0.2, most: 0.9, from: 8 * 60 }, // šance hněvu, o kolik každou další obětí téhož hráče roste, její strop a od kdy obr smí přijít
+} as const satisfies { price: Record<Gift, number> } & Record<string, unknown>
+
+/** Který bůh sídlí na které mapě. */
+export type God = 'perun' | 'poseidon' | 'zeus' | 'kukulkan'
+export const GODS: Record<MapType, God> = {
+  arabia: 'zeus',
+  blackForest: 'perun',
+  goldRush: 'perun',
+  rivers: 'perun',
+  arena: 'perun',
+  coast: 'poseidon',
+  islands: 'poseidon',
+  yucatan: 'kukulkan',
+}
+
 /** Trojský kůň: uvnitř je zlato, nebo vojáci a pod nimi `under` zlata. */
 export const HORSE = {
   gold: 250,

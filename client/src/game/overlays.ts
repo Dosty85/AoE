@@ -32,6 +32,7 @@ const MARK_COLOR: Record<OrderKind, number> = {
 
 const GUIDE = 0x6ff0ff // jinou barvu nic na mapě nemá
 const GLOW = 0xffe48a // Excalibur
+const GRACE = 0xffb92e // požehnání, sytější, ať je vidět i na písku
 const NEUTRAL = 0xffd24a // příroda, stejná jako značka těžby
 
 /** Obrys půdorysu budovy. */
@@ -100,6 +101,24 @@ export class Overlays {
       const [left, top, width] = [w.x - 32, w.y - 128, 64]
       this.flags.rect(left - 1, top - 1, width + 2, 8).fill({ color: 0x000000, alpha: 0.6 })
       this.flags.rect(left, top, width * (1 - (busy - state.tick) / (SWORD.takes * SIM_HZ)), 6).fill(GLOW)
+    }
+  }
+
+  /** Bůh někomu žehná: obětiště jemně září a stoupají od něj jiskry. Komu, to na něm vidět není. */
+  drawBlessing(state: GameState, time: number): void {
+    for (const { x, y, radius, bless = 0 } of state.seenSites) {
+      if (bless <= state.tick) continue
+      const { x: cx, y: cy } = tileToWorld(x, y)
+      const { rx, ry } = siteRing(radius)
+      const beat = 1 + 0.04 * Math.sin(time * 2)
+      for (const k of [1.6, 1.45, 1.3, 1.15, 1]) this.ground.ellipse(cx, cy, rx * k * beat, ry * k * beat).fill({ color: GRACE, alpha: 0.17 })
+      for (let i = 0; i < 12; i++) {
+        const t = (time * 0.22 + i / 12) % 1
+        const a = i * 2.4 + time * 0.3
+        const [sx, sy, fade] = [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry - t * 170, Math.sin(t * Math.PI)]
+        this.flags.circle(sx, sy, 9).fill({ color: GRACE, alpha: 0.35 * fade })
+        this.flags.circle(sx, sy, 4).fill({ color: GLOW, alpha: fade })
+      }
     }
   }
 

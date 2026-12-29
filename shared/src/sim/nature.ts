@@ -1,6 +1,7 @@
 import { SIM_HZ } from '../constants'
 import { AIMED, CROWD, DRAWS, GIFTS_FROM, NATURE, NatureKind, PACE, SHOWS, SWAY, TAMED } from '../data/nature'
 import { MapType, MatchSettings, Mood, NATURES, NatureLevel } from '../match'
+import { altarSystem } from './legends/altar'
 import { horseSystem } from './legends/horse'
 import { lairSystem } from './legends/lair'
 import type { SeenSite, Site } from './legends/sites'
@@ -65,6 +66,7 @@ export interface NatureState {
   sites: Site[] // legendární místa, viz legends/sites.ts
   known: SeenSite[][] // co z nich který hráč viděl naposledy
   wanted: number | null // kdo okradl kupce, na toho půjdou příští nájezdníci
+  wrath: { player: number | null; at: number } | null // uražený bůh: kdo ho urazil (null = nikdo, obr jde sám) a od kterého kroku smí poslat obra. Jednou za zápas, zpátky na null se nevrací
 }
 
 /** Kde událost je a co se o ní ví předem. Každé místo v `others` je hned další událost téhož druhu, třeba pro každý ostrov jedna. */
@@ -83,7 +85,7 @@ export function startNature(state: GameState, s: MatchSettings, secret: number):
   const { nature: level = 'off', legends = false, mood = 'both', mapType } = s
   if (level === 'off' && !legends) return
   const hits = s.players.map(() => ({ count: 0, calmUntil: 0 }))
-  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], wanted: null }
+  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], wanted: null, wrath: null }
   plan(state)
 }
 
@@ -144,6 +146,7 @@ export function natureSystem(state: GameState, dt: number): void {
   if (nature.sites.length) {
     horseSystem(state)
     lairSystem(state)
+    altarSystem(state)
   }
   for (const ev of [...nature.events]) {
     if (ev.start === state.tick) continue // spustil ji někdo v tomhle kroku, běží až od příštího

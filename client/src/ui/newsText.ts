@@ -1,14 +1,16 @@
 import { AGES, Age } from '@shared/data/ages'
-import { LAIR, NATURE, NatureKind, SiteKind } from '@shared/data/nature'
+import { ALTAR, Gift, LAIR, NATURE, NatureKind, SiteKind } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
 import { MatchSettings } from '@shared/match'
 import { hostile } from '@shared/sim/diplomacy'
+import { blessing, godOf } from '@shared/sim/legends/altar'
+import type { SeenSite } from '@shared/sim/legends/sites'
 import { FogLook, fogLook } from '@shared/sim/nature/fog'
 import { BuildingKind, Entity, EntityKind, GameState, News } from '@shared/sim/state'
 import type { ResourceKind } from '@shared/types'
 import type { CardItem } from '../input/commandCard'
-import { AGE_TEXT, KIND_TEXT, SITE_TEXT, TECH_TEXT } from './names'
+import { AGE_TEXT, GOD_TEXT, KIND_TEXT, SITE_TEXT, TECH_TEXT } from './names'
 import { playerName } from './players'
 
 export interface Told {
@@ -88,6 +90,25 @@ const SWORD_OUT = line('Excalibur je venku!', 'Někdo ho vytáhl z kamene a je z
 const SWORD_BACK = line('Excalibur je zpátky v kameni.', 'Zase ho jde vytáhnout.')
 const SWORD_STUCK = line('Meč se ani nehnul.', 'Tenhle voják už to znovu nezkusí, jiného pošli za minutu.')
 
+/** Co bůh za kterou oběť dal. */
+const BLESSED: Record<Gift, string> = {
+  food: 'Vesničané teď pracují rychleji.',
+  wood: 'Budovy se teď samy opravují.',
+  gold: 'Tvoji lidé se teď sami léčí.',
+}
+
+/** Zprávy od obětiště. Cizí se dozví jen to, že tam někdo byl. */
+function altarNews({ kind, player, goods, amount, tick }: News, me: number, settings: MatchSettings | null): Told {
+  const mine = player === me
+  const god = settings ? GOD_TEXT[godOf(settings.mapType)].name : 'bůh'
+  const place = SITE_TEXT.altar.name
+  if (kind === 'prize') return line(`${place}: ${god} přijal tvoji oběť.`, goods ? BLESSED[goods as Gift] : '')
+  if (kind === 'omen') return line(`${place}: ${god} se rozhněval!`, `${mine ? 'Urazila ho tvoje oběť' : `Urazil ho ${playerName(settings, player)}`}. Pošle obra${tick < ALTAR.wrath.from * SIM_HZ ? `, nejdřív v ${ALTAR.wrath.from / 60}. minutě` : ''}.`, true)
+  if (goods) return line(`${place}: nemáš dost ${GOODS[goods]}.`, 'Nosič přišel s prázdnou, zkus to znovu.', true)
+  if (amount) return line(`${place}: bohovi už někdo obětoval.`, `Další oběť přijme za ${clock(amount)}.`, true)
+  return line(player < 0 ? `${place}: někdo tu obětoval bohům.` : `${place}: nic se nestalo.`)
+}
+
 /** Nadpis a text na jednom řádku. */
 export const newsLine = ({ title, text }: Pick<Told, 'title' | 'text'>): string =>
   text ? `${title}${/[.!?:]$/.test(title) ? '' : '.'} ${text}` : title
@@ -101,8 +122,10 @@ export const fireText = (building: BuildingKind): string => `Hoří ti ${KIND_TE
 const ageTech = (age: Age): TechId | undefined => (Object.keys(TECHS) as TechId[]).find((t) => TECHS[t].advances === age)
 
 /** Co hráči říct ke zprávě ze simulace, null = nemá o ní vědět. */
-export function newsText({ kind, player, other: second, to, goods, amount, total, x, nature, legend }: News, state: GameState, me: number, settings: MatchSettings | null): Told | null {
+export function newsText(news: News, state: GameState, me: number, settings: MatchSettings | null): Told | null {
+  const { kind, player, other: second, to, goods, amount, total, x, nature, legend } = news
   if (to && !to.includes(me)) return null
+  if (legend === 'altar') return altarNews(news, me, settings)
   const mine = player === me
   const forMe = mine || second === me
   const other = second === undefined ? '' : playerName(settings, second)
@@ -222,6 +245,24 @@ export function wonderText({ wonder, tick }: GameState, me: number, settings: Ma
   if (!wonder) return null
   const left = clock(Math.max(0, Math.ceil((wonder.until - tick) / SIM_HZ)))
   return wonder.player === me ? `Tvůj div vyhraje za ${left}` : `Div, který má ${playerName(settings, wonder.player)}, vyhraje za ${left}`
+}
+
+/** Co mi bůh právě dává a kolik sekund ještě. */
+export function blessingState(state: GameState, me: number): { gift: Gift; left: number; text: string } | null {
+  const gift = blessing(state, me)
+  const until = state.seenSites.find((s) => s.gift)?.bless
+  return gift && until ? { gift, left: Math.ceil((until - state.tick) / SIM_HZ), text: BLESSED[gift] } : null
+}
+
+/** Co se u obětiště právě děje, do jeho panelu. */
+export function altarNotes(state: GameState, me: number, site: SeenSite, coming: boolean): string[] {
+  if (site.closed) return ['V Rázu Drsné bůh žádné oběti nepřijímá.']
+  const mine = blessingState(state, me)
+  const wait = Math.ceil((site.readyAt - state.tick) / SIM_HZ)
+  return [
+    ...(mine ? [`Bůh ti žehná: ${clock(mine.left)}. ${mine.text}`] : (site.bless ?? 0) > state.tick ? ['Bůh teď žehná někomu jinému.'] : []),
+    ...(wait > 0 ? [`Další oběť přijme za ${clock(wait)}.`] : coming ? ['Tvoje oběť je na cestě.'] : []),
+  ]
 }
 
 /** Odmítnutí po brněnsku a po pražsku. */

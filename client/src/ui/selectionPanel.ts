@@ -1,12 +1,14 @@
 import { CIVS } from '@shared/civs'
 import type { SiteKind } from '@shared/data/nature'
 import { MatchSettings } from '@shared/match'
+import { godOf } from '@shared/sim/legends/altar'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
 import { defFor } from '@shared/sim/stats'
 import { groupKinds } from '../input/selection'
 import { el, image, resizePool, setImage, setText } from './dom'
 import { Icons } from './icons'
-import { KIND_TEXT, RESOURCE_TEXT, SITE_TEXT, itemName, siteHint } from './names'
+import { altarLook } from '../render/looks'
+import { GOD_TEXT, KIND_TEXT, RESOURCE_TEXT, SITE_TEXT, itemName, siteHint } from './names'
 import { playerColor, playerName } from './players'
 import { UnitInfo, resourceInfo, resourceNotes, unitInfo } from './selectionInfo'
 
@@ -22,7 +24,7 @@ export interface SelectionCallbacks {
 }
 
 /** Cizí jednotka nebo budova, případně dlaždice se zdrojem a jméno jeho obrázku, nebo legendární místo. */
-export type ViewedModel = Entity | { tile: number; picture: string } | { legend: SiteKind; taken?: true; awake: boolean } | null
+export type ViewedModel = Entity | { tile: number; picture: string } | { legend: SiteKind; taken?: true; awake: boolean; notes?: string[] } | null
 
 /** Obrázek, nebo jméno, když obrázek není. */
 function face(): { nodes: HTMLElement[]; show(src: string, name: string): void } {
@@ -130,19 +132,21 @@ export class SelectionPanel {
     this.stats.replaceChildren(left, ...notes.map((n) => el('span', 'doing', n)))
   }
 
-  private showSite(site: { legend: SiteKind; taken?: true; awake: boolean }): void {
+  private showSite(site: { legend: SiteKind; taken?: true; awake: boolean; notes?: string[] }): void {
     const kind = site.legend
-    const { name } = SITE_TEXT[kind]
-    const model = kind === 'horse' ? 'trojanHorse' : kind === 'altar' ? null : kind // obětiště přibude s modelem
-    this.portrait.show(model ? this.icons.src(model, -1) : '', name)
+    const god = kind === 'altar' && this.settings ? godOf(this.settings.mapType) : null
+    const name = god ? `${SITE_TEXT.altar.name} ${GOD_TEXT[god].of}` : SITE_TEXT[kind].name
+    const model = kind === 'horse' ? 'trojanHorse' : god ? altarLook(god) : kind
+    this.portrait.show(this.icons.src(model, -1), name)
     setText(this.name, name)
     setText(this.owner, playerName(this.settings, -1))
     this.color.style.background = playerColor(this.settings, -1)
     this.hp.root.hidden = this.queueRow.hidden = this.crew.hidden = true
-    const text = siteHint(kind, site)
-    if (this.statsKey === text) return
-    this.statsKey = text
-    this.stats.replaceChildren(el('span', 'doing', text))
+    const lines = [siteHint(kind, site), ...(site.notes ?? [])]
+    const key = lines.join('|')
+    if (this.statsKey === key) return
+    this.statsKey = key
+    this.stats.replaceChildren(...lines.map((text) => el('span', 'doing', text)))
   }
 
   private showStats(info: UnitInfo): void {

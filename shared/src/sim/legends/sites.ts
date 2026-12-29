@@ -1,5 +1,5 @@
 import { SIM_HZ } from '../../constants'
-import { DRAWN, DRAWN_ISLES, SITE, SITES, SWORD, SiteKind } from '../../data/nature'
+import { DRAWN, DRAWN_ISLES, Gift, SITE, SITES, SWORD, SiteKind } from '../../data/nature'
 import type { MapSize, MapType, Mood } from '../../match'
 import { MIDDLE_ISLE } from '../mapgen'
 import { pick } from '../nature/luck'
@@ -9,6 +9,7 @@ import { waysFrom } from '../relicSpots'
 import { dist } from '../shots'
 import { seesTile } from '../sight'
 import { GameState, Vec, footprintDist } from '../state'
+import { wrathOf } from './altar'
 import { pulling } from './sword'
 
 export { DRAWN } from '../../data/nature'
@@ -28,6 +29,7 @@ export interface Site {
   taken?: true // už je po všem, u meče dokud žije hrdina
   pull?: { by: number; since: number; last: number } // kdo táhne meč, od kterého kroku a kdy u něj stál naposledy
   rest?: Record<number, number> // krok, od kdy ho hráč smí zkusit znovu
+  blest?: { player: number; gift: Gift; since: number; until: number } // komu bůh u obětiště žehná
   inside?: 'gold' | 'soldiers' // co skrývá trojský kůň, klient se to nesmí dozvědět
   knockAt?: number // krok, kdy z něj zase zaťukají, jen s vojáky
   nearSince?: number // krok, od kdy je u spící saně pořád někdo
@@ -35,7 +37,14 @@ export interface Site {
 }
 
 /** Co o místě ví klient. U meče je `readyAt` jen jeho vlastní čekání a `busy` krok, kdy skončí pokus, který tam právě běží. */
-export type SeenSite = Pick<Site, 'id' | 'kind' | 'x' | 'y' | 'radius' | 'readyAt' | 'taken'> & { busy?: number }
+export type SeenSite = Pick<Site, 'id' | 'kind' | 'x' | 'y' | 'radius' | 'readyAt' | 'taken'> & { busy?: number } & SeenAltar
+/** U obětiště: jeho šance, že boha urazí, do kdy bůh někomu žehná, čím, když jemu, a že v Rázu Drsné oběti nepřijímá. */
+interface SeenAltar {
+  wrath?: number
+  bless?: number
+  gift?: Gift
+  closed?: true
+}
 
 const KINDS = Object.keys(SITES) as SiteKind[]
 
@@ -136,7 +145,13 @@ export function placeSites(state: GameState, ways = waysFrom(state.map)): void {
 export const siteById = (state: GameState, id: number): Site | undefined => state.nature?.sites.find((s) => s.id === id)
 
 /** Vidí hráč právě teď aspoň kus místa? */
-const sees = (state: GameState, me: number, s: SeenSite): boolean => tilesAround(state, s, s.radius).some((t) => seesTile(state, me, t.x, t.y))
+export const sees = (state: GameState, me: number, s: Pick<Site, 'x' | 'y' | 'radius'>): boolean => tilesAround(state, s, s.radius).some((t) => seesTile(state, me, t.x, t.y))
+
+/** Co navíc smí hráč vědět o obětišti. Čím bůh žehná soupeři, se nedozví. */
+function altarFor(state: GameState, me: number, { blest }: Site): SeenAltar {
+  const now = blest && blest.until > state.tick ? blest : undefined
+  return { wrath: wrathOf(state, me), ...(now && { bless: now.until }), ...(now?.player === me && { gift: now.gift }), ...(state.nature!.mood === 'harsh' && { closed: true }) }
+}
 
 /** Místa, o kterých hráč ví, a jen to, co o nich vědět smí. Co je v mlze, je takové, jaké ho viděl naposledy. */
 export function sitesFor(state: GameState, me: number): SeenSite[] {
@@ -147,7 +162,7 @@ export function sitesFor(state: GameState, me: number): SeenSite[] {
     .map((s): SeenSite => {
       const { id, kind, x, y, radius, readyAt, taken, rest } = s
       const pull = pulling(state, s)
-      return { id, kind, x, y, radius, readyAt: rest?.[me] ?? readyAt, ...(taken && { taken }), ...(pull && { busy: pull.since + SWORD.takes * SIM_HZ }) }
+      return { id, kind, x, y, radius, readyAt: rest?.[me] ?? readyAt, ...(taken && { taken }), ...(pull && { busy: pull.since + SWORD.takes * SIM_HZ }), ...(kind === 'altar' && altarFor(state, me, s)) }
     })
   const before = (nature.known[me] ?? []).filter((s) => !sees(state, me, s))
   return [...now, ...before].sort((a, b) => a.id - b.id)

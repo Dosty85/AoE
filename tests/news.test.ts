@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { SIM_HZ } from '@shared/constants'
 import { defaultSettings, MapType } from '@shared/match'
 import { gainTech } from '@shared/sim/research'
-import { NewsKind, spawn } from '@shared/sim/state'
+import type { SeenSite } from '@shared/sim/legends/sites'
+import { News, NewsKind, spawn } from '@shared/sim/state'
 import { capture, soundEvents } from '../client/src/audio/events'
 import { Alerts, pings } from '../client/src/game/alerts'
 import type { CardItem } from '../client/src/input/commandCard'
 import { SITE_TEXT } from '../client/src/ui/names'
-import { ageState, attackText, clock, newsLine, newsText, refusal, wonderText } from '../client/src/ui/newsText'
+import { ageState, attackText, blessingState, clock, newsLine, newsText, refusal, wonderText } from '../client/src/ui/newsText'
 import { emptyGame } from './helpers'
 
 const KINDS: NewsKind[] = ['relic', 'relicLost', 'alarm', 'calm', 'bells', 'apostles', 'marble', 'marbleTaken', 'bounty', 'migrants', 'derby', 'age', 'wonder', 'wonderLost', 'omen', 'harmless', 'prize', 'lost', 'knock']
@@ -120,6 +121,30 @@ describe('zprávy ze hry', () => {
       expect(title).toContain('Obětiště')
       expect(`${title} ${text}`).not.toMatch(/meč|excalibur/i)
     }
+  })
+
+  it('u obětiště řekne, co bůh dal, co se nepovedlo a kdo ho urazil', () => {
+    const s = emptyGame()
+    const told = (over: Partial<News>, me = 0, mapType: MapType = 'arabia') => newsLine(newsText({ id: 1, tick: 1, kind: 'harmless', legend: 'altar', player: 0, ...over }, s, me, defaultSettings({ mapType }))!)
+    expect(told({ kind: 'prize', goods: 'food' })).toContain('rychleji')
+    expect(told({ kind: 'prize', goods: 'wood' }, 0, 'yucatan')).toMatch(/Kukulkan.*Budovy/)
+    expect(told({ goods: 'gold' })).toContain('nemáš dost zlata')
+    expect(told({ amount: 75 })).toContain('1:15')
+    expect(told({ player: -1 })).toBe('Obětiště: někdo tu obětoval bohům.')
+    expect(told({ kind: 'omen' }, 0, 'arena')).toMatch(/Perun se rozhněval.*8\. minutě/)
+    expect(told({ kind: 'omen', tick: 480 * SIM_HZ })).toMatch(/Pošle obra\.$/)
+    expect(told({ kind: 'omen', to: [0, 1] }, 1)).toMatch(/Zeus se rozhněval/)
+  })
+
+  it('žehnání má odpočet, dokud trvá', () => {
+    const s = emptyGame()
+    const site: SeenSite = { id: 5, kind: 'altar', x: 5, y: 5, radius: 1, readyAt: 0, bless: 600 }
+    s.seenSites = [site]
+    expect(blessingState(s, 0)).toBeNull() // cizí
+    site.gift = 'gold'
+    expect(blessingState(s, 0)).toMatchObject({ gift: 'gold', left: 30 })
+    s.tick = 600
+    expect(blessingState(s, 0)).toBeNull()
   })
 
   it('mlhu nazve podle mapy', () => {

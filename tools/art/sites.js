@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { ALTAR } from './altars.js'
 import { ball, box, cone, cos, cylY, finish, H, joint, kit, PI, put, sin } from './units/rig.js'
 import { crop } from './units/unit.js'
 
@@ -138,6 +139,7 @@ function henge() {
 
 /** Místa: jméno z dat → podoby, výřez a stavba modelu. */
 export const PLACES = {
+  altar: ALTAR,
   lair: {
     anims: { idle: { frames: 1, time: 1 }, empty: { frames: 1, time: 1 } }, // empty = zlato je pryč
     box: crop(260, 420, 270, 130),

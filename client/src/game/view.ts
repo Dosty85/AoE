@@ -1,12 +1,14 @@
 import { SIM_HZ } from '@shared/constants'
 import { Container } from 'pixi.js'
 import { rateOf } from '@shared/match'
+import { godOf } from '@shared/sim/legends/altar'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { fogLook } from '@shared/sim/nature/fog'
 import { canSee } from '@shared/sim/sight'
 import { GameState, News, isUnit, popCap, popUsed } from '@shared/sim/state'
 import { audio } from '../audio/audio'
 import { Hover, Order, hoverOnTile, markOf } from '../input/orders'
+import { onTheWay } from '../input/offering'
 import { Point } from '../input/picking'
 import { SitePlan, isLine } from '../input/placement'
 import { clickSelection, crewOf, idleIds } from '../input/selection'
@@ -27,7 +29,7 @@ import { Hud } from '../ui/hud'
 import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
 import { KIND_TEXT, RESOURCE_OF, TECH_TEXT } from '../ui/names'
-import { ageState, attackText, fireText, newsLine, newsText, wonderText } from '../ui/newsText'
+import { ageState, altarNotes, attackText, blessingState, fireText, newsLine, newsText, wonderText } from '../ui/newsText'
 import { playerColor } from '../ui/players'
 import type { ViewedModel } from '../ui/selectionPanel'
 import { Alerts, pings } from './alerts'
@@ -114,7 +116,7 @@ export class GameView {
     this.nature = new NatureLayer(scene, art, state.map, this.fog, fogLook(match.mapType))
     this.piles = new RelicLayer(art, scene.objects, this.levels, 'goldPile')
     this.gifts = new GiftLayer(art, scene.objects, scene.overlay, this.levels)
-    this.sites = new SiteLayer(art, scene.objects, this.levels)
+    this.sites = new SiteLayer(art, scene.objects, this.levels, godOf(match.mapType))
     this.shots = new ShotLayer(art, this.entities)
     scene.overlay.addChild(this.shots.view, this.life.high)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
@@ -296,6 +298,7 @@ export class GameView {
     if (site) this.overlays.drawSite(site)
     this.overlays.drawCarriers(this.state)
     this.overlays.drawSword(this.state, this.time)
+    this.overlays.drawBlessing(this.state, this.time)
     const pointed = this.coach?.target
     if (pointed) this.overlays.drawPointer(pointed, this.time, this.viewRect())
     this.drawItems()
@@ -385,6 +388,7 @@ export class GameView {
       time: Math.floor(state.tick / SIM_HZ),
       age: ageState(state, me),
       wonder: wonderText(state, me, this.driver.settings),
+      blessing: blessingState(state, me),
       pop: popUsed(state, me),
       cap: popCap(state, me),
       idle: idleIds(state, me, 'villager').length,
@@ -404,7 +408,8 @@ export class GameView {
     const site = this.viewedSite()
     if (!site) return this.commander.viewedEntity()
     const awake = site.kind === 'lair' && this.state.entities.some((e) => e.kind === 'san' && !e.neutral)
-    return { legend: site.kind, taken: site.taken, awake }
+    const notes = site.kind === 'altar' ? altarNotes(this.state, this.me, site, onTheWay(this.state, this.me, site)) : undefined
+    return { legend: site.kind, taken: site.taken, awake, notes }
   }
 
   private viewedSite(): SeenSite | undefined {

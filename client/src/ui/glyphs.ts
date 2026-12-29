@@ -23,6 +23,7 @@ const GLYPHS: Record<string, string> = {
   wood: spriteUrl('icons/wood.webp'),
   food: spriteUrl('icons/food.webp'),
   stone: spriteUrl('icons/stone.webp'),
+  gold: spriteUrl('icons/gold.webp'),
 }
 
 /** Obrázek značky, null když ji má dodat grafika. */

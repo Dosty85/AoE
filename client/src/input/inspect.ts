@@ -3,7 +3,7 @@ import { GameState, entityById } from '@shared/sim/state'
 import { PickTarget, hits, pickTarget } from './picking'
 
 /** Co si hráč jen prohlíží: cizí jednotka, budova nebo zvíře, případně dlaždice se surovinou nebo legendární místo. */
-export type Viewed = { id: number } | { tile: number } | { site: number }
+export type Viewed = { id: number } | { tile: number } | { site: number; by?: number } // by = kdo k obětišti ponese oběť
 
 /**
  * Co vybere levý klik do bodu (world px). Vlastní jednotka má přednost, pak to, co je nejvíc vpředu.

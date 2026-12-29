@@ -1,21 +1,27 @@
-import { Cost, TRAINS } from '@shared/constants'
+import { Cost, SIM_HZ, TRAINS } from '@shared/constants'
 import { AGE_NEEDS } from '@shared/data/ages'
 import { baseOf } from '@shared/data/effects'
+import { ALTAR, Gift, OFFERINGS } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
-import { Block, buildBlock, offeredBuildings, offeredTechs, offeredUnits, researchBlock, trainBlock } from '@shared/sim/availability'
+import { Block, buildBlock, costBlock, offeredBuildings, offeredTechs, offeredUnits, researchBlock, trainBlock } from '@shared/sim/availability'
 import { bellRings } from '@shared/sim/bell'
+import type { SeenSite } from '@shared/sim/legends/sites'
+import type { Mood } from '@shared/match'
 import { LOT, quote, tradeBlock } from '@shared/sim/market'
 import { canBombard } from '@shared/sim/bombard'
 import { FORMATIONS, Formation, canForm } from '@shared/sim/formation'
 import { STANCES, Stance, hasStance } from '@shared/sim/stance'
 import { BuildingKind, Entity, GOODS, GameState, Goods, UnitKind, isUnit, isWorker } from '@shared/sim/state'
+import { visitBlock } from '@shared/sim/visit'
 import { buildingDef, techDef, unitDef } from '@shared/sim/stats'
 import { ResourceKind } from '@shared/types'
 import { describeBlock } from '../ui/blockText'
+import { clock } from '../ui/newsText'
 import { bonusFacts, mainFacts } from '../ui/facts'
 import { AGE_INTO, KIND_TEXT, RESOURCE_OF, TECH_TEXT } from '../ui/names'
 import { BUILD_PAGES, OFFER, buildSlot, buildingSlots } from './cardSlots'
 import { canHideAnywhere } from './hiding'
+import { isBearer } from './offering'
 import { isFighter } from './selection'
 
 // Panel příkazů je mřížka 3 × 5. Horní dvě řady patří nabídce (stavby, výcvik, výzkum), spodní rozkazům.
@@ -28,6 +34,7 @@ export type CardAction =
   | { type: 'build'; kind: BuildingKind }
   | { type: 'research'; buildingId: number; tech: TechId }
   | { type: 'trade'; goods: Goods; buy: boolean }
+  | { type: 'offer'; site: number; gift: Gift; by?: number }
   | { type: 'page'; page: number }
   | { type: 'stance'; stance: Stance }
   | { type: 'formation'; formation: Formation }
@@ -206,6 +213,48 @@ function tradeItem(state: GameState, me: number, goods: Goods, buy: boolean): Ca
     blocked: why(tradeBlock(state, me, goods, buy)),
     action: { type: 'trade', goods, buy },
   }
+}
+
+const OFFER_TEXT: Record<Gift, { label: string; hint: string }> = {
+  food: { label: 'Obětovat jídlo', hint: `Tvoji vesničané budou ${ALTAR.lasts} s těžit a stavět o ${Math.round((ALTAR.work - 1) * 100)}\u00a0% rychleji.` },
+  wood: { label: 'Obětovat dřevo', hint: `Tvoje budovy se budou ${ALTAR.lasts} s samy opravovat, ${ALTAR.repair.part * 100}\u00a0% zdraví za ${ALTAR.repair.every} s.` },
+  gold: { label: 'Obětovat zlato', hint: `Tvoji lidé a koně se budou ${ALTAR.lasts} s léčit, ${ALTAR.heal.hp} HP za sekundu.` },
+}
+
+/** Proč teď oběť nejde. Donese ji i ten, kdo zrovna pracuje. */
+function offerBlock(state: GameState, me: number, site: SeenSite, gift: Gift): string | null {
+  const block = visitBlock(state, me, site.id, gift)
+  if (block === 'closed') return 'V Rázu Drsné bůh žádné oběti nepřijímá'
+  if (block === 'waiting') return `Další oběť bůh přijme za ${clock(Math.ceil((site.readyAt - state.tick) / SIM_HZ))}`
+  if (block === 'poor') return why(costBlock(state.players[me], { [gift]: ALTAR.price[gift] }))
+  return state.entities.some((e) => e.owner === me && isBearer(e)) ? null : 'Nemáš vesničana ani mnicha, který by oběť donesl'
+}
+
+/** Jak se bůh může tvářit, než hráč zaplatí. */
+function wrathFacts({ wrath = 0, closed }: SeenSite, mood: Mood): string[] {
+  if (closed) return []
+  if (wrath) return [`Šance, že se bůh rozhněvá a pošle obra: ${Math.round(wrath * 100)}\u00a0%.`, `S každou tvou obětí je o ${ALTAR.wrath.more * 100}\u00a0% vyšší.`]
+  return [mood === 'good' ? 'Bůh je tu laskavý, nikdy se nerozhněvá.' : 'Podruhé se bůh už nerozhněvá.']
+}
+
+/** Panel obětiště: co bohovi dát, co za to a jak moc se u toho riskuje. `by` = koho hráč s obětí posílá. */
+export function altarCard(state: GameState, me: number, site: SeenSite, by: number | undefined, mood: Mood): (CardItem | null)[] {
+  const card: (CardItem | null)[] = Array(CARD_SIZE).fill(null)
+  OFFERINGS.forEach((gift, i) => {
+    card[i] = {
+      ...NOTHING,
+      id: `offer:${gift}`,
+      icon: gift,
+      ...OFFER_TEXT[gift],
+      short: OFFER_TEXT[gift].label,
+      ...priced(state, me, { [gift]: ALTAR.price[gift] }),
+      facts: wrathFacts(site, mood),
+      badge: site.wrath ? `hněv ${Math.round(site.wrath * 100)} %` : '',
+      blocked: offerBlock(state, me, site, gift),
+      action: { type: 'offer', site: site.id, gift, by },
+    }
+  })
+  return card
 }
 
 const byQueue = (all: Entity[]): Entity | null => [...all].sort((a, b) => a.queue.length - b.queue.length)[0] ?? null

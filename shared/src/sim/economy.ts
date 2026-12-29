@@ -3,6 +3,7 @@ import { GATHER_RANGE, DROP_RANGE } from '../constants'
 import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isGatherer, isUnit, isWorker, spawn } from './state'
 import { TECHS } from '../data/techs'
 import { tell, welcomeMigrants, zeal } from './customs'
+import { diligence } from './legends/altar'
 import { exitOf } from './exits'
 import { FARM_RANGE, farmOf, fieldTarget, freeFarms, gatherAt, isFish, loadOf, preyOf, ripe, sourceOf } from './farm'
 import { attackPrey, keepHunting } from './hunt'
@@ -131,7 +132,7 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
   const { gather, amount } = economyOf(state.players[e.owner])
   const body = farm ?? prey // pole i zvíře mají jídlo v sobě
   const stock = body ? body.food : tile!.amount
-  const rate = gather[sourceOf(state, e, tgt)] * zeal(state, state.players[e.owner]) * (farm ? fieldBoost(state) : 1)
+  const rate = gather[sourceOf(state, e, tgt)] * zeal(state, state.players[e.owner]) * diligence(state, e) * (farm ? fieldBoost(state) : 1)
   const gained = Math.min(rate * dt, load - e.carry, stock * amount)
   e.carry += gained
   const left = stock - gained / amount

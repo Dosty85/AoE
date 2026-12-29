@@ -48,6 +48,9 @@ button.plate:active { filter: brightness(0.9); }
 .age.coming i { display: block; }
 .age b { display: block; height: 100%; background: linear-gradient(#ffe08a, #d79a1e); }
 
+/* požehnání z obětiště: zlatá záře, ať se nesplete s tlačítkem */
+.top .blessing { color: #ffe08a; border-color: #ffd24a; background: linear-gradient(#6b5320, #3d2c10); box-shadow: 0 0 0.7em rgba(255, 210, 74, 0.55); font-variant-numeric: tabular-nums; pointer-events: auto; }
+
 /* spodní panel */
 .bottom { position: absolute; left: 0.8em; bottom: 0.8em; display: flex; gap: 0.8em; padding: 0.7em; border: 2px solid #1d1209; border-radius: 0.6em; }
 .info { width: 23em; height: 11.5em; }

@@ -37,9 +37,9 @@ async function loadSource(file: string, light: boolean, repeat = false): Promise
   })
 }
 
-/** Snímky jednotek se liší jen pózou, stačí jeden na druh. Na okrasu, trosky a lopatky se neklikne. */
+/** Snímky jednotek se liší jen pózou, stačí jeden na druh. Obětiště má každý bůh jiné. Na okrasu, trosky a lopatky se neklikne. */
 const needsMask = (name: string, atlas: Atlas): boolean =>
-  !atlas.team ? /^(tree|gold|stone|berry)_/.test(name) : atlas.job.startsWith('nation_') ? !/^rubble|_sails_|_shade_/.test(name) : name.endsWith(`_idle_${baseFace(atlas.job)}_0`)
+  !atlas.team ? /^(tree|gold|stone|berry)_/.test(name) : atlas.job.startsWith('nation_') ? !/^rubble|_sails_|_shade_/.test(name) : atlas.job === 'altar' || name.endsWith(`_idle_${baseFace(atlas.job)}_0`)
 
 function cutMasks(atlas: Atlas, { resource, resolution: px }: ImageSource): Map<string, HitMask> {
   const masks = new Map<string, HitMask>()

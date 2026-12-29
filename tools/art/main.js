@@ -138,9 +138,9 @@ const square = (cx, cy, r) => ({ x0: cx - r, x1: cx + r, y0: cy - r, y1: cy + r 
 const PORTRAIT = 96 // px
 
 /** Portrét do panelu: u pěšáka hlava a trup, u jezdce i kůň, stroj, loď a zvíře celé. */
-function portrait(kind, u) {
+function portrait(kind, u, anim = 'idle') {
   const foot = PEDESTRIANS.includes(kind)
-  const model = u.build(KEY, 'idle', 0, foot ? 0 : (u.faces?.[0] ?? 7))
+  const model = u.build(KEY, anim, 0, foot ? 0 : (u.faces?.[0] ?? 7))
   let view = kind === 'golem' ? square(0, -66, 38) : foot ? square(1, -47, 26) : square(4, -56, 50)
   if (resOf(u) <= HUGE_RES || kind in ANIMALS) {
     const { canvas, anchorX, anchorY } = trim(shoot(model, u.box, { passes: 1, ground: false, res: 1 }), 200)
@@ -151,7 +151,8 @@ function portrait(kind, u) {
   return { canvas, anchorX: PORTRAIT / 2, anchorY: PORTRAIT / 2 }
 }
 // jednotky se stahují, až když jsou potřeba, portrét ale panel chce hned
-ATLASES.portraits = ['icons', { team: true, resolution: 2 }, () => Object.fromEntries(Object.entries(UNITS).map(([kind, u]) => [`portrait_${kind}`, portrait(kind, u)]))]
+ATLASES.portraits = ['icons', { team: true, resolution: 2 }, () => Object.fromEntries(Object.entries(UNITS).flatMap(([kind, u]) =>
+  u.looks ? u.looks.map((l) => [`portrait_${kind}${l[0].toUpperCase()}${l.slice(1)}`, portrait(kind, u, l)]) : [[`portrait_${kind}`, portrait(kind, u)]]))]
 
 window.renderAtlas = (name) => {
   const [, opt, frames] = ATLASES[name]

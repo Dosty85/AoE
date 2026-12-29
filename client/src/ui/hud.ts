@@ -1,10 +1,12 @@
 import './hud.css'
 import { MatchSettings } from '@shared/match'
 import { Entity, GameState, Player } from '@shared/sim/state'
+import type { ResourceKind } from '@shared/types'
 import { CardItem } from '../input/commandCard'
 import { settings, toggleMusic, volumes } from '../settings'
 import { CardPanel } from './cardPanel'
 import { el, image, setImage, setText } from './dom'
+import { glyph } from './glyphs'
 import { Icons } from './icons'
 import { Menu, MenuCallbacks } from './menu'
 import { RESOURCE_TEXT } from './names'
@@ -29,6 +31,7 @@ export interface HudModel {
   time: number // s od začátku zápasu
   age: AgeState
   wonder: string | null // odpočet do výhry divem
+  blessing: { gift: ResourceKind; left: number; text: string } | null // co mi právě dává bůh z obětiště
   pop: number
   cap: number
   idle: number
@@ -62,6 +65,9 @@ export class Hud {
   private ageBar = el('b')
   private ageButton = el('button', 'plate age', this.age, el('i', '', this.ageBar))
   private wonder = el('div', 'wonder')
+  private blessed = Object.assign(image(), { alt: '' })
+  private blessedLeft = el('span')
+  private blessing = el('div', 'plate blessing', this.blessed, this.blessedLeft)
   private big = el('div', 'big')
   private bigTimer = 0
   private pauseImage = image()
@@ -107,7 +113,7 @@ export class Hud {
       box.append(this.crews[k])
       return box
     }))
-    top.append(this.popBox, this.idleButton, el('div', 'gap'), this.ageButton, this.clock, el('div', 'gap'), ...this.mutes.map((m) => m.button), pause, menu)
+    top.append(this.popBox, this.idleButton, this.blessing, el('div', 'gap'), this.ageButton, this.clock, el('div', 'gap'), ...this.mutes.map((m) => m.button), pause, menu)
     this.bottom.append(this.selection.root, this.card.root)
     this.root.append(top, this.bottom, this.hint, this.paused, this.wonder, this.big, this.news, this.menu.root)
     this.big.hidden = true
@@ -151,6 +157,12 @@ export class Hud {
     setText(this.clock, clock(m.time))
     this.wonder.hidden = !m.wonder
     setText(this.wonder, m.wonder ?? '')
+    this.blessing.hidden = !m.blessing
+    if (m.blessing) {
+      setImage(this.blessed, glyph(m.blessing.gift)!)
+      setText(this.blessedLeft, clock(m.blessing.left))
+      this.blessing.title = `Požehnání z obětiště. ${m.blessing.text}`
+    }
     this.bottom.hidden = m.selection.length === 0 && !m.viewed
     this.selection.update(m.state, m.selection, m.viewed, m.player.id)
     this.card.update(m.card, m.active, m.pointed, m.wasd)
