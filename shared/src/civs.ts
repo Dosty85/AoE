@@ -6,7 +6,7 @@ export const CIVS: Record<string, { name: string; hint: string }> = {
   franks: { name: 'Frankové', hint: 'Silná těžká jízda a levné hrady: přežij začátek a pak přijeď s rytíři.' },
   vikings: { name: 'Vikingové', hint: 'Odolná pěchota a levné válečné lodě: nejlepší volba na mapy s vodou.' },
   byzantines: { name: 'Byzantinci', hint: 'Pevné budovy a levné protijednotky: braň se a trestej chyby soupeře.' },
-  saracens: { name: 'Saracéni', hint: 'Velbloudi proti jízdě a rychle střílející galéry: pouštní armáda, která umí i na moře.' },
+  saracens: { name: 'Saracéni', hint: 'Velbloudi proti jízdě, rychlá těžba zlata a galéry: pouštní armáda, která umí i na moře.' },
   mongols: { name: 'Mongolové', hint: 'Rychlý lov a jízdní lučištníci: udeř, ustup a udeř znovu.' },
   mayans: { name: 'Mayové', hint: 'Levní lučištníci a suroviny, které vydrží déle: bez koní, zato v džungli doma.' },
   bohemians: { name: 'Čechové', hint: 'Husitské vozy, silní kopiníci a doly s vylepšením zdarma: pomalý, ale tvrdý postup.' },

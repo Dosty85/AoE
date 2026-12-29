@@ -83,6 +83,7 @@ export function reachOf(field: Uint16Array, size: number, gx: number, gy: number
 }
 
 const TRICKLE = 100 // míň surovin za chvíli už vojsko neuživí
+const EACH = 12 // a na jednoho vesničana, zdravá těžba dá aspoň pětkrát tolik
 const STILL = 60 * SIM_HZ // jak dlouhá ta chvíle je
 
 /** Nic už nepřibývá: lidé stojí na prázdných polích, nemají kde těžit nebo se k práci nedostanou. */
@@ -91,7 +92,7 @@ export const stalled = (v: View): boolean =>
     const { income } = v.mem
     const { tick, tallies } = v.state
     const sum = RESOURCES.reduce((n, r) => n + tallies[v.me].gathered[r], 0)
-    if (!income.at || sum >= income.sum + TRICKLE) Object.assign(income, { sum, at: tick })
+    if (!income.at || sum >= income.sum + Math.max(TRICKLE, EACH * v.workers.length)) Object.assign(income, { sum, at: tick })
     return tick - income.at > STILL
   })
 

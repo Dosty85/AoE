@@ -189,10 +189,14 @@ rozkopaný štatl, turisté, náplava, apoštolové každých 10 minut, vyhazov�
 - Těžký posílá válečné lodě i na cizí přístavy.
 - Na pobřeží staví přístav, jen když blízko zná dost ryb, vojsko posílá po souši. Na mapách bez moře lodě nestaví.
 - Kdo na ostrově nemá suroviny ani loď a pět minut nemůže nic změnit, vzdá se, pokud nemá spojence.
-- Střední vycvičí jednoho mnicha, těžký až tři: léčí a přetahují drahé jednotky, přes moře nejezdí.
+- Střední vycvičí jednoho mnicha, těžký až tři: léčí a přetahují drahé jednotky. S velkým výsadkem plují nejvýš dva a drží se za vojskem.
 - Mnichy posílá i pro relikvie, o kterých ví, když u nich není nepřátelský voják ani dostřel cizí budovy a nejsou blíž k nepříteli.
 - Těžký postaví až dvě věže tam, kde na něj někdo útočil.
+- Střední a těžký loví srny a ke stádu si postaví mlýn. Kance u skladu složí pět vojáků, vesničany na něj neposílají.
+- Těžký hledá místo na hrad až 24 dlaždic od základny. Hradby nestaví.
 - Nabídku spojenectví posuzuje podle toho, co viděl. Zbytek cizí síly odhaduje.
+- Ve volné diplomacii střední a těžký sám nabídne spojenectví, když ho nejsilnější soupeř přerostl skoro o třetinu
+  a je silnější i než ten, komu nabízí. Témuž hráči jednou za šest minut a nejvýš třikrát za zápas.
 
 ## Mapy
 Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čtyři hráči. Recepty jsou v `shared/src/data/maps.ts`.

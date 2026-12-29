@@ -38,6 +38,18 @@ describe('počítač na tržišti', () => {
   })
 })
 
+describe('počítač a vzdálený les', () => {
+  it('za posledním stromem na druhém konci mapy nečeká a dřevo koupí', () => {
+    const s = emptyGame(60)
+    spawn(s, 0, 'townCenter', 5, 5)
+    spawn(s, 0, 'market', 14, 5)
+    putResource(s.map, 55, 55, 'wood', 100)
+    Object.assign(s.players[0], { age: 'feudal', food: 4600, wood: 16, gold: 160 })
+    trade(s, 60)
+    expect(s.players[0].wood).toBeGreaterThanOrEqual(125)
+  })
+})
+
 describe('počítač s hromadou, která leží', () => {
   it('když zlato došlo, prodává přebytek jídla, i když mu ještě pár zlatých zbylo', () => {
     const s = broke({ food: 9000, wood: 600, gold: 110 })
@@ -105,6 +117,13 @@ describe('počítač bez zásob', () => {
     const s = barren(food, {})
     run(s, 90)
     expect(stalled(look(s, 0, 'hard', () => {}))).toBe(still)
+  })
+
+  it('pár sedláků třicet lidí neuživí: i tak jde na poslední útok', () => {
+    const s = barren(3000, { food: 3000, gold: 3000 })
+    for (let i = 0; i < 26; i++) spawn(s, 0, 'villager', 8 + (i % 13), 9 + Math.floor(i / 13))
+    run(s, 90)
+    expect(memoryOf(s, 0).sent).toBe(1) // s vesničany na poslední útok
   })
 
   it('co zbylo ve skladu, dá do vojáků, i když by radši jiné', () => {

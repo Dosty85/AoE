@@ -50,8 +50,10 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 - **`victory.ts`** — kdo vypadl, kdo vyhrál (`winners`), smír. **`score.ts`** — počítadla, vzorec skóre a souhrn po zápase.
 - **`ai.ts`** + **`ai/`** — počítačový soupeř. Posílá stejné příkazy jako člověk a o cizích ví jen to, co `knownTo`.
   Voda je v `sea.ts` (ostrovy, místo k vylodění, tabulka podle obtížnosti), `harbor.ts` (přístav, ryby, stavba lodí),
-  `fleet.ts` (průzkum a hlídky) a `landing.ts` (plavba s vojskem), mniši a věže v `support.ts`.
-- **`botDiplomacy.ts`** — jak počítač odpovídá na nabídky spojenectví. Sílu ostatních odhaduje z toho, co viděl.
+  `fleet.ts` (průzkum a hlídky) a `landing.ts` (plavba s vojskem i s mnichy), mniši a věže v `support.ts`, lov v `hunting.ts`.
+  Koho cvičit, vybírá `choice.ts`, co zkoumat, `progress.ts`. Výzkum, který jen odemkne jednotku, cení `opens` podle její síly.
+  Kanony a beranidla (`BREAKERS` v `roles.ts`) se cvičí zvlášť a jdou na budovy.
+- **`botDiplomacy.ts`** — jak počítač odpovídá na nabídky spojenectví a kdy je sám nabízí (`proposeTreaty`). Sílu ostatních odhaduje z toho, co viděl.
 - **`mapgen.ts`** + **`rng.ts`** — mapa ze seedu. Běží na serveru i v prohlížeči, proto jen základní aritmetika a `sqrt`.
 - **`setup.ts`** — `createMatch` (celý začátek) a `matchMap` (jen krajina, budovy dostane klient ze snapshotu).
 - **`bell.ts`** — zvon v Town Center. Co kdo dělal, si pamatuje `Entity.duty`, zvon zvoní, dokud ho aspoň jeden vesničan má.

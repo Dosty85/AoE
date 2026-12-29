@@ -1,13 +1,14 @@
-import { AGES, AGE_NEEDS, Age } from '../../data/ages'
+import { AGES, AGE_NEEDS, Age, reached } from '../../data/ages'
 import { BuildingKind } from '../../data/buildings'
 import { Effect, Stat, baseOf, targetsOf } from '../../data/effects'
+import { Cost } from '../../data/defs'
 import { TECHS, TECH_IDS, TechId } from '../../data/techs'
-import { UnitKind } from '../../data/units'
+import { UNITS, UnitKind } from '../../data/units'
 import { ageBuildingsLeft, offeredTechs } from '../availability'
 import { Vec, isUnit } from '../state'
-import { currentKind, economyOf, techDef, unitDef } from '../stats'
-import { choice, countLine } from './choice'
-import { RAMS, isCenter, total } from './roles'
+import { currentKind, economyOf, hasTech, hasUnit, techDef, unitDef } from '../stats'
+import { choice, countLine, nowDef, power, rate } from './choice'
+import { BREAKERS, FIGHTERS, RESOURCES, isCenter, total } from './roles'
 import { View, once, seconds, workerCount } from './view'
 import { Wish, allowed, labFor, raise, study } from './wish'
 
@@ -28,6 +29,10 @@ const GAIN: Partial<Record<Stat, (value: number, e: Effect) => number>> = {
   leadTarget: () => 0.06,
 }
 const RUNG = 0.3 // povýšení celé linie
+const FRESH = 20 // s kolika vojáky, které výzkum teprve odemkne, se počítá
+const GUNS = 2 // a s kolika kanony
+const IDLE = 400 // co ve skladu zbude i po zaplacení, to leží ladem
+const PILED = 1500
 
 const nextAge = (v: View): Exclude<Age, 'dark'> | undefined => AGES[AGES.indexOf(v.player.age) + 1] as Exclude<Age, 'dark'> | undefined
 
@@ -53,7 +58,7 @@ export function advance(v: View, goal: number, site: (k: BuildingKind) => Vec | 
 function use(v: View, kind: BuildingKind): number {
   const plan = choice(v)
   const trains = (k: UnitKind | null | undefined): boolean => !!k && unitDef(v.player, k).trainedAt === kind
-  const rams = v.profile.rams > 0 && RAMS.some((k) => trains(k))
+  const rams = v.profile.rams > 0 && BREAKERS.some((k) => trains(k))
   return +trains(plan?.main) * 50 + +trains(plan?.second) * 30 + +rams * 30 + TECH_IDS.filter((t) => TECHS[t].building === kind).length
 }
 
@@ -74,6 +79,22 @@ const lines = (v: View): UnitKind[] =>
     return [...all]
   })
 
+/** Oč lepší vojsko půjde cvičit, když výzkum odemkne nové jednotky. */
+function opens(v: View, tech: TechId): number {
+  const can = (k: UnitKind): boolean => {
+    const { requiresTech, age, trainedAt } = unitDef(v.player, k)
+    return requiresTech === tech && hasUnit(v.player, k) && reached(v.player.age, age) && v.built.some((b) => b.kind === trainedAt)
+  }
+  const main = choice(v)?.main
+  // když suroviny leží, je vzácné místo v domech: rozhoduje síla kusu, ne cena
+  const rich = RESOURCES.every((r) => !techDef(v.player, tech).cost[r] || v.player[r] - techDef(v.player, tech).cost[r]! > PILED)
+  const worth = rich ? power : rate
+  const better = (k: UnitKind): number => (main ? Math.max(0, Math.min(1, worth(v, k) / worth(v, main) - 1)) : 0)
+  const men = FIGHTERS.filter(can).map((k) => better(k) * total(nowDef(v, k).cost) * Math.min(FRESH, UNITS[k].maxCount ?? FRESH))
+  const guns = v.profile.rams ? BREAKERS.filter(can).map((k) => RUNG * total(nowDef(v, k).cost) * GUNS) : []
+  return Math.max(0, ...men) + Math.max(0, ...guns)
+}
+
 /** Kolik surovin výzkum odhadem přinese nebo ušetří. */
 export function benefit(v: View, tech: TechId): number {
   const { effects = [], replaces } = TECHS[tech]
@@ -81,7 +102,7 @@ export function benefit(v: View, tech: TechId): number {
     const line = baseOf(replaces[0] as UnitKind)
     return isUnit(line) && lines(v).includes(line) ? worthOf(v, line) * RUNG : 0
   }
-  return effects.reduce((n, e) => n + effectOf(v, e), 0)
+  return effects.reduce((n, e) => n + effectOf(v, e), 0) + opens(v, tech)
 }
 
 function effectOf(v: View, e: Effect): number {
@@ -98,7 +119,24 @@ function effectOf(v: View, e: Effect): number {
   return lines(v).reduce((n, k) => n + (hits.has(k) ? worthOf(v, k) * gain(value, e) : 0), 0)
 }
 
-/** Nejvýhodnější výzkum, který se vyplatí. Obtížnost určuje, jak ochotně. */
+/** Cena výzkumu. Co i po něm zbude ve skladu, chybět nebude, takže to stojí míň. */
+const priceOf = (v: View, cost: Cost): number =>
+  RESOURCES.reduce((n, r) => {
+    const rest = v.player[r] - (cost[r] ?? 0)
+    return n + (cost[r] ?? 0) * (rest > PILED ? 0.2 : rest > IDLE ? 0.6 : 1)
+  }, 0)
+
+/** Kolikrát se výzkum zaplatí. Obtížnost určuje, jak ochotně vylepšuje. */
+const payoff = (v: View, tech: TechId): number => (benefit(v, tech) * v.profile.upgrades) / priceOf(v, techDef(v.player, tech).cost)
+
+/** Vyplatil by se výzkum, kdyby stála budova, ve které se dělá? */
+export function pays(v: View, tech: TechId): boolean {
+  const { techs, age } = v.player
+  const { requires } = TECHS[tech]
+  return !!v.profile.upgrades && !techs.includes(tech) && hasTech(v.player, tech) && reached(age, techDef(v.player, tech).age) && (!requires || techs.includes(requires as TechId)) && payoff(v, tech) > 1
+}
+
+/** Nejvýhodnější výzkum, který se vyplatí. */
 export function improve(v: View): Wish | null {
   if (!v.profile.upgrades) return null
   let top: { wish: Wish; ratio: number } | null = null
@@ -106,7 +144,7 @@ export function improve(v: View): Wish | null {
     if (b.queue.some((q) => !isUnit(q.kind))) continue
     for (const id of offeredTechs(v.state, b)) {
       if (TECHS[id].advances) continue
-      const ratio = (benefit(v, id) * v.profile.upgrades) / total(techDef(v.player, id).cost)
+      const ratio = payoff(v, id)
       if (ratio <= (isCenter(b.kind) ? TIED : 1) || (top && ratio <= top.ratio)) continue
       const lab = labFor(v, id)
       if (lab) top = { wish: study(v, lab, id, { calm: true }), ratio }

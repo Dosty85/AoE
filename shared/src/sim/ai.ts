@@ -1,4 +1,5 @@
 import { MatchSettings } from '../match'
+import { proposeTreaty } from './botDiplomacy'
 import { applyCommand } from './commands'
 import { GameState } from './state'
 import type { Command } from './step'
@@ -13,6 +14,7 @@ import { fetchRelics } from './ai/relics'
 import { scout } from './ai/scout'
 import { shelter } from './ai/shelter'
 import { bless, noteAttack } from './ai/support'
+import { huntBoar } from './ai/hunting'
 import { protectWorkers } from './ai/villagers'
 import { PROFILES, temperOf } from './ai/profile'
 import { View, look } from './ai/view'
@@ -31,7 +33,9 @@ export function runBots(state: GameState, settings: MatchSettings, send: (cmd: C
     const { think } = PROFILES[bot]
     const at = (state.tick + me * 3) % think
     const part = PARTS.findIndex((_, i) => at === Math.floor((i * think) / PARTS.length))
-    if (part >= 0) PARTS[part](look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType))
+    if (part < 0) return
+    if (part === 0 && PROFILES[bot].help) proposeTreaty(state, settings, me, (c) => send(c, me))
+    PARTS[part](look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType))
   })
 }
 
@@ -53,6 +57,7 @@ function fight(v: View): void {
   if (foes.length) return
   help(v)
   muster(v)
+  huntBoar(v)
 }
 
 function build(v: View): void {

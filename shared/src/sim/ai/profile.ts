@@ -24,6 +24,7 @@ export interface Profile {
   all: boolean // do vlny jdou všichni, ne jen potřebný počet
   shelter: boolean // při velkém útoku schová vesničany do hlavní budovy
   help: boolean // jde bránit spojence
+  hunt: boolean // loví srny a kance
   careful: boolean // útočí, až když mu to vychází, a prohranou vlnu stáhne
 }
 
@@ -51,6 +52,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     all: false,
     shelter: false,
     help: false,
+    hunt: false,
     careful: false,
   },
   easy: {
@@ -75,6 +77,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     all: false,
     shelter: false,
     help: false,
+    hunt: false,
     careful: false,
   },
   medium: {
@@ -99,6 +102,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     all: true,
     shelter: false,
     help: true,
+    hunt: true,
     careful: false,
   },
   hard: {
@@ -123,6 +127,7 @@ export const PROFILES: Record<Difficulty, Profile> = {
     all: true,
     shelter: true,
     help: true,
+    hunt: true,
     careful: true,
   },
 }

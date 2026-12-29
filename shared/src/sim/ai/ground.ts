@@ -75,6 +75,31 @@ export function keepsWay(map: Ground, cx: number, cy: number, radius: number): b
   return edges === 2 || (edges === 0 && free[0])
 }
 
+const AROUND = 6 // tak daleko od půdorysu se hledá obchůzka
+
+/** Dá se velká budova obejít, i když kolem ní stojí víc překážek? Kdo dnes dojde na jednu její stranu, dojde i na druhou. */
+export function passable(map: Ground, cx: number, cy: number, radius: number): boolean {
+  const inside = (x: number, y: number): boolean => Math.max(Math.abs(x - cx), Math.abs(y - cy)) <= radius
+  const free = (x: number, y: number): boolean => !inside(x, y) && Math.max(Math.abs(x - cx), Math.abs(y - cy)) <= radius + AROUND && walkable(map, x, y)
+  const left = new Set(ring(cx, cy, radius).filter(([x, y]) => walkable(map, x, y)).map(([x, y]) => y * map.size + x))
+  const [first] = left
+  if (first === undefined) return false
+  const queue = [first]
+  const seen = new Set(queue)
+  for (let k = 0; k < queue.length && left.size; k++) {
+    left.delete(queue[k])
+    const x = queue[k] % map.size
+    const y = (queue[k] - x) / map.size
+    for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      const n = b * map.size + a
+      if (seen.has(n) || !free(a, b)) continue
+      seen.add(n)
+      queue.push(n)
+    }
+  }
+  return !left.size
+}
+
 const LAND_KEEP = 100 // kroků, po které platí přehled dostupných míst
 
 /** Dá se k tomu z domova dojít po souši? Bez `land` platí přehled dostupných míst z domova. */
@@ -130,7 +155,9 @@ export function findSite(v: View, kind: BuildingKind, near: Vec, reach: number, 
     }
   }
   found.sort((a, b) => a.score - b.score)
-  return found.find((s) => keepsWay(map, s.x, s.y, radius) && siteFree(v.state, v.me, kind, s.x, s.y) && !unsafe(v, s)) ?? null
+  // u velké budovy skoro vždycky něco stojí na dvou stranách, stačí když ji jde obejít
+  const open = (s: Vec): boolean => keepsWay(map, s.x, s.y, radius) || (radius > 1 && passable(map, s.x, s.y, radius))
+  return found.find((s) => open(s) && siteFree(v.state, v.me, kind, s.x, s.y) && !unsafe(v, s)) ?? null
 }
 
 /** Stála by budova moc blízko skladu nebo budovy, ze které vycházejí jednotky? */

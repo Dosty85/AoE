@@ -3,6 +3,7 @@ import { isMonastery, knownRelics } from '../relics'
 import { Entity, Vec } from '../state'
 import { FAR, homeField, unsafe } from './ground'
 import { isFighter } from './roles'
+import { abroad } from './sea'
 import { View, dist } from './view'
 
 const CLEAR = 9 // blíž k relikvii ani k mnichovi nesmí být žádný nepřátelský voják
@@ -22,7 +23,7 @@ export function fetchRelics(v: View): void {
     else if (m.task === 'relic' && !(calm(m) && calm(m.dest!))) v.send({ type: 'move', ids: [m.id], tx: Math.round(v.home.x), ty: Math.round(v.home.y) })
   }
 
-  const free = monks.filter((m) => !m.relics && m.task === 'idle' && m.target === null && calm(m))
+  const free = monks.filter((m) => !m.relics && !v.mem.sea.voyage?.ids.includes(m.id) && !abroad(v, m) && m.task === 'idle' && m.target === null && calm(m))
   if (!free.length) return
   const field = homeField(v)
   const towns = v.foes.filter((f) => f.kind === 'townCenter')

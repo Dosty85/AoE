@@ -16,11 +16,14 @@ export const total = (c: Cost): number => RESOURCES.reduce((n, k) => n + (c[k] ?
 export const isFighter = (k: EntityKind): boolean => isUnit(k) && !isAnimal(k) && !UNITS[k].worker && !!UNITS[k].attack && UNITS[k].domain === 'land'
 /** Bije jen do budov. */
 export const isRam = (k: EntityKind): boolean => isUnit(k) && !!UNITS[k].siege
+const SMASH = 100 // bonus proti budovám, od kterého je jednotka hlavně na bourání
+/** Je hlavně na bourání: beranidlo, trebuchet i kanon. */
+export const isBreaker = (k: EntityKind): boolean => isRam(k) || (isFighter(k) && (UNITS[k as UnitKind].attack!.bonus?.building ?? 0) >= SMASH)
 
 const FIRST: readonly UnitKind[] = UNIT_KINDS.filter((k) => !UNITS[k].upgradeFrom)
 export const WORKERS: readonly UnitKind[] = FIRST.filter((k) => UNITS[k].worker)
-export const FIGHTERS: readonly UnitKind[] = FIRST.filter((k) => isFighter(k) && !isRam(k))
-export const RAMS: readonly UnitKind[] = FIRST.filter(isRam)
+export const FIGHTERS: readonly UnitKind[] = FIRST.filter((k) => isFighter(k) && !isBreaker(k))
+export const BREAKERS: readonly UnitKind[] = FIRST.filter(isBreaker)
 
 /** Hlavní budova: cvičí vesničany. */
 export const isCenter = (k: EntityKind): boolean => !isUnit(k) && TRAINS[k].some((u) => UNITS[u].worker)

@@ -19,7 +19,8 @@ const BETTER = 1.2 // o tolik musí být nová volba lepší, aby kvůli ní zm�
 const SECOND = 0.4 // jaký díl vojska má tvořit druhý druh
 const DEAR = 3 // kolikrát se zdraží jednotka za zlato, když dochází
 const BATCH = 20 // na kolik jednotek se rozpočítá cena budovy, která ještě nestojí
-const CHASE = { foot: 0.35, horse: 0.75 } // jaký díl ran dostane couvající střelec od pěšáka a od jezdce, změřeno v tools/boj.ts
+const CHASE = { foot: 0.35, horse: 0.75, slow: 0.15 } // jaký díl ran dostane couvající střelec od pěšáka, od jezdce a od toho, kdo jezdci nestačí, změřeno v tools/boj.ts
+const BOW = 5 // dostřel, pro který platí `foot`. Kdo střílí dál, vystřelí víckrát, než k němu pěšák dojde
 const ROOM = 15 // co stojí místo pro jednotku: díl domu a čas budovy, laciná jednotka není zadarmo
 const PLENTY = 400 // co se takhle hromadí ve skladu, to nic nestojí nechat vojáky utratit
 const CHEAP = 0.6
@@ -66,7 +67,9 @@ const anyone = {} as Entity // damageTo se ptá jen na štít
 /** Jakou část ran zblízka střelec opravdu dostane, než ho útočník dožene. */
 function caught(shooter: EntityDef, foe: EntityDef): number {
   if (!shooter.classes.includes('archer') || !('speed' in foe) || foe.attack?.shot) return 1
-  return (foe as UnitDef).speed > (shooter as UnitDef).speed * 1.1 ? CHASE.horse : CHASE.foot
+  const lead = (foe as UnitDef).speed / (shooter as UnitDef).speed
+  if (lead > 1.1) return CHASE.horse
+  return lead < 0.8 ? CHASE.slow : CHASE.foot * Math.min(1, BOW / shooter.attack!.range)
 }
 
 /** Poškození jednoho výstřelu, i s těmi, kdo stojí kolem cíle. Víc, než kolik má cíl zdraví, se nepočítá. */
@@ -75,9 +78,9 @@ function harm(attack: Attack, foe: EntityDef): number {
   return Math.min(damageTo(anyone, attack, foe), foe.hp) * hit(attack) * crowd
 }
 
-/** Výdrž a síla jednotky proti tomu, co má nepřítel, za její cenu. */
-export const rate = (v: View, k: UnitKind): number =>
-  once(v, `rate ${k}`, () => {
+/** Výdrž a síla jednotky proti tomu, co má nepřítel, bez ohledu na cenu. */
+export const power = (v: View, k: UnitKind): number =>
+  once(v, `power ${k}`, () => {
     const def = nowDef(v, k)
     let dealt = 0
     let taken = 0
@@ -85,8 +88,15 @@ export const rate = (v: View, k: UnitKind): number =>
       dealt += (n * harm(def.attack!, foe) * caught(foe, def)) / def.attack!.reload
       if (foe.attack) taken += (n * harm(foe.attack, def) * caught(def, foe)) / foe.attack.reload
     }
-    const home = v.built.some((b) => b.kind === def.trainedAt) ? 0 : total(buildingDef(v.player, def.trainedAt).cost) / BATCH
-    return Math.sqrt((def.hp * dealt) / Math.max(taken, 0.1)) / (price(v, def.cost) + home + ROOM)
+    return Math.sqrt((def.hp * dealt) / Math.max(taken, 0.1))
+  })
+
+/** Síla jednotky za její cenu. */
+export const rate = (v: View, k: UnitKind): number =>
+  once(v, `rate ${k}`, () => {
+    const { cost, trainedAt } = nowDef(v, k)
+    const home = v.built.some((b) => b.kind === trainedAt) ? 0 : total(buildingDef(v.player, trainedAt).cost) / BATCH
+    return power(v, k) / (price(v, cost) + home + ROOM)
   })
 
 /** Dá se na něj ještě vůbec sehnat, i s budovou, když chybí? Jídlo a dřevo se s tržištěm dají koupit. */

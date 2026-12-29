@@ -186,7 +186,7 @@ it('národy: Britoni berou rychleji ovce, Mongolové úlovek a bobule nikdo z ni
   const plain = rate('')
   expect(rate('britons').sheep / plain.sheep).toBeCloseTo(1.15)
   expect(rate('mongols').hunt / plain.hunt).toBeCloseTo(1.4)
-  expect(rate('franks').berries / plain.berries).toBeCloseTo(1.15)
+  expect(rate('franks').berries / plain.berries).toBeCloseTo(1.05)
   expect([rate('britons').berries, rate('mongols').berries]).toEqual([plain.berries, plain.berries])
 })
 

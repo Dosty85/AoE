@@ -5,9 +5,9 @@ import { Difficulty } from '../../match'
 import { trainBlock } from '../availability'
 import { convertible, isMonk } from '../monk'
 import { canSee } from '../sight'
-import { Entity, entityById, footprintDist, isUnit } from '../state'
+import { Entity, Vec, entityById, footprintDist, isUnit } from '../state'
 import { defFor } from '../stats'
-import { guards, musterPoint } from './army'
+import { musterPoint } from './army'
 import { nowDef } from './choice'
 import { findSite } from './ground'
 import { isFighter, total } from './roles'
@@ -38,7 +38,7 @@ const REACH = 6 // jak daleko od napadeného místa smí věž stát
 const SPREAD = 8 // blíž u sebe dvě věže nemají smysl
 const FRESH = 240 * SIM_HZ // kroků, po které se místo počítá za ohrožené
 
-const monks = (v: View): Entity[] => once(v, 'monks', () => v.seen.filter((e) => e.owner === v.me && isUnit(e.kind) && isMonk(e)))
+export const monks = (v: View): Entity[] => once(v, 'monks', () => v.seen.filter((e) => e.owner === v.me && isUnit(e.kind) && isMonk(e)))
 
 /** Klášter a pár mnichů, když je z čeho. */
 export function clergy(v: View): Wish | null {
@@ -63,12 +63,13 @@ export function bless(v: View): void {
   if (!all.length) return
   const taken = new Set(all.map((m) => m.target))
   const enemies = v.foes.filter((f) => isFighter(f.kind))
-  const camp = post(v)
+  const aboard = new Set(v.mem.sea.voyage?.ids)
   for (const m of all) {
-    if (m.task === 'garrison' || m.task === 'relic' || m.relics) continue
+    if (aboard.has(m.id) || m.task === 'garrison' || m.task === 'relic' || m.relics) continue
     const close = enemies.some((f) => dist(f, m) < SCARED && (defFor(v.state, f).attack?.range ?? 0) < 2)
     if (close && !v.army.some((a) => dist(a, m) < SCARED)) {
-      if (!m.path.length || m.target !== null) v.send({ type: 'move', ids: [m.id], tx: Math.round(v.home.x), ty: Math.round(v.home.y) })
+      const to = abroad(v, m) ? away(v, m, enemies) : v.home
+      if (!m.path.length || m.target !== null) v.send({ type: 'move', ids: [m.id], tx: Math.round(to.x), ty: Math.round(to.y) })
       continue
     }
     const busy = m.target === null ? undefined : entityById(v.state, m.target)
@@ -81,6 +82,7 @@ export function bless(v: View): void {
     }
     if (busy) continue
     const hurt = nearest(m, v.army.filter((a) => UNITS[a.kind as UnitKind].healable && a.hp < a.maxHp * 0.8 && abroad(v, a) === abroad(v, m)), CARE)
+    const camp = post(v, m)
     if (hurt) v.send({ type: 'assist', ids: [m.id], buildingId: hurt.id })
     else if (isFree(m) && dist(m, camp) > BEHIND + 2) v.send({ type: 'move', ids: [m.id], tx: Math.round(camp.x), ty: Math.round(camp.y) })
   }
@@ -89,12 +91,23 @@ export function bless(v: View): void {
 const nearest = (from: Entity, list: readonly Entity[], reach: number): Entity | undefined =>
   list.reduce<Entity | undefined>((a, b) => (dist(b, from) < (a ? dist(a, from) : reach) ? b : a), undefined)
 
-/** Kde mniši čekají: za největší vlnou, jinak u vojska doma. Přes moře nejezdí. */
-function post(v: View): { x: number; y: number } {
-  const wave = v.apart ? undefined : [...v.mem.waves].sort((a, b) => b.ids.length - a.ids.length)[0]
-  const men = wave ? v.army.filter((e) => wave.ids.includes(e.id)) : guards(v)
-  if (!wave || !men.length) return musterPoint(v)
+/** Z cizího ostrova domů neuteče, tak aspoň od nejbližšího nepřítele. */
+function away(v: View, m: Entity, enemies: readonly Entity[]): Vec {
+  const foe = nearest(m, enemies, SCARED)!
+  const d = dist(m, foe) || 1
+  const last = v.state.map.size - 1
+  const at = (x: number): number => Math.max(0, Math.min(last, x))
+  return { x: at(m.x + ((m.x - foe.x) / d) * 6), y: at(m.y + ((m.y - foe.y) / d) * 6) }
+}
+
+/** Kde mnich čeká: za největší vlnou, na kterou dojde, jinak u vojska doma. Na cizím ostrově bez vlny počká na loď. */
+function post(v: View, m: Entity): Vec {
+  const out = abroad(v, m)
+  const crew = (ids: readonly number[]): Entity[] => v.army.filter((e) => ids.includes(e.id) && abroad(v, e) === out)
+  const men = v.mem.waves.map((w) => crew(w.ids)).sort((a, b) => b.length - a.length)[0] ?? []
+  if (!men.length) return out ? m : musterPoint(v)
   const at = middle(men)
+  if (out) return at // směr k domovu vede do moře
   const d = dist(at, v.home) || 1
   const k = Math.max(0, d - BEHIND) / d
   return { x: v.home.x + (at.x - v.home.x) * k, y: v.home.y + (at.y - v.home.y) * k }

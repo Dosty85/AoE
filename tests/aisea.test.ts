@@ -91,6 +91,34 @@ describe('počítač na moři', () => {
     expect(near).toBe(true)
   })
 
+  /** Výsadek počítače na odkrytých Ostrovech: vojsko s mnichem u přístavu, soupeř nic nedělá. */
+  function landing(): { s: GameState; settings: MatchSettings; monk: Entity; foe: Entity } {
+    const settings = setup([null, 'hard'], 1000)
+    const s = createMatch(settings)
+    s.fog = null
+    s.tick = 10 * 60 * SIM_HZ
+    const v = look(s, 1, 'hard', () => {}, 'balanced', 'islands')
+    const at = waterNear(v, v.home)!
+    spawn(s, 1, 'transportShip', at.x, at.y)
+    for (let i = 0; i < 16; i++) spawn(s, 1, 'champion', v.home.x + 3, v.home.y + 3)
+    return { s, settings, monk: spawn(s, 1, 'monk', v.home.x + 3, v.home.y + 2), foe: s.entities.find((e) => e.owner === 0 && e.kind === 'townCenter')! }
+  }
+
+  it('mnich pluje s výsadkem a na cizím ostrově se drží vojska', () => {
+    const { s, settings, monk, foe } = landing()
+    foe.maxHp = foe.hp = 60000 // ať zápas neskončí hned po vylodění
+    let crossed = false
+    for (let i = 0; i < 5 * 60 && !crossed; i++) {
+      play(s, settings, 1 / 60)
+      crossed = s.entities.includes(monk) && Math.hypot(monk.x - foe.x, monk.y - foe.y) < s.map.size * 0.3
+    }
+    expect(crossed).toBe(true)
+    play(s, settings, 0.5)
+    const men = s.entities.filter((e) => e.owner === 1 && e.kind === 'champion' && Math.hypot(e.x - foe.x, e.y - foe.y) < s.map.size * 0.35)
+    expect(men.length).toBeGreaterThan(5)
+    if (monk.hp > 0) expect(Math.min(...men.map((e) => Math.hypot(e.x - monk.x, e.y - monk.y)))).toBeLessThan(9)
+  })
+
   it.each([true, false])('na pobřeží staví přístav jen kvůli rybám (ryby: %s)', (fish) => {
     const settings: MatchSettings = { ...setup([null, 'hard'], 4000, 'coast'), size: 96 }
     const s = createMatch(settings)

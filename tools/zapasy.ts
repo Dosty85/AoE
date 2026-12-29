@@ -8,7 +8,7 @@
 //   OUT=a.jsonl npx tsx tools/zapasy.ts civs 2 3/9  třetí devítina, výsledky přidá do souboru
 //   npx tsx tools/zapasy.ts souhrn a.jsonl         úspěšnost národů, složení vojsk a délky ze souborů
 // Národy se střídají. SEED=1000 posune semínka map, ať se neladí a neověřuje na stejných. TRACE=1 vypisuje stav po minutách,
-// MAPA=islands hraje jen na jedné mapě.
+// MAPA=islands hraje jen na jedné mapě, NAROD=franks,mayans pustí z ligy jen zápasy těchto národů.
 import { appendFileSync, readFileSync } from 'node:fs'
 import { SIM_DT, SIM_HZ } from '../shared/src/constants'
 import { Difficulty, MAPS, MapSize, MapType, MatchSettings, minSize } from '../shared/src/match'
@@ -38,6 +38,7 @@ export interface Outcome {
 }
 
 const NAMES = Object.keys(CIVS)
+const ONLY = process.env.NAROD?.split(',')
 const SHIFT = Number(process.env.SEED ?? 0)
 const done: Outcome[] = []
 
@@ -98,6 +99,7 @@ function civs(maps: number, k: number, of: number): void {
   let i = 0
   for (let a = 0; a < NAMES.length; a++) {
     for (let b = a + 1; b < NAMES.length; b++) {
+      if (ONLY && !ONLY.includes(NAMES[a]) && !ONLY.includes(NAMES[b])) continue
       for (let m = 0; m < maps * 2; m++, i++) {
         if (i % of !== k - 1) continue
         const pair = (m % 2 ? [b, a] : [a, b]).map((p) => NAMES[p])
