@@ -192,6 +192,17 @@ describe('kudy krysař jde', () => {
     expect(visits(t, 13)[0]).toBeLessThanOrEqual(13 * MINUTE + PIPER.retry * SIM_HZ)
   })
 
+  it('přijde i kvůli tomu, kdo ho uslyší jen cestou k základně', () => {
+    const came = [1, 2, 3, 4, 5, 6, 7, 8].filter((secret) => {
+      const s = game({}, [6, 6], secret)
+      const { x, y } = s.entities.find((e) => e.kind === 'townCenter' && e.owner === WHO)!
+      const far = spawn(s, WHO, 'villager', 20, 10)
+      expect(dist(far, { x, y })).toBeGreaterThan(Math.max(...PIPER.ring) + 2 + PIPER.reach)
+      return startEvent(s, 'piper', WHO)
+    })
+    expect(came.length).toBeGreaterThan(3)
+  })
+
   it('v Aréně projde kolem hradeb tak blízko, že někoho odvede', () => {
     for (const seed of [1, 6, 7]) {
       const s = createMatch(defaultSettings({ mapType: 'arena', size: 48, seed, legends: true, nature: 'off' }), seed)
