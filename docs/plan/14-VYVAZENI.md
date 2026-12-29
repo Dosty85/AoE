@@ -144,5 +144,27 @@ Nová semínka: těžký porazil středního 46 ze 48, střední lehkého 46 ze 
 - **Ručničkáře, kanon, draka a golema** počítač v lize nepostavil ani jednou. Mamlúk a dlouholučištník jsou vzácní.
 - **Jízdní lučištníci** jsou za stejnou cenu slabí, i mangudaj. Bez ručního ovládání neumějí využít rychlost.
 - **Odhad střetu počítače** (`ai/forecast.ts`) o couvání neví a střelce podceňuje.
-- **Pat na hodinu:** v posledních ladicích sadách 7 ze 180 zápasů, z toho 6 na Ostrovech, v závěrečné sadě 1 ze 180.
+- **Pat na hodinu:** dřív hlavně na Ostrovech, viz níž.
 - Měří se hra počítačů. Živý hráč umí couvat i obcházet líp, hlavně s jízdními lučištníky.
+
+## Paty na Ostrovech
+
+Zápas dvou těžkých se zasekl, když oběma došlo dřevo a zlato. Příčiny podle paměti počítačů v zaseknutých zápasech:
+
+| Co bylo vidět | Příčina | Kde se opravilo |
+|---|---|---|
+| Poslední útok nikdy nezačal | sedlák na prázdném poli má pořád úkol těžit, takže se zdálo, že se pracuje | `stalled` v `ai/sources.ts`: za minutu nepřibylo ani 100 surovin |
+| Ve skladu zbývalo na pár vojáků, nikdo se necvičil | budova čekala na druh, na který chybělo dřevo nebo zlato | `spareFighter` v `ai/choice.ts` |
+| 42 tisíc jídla a 117 zlata leželo | přebytek se prodával, až když zlata bylo pod 100 | `barter` v `ai/production.ts` |
+| 150 vojáků stálo doma | po zboření Town Center nevěděl, kam plout, i když znal desítky budov | `bases` v `ai/sea.ts` |
+| Čekal s lodí, která se nepočítala | loď pod třetinou zdraví nevyplouvala, ani když jinou už nešlo postavit | `embark` v `ai/landing.ts` |
+
+| Těžký proti těžkému | Paty před | Paty po | Průměrná délka před | po |
+|---|---|---|---|---|
+| Ostrovy, `SEED=94000`, 32 zápasů | 7 | 0 | 29.6 min | 22.5 min |
+| Ostrovy, `SEED=95000`, 32 zápasů (na zápasu 23 se ladilo) | 2 | 0 | 25.8 min | 22.0 min |
+| Ostrovy, `SEED=98000`, 32 zápasů, na ničem z nich se neladilo | neměřeno | 0 | neměřeno | 25.5 min |
+| Arábie, `SEED=96000`, 16 zápasů | 0 | 0 | 17.1 min | 16.1 min |
+| Yucatán, `SEED=96000`, 16 zápasů | 0 | 0 | 16.3 min | 16.1 min |
+
+Těžký porazil středního 62krát ze 64 (Ostrovy a Arábie, `SEED=97000` a `98000`), střední lehkého 32krát ze 32.
