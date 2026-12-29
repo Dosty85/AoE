@@ -34,6 +34,7 @@ const REPATH = 0.4 // s, nejkratší čas mezi hledáním cesty za pohyblivým c
 const WAIT = 1 // s, za jak dlouho zkusí volné místo znovu, kdo se nevešel
 const CALM = 5 // s bez zásahu, než se jednotka začne sama léčit
 const GIVE_UP = 2 // s, na jak dlouho nechá být cíl, který vzdal
+const GRUDGE = 10 // s, jak dlouho jde saň po tom, kdo ji zasáhl, než se obrátí po dalším
 const STEP_BACK = 1 // s, jak často ustupuje střelec, který má nepřítele moc blízko
 const DANGER = 3 // blíž než tolik dlaždic si střelec nikoho zblízka nepustí, když má kam ustoupit
 const STEADY = 0.2 // s, jak dlouho před výstřelem stojí a míří, tím ho pronásledovatel dohání
@@ -90,6 +91,12 @@ function giveUp(state: GameState, e: Entity): void {
 const idle = (e: Entity): boolean => e.task === 'idle' && isFree(e) && !e.plan.length
 const aggressive = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].aggressive
 
+/** Saň se od cíle, na kterého nedosáhne, obrátí po tom, kdo ji zasáhl. Po něm pak chvíli jde, ať ji dva střelci nerozkmitají. */
+function turns(state: GameState, e: Entity, now: Entity, foe: Entity): boolean {
+  if (!e.leash || now === foe || inReach(state, e, now)) return false
+  return e.grudge?.foe !== now.id || state.tick >= e.grudge.until
+}
+
 /** Napadená jednotka se brání, nečinní vojáci poblíž jí pomůžou, i spojenečtí, a její doprovod odkudkoli. Kdo je spojenec obou, zůstane stranou. */
 function alarm(state: GameState, victim: Entity, foe: Entity): void {
   for (const o of state.entities) {
@@ -101,10 +108,13 @@ function alarm(state: GameState, victim: Entity, foe: Entity): void {
   if (victim.task === 'bombard' || !takes(state, victim, foe, true)) return
   if (isWorker(victim) && !isUnit(foe.kind)) return // na věže se s motykou nechodí
   const now = victim.target === null ? undefined : entityById(state, victim.target)
+  const turned = !!now && turns(state, victim, now, foe)
   // od budovy, kterou si vybral sám, se obrátí proti jednotce
-  if (now && !(victim.home && !isUnit(now.kind) && isUnit(foe.kind))) return
+  if (now && !turned && !(victim.home && !isUnit(now.kind) && isUnit(foe.kind))) return
   const ordered = victim.task === 'idle' && (victim.path.length > 0 || victim.plan.length > 0) && !now && !returning(victim) // přesun na rozkaz hráče
-  if (!ordered && victim.pathCd <= 0) engage(state, victim, foe)
+  if (ordered || (victim.pathCd > 0 && !turned)) return
+  engage(state, victim, foe)
+  if (victim.leash) victim.grudge = { foe: foe.id, until: state.tick + GRUDGE * SIM_HZ }
 }
 
 const hurt: Hurt = (state, target, damage, owner, by) => {
@@ -236,6 +246,12 @@ function unitFight(state: GameState, near: Nearby, e: Entity, def: UnitDef, weap
   }
   // kdo stojí na místě, za nikým nejde ani před nikým neustoupí
   if (e.home && e.stance === 'stand' && !takes(state, e, foe)) return endFight(e)
+  // saň nechá být, kdo utekl moc daleko od jeskyně, a hned se může pustit do jiného
+  if (e.leash && !takes(state, e, foe, true)) {
+    const { home } = e
+    endFight(e)
+    return goBack(state, e, home)
+  }
   if (lostSight(state, e, foe)) return giveUp(state, e)
   if (e.home && dist(e, e.home) > leashOf(e, isWorker(e) ? WORKER_LEASH : LEASH)) return giveUp(state, e)
   attack = weaponFor(e, foe, weapon)!

@@ -170,11 +170,14 @@ describe('honí', () => {
   it('honí 12 dlaždic, vrátí se, za minutu má plné zdraví a spí', () => {
     const s = emptyGame(60)
     const { san } = withAwake(s)
-    san.hp = 500
     const man = Object.assign(spawn(s, 0, 'villager', 24, 20), { hp: 5000, maxHp: 5000 })
-    applyCommand(s, { type: 'move', ids: [man.id], tx: 58, ty: 20 })
+    applyCommand(s, { type: 'move', ids: [man.id], tx: 35, ty: 20 })
     let far = 0
     for (let i = 0; i < 400; i++) {
+      if (i === 200) {
+        san.hp = 500 // vesničan se zatím bránil
+        applyCommand(s, { type: 'move', ids: [man.id], tx: 58, ty: 20 }) // a teď jí uteče
+      }
       run(s, 0.05)
       far = Math.max(far, fromLair(san))
     }
@@ -304,6 +307,72 @@ describe('honí', () => {
     expect(out).toBeGreaterThan(9) // opravdu vyšla ven
     expect(hp).toBe(1200)
     expect(men.every((m) => m.hp === m.maxHp)).toBe(true)
+  })
+
+  /** Dvanáct lučištníků dostane rozkaz zabít ji, `lure` jí mezitím vodí před nosem jezdce. Vrátí, kolik jich padlo. */
+  function fallen(lure?: (s: GameState, san: Entity, bait: Entity) => void): number {
+    const s = emptyGame(80)
+    const { san } = withAwake(s, { x: 30, y: 30 })
+    const bait = lure && Object.assign(spawn(s, 0, 'lightCavalry', 36, 30), { stance: 'passive' })
+    if (bait) {
+      for (let t = 0; t < 100 && san.target !== bait.id; t++) run(s, 0.05)
+      expect(san.target).toBe(bait.id)
+      for (let t = 0; t < 120; t++) {
+        lure(s, san, bait)
+        run(s, 0.1)
+      }
+    }
+    const men = Array.from({ length: 12 }, (_, i) => spawn(s, 0, 'archer', 18 - (i % 2), 27 + Math.floor(i / 2)))
+    applyCommand(s, { type: 'attack', ids: men.map((e) => e.id), targetId: san.id })
+    for (let t = 0; t < 1200 && entityById(s, san.id) && men.some((e) => entityById(s, e.id)); t++) {
+      if (bait && entityById(s, bait.id)) lure!(s, san, bait)
+      run(s, 0.1)
+    }
+    return men.filter((e) => !entityById(s, e.id)).length
+  }
+  const ride = (s: GameState, e: Entity, tx: number, ty: number): unknown => applyCommand(s, { type: 'move', ids: [e.id], tx, ty })
+
+  it.each([16, 17, 18])('návnada, která stojí %i dlaždic od jeskyně, ji nezaměstná', (far) => {
+    const lost = fallen((s, _, bait) => {
+      if (Math.abs(bait.x - 30 - far) > 0.5 && !bait.path.length) ride(s, bait, 30 + far, 30)
+    })
+    expect(lost).toBe(fallen())
+    expect(lost).toBeGreaterThan(5)
+  })
+
+  it('návnada, která jí pořád o kousek uniká, ji nezaměstná', () => {
+    const lost = fallen((s, san, bait) => {
+      if (Math.hypot(bait.x - san.x, bait.y - san.y) > 7 || bait.path.length > 1) return
+      const a = Math.atan2(bait.y - 30, bait.x - 30) + 0.8 // objíždí jeskyni pořád dokola
+      ride(s, bait, 30 + Math.round(14 * Math.cos(a)), 30 + Math.round(14 * Math.sin(a)))
+    })
+    expect(lost).toBeGreaterThan(5)
+  })
+
+  it('dva střelci z opačných stran ji nerozkmitají', () => {
+    const s = emptyGame(60)
+    const { san } = withAwake(s, { x: 30, y: 30 })
+    const men = [dummy(s, 44, 30), dummy(s, 16, 30)]
+    for (let t = 0; t < 60; t++) {
+      arrow(s, men[t % 2], san)
+      run(s, 0.25)
+    }
+    expect(men.filter((e) => e.hp < e.maxHp)).toHaveLength(1)
+  })
+
+  it('koho má na dosah, toho kvůli jinému nenechá', () => {
+    const s = emptyGame(60)
+    const { san } = withAwake(s, { x: 30, y: 30 })
+    const near = dummy(s, 33, 30)
+    run(s, 0.5)
+    const other = dummy(s, 30, 40)
+    const seen = new Set<number | null>()
+    for (let t = 0; t < 40; t++) {
+      arrow(s, t % 2 ? near : other, san)
+      run(s, 0.25)
+      seen.add(san.target)
+    }
+    expect([...seen]).toEqual([near.id])
   })
 })
 
