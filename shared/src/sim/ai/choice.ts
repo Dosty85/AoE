@@ -11,7 +11,7 @@ import { hit } from './forecast'
 import { Choice } from './memory'
 import { statsOf } from './recall'
 import { FIGHTERS, RESOURCES, isFighter, total } from './roles'
-import { scarce, supply } from './sources'
+import { scarce, stalled, supply } from './sources'
 import { View, once } from './view'
 import { allowed } from './wish'
 
@@ -152,8 +152,13 @@ export const fighterOf = (v: View, b: Entity): UnitKind | null =>
     const { main, second } = plan
     const low = !second || countLine(v, second) < SECOND * (countLine(v, main) + countLine(v, second) + 1)
     if (second && low && can.includes(second)) return second
-    const has = (k: UnitKind, times: number): boolean => RESOURCES.every((r) => v.player[r] >= times * (nowDef(v, k).cost[r] ?? 0))
-    if (can.includes(main) && (has(main, 1) || v.profile.kinds < 2)) return main
-    // jiné druhy jen z přebytku, ať budova ani suroviny nestojí
-    return best(v, can.filter((k) => has(k, 3))) ?? (can.includes(main) ? main : null)
+    const has = (k: UnitKind): boolean => RESOURCES.every((r) => v.player[r] >= (nowDef(v, k).cost[r] ?? 0))
+    if (can.includes(main) && (has(main) || v.profile.kinds < 2)) return main
+    return spareFighter(v, b, v.player) ?? (can.includes(main) ? main : null)
   })
+
+/** Jiný druh jen z přebytku, ať budova ani suroviny nestojí. Když nic nepřibývá, tak ze všeho, co zbylo. */
+export function spareFighter(v: View, b: Entity, left: Required<Cost>): UnitKind | null {
+  const times = stalled(v) ? 1 : 3
+  return best(v, trainable(v, b, FIGHTERS).filter((k) => RESOURCES.every((r) => !nowDef(v, k).cost[r] || left[r] >= times * nowDef(v, k).cost[r]!)))
+}

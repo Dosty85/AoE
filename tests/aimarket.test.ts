@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { SIM_DT, SIM_HZ } from '@shared/constants'
 import { defaultSettings } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
-import { barter } from '@shared/sim/ai/production'
+import { barter, spend } from '@shared/sim/ai/production'
+import { memoryOf } from '@shared/sim/ai/memory'
+import { isFighter } from '@shared/sim/ai/roles'
+import { stalled } from '@shared/sim/ai/sources'
 import { look } from '@shared/sim/ai/view'
 import { GameState, spawn } from '@shared/sim/state'
-import { applyCommand, step } from '@shared/sim/step'
+import { Command, applyCommand, step } from '@shared/sim/step'
 import { emptyGame, putResource } from './helpers'
 
 function broke(goods: Partial<Record<'food' | 'wood' | 'gold' | 'stone', number>>): GameState {
@@ -35,7 +38,85 @@ describe('počítač na tržišti', () => {
   })
 })
 
+describe('počítač s hromadou, která leží', () => {
+  it('když zlato došlo, prodává přebytek jídla, i když mu ještě pár zlatých zbylo', () => {
+    const s = broke({ food: 9000, wood: 600, gold: 110 })
+    trade(s, 20)
+    expect(s.players[0].gold).toBeGreaterThan(300)
+  })
+
+  it('dokud je kde zlato těžit, neprodává', () => {
+    const s = broke({ food: 9000, wood: 600, gold: 110 })
+    putResource(s.map, 9, 12, 'gold', 5000)
+    trade(s, 20)
+    expect(s.players[0].gold).toBe(110)
+  })
+
+  it.each([['hard', true], ['easy', false]] as const)('když na vybraného vojáka chybí zlato, cvičí z přebytku jiného, lehký zůstává u jednoho druhu (%s)', (bot, other) => {
+    const s = emptyGame(40)
+    spawn(s, 0, 'townCenter', 5, 5)
+    for (const x of [14, 20, 26]) spawn(s, 0, 'house', x, 20)
+    spawn(s, 0, 'barracks', 5, 14)
+    for (let i = 0; i < 16; i++) spawn(s, 0, 'villager', 10 + i, 10)
+    Object.assign(s.players[0], { age: 'feudal', food: 5000, wood: 5000, gold: 110, stone: 0 })
+    const sent: Command[] = []
+    const v = look(s, 0, bot, (c) => sent.push(c))
+    v.mem.choice = { main: 'soldier', second: null, at: s.tick }
+    spend(v, [{ cost: { gold: 500 }, run: () => true }], false) // na výzkum si šetří všechno zlato
+    expect(sent.some((c) => c.type === 'train' && c.unit === 'spearman')).toBe(other)
+  })
+})
+
 describe('počítač bez zásob', () => {
+  /** Sedláci stojí na vyčerpaných polích, dřevo na osetí není a nikde neroste. */
+  function barren(farmFood: number, goods: Partial<Record<'food' | 'wood' | 'gold' | 'stone', number>>): GameState {
+    const s = emptyGame(40)
+    spawn(s, 0, 'townCenter', 5, 5)
+    spawn(s, 0, 'barracks', 5, 14)
+    for (const i of [0, 1, 2, 3]) {
+      const farm = spawn(s, 0, 'farm', 10 + i * 3, 5)
+      farm.food = farmFood
+      const w = spawn(s, 0, 'villager', farm.x, farm.y)
+      applyCommand(s, { type: 'gather', ids: [w.id], gx: farm.x, gy: farm.y })
+    }
+    spawn(s, 1, 'townCenter', 34, 34)
+    Object.assign(s.players[0], { food: 0, wood: 0, gold: 0, stone: 0, ...goods })
+    s.tick = 15 * 60 * SIM_HZ
+    return s
+  }
+  function run(s: GameState, seconds: number, each?: () => void): void {
+    const base = defaultSettings()
+    const settings = { ...base, players: [{ ...base.players[0], bot: 'hard' as const }, { ...base.players[0], bot: null }] }
+    for (let i = 0; i < seconds * SIM_HZ && !s.over; i++) {
+      runBots(s, settings)
+      step(s, SIM_DT)
+      each?.()
+    }
+  }
+
+  it('sedláci na prázdných polích nejsou práce: po chvíli jde na poslední útok', () => {
+    const s = barren(0, { food: 100, gold: 40 })
+    spawn(s, 0, 'villager', 8, 9) // plno, na vojáka má, ale není pro něj místo
+    run(s, 300)
+    expect(memoryOf(s, 0).sent).toBeGreaterThan(0)
+  })
+
+  it.each([[0, true], [3000, false]])('pozná, že se nic netěží (jídlo na poli: %s)', (food, still) => {
+    const s = barren(food, {})
+    run(s, 90)
+    expect(stalled(look(s, 0, 'hard', () => {}))).toBe(still)
+  })
+
+  it('co zbylo ve skladu, dá do vojáků, i když by radši jiné', () => {
+    const s = barren(0, {})
+    spawn(s, 0, 'house', 20, 14)
+    run(s, 70)
+    Object.assign(s.players[0], { food: 130, gold: 45 })
+    let men = 0
+    run(s, 60, () => (men = Math.max(men, s.entities.filter((e) => e.owner === 0 && isFighter(e.kind)).length)))
+    expect(men).toBeGreaterThanOrEqual(2)
+  })
+
   it('když nikdo netěží a nic se necvičí, vyrazí na poslední útok i s vesničany', () => {
     const s = emptyGame(40)
     spawn(s, 0, 'townCenter', 5, 5)
