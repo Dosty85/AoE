@@ -54,8 +54,8 @@ export class CardPanel {
     )
   }
 
-  /** `active` je id příkazu, který právě čeká na klik do mapy. */
-  update(card: (CardItem | null)[], active: string | null, wasd: boolean): void {
+  /** `active` je id příkazu, který právě čeká na klik do mapy, na `pointed` ukazuje průvodce. */
+  update(card: (CardItem | null)[], active: string | null, pointed: string | null, wasd: boolean): void {
     this.card = card
     this.wasd = wasd
     card.forEach((item, i) => {
@@ -76,11 +76,13 @@ export class CardPanel {
       button.classList.toggle('part', item.held === 'some')
       if (item.held) button.setAttribute('aria-pressed', item.held === 'all' ? 'true' : 'mixed')
       else button.removeAttribute('aria-pressed')
+      button.classList.toggle('pointed', item.id === pointed)
     })
     this.showTip()
   }
 
-  private keyOf(i: number): string {
+  /** Klávesa pole, prázdná když žádnou nemá. */
+  keyOf(i: number): string {
     const code = slotKey(i, this.wasd)
     return code ? keyLabel(code, this.layout) : ''
   }

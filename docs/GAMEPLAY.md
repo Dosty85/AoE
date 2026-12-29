@@ -189,6 +189,18 @@ Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čty�
 - Ostrovy nejsou propojené, vojsko se vozí transportní lodí.
 - Temný les pro víc než dva hráče chce aspoň mapu 72 (`minSize`).
 
+## První zápas a průvodce
+
+Tlačítko **První zápas** v menu spustí hned hru na malé Arábii proti jednomu lehkému počítači. Kdo ještě nikdy nevyhrál, má ho jako hlavní tlačítko. Po první výhře se přesune dolů a průvodce se vypne.
+
+Průvodce je panel vpravo nahoře. Ukazuje jeden cíl, jak na něj, kolik zbývá a kolik surovin chybí. Na mapě označí, koho vybrat nebo kam kliknout, a v panelu příkazů rozsvítí správné tlačítko. Nic nezamyká: cíl je splněný, jakmile to platí ve hře, a kdo je napřed, hotové přeskočí. Panel jde sbalit (−), vypnout (×) a zapnout v nastavení. Po síti není.
+
+Cílů je 19: ovce, 6 vesničanů, dům, sklad dřeva, 4 lidi na dřevo, 10 vesničanů, mlýn, feudální věk, farma, 3 lidi na zlato, 5 vojáků, 8 farem, 20 vesničanů, střelnice, zbrojnoši, průzkum, 25 vojáků, útok a zboření Town Center. Když vojsko padne pod 10, průvodce se vrátí k jeho stavění.
+
+Vedle cílů občas poradí: někdo přes 20 s stojí, není místo pro další lidi, přes 800 jedné suroviny leží ladem, útočí soupeř, poblízku je kanec. Každá rada zazní nejvýš dvakrát.
+
+Ceny, klávesy a jména berou texty z tabulek (`client/src/guide/goals.ts`). `tests/guidePlay.test.ts` podle průvodce odehraje celý zápas. Kdo přidá cíl nebo změní začátek hry, ať ho pustí.
+
 ## Ovládání
 | Akce | Ovládání |
 |------|----------|

@@ -159,6 +159,8 @@ client/
   src/game/{view,driver,session}.ts   # view jen skládá vrstvy a řídí smyčku
   src/game/{entities,decor,overlays,outline,ghost,spriteKit}.ts   # kreslení
   src/game/{controls,commander,picker,alerts,cleanup}.ts  # události, příkazy, upozornění, úklid
+  src/guide/{goals,pointer,guide,tips,firstMatch}.ts  # průvodce prvním zápasem: cíle, kam ukázat, rady, bez DOM
+  src/game/coach.ts, ui/guidePanel.ts, ui/guide.css   # průvodce ve hře a jeho panel
   src/ui/{hud,cardPanel,selectionPanel,menu,minimap}.ts, hud.css   # panely (DOM)
   src/ui/{names,players,selectionInfo,minimapView,cursor,blockText}.ts  # texty a výpočty bez DOM
   src/ui/settingsPanel.ts, settings.css  # nastavení, stejné v menu, v místnosti i ve hře

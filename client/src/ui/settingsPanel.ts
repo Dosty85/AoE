@@ -84,6 +84,7 @@ function sections(inGame: boolean): HTMLElement[] {
       note('Obrázky budou hrubší, ale zaberou čtvrtinu paměti. Platí od dalšího zápasu.'),
       ...(inGame ? [note('Barvy hráčů jde změnit v menu nebo v místnosti.')] : []),
     ),
+    section('Průvodce', toggle('guide', 'Ukazovat cíle a rady'), note('Vede tě první hrou krok za krokem. Jen ve hře proti počítači.')),
     section('Příkazy', toggle('confirmDemolish', 'Ptát se před zbořením a rozpuštěním skupiny')),
   ]
 }

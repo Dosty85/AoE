@@ -5,6 +5,7 @@ import { Entity, GameState, isUnit } from '@shared/sim/state'
 import { OrderKind } from '../input/orders'
 import { Point } from '../input/picking'
 import { routes } from '../input/route'
+import { Rect } from '../render/fauna'
 import { tileToWorld } from '../render/iso'
 import { OrderMarks } from '../render/orderMarks'
 import { Scene } from '../render/scene'
@@ -25,6 +26,7 @@ const MARK_COLOR: Record<OrderKind, number> = {
   none: 0xffffff,
 }
 
+const GUIDE = 0x6ff0ff // jinou barvu nic na mapě nemá
 const NEUTRAL = 0xffd24a // příroda, stejná jako značka těžby
 
 /** Obrys půdorysu budovy. */
@@ -96,6 +98,35 @@ export class Overlays {
     const { flags, lines } = routes(state, selected)
     for (const [a, b] of lines) this.drawLine(a, b)
     for (const p of flags) this.drawFlag(p)
+  }
+
+  /** Sem ukazuje průvodce: pulzující kruh a šipka nad ním. Co není vidět, k tomu míří šipka z kraje. */
+  drawPointer(to: Entity | Point, time: number, view: Rect): void {
+    const e = 'id' in to ? to : null
+    const at = (e && this.entities.spriteOf(e.id)) ?? tileToWorld(to.x, to.y)
+    const [w, h] = [view.x1 - view.x0, view.y1 - view.y0]
+    const [cx, cy] = [view.x0 + w / 2, view.y0 + h * 0.42] // dole je panel
+    const [dx, dy] = [(at.x - cx) / (w * 0.4), (at.y - cy) / (h * 0.3)]
+    const bounce = Math.sin(time * 5)
+    const tip = at.y - (e ? this.art.get(this.entities.baseOf(e)).top : 90) - 24
+    // celá šipka se musí vejít pod horní lištu a nad panel
+    if (Math.abs(at.x - cx) > w * 0.47 || tip - 60 < view.y0 + h * 0.06 || at.y > view.y0 + h * 0.75) {
+      const push = Math.min(1, 1 / Math.hypot(dx, dy)) * (1 + bounce * 0.03)
+      this.drawArrow({ x: cx + dx * w * 0.4 * push, y: cy + dy * h * 0.3 * push }, Math.atan2(at.y - cy, at.x - cx), 1.6)
+      return
+    }
+    const rx = (e && !isUnit(e.kind) ? 70 + e.radius * 110 : 40) + bounce * 5
+    this.flags.ellipse(at.x, at.y, rx, rx / 2).stroke({ width: 7, color: 0x1d1209, alpha: 0.5 })
+    this.flags.ellipse(at.x, at.y, rx, rx / 2).stroke({ width: 4, color: GUIDE })
+    this.drawArrow({ x: at.x, y: tip + bounce * 8 }, Math.PI / 2, 1)
+  }
+
+  /** Šipka špičkou v bodě, úhel říká, kam míří. */
+  private drawArrow(tip: Point, angle: number, size: number): void {
+    const [c, s] = [Math.cos(angle) * size, Math.sin(angle) * size]
+    const shape = [0, 0, -26, -22, -26, -9, -52, -9, -52, 9, -26, 9, -26, 22]
+    const points = shape.map((_, i) => (i % 2 ? tip.y + shape[i - 1] * s + shape[i] * c : tip.x + shape[i] * c - shape[i + 1] * s))
+    this.flags.poly(points).fill(GUIDE).stroke({ width: 3, color: 0x1d1209, join: 'round' })
   }
 
   private drawLine(from: Point, to: Point): void {

@@ -36,6 +36,7 @@ export interface HudModel {
   viewed: ViewedModel // co si hráč jen prohlíží
   card: (CardItem | null)[]
   active: string | null // příkaz, který čeká na klik do mapy
+  pointed: string | null // příkaz, na který ukazuje průvodce
   hint: string
   wasd: boolean
 }
@@ -67,7 +68,7 @@ export class Hud {
   private mutes: { button: HTMLButtonElement; img: HTMLImageElement; icon: string; label: string; on: () => boolean }[]
   private bottom = el('div', 'bottom wood')
   private selection: SelectionPanel
-  private card: CardPanel
+  readonly card: CardPanel
   private news = el('div', 'news')
   private hint = el('div', 'hint')
   private paused = el('div', 'paused', 'Pozastaveno')
@@ -152,7 +153,7 @@ export class Hud {
     setText(this.wonder, m.wonder ?? '')
     this.bottom.hidden = m.selection.length === 0 && !m.viewed
     this.selection.update(m.state, m.selection, m.viewed, m.player.id)
-    this.card.update(m.card, m.active, m.wasd)
+    this.card.update(m.card, m.active, m.pointed, m.wasd)
     setText(this.hint, m.hint)
     this.hint.hidden = !m.hint
     this.paused.hidden = !this.cb.isPaused()

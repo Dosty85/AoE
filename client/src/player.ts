@@ -6,6 +6,7 @@ import { MAX_NAME, PLAYER_COLORS } from '@shared/match'
 
 const PROFILE = 'aoe.hrac'
 const TICKET = 'aoe.mistnost'
+const VETERAN = 'aoe.vyhra'
 
 export interface Ticket {
   token: string
@@ -39,6 +40,10 @@ export function loadProfile(): Newcomer {
 }
 
 export const saveProfile = (p: Newcomer): void => write(() => localStorage, PROFILE, p)
+
+/** Porazil už hráč někdy počítač? Podle toho menu nabízí první zápas. */
+export const hasWon = (): boolean => read(() => localStorage, VETERAN).won === true
+export const rememberWin = (): void => write(() => localStorage, VETERAN, { won: true })
 
 export function loadTicket(): Ticket | null {
   const { token, code } = read(() => sessionStorage, TICKET)

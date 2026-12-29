@@ -1,0 +1,16 @@
+.guide { position: absolute; top: var(--corner, 3.8em); right: 0.8em; width: 20em; box-sizing: border-box; padding: 0.55em 0.7em 0.6em; border: 1px solid #a57b47; border-radius: 0.5em; background: rgba(38, 25, 13, 0.92); pointer-events: auto; }
+.guide-head { display: flex; align-items: center; gap: 0.4em; }
+.guide-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 1.08em; line-height: 1.15; color: #ffe08a; }
+.guide-head button { flex: none; width: 1.6em; height: 1.6em; padding: 0; line-height: 1; }
+.guide-head button:focus-visible { outline: 2px solid #ffd24a; }
+.guide-step { flex: none; min-width: 2.6em; padding: 0.1em 0; border-radius: 0.8em; background: rgba(0, 0, 0, 0.4); text-align: center; font-size: 0.85em; color: #d9c08a; }
+.guide-bar { display: block; height: 0.25em; margin: 0.4em 0; border-radius: 0.2em; background: #170e06; overflow: hidden; }
+.guide-bar b { display: block; height: 100%; background: linear-gradient(#ffe08a, #d79a1e); transition: width 0.4s; }
+.guide p { margin: 0; font-size: 0.95em; }
+.guide .guide-state { margin-top: 0.35em; font-weight: 600; color: #ffd24a; }
+.guide .guide-tip { margin-top: 0.5em; padding: 0.45em 0.6em; border-left: 3px solid #6ff0ff; background: rgba(111, 240, 255, 0.1); }
+.guide.done { border-color: #7be27f; }
+.guide.done .guide-step { background: #2f9a3f; color: #fff; }
+.guide.done .guide-state { color: #9ff0a2; }
+.guide.folded { width: auto; max-width: 20em; padding: 0.3em 0.4em; }
+.guide.folded > :not(.guide-head) { display: none; }
