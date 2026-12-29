@@ -12,7 +12,7 @@ import { MAX_VOICES, Voices } from '../client/src/audio/voices'
 import { orderSound, selectSound } from '../client/src/audio/orders'
 import { GROUP_MAX, MIX } from '../client/src/audio/mix'
 import { tapeShift } from '../client/src/audio/tapeShift'
-import { emptyGame, putResource } from './helpers'
+import { emptyGame, flood, putResource } from './helpers'
 
 const { units } = JSON.parse(readFileSync(resolve(__dirname, '../client/public/sprites/manifest.json'), 'utf8'))
 
@@ -251,6 +251,33 @@ describe('rytmus práce', () => {
     expect(work('chop', 1.2, wounded)[0][1]).toBe('repair')
     expect(work('forage', 2)[0][1]).toBe('berries')
     expect(work('forage', 2, (s) => (s.map.tiles[5 * 20 + 5].farm = true))[0][1]).toBe('farm')
+  })
+
+  it('rybářská loď spouští a vytahuje síť podle animace: dole šplouchne, nahoru ji táhne', () => {
+    const s = emptyGame()
+    flood(s.map, 0, 0, 19, 19)
+    Object.assign(spawn(s, 0, 'fishingShip', 5, 5), { act: 'forage' })
+    const r = new Rhythm(units)
+    const out: [number, string][] = []
+    for (let i = 1; i <= 8 * 60; i++) for (const h of r.advance(s, 1 / 60)) out.push([i / 60, h.name])
+    const [casts, hauls] = ['fish_cast', 'fish_haul'].map((n) => out.filter((h) => h[1] === n).map((h) => h[0]))
+    expect(casts.length).toBe(4)
+    expect(hauls.length).toBe(4)
+    expect(casts[1] - casts[0]).toBeCloseTo(units.fishingShip.fish.time, 1)
+    const phase = (t: number) => (t / units.fishingShip.fish.time + ((s.entities[0].id * 0.37) % 1) / units.fishingShip.fish.time) % 1
+    // síť je v obrázcích nejvýš ve čtvrtině cyklu a nejníž ve třech čtvrtinách
+    expect(phase(casts[0])).toBeGreaterThan(0.25)
+    expect(phase(casts[0])).toBeLessThan(0.75)
+    expect(phase(hauls[0])).toBeGreaterThan(0.75)
+  })
+
+  it('vesničan u ryb na břehu loví, u keře vedle vody sbírá', () => {
+    const shore = (s: GameState) => {
+      flood(s.map, 6, 0, 19, 19)
+      Object.assign(s.map.tiles[5 * 20 + 6], { resource: 'food', amount: 100 })
+    }
+    expect(new Set(work('forage', 5, shore).map((h) => h[1]))).toEqual(new Set(['fish_cast', 'fish_haul']))
+    expect(new Set(work('forage', 5, (s) => (shore(s), putResource(s.map, 5, 5, 'food'))).map((h) => h[1]))).toEqual(new Set(['berries']))
   })
 
   it('na rostoucí stavbě se buší, na stojící ne', () => {

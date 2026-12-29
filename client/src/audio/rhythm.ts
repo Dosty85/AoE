@@ -1,3 +1,4 @@
+import { GATHER_RANGE } from '@shared/constants'
 import { hostile } from '@shared/sim/diplomacy'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
 import { UNITS, UnitKind } from '@shared/data/units'
@@ -10,6 +11,8 @@ import { CHARGE, STEPS, blowSound, voiceOf } from './kinds'
 
 /** Ve které části cyklu animace přijde úder. */
 const HIT: Record<string, number> = { chop: 0.625, mine: 0.625, fight: 0.625, build: 0.625, forage: 0.45 }
+/** Rybářská loď v každém cyklu síť spustí a vytáhne. Nejníž je v obrázcích ve třech čtvrtinách. */
+const NET: [number, SoundName][] = [[0.45, 'fish_cast'], [0.85, 'fish_haul']]
 const HAMMER_EVERY = 0.7 // s, na stavbě, u které nikdo nemá animaci stavění
 const REACH = 1.7 // dlaždic, kde hledat toho, kdo dostal ránu
 
@@ -64,24 +67,31 @@ export class Rhythm {
       const step = STEPS[voiceOf(e.kind)]
       return step && passed(step.every, 0.2) ? step.name : null
     }
+    if (e.act === 'forage' && UNITS[e.kind as UnitKind].fisher) {
+      const time = this.cycle(e, 'fish')
+      return (time && NET.find(([at]) => passed(time, at))?.[1]) || null
+    }
     const time = HIT[e.act] === undefined ? 0 : this.cycle(e)
     if (!time || !passed(time, HIT[e.act])) return null
-    if (e.act !== 'fight') return this.work(s, e)
+    if (e.act !== 'fight') return this.work(s, e, b)
     // výstřel ohlásí střela sama
     if (UNITS[e.kind as UnitKind].attack?.shot) return null
     return blowSound(e.kind, this.victim(s, e)?.kind ?? null, b.blows++)
   }
 
   /** Délka cyklu animace. Kdo nemá vlastní obrázky, má je i s časem od souseda v řadě. */
-  private cycle(e: Entity): number {
-    const key = `${e.kind}/${e.act}`
+  private cycle(e: Entity, anim: string = e.act): number {
+    const key = `${e.kind}/${anim}`
     let t = this.times.get(key)
-    if (t === undefined) this.times.set(key, (t = this.units[atlasFor({ units: this.units }, e.kind) ?? '']?.[e.act]?.time ?? 0))
+    if (t === undefined) this.times.set(key, (t = this.units[atlasFor({ units: this.units }, e.kind) ?? '']?.[anim]?.time ?? 0))
     return t
   }
 
-  private work(s: GameState, e: Entity): SoundName {
-    if (e.act === 'forage') return tileAt(s.map, Math.round(e.x), Math.round(e.y))?.farm ? 'farm' : 'berries'
+  private work(s: GameState, e: Entity, b: Beat): SoundName {
+    if (e.act === 'forage') {
+      if (tileAt(s.map, Math.round(e.x), Math.round(e.y))?.farm) return 'farm'
+      return this.fishes(s, e) ? NET[b.blows++ % 2][1] : 'berries'
+    }
     if (e.act === 'chop') {
       if (e.task !== 'build') return 'chop'
       const site = this.nearest(s, e, (o) => o.owner === e.owner && !isUnit(o.kind))
@@ -91,6 +101,20 @@ export class Rhythm {
       for (let dx = -1; dx <= 1; dx++) if (tileAt(s.map, Math.round(e.x) + dx, Math.round(e.y) + dy)?.resource === 'gold') return 'mine_gold'
     }
     return 'mine_stone'
+  }
+
+  /** Je nejbližší jídlo ve vodě? Co vesničan sbírá, po síti nechodí. */
+  private fishes({ map }: GameState, e: Entity): boolean {
+    let water = false
+    let bd = GATHER_RANGE
+    for (let y = Math.round(e.y) - 2; y <= Math.round(e.y) + 2; y++) {
+      for (let x = Math.round(e.x) - 2; x <= Math.round(e.x) + 2; x++) {
+        const t = tileAt(map, x, y)
+        const d = Math.hypot(x - e.x, y - e.y)
+        if (t?.resource === 'food' && d <= bd) [bd, water] = [d, t.terrain === 'water']
+      }
+    }
+    return water
   }
 
   /** Koho jednotka bije. Cíl po síti nechodí, vezme se nejbližší cizí. */
