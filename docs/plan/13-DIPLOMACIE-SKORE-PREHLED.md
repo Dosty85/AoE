@@ -437,6 +437,8 @@ Dva počítače se nesmějí spojit proti **jedinému člověku**. Rozhodnutí p
 
 ## 7. Vyvážení jednotek
 
+> Měřeno před vyvážením. Dnešní čísla a změny jsou ve [14](14-VYVAZENI.md).
+
 ### Jak jsme měřili
 
 Simulace z větve s věky (commit 792eeab), rovina 48 × 48, dva oddíly 10 dlaždic od sebe jdou útokem za pochodu proti sobě. Žádná vylepšení, národy ani

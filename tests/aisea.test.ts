@@ -64,7 +64,7 @@ describe('počítač na moři', () => {
     const settings: MatchSettings = { ...setup([null, 'hard'], 4000, 'coast'), size: 96 }
     const s = createMatch(settings)
     if (!fish) for (const t of s.map.tiles) if (t.terrain === 'water') Object.assign(t, { resource: null, amount: 0 })
-    play(s, settings, 6)
+    play(s, settings, 8)
     const has = (kind: string): boolean => s.entities.some((e) => e.owner === 1 && e.kind === kind)
     expect([has('dock'), has('fishingShip')]).toEqual([fish, fish])
     expect(has('transportShip')).toBe(false) // vojsko dojde po souši

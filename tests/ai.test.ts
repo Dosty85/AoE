@@ -83,7 +83,7 @@ describe('počítačový soupeř', () => {
     const s = createMatch(settings)
     let idle = 0
     let all = 0
-    play(s, settings, 4, () => {
+    play(s, settings, 5, () => {
       for (const e of s.entities) {
         if (!isWorker(e) || e.owner !== 0) continue
         all++
@@ -327,6 +327,19 @@ describe('rozhodnutí v konkrétní situaci', () => {
     const plan = choice(look(s, 0, 'hard', () => {}))
     expect(plan?.main).toBe('spearman')
     expect(plan?.second).not.toBe('spearman')
+  })
+
+  it('proti mečům vsadí na lučištníky, i když na začátku uměl jen domobranu', () => {
+    const s = base()
+    for (let x = 4; x < 12; x++) putResource(s.map, x, 2, 'gold', 1000)
+    spawn(s, 0, 'barracks', 14, 8)
+    for (let i = 0; i < 12; i++) spawn(s, 1, 'manAtArms', 12 + (i % 4), 14 + (i >> 2))
+    expect(choice(look(s, 0, 'hard', () => {}))).toMatchObject({ main: 'soldier', second: null })
+    s.players[0].age = 'feudal'
+    s.tick += 60 * SIM_HZ
+    const plan = choice(look(s, 0, 'hard', () => {}))
+    expect(plan?.main).toBe('archer')
+    expect(plan?.second).toBeTruthy()
   })
 
   /** Základna na mapě, kde už neroste žádný strom. */

@@ -33,6 +33,7 @@ ale jde až potom.
 | [11-BRNANE.md](11-BRNANE.md) | Brňané: žertovný národ, ale vyvážený |
 | [12-PRAZACI.md](12-PRAZACI.md) | Pražáci: soupeř Brňanů |
 | [13-DIPLOMACIE-SKORE-PREHLED.md](13-DIPLOMACIE-SKORE-PREHLED.md) | Rešerše a zadání: diplomacie, skóre, přehled národů, nastavení, chat, soupeř, vyvážení |
+| [14-VYVAZENI.md](14-VYVAZENI.md) | Vyvážení jednotek a národů: změny, příčiny, měření |
 
 ## Pravidla pro každou změnu
 

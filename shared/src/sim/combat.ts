@@ -26,6 +26,9 @@ const WAIT = 1 // s, za jak dlouho zkusí volné místo znovu, kdo se nevešel
 const CALM = 5 // s bez zásahu, než se jednotka začne sama léčit
 const GIVE_UP = 2 // s, na jak dlouho nechá být cíl, který vzdal
 const STEP_BACK = 1 // s, jak často ustupuje střelec, který má nepřítele moc blízko
+const DANGER = 3 // blíž než tolik dlaždic si střelec nikoho zblízka nepustí, když má kam ustoupit
+const STEADY = 0.2 // s, jak dlouho před výstřelem stojí a míří, tím ho pronásledovatel dohání
+const KEEP_BACK = 8 // dál od místa, kde boj začal, už necouvá
 const AROUND = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]] as const
 
 /** Dosáhne jednotka na cíl z místa, kde stojí? */
@@ -170,6 +173,34 @@ function tooClose(state: GameState, e: Entity, foe: Entity, sight: number, min: 
   else Object.assign(e, { aim: null, path: retreat(state, e, foe, min + 1) })
 }
 
+/** Nejbližší nepřítel, který bije zblízka a je skoro u střelce. */
+function chaser(state: GameState, e: Entity): Entity | null {
+  let best: Entity | null = null
+  let bd = DANGER
+  for (const o of state.entities) {
+    if (Math.abs(o.x - e.x) >= bd || o.hp <= 0 || !isUnit(o.kind) || isWorker(o) || !hostile(state, e.owner, o.owner)) continue
+    const { attack } = UNITS[o.kind]
+    const d = dist(o, e)
+    if (!attack || attack.shot || d >= bd || !canSee(state, e.owner, o)) continue
+    bd = d
+    best = o
+  }
+  return best
+}
+
+/** Střelec, který si boj vybral sám, mezi ranami couvá před tím, kdo ho dobíhá. True = zrovna ustupuje. */
+function fallBack(state: GameState, e: Entity, def: UnitDef): boolean {
+  if (!e.home || e.atkCd <= STEADY || !def.classes.includes('archer')) return false
+  if (e.path.length && !e.aim) return true
+  if (e.pathCd > 0 || dist(e, e.home) > KEEP_BACK) return false
+  const foe = chaser(state, e)
+  if (!foe) return false
+  e.pathCd = REPATH
+  const path = retreat(state, e, foe, 2)
+  if (path.length) Object.assign(e, { aim: null, path })
+  return path.length > 0
+}
+
 /** Může střílet hned? Trebuchet se napřed rozloží. */
 function ready(e: Entity, def: UnitDef): boolean {
   if (!def.unpacked || e.mode === 'unpacked') return true
@@ -199,6 +230,7 @@ function unitFight(state: GameState, e: Entity, def: UnitDef, weapon: Attack): v
 
   // k budově dojde až na své místo, ať se vojáci rozestoupí kolem; jednotku bije, jak na ni dosáhne
   if (inReach(state, e, foe) && onFreeTile(state, e) && (!e.path.length || isUnit(foe.kind))) {
+    if (fallBack(state, e, def)) return
     e.path = []
     if (!ready(e, def) || e.atkCd > 0 || !canSee(state, e.owner, foe)) return
     // sám od sebe nestřílí do vlastních, na rozkaz ano

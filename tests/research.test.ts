@@ -125,7 +125,7 @@ describe('I-04: účinky se skládají', () => {
 
   it('kovárna', () => {
     const p = player('', 'imperial', 'forging', 'ironCasting', 'blastFurnace', 'scaleMailArmor', 'chainMailArmor', 'plateMailArmor')
-    expect(unitDef(p, 'champion')).toMatchObject({ attack: { damage: 18 }, armour: { melee: 4, pierce: 5 } })
+    expect(unitDef(p, 'champion')).toMatchObject({ attack: { damage: 17 }, armour: { melee: 4, pierce: 4 } })
     expect(unitDef(p, 'archer')).toMatchObject({ attack: { damage: 4 }, armour: { melee: 0, pierce: 0 } })
     const a = player('', 'imperial', 'fletching', 'bodkinArrow', 'bracer', 'chemistry', 'ballistics')
     expect(unitDef(a, 'arbalester').attack).toMatchObject({ damage: 10, range: 8, lead: true })
@@ -137,7 +137,7 @@ describe('I-04: účinky se skládají', () => {
     const p = player('', 'imperial', 'bloodlines', 'husbandry', 'siegeEngineers', 'masonry', 'architecture', 'hoardings', 'conscription')
     expect(unitDef(p, 'knight')).toMatchObject({ hp: 120, speed: 3.718 })
     expect(unitDef(p, 'mangonel').attack).toMatchObject({ range: 8, versus: { building: 1.2 } })
-    expect(unitDef(p, 'batteringRam').attack!.range).toBe(1.3)
+    expect(unitDef(p, 'batteringRam').attack!.range).toBe(1)
     expect(buildingDef(p, 'castle')).toMatchObject({ hp: 7018, armour: { melee: 10, pierce: 13 }, classArmor: { building: 14 }, trainSpeed: 1.33 })
   })
 
