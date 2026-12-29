@@ -7,7 +7,7 @@ import { baseFace, coreAtlases, frameAt, Manifest, NEXT_UNITS, teamFrame, unitAt
 import { BIOMES, decorFor, decorKinds, resourceSprite, treeKinds } from '../client/src/render/scatter'
 import { buildingsOf, frameName, framesOf } from '../tools/art/buildings/index.js'
 import { PROJECTILES, UNITS } from '../tools/art/units/index.js'
-import { HORSE } from '../shared/src/data/nature'
+import { HORSE, WHALE } from '../shared/src/data/nature'
 import { emptyGame, newMatch, putResource } from './helpers'
 
 const dir = resolve(__dirname, '../client/public/sprites')
@@ -35,6 +35,8 @@ describe('sada spritů', () => {
   it('trojský kůň je vyfocený jen z té strany, ze které stojí', () => {
     expect(UNITS.trojanHorse.faces).toEqual([HORSE.face])
     expect(baseFace('trojanHorse')).toBe(HORSE.face) // jinak by na něj nešlo kliknout
+    expect(UNITS.whale.faces).toEqual([WHALE.face])
+    expect(baseFace('whale')).toBe(WHALE.face)
     expect(Object.keys(manifest.atlases.trojanHorse.frames).every((n) => n.split('_')[2] === `${HORSE.face}`)).toBe(true)
   })
 

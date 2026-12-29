@@ -68,6 +68,9 @@ function seesEvent(state: GameState, { at, radius, path }: NatureEvent, me: numb
 const knowsPlace = (state: GameState, ev: NatureEvent, me: number): boolean =>
   OPEN.has(ev.kind) || ev.targets.some((t) => allied(state, me, t)) || seesEvent(state, ev, me)
 
+/** Kde to je pro tohoto hráče. */
+const placeFor = ({ at, each }: NatureEvent, me: number): Vec => each?.[me] ?? at
+
 /** Kdo smí znát místo, dostane zprávu s ním, ostatní jen že se něco děje. Že to jde na něj, ví jen cíl. */
 function announce(state: GameState, ev: NatureEvent): void {
   const news = ev.show ? 'harmless' : 'omen'
@@ -79,14 +82,16 @@ function announce(state: GameState, ev: NatureEvent): void {
   for (const { id } of state.players) if (!ev.targets.includes(id)) (knowsPlace(state, ev, id) ? knows : rest).push(id)
   // cizí napřed, ať ani z čísla zprávy nepoznají, komu dalšímu šla
   send(rest)
-  send(knows, ev.at)
+  if (ev.each) for (const id of knows) send([id], placeFor(ev, id))
+  else send(knows, ev.at)
   for (const t of ev.targets) send([t], ev.at, t)
 }
 
 /** Běžící události očima hráče. Vždy kopie, do stavu serveru klient nesahá. */
 export function eventsFor(state: GameState, me: number): SeenEvent[] {
   return (state.nature?.events ?? []).map((ev) => {
-    const { id, kind, start, on, until, show, at, radius, path, marks } = ev
+    const { id, kind, start, on, until, show, radius, path, marks } = ev
+    const at = placeFor(ev, me)
     const seen: SeenEvent = { id, kind, start, on, until, show }
     if (!knowsPlace(state, ev, me)) return seen
     Object.assign(seen, { at: { x: at.x, y: at.y }, radius })

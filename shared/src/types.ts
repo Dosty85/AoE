@@ -38,6 +38,8 @@ export interface GameMap {
   starts: StartSpot[]
   /** Čími branami hráč projde: bit za každého majitele. Bez toho jen svými. */
   gatePass?: number[]
+  /** Dlaždice, kde ložisko přibylo až za hry. Zná jen klient ze snapshotu. */
+  grown?: number[]
 }
 
 export function tileAt(map: GameMap, gx: number, gy: number): MapTile | undefined {

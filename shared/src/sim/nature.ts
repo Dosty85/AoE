@@ -31,6 +31,7 @@ export interface NatureEvent {
   marks?: { x: number; y: number; at: number }[]
   ids?: number[]
   to?: Vec // kam dojde, klient to neví
+  each?: Record<number, Vec> // na Ostrovech má každý hráč svoje místo a o cizím neví
   toll: Record<number, { units: number; buildings: number }> // co komu zničila, viz CAPS
 }
 

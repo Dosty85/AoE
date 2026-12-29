@@ -5,6 +5,7 @@ import { BUILDINGS, STYLES, buildingsOf, frameBox, frameName, framesOf, spots } 
 import { DIRS } from './buildings/pieces.js'
 import { creatures, FLAMES, flame, puff } from './life.js'
 import { relic } from './relic.js'
+import { crater, meteor, wreck } from './sites.js'
 import { ANIMALS } from './units/animals.js'
 import { ARCHERS } from './units/archers.js'
 import { PROJECTILES, UNITS } from './units/index.js'
@@ -90,7 +91,13 @@ const ATLASES = {
   }],
   relic: ['relic', {}, () => {
     const box = { x0: -60, x1: 90, y0: -80, y1: 50 }
-    return { relic: snap(relic(), box), goldPile: snap(goldPile(), box) } // co leží na zemi a sbírá se
+    return {
+      relic: snap(relic(), box), // co leží na zemi a sbírá se
+      goldPile: snap(goldPile(), box),
+      wreck: snap(wreck(), { x0: -190, x1: 340, y0: -210, y1: 130 }, { reach: 3, res: 1.5 }),
+      meteor: snap(meteor(), { x0: -50, x1: 50, y0: -70, y1: 40 }, { reach: 1, ground: false }),
+      crater: trim(crater()),
+    }
   }],
 }
 for (const biome of BIOMES)
@@ -134,7 +141,7 @@ const PORTRAIT = 96 // px
 /** Portrét do panelu: u pěšáka hlava a trup, u jezdce i kůň, stroj, loď a zvíře celé. */
 function portrait(kind, u) {
   const foot = PEDESTRIANS.includes(kind)
-  const model = u.build(KEY, 'idle', 0, foot ? 0 : 7)
+  const model = u.build(KEY, 'idle', 0, foot ? 0 : (u.faces?.[0] ?? 7))
   let view = kind === 'golem' ? square(0, -66, 38) : foot ? square(1, -47, 26) : square(4, -56, 50)
   if (resOf(u) === HUGE_RES || kind in ANIMALS) {
     const { canvas, anchorX, anchorY } = trim(shoot(model, u.box, { passes: 1, ground: false, res: 1 }), 200)

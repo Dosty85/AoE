@@ -1,5 +1,5 @@
 // Popis sady spritů. Bez PixiJS, aby šel testovat mimo prohlížeč.
-import { HORSE } from '@shared/data/nature'
+import { HORSE, WHALE } from '@shared/data/nature'
 import { Biome } from '@shared/match'
 
 /** x, y, šířka, výška, kotva x, kotva y v pixelech atlasu. */
@@ -53,8 +53,8 @@ const NATURE = 99 // zvíře bez majitele, žádnou barvu hráče nedostane
 export const unitFrame = (kind: string, player: number, anim: string, dir: number, frame: number): string =>
   `${kind}_${player < 0 ? NATURE : player}_${anim}_${dir}_${frame}`
 
-/** Směr, podle kterého se jednotka měří a kliká. Trojský kůň je vyfocený jen z jedné strany. */
-export const baseFace = (kind: string): number => (kind === 'trojanHorse' ? HORSE.face : 0)
+/** Směr, podle kterého se jednotka měří a kliká. Trojský kůň a velryba jsou vyfocení jen z jedné strany. */
+export const baseFace = (kind: string): number => (kind === 'trojanHorse' ? HORSE.face : kind === 'whale' ? WHALE.face : 0)
 
 /** Snímek je v atlasu jen jednou pro všechny hráče: `militia_2_walk_0_1` → `militia_walk_0_1` hráče 2. */
 export function teamFrame(name: string): { frame: string; player: number } | null {

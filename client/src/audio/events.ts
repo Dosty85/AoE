@@ -1,6 +1,5 @@
 import { DROP_RANGE, SIM_HZ } from '@shared/constants'
 import type { Age } from '@shared/data/ages'
-import type { AnimalKind } from '@shared/data/animals'
 import { TECHS, TechId } from '@shared/data/techs'
 import { UNITS } from '@shared/data/units'
 import type { SeenEvent } from '@shared/sim/nature'
@@ -12,7 +11,7 @@ import { ResourceKind, tileAt } from '@shared/types'
 import { LEFT } from '@shared/shotView'
 import { insideIds } from '../game/entering'
 import type { SoundName } from './bank'
-import { AGE_SOUND, CRIES, FALLEN, TRAINED, Voice, collapseSound, impactSound, launchSound, voiceOf } from './kinds'
+import { AGE_SOUND, CRIES, Crier, FALLEN, TRAINED, Voice, collapseSound, impactSound, launchSound, voiceOf } from './kinds'
 import { Told, newsSound } from './news'
 
 const STOCK: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
@@ -149,7 +148,8 @@ function arrivals(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
 
 /** Zvíře se ozve, když dostane ránu, když padne a když se rozběhne na člověka. */
 function cry(m: Moment, old: Seen | undefined, e: Seen, out: SoundEvent[]): void {
-  const { hurt, die, attack } = CRIES[e.kind as AnimalKind]
+  if (e.kind === 'whale') return // moře ji vyplavilo už mrtvou
+  const { hurt, die, attack } = CRIES[e.kind as Crier]
   if (old && old.hp > 0 && e.hp < old.hp) say(out, e.hp > 0 ? hurt : die, e)
   if (!attack || e.hp <= 0 || !old || old.act !== 'idle' || e.act === 'idle') return
   for (const o of m.ents.values()) {
@@ -180,7 +180,7 @@ function departures(prev: Moment, next: Moment, out: SoundEvent[]): void {
     // kdo padl, má na posledním objektu nulu; ostatní se schovali nebo odešli do mlhy. Zabité zvíře umřelo už dřív.
     if (next.ents.has(e.id) || e.e.hp > 0 || e.hp <= 0) continue
     if (isUnit(e.kind) && UNITS[e.kind].attack?.selfDestruct && e.act === 'fight') say(out, 'cannon_hit', e) // zápalná loď se trefila
-    if (isAnimal(e.kind)) say(out, CRIES[e.kind as AnimalKind].die, e) // vlk po sobě mršinu nenechá
+    if (isAnimal(e.kind)) say(out, CRIES[e.kind as Crier].die, e) // vlk po sobě mršinu nenechá
     else say(out, isUnit(e.kind) ? FALLEN[voiceOf(e.kind) as Exclude<Voice, 'beast'>] : collapseSound(e.kind), e)
   }
 }
@@ -218,10 +218,11 @@ function progress(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
 
 const ROLL = { first: 4, every: 5 } // s, kdy během varování hřmí z dálky
 
-/** Hrom při úderu blesku, před bouřkou jen z dálky. Bouřka bez místa je jinde a slyšet není. */
+/** Hrom při úderu blesku a dopadu meteoritu, před bouřkou jen z dálky. Bouřka bez místa je jinde a slyšet není. */
 function weather(prev: Moment, next: Moment, out: SoundEvent[]): void {
   const now = (tick: number): boolean => tick > prev.tick && tick <= next.tick
   for (const { kind, at, start, on, marks } of next.events) {
+    if (kind === 'meteor' && at && now(on)) say(out, 'thunder', at)
     if (kind !== 'storm' || !at) continue
     for (let t = start + ROLL.first * SIM_HZ; t < on; t += ROLL.every * SIM_HZ) if (now(t)) out.push({ name: 'rumble' })
     for (const m of marks ?? []) if (now(m.at)) say(out, 'thunder', m)

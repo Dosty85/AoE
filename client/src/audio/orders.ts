@@ -1,8 +1,7 @@
-import type { AnimalKind } from '@shared/data/animals'
 import { Entity, isUnit } from '@shared/sim/state'
 import type { Command } from '@shared/sim/step'
 import type { SoundName } from './bank'
-import { CRIES, MOVE, SELECT, Voice, buildingSound, voiceOf } from './kinds'
+import { CRIES, Crier, MOVE, SELECT, Voice, buildingSound, voiceOf } from './kinds'
 
 /** Koho je ve skupině nejvíc. Lidé mají přednost před zvířaty a vojáci před vesničany. */
 function lead(units: Entity[]): Voice {
@@ -20,7 +19,7 @@ export function selectSound(chosen: Entity[]): SoundName | null {
   if (units.length) {
     const voice = lead(units)
     const own = voice === 'beast' && units.find((e) => e.owner >= 0 && e.hp > 0)
-    return (own && CRIES[own.kind as AnimalKind].select) || SELECT[voice]
+    return (own && CRIES[own.kind as Crier].select) || SELECT[voice]
   }
   return chosen[0].buildLeft > 0 ? 'click' : buildingSound(chosen[0].kind)
 }
