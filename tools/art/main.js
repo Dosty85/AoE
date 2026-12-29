@@ -91,13 +91,7 @@ const ATLASES = {
   }],
   relic: ['relic', {}, () => {
     const box = { x0: -60, x1: 90, y0: -80, y1: 50 }
-    return {
-      relic: snap(relic(), box), // co leží na zemi a sbírá se
-      goldPile: snap(goldPile(), box),
-      wreck: snap(wreck(), { x0: -190, x1: 340, y0: -210, y1: 130 }, { reach: 3, res: 1.5 }),
-      meteor: snap(meteor(), { x0: -50, x1: 50, y0: -70, y1: 40 }, { reach: 1, ground: false }),
-      crater: trim(crater()),
-    }
+    return { relic: snap(relic(), box), goldPile: snap(goldPile(), box) } // co leží na zemi a sbírá se
   }],
 }
 for (const biome of BIOMES)
@@ -106,6 +100,11 @@ for (const biome of BIOMES)
     for (const [name, model, box, reach] of landscape(biome)) f[name] = snap(model, box, { reach })
     return f
   }]
+ATLASES.sites = ['sites', { nature: true }, () => ({
+  wreck: snap(wreck(), { x0: -145, x1: 255, y0: -160, y1: 100 }, { reach: 2.4 }),
+  meteor: snap(meteor(), { x0: -50, x1: 50, y0: -70, y1: 40 }, { reach: 1, ground: false }),
+  crater: trim(crater()),
+})]
 /** Snímek jednotky nebo střely, `i` = pořadí v animaci. */
 const frame = (u, anim, i, d) => {
   const { frames, once } = u.anims[anim]

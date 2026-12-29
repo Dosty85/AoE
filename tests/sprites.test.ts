@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Biome } from '../shared/src/match'
+import { Biome, NatureLevel } from '../shared/src/match'
 import { CIVS } from '../shared/src/civs'
 import { baseFace, coreAtlases, frameAt, Manifest, NEXT_UNITS, teamFrame, unitAtlases } from '../client/src/render/frames'
 import { BIOMES, decorFor, decorKinds, resourceSprite, treeKinds } from '../client/src/render/scatter'
@@ -104,6 +104,14 @@ describe('sada spritů', () => {
     expect(jobs.filter((j) => j.startsWith('nation_')).sort()).toEqual(['nation_franks', 'nation_shared'])
     expect(jobs.filter((j) => j.startsWith('nature_'))).toEqual(['nature_snow'])
     expect(jobs.filter((j) => j in manifest.units)).toEqual(['villager'])
+  })
+
+  it('vrak a meteorit se stáhnou, jen když je zapnutá Příroda', () => {
+    const jobs = (nature?: NatureLevel) => coreAtlases(manifest, { biome: 'temperate', civs: ['britons'], nature }).map((x) => x.job)
+    expect(jobs()).not.toContain('sites')
+    expect(jobs('off')).toEqual(jobs())
+    expect(jobs('low').filter((j) => !jobs().includes(j))).toEqual(['sites'])
+    for (const n of ['wreck', 'meteor', 'crater']) expect(manifest.atlases.sites.frames).toHaveProperty(n)
   })
 
   it('jednotka na vyžádání: do 1,5 MB ke stažení a 60 MB v grafické kartě', () => {

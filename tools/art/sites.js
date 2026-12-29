@@ -67,7 +67,7 @@ export function wreck() {
     put(keg, ball(0.155, 1, 0.8, 1), 0x8a6643)
     for (const y of [-0.12, 0.12]) put(keg, cylY(0.142, 0.142, 0.03, 12), 0x3f4347, 0, y, 0)
   }
-  return finish(g, 6, 1.12)
+  return finish(g, 6, 0.84)
 }
 
 /** Padající kus skály se žhavými žilami zlata. */

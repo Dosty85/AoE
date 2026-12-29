@@ -95,6 +95,15 @@ describe('meteorit', () => {
     }
   })
 
+  it('relikvie nezůstane ani ve volném rohu ložiska', () => {
+    for (let secret = 1; secret <= 30; secret++) {
+      const s = game({}, 60, secret)
+      for (let y = 1; y < 60; y += 3) for (let x = 1; x < 60; x += 3) s.relics.push({ x, y })
+      const { at } = startEvent(s, 'meteor')!
+      for (const r of s.relics) expect(Math.max(Math.abs(r.x - at.x), Math.abs(r.y - at.y)), `${secret}`).toBeGreaterThan(1)
+    }
+  })
+
   it('co se na místě mezitím postavilo, nechá stát a dopadne vedle', () => {
     const s = game()
     const ev = startEvent(s, 'meteor')!

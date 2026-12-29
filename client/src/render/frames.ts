@@ -1,6 +1,6 @@
 // Popis sady spritů. Bez PixiJS, aby šel testovat mimo prohlížeč.
 import { HORSE, WHALE } from '@shared/data/nature'
-import { Biome } from '@shared/match'
+import { Biome, NatureLevel } from '@shared/match'
 
 /** x, y, šířka, výška, kotva x, kotva y v pixelech atlasu. */
 type Frame = [number, number, number, number, number, number]
@@ -20,6 +20,7 @@ export interface Atlas {
   team?: boolean // má místa v klíčové barvě, která hra přebarví na barvu hráče
   biome?: Biome // patří jen k jedné krajině
   civ?: string // patří jen k jednomu národu
+  nature?: boolean // stahuje se, jen když je zapnutá Příroda
   fires?: Spots // kde hoří poškozená budova, v pořadí, jak ohně přibývají
   smoke?: Spots // odkud se kouří pořád
   frames: Record<string, Frame>
@@ -35,6 +36,7 @@ export interface Manifest {
 export interface MatchArt {
   biome: Biome
   civs: readonly string[] // národy hráčů v pořadí, klidně se opakují
+  nature?: NatureLevel
 }
 
 /** Bez vesničana se nezačíná. Zbytek první vlny se stahuje na pozadí hned po něm. */
@@ -42,8 +44,8 @@ export const FIRST_UNIT = 'villager'
 export const NEXT_UNITS = ['villagerWoman', 'militia']
 
 /** Atlasy, bez kterých zápas nezačne: krajina, národy ve hře, společné věci a vesničan. */
-export const coreAtlases = (m: Manifest, { biome, civs }: MatchArt): Atlas[] =>
-  Object.values(m.atlases).filter((a) => (a.job in m.units ? a.job === FIRST_UNIT : (!a.biome || a.biome === biome) && (!a.civ || civs.includes(a.civ))))
+export const coreAtlases = (m: Manifest, { biome, civs, nature = 'off' }: MatchArt): Atlas[] =>
+  Object.values(m.atlases).filter((a) => (a.job in m.units ? a.job === FIRST_UNIT : (!a.biome || a.biome === biome) && (!a.civ || civs.includes(a.civ)) && (!a.nature || nature !== 'off')))
 
 /** Atlasy jedné jednotky, velká jich může mít víc. */
 export const unitAtlases = (m: Manifest, kind: string): Atlas[] => Object.values(m.atlases).filter((a) => a.job === kind)

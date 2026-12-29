@@ -20,12 +20,14 @@ function fits(state: GameState, at: Vec): boolean {
   for (let y = at.y - 1; y <= at.y + 2; y++) {
     for (let x = at.x - 1; x <= at.x + 2; x++) if (!walkable(ground, x, y) || siteUnder(state, x, y, 0)) return false
   }
-  return ore(at).every((t) => {
+  const soil = ore(at).every((t) => {
     const { terrain, farm } = tileAt(map, t.x, t.y)!
     const i = t.y * map.size + t.x
-    if (farm || terrain === 'shallow' || fog?.resources.includes(i) || fog?.cleared.includes(i)) return false
-    return !state.relics.some((r) => dist(r, t) < 1) && !state.entities.some((e) => staysPut(e) && dist(e, t) < 1)
+    return !farm && terrain !== 'shallow' && !fog?.resources.includes(i) && !fog?.cleared.includes(i)
   })
+  // co leží nebo stojí na místě, vadí i ve volném rohu
+  const under = (o: Vec): boolean => [...ore(at), { x: at.x + 1, y: at.y + 1 }].some((t) => dist(o, t) < 1)
+  return soil && !state.relics.some(under) && !state.entities.some((e) => staysPut(e) && under(e))
 }
 
 /** Nic nezraní. Kdo na místě stojí, ocitne se vedle ložiska. */
