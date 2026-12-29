@@ -64,7 +64,7 @@ export function bless(v: View): void {
   const enemies = v.foes.filter((f) => isFighter(f.kind))
   const camp = post(v)
   for (const m of all) {
-    if (m.task === 'garrison') continue
+    if (m.task === 'garrison' || m.task === 'relic' || m.relics) continue
     const close = enemies.some((f) => dist(f, m) < SCARED && (defFor(v.state, f).attack?.range ?? 0) < 2)
     if (close && !v.army.some((a) => dist(a, m) < SCARED)) {
       if (!m.path.length || m.target !== null) v.send({ type: 'move', ids: [m.id], tx: Math.round(v.home.x), ty: Math.round(v.home.y) })
