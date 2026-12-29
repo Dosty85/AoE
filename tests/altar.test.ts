@@ -182,6 +182,30 @@ describe('placení', () => {
     expect(told(s, 'prize')).toHaveLength(1)
   })
 
+  it('oběť ve frontě, na kterou nemá, nebo ji bůh teď nechce, se neztratí potichu', () => {
+    const s = freeGame(2)
+    const site = withAltar(s)
+    const man = spawn(s, 0, 'villager', 30, 20)
+    const queue = (gift: Gift): void => {
+      applyCommand(s, { type: 'move', ids: [man.id], tx: Math.round(man.x) + 1, ty: 20 })
+      applyCommand(s, { ...offer(man, site, gift), queue: true } as Command)
+      expect(man.plan).toHaveLength(1)
+    }
+    queue('gold')
+    s.players[0].gold = 0
+    run(s, 2)
+    expect(man).toMatchObject({ task: 'idle', plan: [] })
+    expect(told(s, 'harmless')).toMatchObject([{ player: 0, goods: 'gold', to: [0] }])
+    s.news.length = 0
+    queue('food')
+    site.readyAt = s.tick + 60 * SIM_HZ
+    run(s, 2)
+    const [news, ...more] = told(s, 'harmless')
+    expect([news.to, more]).toEqual([[0], []])
+    expect(news.amount).toBeGreaterThan(55)
+    expect(s.players[0].food).toBe(1000)
+  })
+
   it('další oběť od kohokoli za 2 minuty', () => {
     const s = freeGame(2)
     const site = withAltar(s)
@@ -217,12 +241,13 @@ describe('hněv', () => {
   it('šance hněvu 10, 30, 50 %, každému zvlášť, v good vždy 0', () => {
     const s = freeGame(2)
     const site = withAltar(s)
-    for (const chance of [0.1, 0.3, 0.5, 0.7, 0.9, 0.9]) {
+    for (const chance of [0.1, 0.3, 0.5, 0.7, 0.9]) {
       expect(wrathOf(s, 0)).toBe(chance)
       expect(wrathOf(s, 1)).toBe(0.1)
       give(s, site, 'gold')
       waitOut(s)
     }
+    expect(wrathOf(s, 0)).toBe(1) // šestá už ho urazí jistě
     expect(s.nature!.wrath).toBeNull()
     const kind = freeGame(2)
     const his = withAltar(kind, { mood: 'good' })

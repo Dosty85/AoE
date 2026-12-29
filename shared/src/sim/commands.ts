@@ -28,7 +28,7 @@ import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
 import { startUnloading } from './transport'
 import { drop } from './victory'
-import { startVisit } from './visit'
+import { skipVisit, startVisit } from './visit'
 import { afloat, onShore, shoreFree } from './water'
 import { isMerchant, isSpared, staysPut } from './wild'
 
@@ -348,7 +348,10 @@ export function planSystem(state: GameState): void {
     if (n >= STARTS) continue
     started.set(e.owner, n + 1)
     const step = e.plan.shift()!
-    if (!mayOrder(state, e.owner, step)) continue
+    if (!mayOrder(state, e.owner, step)) {
+      if (step.type === 'visit') skipVisit(state, e, step.targetId, step.gift)
+      continue
+    }
     // každý dojde ve vlastní chvíli, proto si volné místo hledá sám
     const place = step.type === 'move' || step.type === 'attackMove' || step.type === 'patrol' ? roomNear(state, e, step.tx, step.ty) : null
     const { pace } = e

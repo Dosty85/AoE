@@ -102,6 +102,12 @@ function arrive(state: GameState, e: Entity, kind: VisitKind, targetId: number):
   else VISITS[kind]!(state, e, siteById(state, targetId)!, gift)
 }
 
+/** Oběť ve frontě, na kterou došlo, ale nejde: nosič nikam nepůjde a hráč se dozví proč. */
+export function skipVisit(state: GameState, e: Entity, targetId: number, gift?: Gift): void {
+  const block = visitBlock(state, e.owner, targetId, gift, e)
+  if (gift && (block === 'poor' || block === 'waiting')) refuse(state, e, siteById(state, targetId)!, gift, block)
+}
+
 /** U kamene už všude někdo stojí: vmáčkne se mezi ně. Null = dojít se tam nedá. */
 function squeeze(state: GameState, e: Entity, goal: Goal, reach: number): Vec[] | null {
   const path = findPath(groundFor(state.map, e), e.x, e.y, goal.x, goal.y)

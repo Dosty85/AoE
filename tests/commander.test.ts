@@ -24,17 +24,18 @@ describe('oběť', () => {
     Object.assign(it.state.players[0], { food: 999, wood: 999, gold: 999 })
     const site = { id: 900, kind: 'altar' as const, x: 20, y: 20, radius: 1, readyAt: 0, wrath: 0.1 }
     it.state.seenSites = [site]
-    const click = (): void => void it.commander.issue({ own: null, enemy: null, resource: null, site, ground: at })
-    return { ...it, site, click, add: (kind: 'villager' | 'monk' | 'soldier', x: number, busy = false) => Object.assign(spawn(it.state, 0, kind, x, 20), busy && { task: 'gather' }) }
+    const hover = { own: null, enemy: null, resource: null, site, ground: at }
+    const click = (): void => void it.commander.issue(hover)
+    return { ...it, site, hover, click, add: (kind: 'villager' | 'monk' | 'soldier', x: number, busy = false) => Object.assign(spawn(it.state, 0, kind, x, 20), busy && { task: 'gather' }) }
   }
   const sent = (id: number, gift: string) => ({ type: 'visit', ids: [id], targetId: 900, gift })
 
   it('pravý klik vesničanem nebo mnichem otevře panel obětiště a nosiče si pamatuje', () => {
     for (const kind of ['villager', 'monk'] as const) {
       const it = altar()
-      const [far, near, man] = [it.add(kind, 5), it.add(kind, 12), it.add('soldier', 18)]
+      const [far, near] = [it.add(kind, 5), it.add(kind, 12)]
       it.add('villager', 22) // blíž, ale nevybraný
-      it.commander.select([far.id, near.id, man.id])
+      it.commander.select([far.id, near.id])
       it.click()
       expect(it.sent).toEqual([])
       expect(it.commander.viewed).toEqual({ site: 900, by: near.id })
@@ -50,6 +51,18 @@ describe('oběť', () => {
     it.commander.select([it.add('soldier', 12).id])
     it.click()
     expect(it.sent).toMatchObject([{ type: 'move' }])
+  })
+
+  it('smíšená skupina k obětišti dojde jako vojáci, výběr jí zůstane a hráč ví, kdo oběť přinese', () => {
+    const it = altar()
+    const ids = [it.add('soldier', 12), it.add('soldier', 13), it.add('villager', 14)].map((e) => e.id)
+    it.commander.select(ids)
+    expect(it.commander.orderFor(it.hover)).toMatchObject({ kind: 'move', note: 'Oběť přinese jen vesničan nebo mnich, vyber ho samotného' })
+    it.click()
+    expect(it.sent).toEqual([{ type: 'move', ids, tx: 20, ty: 20 }])
+    expect([...it.commander.selected]).toEqual(ids)
+    expect(it.commander.viewed).toBeNull()
+    expect(it.refused).toEqual([])
   })
 
   it('bez vybraného nese nejbližší nečinný vesničan nebo mnich, jinak nejbližší vesničan', () => {

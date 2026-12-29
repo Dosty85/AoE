@@ -219,7 +219,7 @@ export const ALTAR = {
   work: 1.15, // za jídlo: kolikrát rychleji vesničané těží a staví
   repair: { every: 2, part: 0.01 }, // za dřevo: jaký díl zdraví se budovám vrátí a po kolika s
   heal: { every: 1, hp: 1 }, // za zlato: kolik HP se vrátí jednotkám a po kolika s
-  wrath: { first: 0.1, more: 0.2, most: 0.9, from: 8 * 60 }, // šance hněvu, o kolik každou další obětí téhož hráče roste, její strop a od kdy obr smí přijít
+  wrath: { first: 0.1, more: 0.2, from: 8 * 60 }, // šance hněvu, o kolik každou další obětí téhož hráče roste a od kdy obr smí přijít
 } as const satisfies { price: Record<Gift, number> } & Record<string, unknown>
 
 /** Který bůh sídlí na které mapě. */

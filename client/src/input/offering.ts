@@ -31,10 +31,11 @@ export function bearerFor(state: GameState, me: number, site: SeenSite, by?: num
     .reduce<Entity | null>((best, e) => (!best || rank(e) < rank(best) || (rank(e) === rank(best) && away(e, site) < away(best, site)) ? e : best), null)
 }
 
-/** Pravý klik na obětiště ještě nic neplatí, jen otevře jeho nabídku pro nejbližšího z vybraných. Null = nikdo z nich oběť nenese. */
-export function altarOrder(units: Entity[], site: SeenSite | null | undefined): Order | null {
+/** Pravý klik na obětiště ještě nic neplatí, jen otevře jeho nabídku pro nejbližšího z vybraných. Smíšená skupina k němu jen dojde. Null = nikdo z nich oběť nenese. */
+export function altarOrder(units: Entity[], site: SeenSite | null | undefined, walk: () => Order): Order | null {
   const men = units.filter(isBearer)
   if (site?.kind !== 'altar' || !men.length) return null
+  if (men.length < units.length) return { ...walk(), note: 'Oběť přinese jen vesničan nebo mnich, vyber ho samotného' }
   const by = men.reduce((a, b) => (away(b, site) < away(a, site) ? b : a)).id
   return { kind: 'offer', commands: [], note: site.closed ? 'Obětiště: v Rázu Drsné tu bůh žádné oběti nepřijímá' : 'Otevře nabídku obětí: co bohovi dát a co za to', opens: { site: site.id, by } }
 }

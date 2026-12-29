@@ -47,9 +47,14 @@ describe('panel obětiště', () => {
     }
   })
 
+  it('že šance ještě poroste, řekne, jen když je kam', () => {
+    expect(show({ wrath: 0.9 })[0]!.facts.join()).toContain('S každou tvou obětí')
+    expect(show({ wrath: 1 })[0]!.facts).toEqual(['Šance, že se bůh rozhněvá a pošle obra: 100\u00a0%.'])
+  })
+
   it('bez hněvu řekne proč: bůh je laskavý, nebo se už jednou rozzlobil', () => {
     expect(show({ wrath: 0 }, 'good')[0]).toMatchObject({ badge: '', facts: ['Bůh je tu laskavý, nikdy se nerozhněvá.'] })
-    expect(show({ wrath: 0 })[0]).toMatchObject({ badge: '', facts: ['Podruhé se bůh už nerozhněvá.'] })
+    expect(show({ wrath: 0 })[0]).toMatchObject({ badge: '', facts: ['Bůh se už nerozhněvá.'] })
   })
 
   it('když to nejde, je u tlačítka důvod', () => {

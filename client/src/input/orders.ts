@@ -73,7 +73,7 @@ export function resolveOrder(state: GameState, selection: Entity[], hover: Hover
     (hover.ally && helpOrder(state, units, hover.ally, false)) ??
     (hover.front ? shelter : null) ??
     swordOrder(state, units, hover.site) ??
-    altarOrder(units, hover.site) ??
+    altarOrder(units, hover.site, () => moveOrder(state, units, hover)) ??
     relicOrder(units, hover) ??
     hengeOrder(units, hover.site, (ships) => moveOrder(state, ships, hover)) ??
     gatherOrder(state, units, hover) ??
