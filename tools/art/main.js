@@ -88,7 +88,10 @@ const ATLASES = {
     for (let i = 0; i < FLAMES; i++) f[`flame_${i}`] = flame(i)
     return f
   }],
-  relic: ['relic', {}, () => ({ relic: snap(relic(), { x0: -60, x1: 90, y0: -80, y1: 50 }) })],
+  relic: ['relic', {}, () => {
+    const box = { x0: -60, x1: 90, y0: -80, y1: 50 }
+    return { relic: snap(relic(), box), goldPile: snap(goldPile(), box) } // co leží na zemi a sbírá se
+  }],
 }
 for (const biome of BIOMES)
   ATLASES[`nature_${biome}`] = ['nature', { biome }, () => {

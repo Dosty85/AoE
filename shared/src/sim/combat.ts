@@ -9,6 +9,7 @@ import { allied, hostile } from './diplomacy'
 import { letOut } from './garrison'
 import { guards } from './guard'
 import { weaponFor } from './hunt'
+import { openHorse } from './legends/horse'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { BY_NATURE, isSacred } from './nature/harm'
 import { Nearby } from './nearby'
@@ -330,6 +331,7 @@ export function removeDead(state: GameState): void {
     if (afloat(e.kind)) for (const g of e.garrison) countFall(state, g, e.hurtBy) // kdo byl na potopené lodi, utopí se s ní
     else if (e.garrison.length) letOut(state, e)
     payBounty(state, e)
+    if (e.kind === 'trojanHorse') openHorse(state, e)
     countFall(state, e, e.hurtBy)
   }
 }

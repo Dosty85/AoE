@@ -1,6 +1,7 @@
 import { SIM_HZ } from '../constants'
 import { AIMED, CROWD, DRAWS, GIFTS_FROM, NATURE, NatureKind, PACE, SHOWS, SWAY, TAMED } from '../data/nature'
 import { MapType, MatchSettings, Mood, NATURES, NatureLevel } from '../match'
+import { horseSystem } from './legends/horse'
 import type { Site } from './legends/sites'
 import './nature/all'
 import { isShow, startEvent } from './nature/events'
@@ -135,6 +136,7 @@ export function natureSystem(state: GameState, dt: number): void {
   const { nature } = state
   if (!nature) return
   if (nature.burning.length) smoulder(state, dt)
+  if (nature.sites.length) horseSystem(state)
   for (const ev of [...nature.events]) {
     if (ev.start === state.tick) continue // spustil ji někdo v tomhle kroku, běží až od příštího
     const rule = RULES[ev.kind]

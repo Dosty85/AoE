@@ -44,6 +44,7 @@ const NEWS: Record<string, { name: SoundName; who: Who }> = {
   harmless: { name: 'marble', who: 'all' },
   prize: { name: 'bounty', who: 'mine' },
   lost: { name: 'wonder_lost', who: 'mine' },
+  knock: { name: 'knock', who: 'all' }, // ťukání z trojského koně
 }
 
 /** Čím se zpráva ozve hráči `me`, null = nijak. Nový věk se pozná ze stavu hráčů, ne odsud. */

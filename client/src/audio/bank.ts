@@ -156,13 +156,14 @@ export const TAPES = {
     },
   },
   rozkazy: {
-    file: 'rozkazy-e72b0192.mp3',
+    file: 'rozkazy-7d7c475a.mp3',
     clips: {
       town_bell: [[0.2, 3.2074]],
       town_bell_clear: [[3.467, 2.9188]],
       relic_pickup: [[6.446, 1.1358]],
       relic_placed: [[7.642, 2.2488]],
       order_stance: [[9.951, 0.39], [10.401, 0.3914]],
+      knock: [[10.852, 0.9185]],
     },
   },
   vzacne: {

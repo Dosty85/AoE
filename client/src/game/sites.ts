@@ -1,10 +1,15 @@
-import { Container, Graphics } from 'pixi.js'
-import type { SiteKind } from '@shared/data/nature'
+import { Container, Graphics, Sprite } from 'pixi.js'
+import { HORSE, SiteKind } from '@shared/data/nature'
 import type { SeenSite } from '@shared/sim/legends/sites'
+import type { Entity } from '@shared/sim/state'
 import { SITE_COLOR } from '../palette'
 import type { Point } from '../input/picking'
 import { FogLevels, tintOf } from '../render/fogLevels'
+import { unitFrame } from '../render/frames'
 import { depth, tileToWorld } from '../render/iso'
+import { drawnAs, SHADOW } from '../render/looks'
+import type { Sprites } from '../render/sprites'
+import { showSprite } from './spriteKit'
 
 /** Kde stojí kameny kolem místa, v px od jeho středu, zadní první. */
 export function siteStones(radius: number): Point[] {
@@ -28,26 +33,37 @@ function picture(kind: SiteKind, radius: number): Graphics {
   return g
 }
 
-/** Legendární místa, o kterých hráč ví. V mlze jsou ztlumená. */
+/** Legendární místa, o kterých hráč ví. V mlze jsou ztlumená. Kůň je postava, tady se kreslí, jen když na něj není vidět. */
 export class SiteLayer {
-  private views = new Map<number, Graphics>()
+  private views = new Map<number, Graphics | Sprite>()
 
   constructor(
+    private art: Sprites,
     private objects: Container,
     private fog: FogLevels,
   ) {}
 
-  update(sites: readonly SeenSite[]): void {
+  private horse(): string {
+    const unit = drawnAs(this.art, 'trojanHorse')
+    return unit ? unitFrame(unit, -1, 'idle', HORSE.face, 0) : SHADOW
+  }
+
+  update(sites: readonly SeenSite[], entities: readonly Entity[]): void {
     const lost = new Set(this.views.keys())
     for (const { id, kind, x, y, radius } of sites) {
       lost.delete(id)
       let g = this.views.get(id)
       if (!g) {
-        g = this.objects.addChild(picture(kind, radius))
+        g = this.objects.addChild(kind === 'horse' ? new Sprite() : picture(kind, radius))
         const w = tileToWorld(x, y)
         g.position.set(w.x, w.y)
         g.zIndex = depth(x, y) * 100
         this.views.set(id, g)
+      }
+      if (g instanceof Sprite) {
+        this.art.need(['trojanHorse'])
+        showSprite(this.art, g, this.horse())
+        g.visible = !entities.some((e) => e.kind === 'trojanHorse')
       }
       g.tint = this.fog.on ? tintOf(this.fog.light(x, y)) : 0xffffff
     }

@@ -10,6 +10,7 @@ import { rememberRelics } from './relics'
 import { joinTeams } from './diplomacy'
 import { gainTech } from './research'
 import { startFog } from './sight'
+import { placeHorse } from './legends/horse'
 import { placeSites } from './legends/sites'
 import { startNature } from './nature'
 import { economyOf, hasTech } from './stats'
@@ -61,6 +62,7 @@ export function createMatch(s: MatchSettings, secret = 0): GameState {
   rememberRelics(state)
   startNature(state, s, secret)
   placeSites(state, ways)
+  placeHorse(state)
   return state
 }
 

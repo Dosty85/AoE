@@ -127,7 +127,7 @@ describe('kam se položí', () => {
 
   it('relikvie, zvířata a mapa se proti vypnutým legendám nepohnou', () => {
     for (const mapType of TYPES) {
-      const look = (s: GameState) => [s.map, s.relics, s.entities, s.rng]
+      const look = (s: GameState) => [s.map, s.relics, s.entities.filter((e) => e.kind !== 'trojanHorse'), s.rng]
       expect(look(legends(2, { mapType }))).toEqual(look(legends(2, { mapType, legends: false })))
     }
   })

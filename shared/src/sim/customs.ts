@@ -15,7 +15,7 @@ const MARBLE_FAR = 8
 const PICK_RANGE = 0.75
 export const NEWS_KEPT = 10 * SIM_HZ // tak dlouho zpráva počká na rozhraní
 
-export function tell(state: GameState, kind: NewsKind, player: number, at?: Vec, more?: Pick<News, 'other' | 'to' | 'goods' | 'amount' | 'total' | 'nature'>): void {
+export function tell(state: GameState, kind: NewsKind, player: number, at?: Vec, more?: Pick<News, 'other' | 'to' | 'goods' | 'amount' | 'total' | 'nature' | 'legend'>): void {
   state.news.push({ id: state.nextId++, tick: state.tick, kind, player, ...(at && { x: at.x, y: at.y }), ...more })
 }
 
@@ -103,11 +103,11 @@ function rollMarbles(state: GameState): void {
   }
 }
 
-/** Kuličku dostane první vesničan, který k ní dojde, ať je čí chce. */
+/** Kuličku nebo zlato dostane první vesničan, který k nim dojde, ať je čí chce. */
 function pickItems(state: GameState): void {
   if (!state.items.length) return
   state.items = state.items.filter((item) => {
-    if (item.until <= state.tick) return false
+    if (item.until !== undefined && item.until <= state.tick) return false
     let best: Entity | null = null
     let bd = PICK_RANGE
     for (const e of state.entities) {
@@ -119,7 +119,7 @@ function pickItems(state: GameState): void {
     }
     if (!best) return true
     state.players[best.owner].gold += item.gold
-    tell(state, 'marbleTaken', best.owner, item)
+    if (item.kind === 'marble') tell(state, 'marbleTaken', best.owner, item)
     return false
   })
 }

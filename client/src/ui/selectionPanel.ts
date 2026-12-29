@@ -132,7 +132,7 @@ export class SelectionPanel {
 
   private showSite(kind: SiteKind): void {
     const { name, hint } = SITE_TEXT[kind]
-    this.portrait.show('', name) // obrázek přibude s modelem
+    this.portrait.show(kind === 'horse' ? this.icons.src('trojanHorse', -1) : '', name) // u ostatních přibude s modelem
     setText(this.name, name)
     setText(this.owner, playerName(this.settings, -1))
     this.color.style.background = playerColor(this.settings, -1)

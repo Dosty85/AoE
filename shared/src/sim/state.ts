@@ -10,7 +10,7 @@ import { STOCKS } from '../match'
 import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
 import type { Duty } from './bell'
-import type { NatureKind } from '../data/nature'
+import type { NatureKind, SiteKind } from '../data/nature'
 import type { SeenSite } from './legends/sites'
 import type { NatureState, SeenEvent } from './nature'
 import type { PlanStep } from './plan'
@@ -167,6 +167,7 @@ export type NewsKind = 'bells' | 'apostles' | 'marble' | 'marbleTaken' | 'bounty
   | 'alarm' | 'calm' // zvon v Town Center
   | 'offer' | 'declined' | 'expired' | 'ally' | 'ending' | 'dissolved' | 'war' | 'out' | 'resigned' | 'gift'
   | 'omen' | 'harmless' | 'prize' | 'lost' // příroda: varování, jen na pohled, odměna, ztráta
+  | 'knock' // ťukání z trojského koně
 
 export interface News {
   id: number
@@ -181,6 +182,7 @@ export interface News {
   amount?: number // u relikvie kolik jich má
   total?: number // a kolik jich v zápase je
   nature?: NatureKind // která událost
+  legend?: SiteKind // které legendární místo
 }
 
 /** Vztah dvojice, a < b. Výpověď (`ending`) končí válkou. */
@@ -203,11 +205,11 @@ export interface Offer {
 /** Věc na zemi, kterou sebere první vesničan. */
 export interface Item {
   id: number
-  kind: 'marble'
+  kind: 'marble' | 'gold' // kulička z orloje, nebo hromádka zlata
   x: number
   y: number
   gold: number
-  until: number // tick, kdy zmizí
+  until?: number // tick, kdy zmizí, chybí = leží, dokud ji někdo nesebere
 }
 
 export interface GameState {

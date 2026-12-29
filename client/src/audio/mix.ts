@@ -209,6 +209,7 @@ export const MIX: Record<SoundName, Rule> = {
   ally_ending: news(0.85),
   war: news(1),
   player_out: news(0.7),
+  knock: news(0.7),
 
   bird: rule('work', 0.25, 1, 2, 0.5),
   jungle_bird: rule('work', 0.25, 1, 2, 0.5),

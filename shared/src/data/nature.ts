@@ -1,3 +1,5 @@
+import type { Age } from './ages'
+import type { UnitKind } from './units'
 import type { MapSize, MapType, Mood, NatureLevel } from '../match'
 
 // Příroda: které události jsou, kdy a jak často chodí a kolik smí napáchat. Časy jsou v sekundách.
@@ -103,3 +105,13 @@ export const DRAWN_ISLES = 1 // na Ostrovech
  * Další číslo ve `fair` platí, jen když se podle předchozího nevejde. S osmi hráči stačí většinou až to poslední, rohy mapy jsou od středu dál než strany.
  */
 export const SITE = { hall: 14, fair: [1.25, 1.5, 2.2], apart: 6 } as const
+
+/** Trojský kůň: uvnitř je zlato, nebo vojáci a pod nimi `under` zlata. */
+export const HORSE = {
+  gold: 250,
+  soldiers: 5,
+  face: 7, // kam se kouká, aby byl vidět z boku
+  under: 100,
+  knock: { every: 12, sway: 0.5, near: 4 }, // po kolika sekundách ťukají, o jaký díl rozestup kolísá a na kolik dlaždic je slyšet
+  troop: { dark: 'soldier', feudal: 'manAtArms', castle: 'longSwordsman', imperial: 'twoHandedSwordsman' }, // podle věku toho, kdo ho rozbil
+} as const satisfies { troop: Record<Age, UnitKind> } & Record<string, unknown>

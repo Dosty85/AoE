@@ -370,8 +370,8 @@ export class SnapshotEncoder {
 
   /** Zpráva o tom, co se stalo v mlze, je bez místa. U přírody o místě rozhodla už simulace. */
   private place(state: GameState, n: News): News {
-    // seznam příjemců by u přírody prozradil, na koho událost míří
-    if (n.nature) {
+    // seznam příjemců by prozradil, na koho událost míří nebo kdo stojí u trojského koně
+    if (n.nature || n.legend) {
       const { to: _to, ...open } = n
       n = open
     }

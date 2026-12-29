@@ -1,5 +1,5 @@
 import { CLEAR, PACK } from '../../data/nature'
-import type { AnimalKind } from '../../data/animals'
+import type { UnitKind } from '../../data/units'
 import { explore, groundOf, nearestWalkable, walkable } from '../pathfinding'
 import { dist } from '../shots'
 import { regionsFor } from '../spots'
@@ -62,12 +62,21 @@ export function wayTo(state: GameState, from: Vec, to: Vec, shun?: Vec, clear: n
   return way.end < 0 ? null : way.pathTo(way.end)
 }
 
-/** Zvířata na volných dlaždicích kolem místa, jen tam, odkud se k němu dá dojít. */
-export function release(state: GameState, kind: AnimalKind, at: Vec, count: number): Entity[] {
+/** Volné dlaždice u místa od nejbližší, jen ty, odkud se k němu dá dojít. */
+function openBy(state: GameState, at: Vec, count: number): Vec[] {
   const label = regionsFor(state, -1, false)
   const { size } = state.map
-  const home = label[at.y * size + at.x]
+  const home = label[Math.round(at.y) * size + Math.round(at.x)]
   if (!home) return [] // mezitím ho někdo zastavěl
   const open = tilesAround(state, at, 3).filter((t) => label[t.y * size + t.x] === home)
-  return open.sort((a, b) => dist(a, at) - dist(b, at)).slice(0, count).map((t) => spawn(state, -1, kind, t.x, t.y))
+  return open.sort((a, b) => dist(a, at) - dist(b, at)).slice(0, count)
+}
+
+/** Zvířata nebo vojáci bez hráče na volných dlaždicích u místa. */
+export const release = (state: GameState, kind: UnitKind, at: Vec, count: number): Entity[] =>
+  openBy(state, at, count).map((t) => spawn(state, -1, kind, t.x, t.y))
+
+/** Hromádky zlata na zemi, každá na své dlaždici. Leží, dokud je nesebere vesničan. */
+export function dropGold(state: GameState, at: Vec, piles: number, each: number): void {
+  for (const { x, y } of openBy(state, at, piles)) state.items.push({ id: state.nextId++, kind: 'gold', x, y, gold: each })
 }

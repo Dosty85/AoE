@@ -5,8 +5,9 @@ import { CAVALRY } from './cavalry.js'
 import { MACHINES } from './machines.js'
 import { SHIPS } from './ships.js'
 import { ANIMALS } from './animals.js'
+import { WILD } from './wild.js'
 
 export { PROJECTILES } from './projectiles.js'
 
 /** Všechny jednotky: jméno z dat → animace, výřez a stavba modelu. */
-export const UNITS = { ...VILLAGERS, ...INFANTRY, ...ARCHERS, ...CAVALRY, ...MACHINES, ...SHIPS, ...ANIMALS }
+export const UNITS = { ...VILLAGERS, ...INFANTRY, ...ARCHERS, ...CAVALRY, ...MACHINES, ...SHIPS, ...ANIMALS, ...WILD }

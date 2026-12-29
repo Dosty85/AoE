@@ -60,6 +60,7 @@ export class GameView {
   private entities: EntityLayer
   private fires: FireLayer
   private relics: RelicLayer
+  private piles: RelicLayer
   private sites: SiteLayer
   private outline: OutlineLayer
   private overlays: Overlays
@@ -103,7 +104,8 @@ export class GameView {
     this.entities = new EntityLayer(art, this.ground, scene.objects, litter, undergrowth, state.map, this.levels)
     this.fires = new FireLayer(art, this.entities, scene.objects)
     this.relics = new RelicLayer(art, scene.objects, this.levels)
-    this.sites = new SiteLayer(scene.objects, this.levels)
+    this.piles = new RelicLayer(art, scene.objects, this.levels, 'goldPile')
+    this.sites = new SiteLayer(art, scene.objects, this.levels)
     this.shots = new ShotLayer(art, this.entities)
     scene.overlay.addChild(this.shots.view, this.life.high)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
@@ -249,7 +251,8 @@ export class GameView {
     this.fog.update()
     this.entities.update(this.state.entities, simDt)
     this.relics.update(this.state.relics)
-    this.sites.update(this.state.seenSites)
+    this.piles.update(this.state.items.filter((i) => i.kind === 'gold'))
+    this.sites.update(this.state.seenSites, this.state.entities)
     this.commander.prune()
     const dt = Math.min(frame, 0.05) // kamera a animace po záseku neskočí
     const animDt = Math.min(simDt, dt * rate)
@@ -280,7 +283,7 @@ export class GameView {
     this.overlays.drawCarriers(this.state)
     const pointed = this.coach?.target
     if (pointed) this.overlays.drawPointer(pointed, this.time, this.viewRect())
-    this.drawMarbles()
+    this.drawItems()
     this.updateGhost()
     this.overlays.drawOrders(dt)
     this.overlays.drawHealth(this.state, this.commander.selected, seen)
@@ -291,10 +294,12 @@ export class GameView {
     this.updateCursor()
   }
 
-  private drawMarbles(): void {
-    for (const { x, y } of this.state.items) {
+  /** Kroužek pod věcmi na zemi a kulička. Hromádka zlata má obrázek. */
+  private drawItems(): void {
+    for (const { kind, x, y } of this.state.items) {
       const w = tileToWorld(x, y)
       this.overlays.ground.ellipse(w.x, w.y, 24, 12).stroke({ width: 2, color: 0xffd24a, alpha: 0.5 + 0.4 * Math.sin(this.time * 5) })
+      if (kind !== 'marble') continue
       this.overlays.ground.circle(w.x, w.y - 8, 9).fill(0x9fe3ff).stroke({ width: 2, color: 0x1d1209 })
       this.overlays.ground.circle(w.x - 3, w.y - 11, 3).fill(0xffffff)
     }

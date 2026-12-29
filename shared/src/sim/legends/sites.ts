@@ -24,6 +24,8 @@ export interface Site {
   readyAt: number // krok, od kdy zase něco dá
   tries: Record<number, number> // kolikrát to kdo zkusil
   taken?: true // už je po všem
+  inside?: 'gold' | 'soldiers' // co skrývá trojský kůň, klient se to nesmí dozvědět
+  knockAt?: number // krok, kdy z něj zase zaťukají, jen s vojáky
 }
 
 /** Co o místě ví klient. */

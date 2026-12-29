@@ -8,7 +8,7 @@ import type { CardItem } from '../client/src/input/commandCard'
 import { ageState, attackText, clock, newsLine, newsText, refusal, wonderText } from '../client/src/ui/newsText'
 import { emptyGame } from './helpers'
 
-const KINDS: NewsKind[] = ['relic', 'relicLost', 'alarm', 'calm', 'bells', 'apostles', 'marble', 'marbleTaken', 'bounty', 'migrants', 'derby', 'age', 'wonder', 'wonderLost', 'omen', 'harmless', 'prize', 'lost']
+const KINDS: NewsKind[] = ['relic', 'relicLost', 'alarm', 'calm', 'bells', 'apostles', 'marble', 'marbleTaken', 'bounty', 'migrants', 'derby', 'age', 'wonder', 'wonderLost', 'omen', 'harmless', 'prize', 'lost', 'knock']
 
 describe('zprávy ze hry', () => {
   it('každá má text pro mě i pro ostatní, bez dlouhých pomlček', () => {
@@ -19,6 +19,18 @@ describe('zprávy ze hry', () => {
         expect(title, kind).toBeTruthy()
         expect(title + text, kind).not.toMatch(/[—–]/)
       }
+    }
+  })
+
+  it('co bylo v trojském koni, se řekne po česku a jen přepadení je zlé', () => {
+    const s = emptyGame()
+    const say = (kind: NewsKind, player: number) => newsText({ id: 1, tick: 1, kind, player, legend: 'horse' }, s, 0, null)!
+    expect(say('knock', -1)).toMatchObject({ title: 'Z trojského koně se ozývá ťukání.', bad: false })
+    expect(say('prize', 0)).toMatchObject({ title: 'V koni bylo zlato.', bad: false })
+    expect(say('lost', 0)).toMatchObject({ title: 'V koni byli vojáci!', bad: true })
+    for (const kind of ['prize', 'lost'] as const) {
+      expect(say(kind, 1)).toMatchObject({ bad: false })
+      expect(say(kind, 1).title).toContain('Hráč 2')
     }
   })
 
@@ -61,6 +73,7 @@ describe('zprávy ze hry', () => {
     expect(pings({ ...at, kind: 'omen', nature: 'storm' })).toBe(true)
     expect(pings({ ...at, kind: 'omen', nature: 'pilgrims' })).toBe(false)
     expect(pings({ ...at, kind: 'harmless', nature: 'storm' })).toBe(false)
+    expect((['knock', 'prize', 'lost'] as const).map((kind) => pings({ ...at, kind, legend: 'horse' }))).toEqual([false, false, true])
   })
 
   it('hotový výzkum ohlásí, věk nechá na zprávě a co bylo na začátku, přejde', () => {

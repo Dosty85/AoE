@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { UNITS, UNIT_KINDS, UnitKind } from '@shared/data/units'
 import type { NewsKind } from '@shared/sim/state'
 import { capture, soundEvents } from '../client/src/audio/events'
-import { blowSound, buildingSound, collapseSound, impactSound, launchSound, matterOf, voiceOf } from '../client/src/audio/kinds'
+import { FALLEN, blowSound, buildingSound, collapseSound, impactSound, launchSound, matterOf, voiceOf } from '../client/src/audio/kinds'
 import { isAlert } from '../client/src/audio/mix'
 import { newsSound } from '../client/src/audio/news'
 import { NATURE, NatureKind } from '@shared/data/nature'
@@ -87,7 +87,7 @@ describe('zprávy ze hry', () => {
   it('každý druh zprávy se svému hráči ozve právě jednou, věk hlásí stav hráčů', () => {
     const KINDS: Record<NewsKind, number> = {
       relic: 0, relicLost: 0, alarm: 0, calm: 0, bells: 0, apostles: 0, marble: 0, marbleTaken: 0, bounty: 0, migrants: 0, derby: 0, age: 0, wonder: 0, wonderLost: 0,
-      omen: 0, harmless: 0, prize: 0, lost: 0,
+      omen: 0, harmless: 0, prize: 0, lost: 0, knock: 0,
       offer: 1, declined: 1, expired: 1, ally: 1, ending: 1, dissolved: 1, war: 1, out: 1, resigned: 1, gift: 1,
     }
     for (const [kind, me] of Object.entries(KINDS)) {
@@ -97,6 +97,11 @@ describe('zprávy ze hry', () => {
       s.news.push({ id: 5, tick: 1, kind: kind as NewsKind, player: 0, other: 1 })
       expect(soundEvents(before, capture(s), me).length, kind).toBe(1)
     }
+  })
+
+  it('trojský kůň ťuká každému, komu zpráva přišla, a rozbíjí se jako dřevo', () => {
+    expect([0, 1].map((me) => hear(me, { kind: 'knock', player: -1, legend: 'horse' }))).toEqual(['knock', 'knock'])
+    expect([matterOf('trojanHorse'), FALLEN[voiceOf('trojanHorse') as 'siege']]).toEqual(['wood', 'death_siege'])
   })
 
   it('zpráva pro někoho jiného a neznámý druh mlčí', () => {

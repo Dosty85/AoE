@@ -25,7 +25,7 @@ export function wheel(parent, x, z, r, turn, { color = OAK, w = 0.06, rim = IRON
 /** Otočení kol za cyklus: nejbližší počet loukotí k ujeté dráze, ať smyčka navazuje. */
 const roll = (stride, r) => (max(1, Math.round((stride / r / (2 * PI)) * SPOKES)) * 2 * PI) / SPOKES
 /** Rozpad: díly odlétnou, spadnou a převrátí se. */
-function wreck(root, t, seed = 5) {
+export function wreck(root, t, seed = 5) {
   const r = rng(seed)
   const s = Math.pow(clamp(t), 1.4)
   for (const c of root.children) {

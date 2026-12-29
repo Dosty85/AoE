@@ -10,8 +10,8 @@ export type Alert =
   | { kind: 'news'; news: News }
   | { kind: 'tech'; tech: TechId }
 
-/** Blikne zpráva na minimapě červeně? U přírody jen před škodou, značku události minimapa kreslí tak jako tak. */
-export const pings = ({ kind, nature }: News): boolean => !nature || (kind !== 'harmless' && NATURE[nature].harm)
+/** Blikne zpráva na minimapě červeně? U přírody a míst jen kvůli škodě, jejich značky minimapa kreslí tak jako tak. */
+export const pings = ({ kind, nature, legend }: News): boolean => (legend ? kind === 'lost' : !nature || (kind !== 'harmless' && NATURE[nature].harm))
 
 const QUIET = 10 // s; tak dlouho se stejný útok nehlásí znovu
 const NEAR = 12 // dlaždic; co je dál, je jiný útok
