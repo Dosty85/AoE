@@ -52,6 +52,15 @@ describe('zprávy ze hry', () => {
     }
   })
 
+  it('obr řekne, že jde, a každému, kdo ho pomohl skolit, jeho díl', () => {
+    const s = emptyGame()
+    const say = (kind: NewsKind, over: object) => newsText({ id: 1, tick: 1, kind, player: 0, nature: 'giant', ...over }, s, 0, null)!
+    expect(say('omen', { x: 3, y: 3 })).toMatchObject({ title: 'Třese se zem, jde obr.', bad: true })
+    expect(say('omen', { player: -1 })).toMatchObject({ title: 'Někde se třese zem.', bad: false })
+    expect(say('prize', { amount: 188 })).toMatchObject({ title: 'Obr je mrtvý.', bad: false })
+    expect(say('prize', { amount: 188 }).text).toContain('188 zlata')
+  })
+
   it('vzbuzenou saň ohlásí jako hrozbu a po její smrti pošle pro zlato', () => {
     const s = emptyGame()
     const say = (kind: NewsKind, player: number) => newsText({ id: 1, tick: 1, kind, player, legend: 'lair', x: 20, y: 20 }, s, 0, null)!

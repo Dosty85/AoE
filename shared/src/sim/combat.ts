@@ -1,6 +1,7 @@
 import { HELP_RANGE, LEASH, SIM_HZ, WORKER_LEASH } from '../constants'
 import { BuildingDef } from '../data/buildings'
 import { Attack } from '../data/defs'
+import { GIANT } from '../data/nature'
 import { UNITS, UnitDef } from '../data/units'
 import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, isAnimal, isUnit, isWorker, setBuildingBlocked } from './state'
 import { findPath, walkable } from './pathfinding'
@@ -14,6 +15,7 @@ import { returnSword } from './legends/sword'
 import { leaveHoard, shrugsOff } from './legends/lair'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { payRaider } from './nature/band'
+import { countDamage, payShares, pound } from './nature/giant'
 import { BY_NATURE, isSacred } from './nature/harm'
 import { endKraken, sparesKraken } from './nature/kraken'
 import { Nearby } from './nearby'
@@ -124,12 +126,13 @@ const hurt: Hurt = (state, target, damage, owner, by) => {
   const wild = owner < 0 && state.nature !== null // bez přírody škodí zvířata jako vždycky
   if (wild && isSacred(target)) return
   if (by && shrugsOff(state, target, by)) return
+  if (target.kind === 'giant') countDamage(state, target, owner, damage)
   target.hp -= damage
   target.hurtAt = state.tick
   target.hurtBy = wild ? BY_NATURE : owner
   if (!by || !hostile(state, by.owner, target.owner)) return
   if (isAnimal(target.kind)) provoke(state, target, by)
-  else if (!target.neutral && target.kind !== 'kraken') alarm(state, target, by)
+  else if (!target.neutral && target.kind !== 'kraken' && target.kind !== 'giant') alarm(state, target, by)
 }
 
 function strike(state: GameState, e: Entity, target: Entity, attack: Attack): void {
@@ -319,7 +322,8 @@ export function combatSystem(state: GameState, dt: number): void {
     const def = defFor(state, e)
     if (isUnit(e.kind) && (def as UnitDef).regen) heal(state, e, (def as UnitDef).regen! * dt)
     if (!def.attack || e.neutral) continue
-    if (isUnit(e.kind)) unitFight(state, near, e, def as UnitDef, def.attack)
+    if (e.kind === 'giant') pound(state, e, alarm)
+    else if (isUnit(e.kind)) unitFight(state, near, e, def as UnitDef, def.attack)
     else buildingFight(state, e, def as BuildingDef, def.attack)
   }
 }
@@ -362,6 +366,7 @@ export function removeDead(state: GameState): void {
     if (e.raider) payRaider(state, e)
     if (e.kind === 'kraken') endKraken(state, e)
     if (e.kind === 'san') leaveHoard(state, e)
+    if (e.kind === 'giant' && state.nature) payShares(state, e.id, GIANT.gold)
     countFall(state, e, e.hurtBy)
   }
 }

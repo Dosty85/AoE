@@ -38,6 +38,7 @@ import { Coach } from './coach'
 import { Commander } from './commander'
 import { Controls } from './controls'
 import { DecorLayer } from './decor'
+import { GiantLayer } from './giant'
 import { GiftLayer } from './gifts'
 import { LocalDriver, SimDriver } from './driver'
 import { EntityLayer } from './entities'
@@ -69,6 +70,7 @@ export class GameView {
   private relics: RelicLayer
   private nature: NatureLayer
   private kraken: KrakenLayer
+  private giant: GiantLayer
   private piles: RelicLayer
   private gifts: GiftLayer
   private sites: SiteLayer
@@ -117,6 +119,7 @@ export class GameView {
     this.relics = new RelicLayer(art, scene.objects, this.levels)
     this.nature = new NatureLayer(scene, art, state.map, this.fog, fogLook(match.mapType))
     this.kraken = new KrakenLayer(scene, art, this.entities, this.levels)
+    this.giant = new GiantLayer(scene, art, this.entities, state.map)
     this.piles = new RelicLayer(art, scene.objects, this.levels, 'goldPile')
     this.gifts = new GiftLayer(art, scene.objects, scene.overlay, this.levels)
     this.sites = new SiteLayer(art, scene.objects, this.levels, godOf(match.mapType))
@@ -289,6 +292,7 @@ export class GameView {
     this.outline.update(this.state, this.viewRect())
     this.nature.update(this.state, animDt, this.viewRect())
     this.gifts.update(this.state)
+    this.giant.update(this.state, simDt, view)
     this.showAlerts()
 
     const selection = this.commander.selection()
@@ -505,6 +509,7 @@ export class GameView {
     this.outline.destroy()
     this.nature.destroy()
     this.kraken.destroy()
+    this.giant.destroy()
     this.gifts.destroy()
     this.ground.mesh.destroy()
     this.fog.destroy()

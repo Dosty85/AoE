@@ -1,5 +1,6 @@
 import { ImageSource, Rectangle, Texture } from 'pixi.js'
 import { BUILDINGS, BuildingKind } from '@shared/data/buildings'
+import type { God } from '@shared/data/nature'
 import { GameMap } from '@shared/types'
 import { HitMask } from '../input/picking'
 import { WILD_COLOR } from '../palette'
@@ -58,12 +59,13 @@ export class Sprites implements Catalog {
     readonly grounds: Record<string, ImageSource>,
     readonly civs: readonly string[],
     readonly colors: readonly number[],
+    readonly god?: God,
   ) {}
 
   /** `colors` = barvy hráčů ve stejném pořadí jako jejich národy. */
   static async load(art: MatchArt, colors: readonly number[]): Promise<Sprites> {
     const { m, loaded: [atlases, grounds] } = await core(art)
-    const out = new Sprites(m, Object.fromEntries(grounds), art.civs, colors)
+    const out = new Sprites(m, Object.fromEntries(grounds), art.civs, colors, art.god)
     for (const s of atlases) out.add(s)
     for (const s of atlases) if (s.atlas.job in m.units) out.jobs.set(s.atlas.job, 'ready')
     out.need(NEXT_UNITS)

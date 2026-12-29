@@ -13,6 +13,7 @@ import { insideIds } from '../game/entering'
 import type { SoundName } from './bank'
 import { AGE_SOUND, CRIES, Crier, FALLEN, TRAINED, Voice, collapseSound, impactSound, launchSound, voiceOf } from './kinds'
 import { Told, newsSound } from './news'
+import { ROLL } from '../render/tremor'
 
 const STOCK: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 const GATE_REACH = 1.6 // jako v game/entities.ts, ať brána vrzne, když se otevře
@@ -218,14 +219,12 @@ function progress(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
   }
 }
 
-const ROLL = { first: 4, every: 5 } // s, kdy během varování hřmí z dálky
-
-/** Hrom při úderu blesku a dopadu meteoritu, před bouřkou jen z dálky. Bouřka bez místa je jinde a slyšet není. */
+/** Hrom při úderu blesku a dopadu meteoritu, před bouřkou jen z dálky. Bouřka bez místa je jinde a slyšet není, obra cítí všichni. */
 function weather(prev: Moment, next: Moment, out: SoundEvent[]): void {
   const now = (tick: number): boolean => tick > prev.tick && tick <= next.tick
   for (const { kind, at, start, on, marks } of next.events) {
     if (kind === 'meteor' && at && now(on)) say(out, 'thunder', at)
-    if (kind !== 'storm' || !at) continue
+    if (kind !== 'giant' && (kind !== 'storm' || !at)) continue
     for (let t = start + ROLL.first * SIM_HZ; t < on; t += ROLL.every * SIM_HZ) if (now(t)) out.push({ name: 'rumble' })
     for (const m of marks ?? []) if (now(m.at)) say(out, 'thunder', m)
   }

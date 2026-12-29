@@ -1,5 +1,5 @@
 // Popis sady spritů. Bez PixiJS, aby šel testovat mimo prohlížeč.
-import { HORSE, WHALE } from '@shared/data/nature'
+import { God, HORSE, WHALE } from '@shared/data/nature'
 import { Biome, NatureLevel } from '@shared/match'
 import { EntityKind, isAnimal } from '@shared/sim/state'
 
@@ -38,6 +38,7 @@ export interface MatchArt {
   biome: Biome
   civs: readonly string[] // národy hráčů v pořadí, klidně se opakují
   nature?: NatureLevel
+  god?: God // bůh mapy
 }
 
 /** Bez vesničana se nezačíná. Zbytek první vlny se stahuje na pozadí hned po něm. */

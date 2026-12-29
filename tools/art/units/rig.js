@@ -291,23 +291,26 @@ export function skeleton() {
  * Nastaví postoj. Ruce `R`, `L` a směry `w` (zbraň v pravé) a `n` (štít nebo věc v levé) jsou v soustavě trupu,
  * `aim` je směr zbraně v soustavě postavy.
  * Nohy `RF`, `LF` = [x, výška kotníku, z, sklon chodidla] v soustavě postavy.
+ * Kdo má jinou šířku než člověk, má v `b.wide`, o kolik jsou dál od sebe ruce a nohy.
  */
 export function pose(b, p) {
+  const [arms, legs] = b.wide ?? [0, 0]
   const [hx, hy, hz] = p.hip ?? [0, 0, 0]
   b.hips.position.set(hx, 0.47 + hy, hz)
   b.hips.rotation.set(0, p.turn?.[0] ?? 0, 0)
   b.spine.rotation.set(...(p.lean ?? [0.03, 0, 0]))
   b.head.rotation.set(...(p.head ?? [0, 0, 0]))
   for (const [l, f, s] of [[b.RL, p.RF ?? [-0.07, 0, 0, 0], -1], [b.LL, p.LF ?? [0.07, 0, 0, 0], 1]]) {
-    reach(l.hip, l.knee, ...LEG, b.root, [f[0], f[1] + 0.05, f[2]], [s * (p.knees ?? 0.15), 0, 1])
+    reach(l.hip, l.knee, ...LEG, b.root, [f[0] + s * legs, f[1] + 0.05, f[2]], [s * (p.knees ?? 0.15), 0, 1])
     aim(l.foot, b.root, [s * 0.18, -sin(f[3] ?? 0), cos(f[3] ?? 0)], [0, 1, 0.01])
   }
   const dir = new THREE.Vector3(...(p.aim ?? p.w ?? [0, 0.2, 1])).normalize()
   // `aim` je směr vůči zemi, trup se pod zbraní otáčí
   if (p.aim) dir.applyQuaternion(q1.copy(b.hips.quaternion).multiply(b.spine.quaternion).invert())
-  const R = p.R ?? [-0.17, 0.02, 0.07]
+  const out = ([x, y, z], s) => [x + s * arms, y, z]
+  const R = out(p.R ?? [-0.17, 0.02, 0.07], -1)
   // obouruční zbraň: levá drží násadu o `grip` dál
-  const L = p.grip ? R.map((c, i) => c + dir.getComponent(i) * p.grip[0]) : (p.L ?? [0.17, 0.02, 0.07])
+  const L = p.grip ? R.map((c, i) => c + dir.getComponent(i) * p.grip[0]) : out(p.L ?? [0.17, 0.02, 0.07], 1)
   reach(b.R.shoulder, b.R.elbow, ...ARM, b.spine, R, p.Rp ?? [-0.6, -0.6, -0.5])
   reach(b.L.shoulder, b.L.elbow, ...ARM, b.spine, L, p.Lp ?? [0.6, -0.6, -0.5])
   // ostří je na −y a míří tam, kam zbraň dopadne

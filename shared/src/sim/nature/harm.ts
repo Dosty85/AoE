@@ -16,7 +16,7 @@ export const isSacred = (e: Entity): boolean => e.kind === 'townCenter' || e.kin
 function takeToll(ev: NatureEvent, e: Entity): boolean {
   const cap = CAPS[ev.kind]
   if (!cap || e.owner < 0 || isAnimal(e.kind)) return true
-  const toll = (ev.toll[e.owner] ??= { units: 0, buildings: 0 })
+  const toll = (ev.toll[cap.shared ? ev.targets[0] : e.owner] ??= { units: 0, buildings: 0 })
   const what = isUnit(e.kind) ? 'units' : 'buildings'
   const lost = afloat(e.kind) ? 1 + e.garrison.length : 1 // s lodí se utopí i náklad
   if (toll[what] + lost > cap[what]) return false
@@ -24,18 +24,26 @@ function takeToll(ev: NatureEvent, e: Entity): boolean {
   return true
 }
 
+/** Napáchala už událost aspoň v něčem všechno, co smí? */
+export const isFull = ({ kind, toll }: NatureEvent): boolean =>
+  Object.values(toll).some((t) => t.units >= CAPS[kind]!.units || t.buildings >= CAPS[kind]!.buildings)
+
 /** Příroda nechá postavě `left` HP. Není to útok a do skóre se nepočítá. */
 export function spoil(state: GameState, e: Entity, left: number): void {
   e.spoiled += e.hp - left
   Object.assign(e, { hp: left, hurtAt: state.tick, hurtBy: BY_NATURE })
 }
 
-/** Příroda ubere zdraví. Pod `floor`, podíl z plného, neklesne, a komu by strop událost zabít nedovolil, tomu zůstane 1 HP. */
+/** Kolik HP po ráně zbude a případná ztráta se započítá. Komu by strop událost zabít nedovolil, tomu 1 HP. */
+export function remains(ev: NatureEvent, e: Entity, hp: number, floor = 0): number {
+  const left = Math.max(e.hp - hp, Math.min(e.hp, floor * e.maxHp))
+  return left <= 0 && !takeToll(ev, e) ? Math.min(e.hp, 1) : left
+}
+
+/** Příroda ubere zdraví. Pod `floor`, podíl z plného, neklesne. */
 export function harm(state: GameState, ev: NatureEvent, e: Entity, hp: number, floor = 0): void {
   if (ev.show || e.hp <= 0 || isSacred(e)) return
-  let left = Math.max(e.hp - hp, Math.min(e.hp, floor * e.maxHp))
-  if (left <= 0 && !takeToll(ev, e)) left = Math.min(e.hp, 1)
-  spoil(state, e, left)
+  spoil(state, e, remains(ev, e, hp, floor))
 }
 
 /** Kolik HP by měl, kdyby mu události přírody nic nevzaly. Klesne, jen když ho někdo zranil. Zaokrouhlené jako HP pro klienta. */

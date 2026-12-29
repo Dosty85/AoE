@@ -84,11 +84,11 @@ const AWAY: readonly Vec[] = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], 
 
 /**
  * Jemně od sebe odtlačí jednotky, které se překrývají. Stojící ustupují jen stojícím a chodící chodícím,
- * takže kolemjdoucí nikoho nevystrčí z práce. Kdo drží místo, neustoupí nikomu, odejít musí ten druhý.
+ * takže kolemjdoucí nikoho nevystrčí z práce. Kdo drží místo, neustoupí nikomu, odejít musí ten druhý. Obr každého překročí.
  */
 function spread(state: GameState): void {
   const { map } = state
-  const units = state.entities.filter((e) => isUnit(e.kind) && e.hp > 0)
+  const units = state.entities.filter((e) => isUnit(e.kind) && e.hp > 0 && e.kind !== 'giant')
   const byTile = new Map<number, number[]>()
   units.forEach((e, i) => {
     const key = Math.round(e.y) * map.size + Math.round(e.x)
@@ -272,7 +272,7 @@ export function rerouteAround(state: GameState, sites: readonly { x: number; y: 
   const hit = (p: Vec): boolean => sites.some((b) => Math.max(Math.abs(p.x - b.x), Math.abs(p.y - b.y)) < b.radius + 1.5)
   let lost: { e: Entity; end: Vec }[] = []
   for (const e of state.entities) {
-    if (!isUnit(e.kind) || e.hp <= 0) continue
+    if (!isUnit(e.kind) || e.hp <= 0 || e.kind === 'giant') continue
     if (!e.path.some(hit)) {
       if (!onFreeTile(state, e)) halt(state, e)
       continue

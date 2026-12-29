@@ -222,6 +222,7 @@ export function newsText(news: News, state: GameState, me: number, settings: Mat
     case 'knock':
       return line('Z trojského koně se ozývá ťukání.', 'Někdo je uvnitř.')
     case 'prize': {
+      if (nature === 'giant' && mine && amount) return line('Obr je mrtvý.', `Bereš ${amount} zlata podle toho, kolik zdraví jsi mu ubral.`)
       const { name } = legend ? SITE_TEXT[legend] : natureText(nature!, settings)
       return line(mine ? `Odměna je tvoje: ${name}.` : `${who} má odměnu: ${name}.`)
     }

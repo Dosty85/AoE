@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BuildingKind, BUILDINGS, BUILDING_KINDS } from '@shared/data/buildings'
 import { UNIT_KINDS } from '@shared/data/units'
+import { GODS } from '@shared/data/nature'
 import { WILD_KINDS } from '@shared/data/wild'
 import { createEntity, Entity, spawn } from '@shared/sim/state'
 import { coreAtlases, Manifest, teamFrame, unitAtlases } from '../client/src/render/frames'
@@ -129,11 +130,25 @@ describe('podoba jednotky', () => {
   })
 
   it('postavu bez hráče zastoupí jiná jednotka, dokud nemá vlastní model', () => {
-    for (const kind of WILD_KINDS) {
+    for (const kind of WILD_KINDS.filter((k) => k !== 'giant')) {
       const art = WILD_STANDIN[kind] ?? kind
       expect(atlasFor(cat, kind), kind).toBe(art)
       expect(portraitOf(cat, kind), kind).toBe(`portrait_${art}`)
     }
+  })
+
+  it('obr vypadá podle boha mapy, na každé jinak, a jiný obr ho nezastoupí', () => {
+    const faces = new Set(Object.values(GODS).map((god) => {
+      const own = { ...cat, god }
+      const look = atlasFor(own, 'giant')!
+      expect(look.toLowerCase()).toBe(`giant${god}`)
+      expect(portraitOf(own, 'giant')).toBe(`portrait_${look}`)
+      expect(drawnAs(own, 'giant')).toBe(null) // než dorazí obrázky, je vidět jen stín
+      expect(drawnAs({ ...own, ready: (k) => k === look }, 'giant')).toBe(look)
+      expect(Object.keys(manifest.units[look])).toEqual(expect.arrayContaining(['idle', 'walk', 'fight', 'die']))
+      return look
+    }))
+    expect(faces.size).toBe(4)
   })
 
   it('animaci vybírá podle práce a nákladu', () => {

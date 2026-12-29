@@ -1,12 +1,12 @@
 import { SIM_HZ } from '../../constants'
-import { AIMED, MARK_AHEAD, NATURE, NatureKind, OPEN, calmOf } from '../../data/nature'
+import { AIMED, MARK_AHEAD, NATURE, NatureKind, OPEN } from '../../data/nature'
 import type { Mood } from '../../match'
 import { tell } from '../customs'
 import { allied } from '../diplomacy'
 import type { NatureEvent, Place, SeenEvent } from '../nature'
 import { seesTile } from '../sight'
 import type { GameState, Vec } from '../state'
-import { thief, victim } from './fair'
+import { countHit, thief, victim } from './fair'
 import { RULES } from './registry'
 
 // Spuštění události a kdo o ní co ví.
@@ -43,9 +43,7 @@ export function startEvent(state: GameState, kind: NatureKind, target?: number |
   announce(state, ev)
   if (seeks) {
     if (kind === 'raid' && who === nature.wanted) nature.wanted = null
-    const hit = nature.hits[who!]
-    hit.count++
-    hit.calmUntil = Math.max(hit.calmUntil, ev.until + calmOf(nature.level) * SIM_HZ)
+    countHit(state, ev)
   }
   if (ev.on <= state.tick) rule.begin?.(state, ev)
   for (const o of others) startEvent(state, kind, null, o)

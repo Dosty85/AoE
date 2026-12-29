@@ -227,13 +227,14 @@ export class Overlays {
     for (const e of state.entities) {
       if (e.hp <= 0 || !showsHealth(healthBars, e.hp < e.maxHp, e === viewed || selected.has(e.id)) || !canSee(state, this.me, e)) continue // nulu má zabité zvíře
       const w = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
-      const bw = isUnit(e.kind) ? 30 : 60 + e.radius * 60
+      const huge = e.kind === 'giant'
+      const [bw, bh] = [huge ? 96 : isUnit(e.kind) ? 30 : 60 + e.radius * 60, huge ? 7 : 4]
       const oy = this.art.get(this.entities.baseOf(e)).top + 8
       const frac = Math.max(0, e.hp / e.maxHp)
       const x = w.x - bw / 2
       const y = w.y - oy
-      this.hp.rect(x - 1, y - 1, bw + 2, 6).fill({ color: 0x000000, alpha: 0.6 })
-      this.hp.rect(x, y, bw * frac, 4).fill(healthColor(e.owner === this.me ? 'mine' : hostile(state, this.me, e.owner) ? 'foe' : 'ally'))
+      this.hp.rect(x - 1, y - 1, bw + 2, bh + 2).fill({ color: 0x000000, alpha: 0.6 })
+      this.hp.rect(x, y, bw * frac, bh).fill(healthColor(e.owner === this.me ? 'mine' : hostile(state, this.me, e.owner) ? 'foe' : 'ally'))
     }
   }
 

@@ -13,7 +13,7 @@ interface Figure {
 
 const figures = {
   kraken: { name: 'Chobotnice', hp: 300, speed: 0, body: 0.7, water: true }, // lodě nebije, stahuje je pod hladinu
-  giant: { name: 'Obr', hp: 900, attack: { damage: 25, type: 'melee', range: 1.5, reload: 2, blast: 1 }, speed: 1.8, body: 0.6 },
+  giant: { name: 'Obr', hp: 900, attack: { damage: 25, type: 'melee', range: 1.5, reload: 2, blast: 1 }, speed: 2, body: 0.6 }, // vede ho nature/giant.ts
   san: { name: 'Saň', hp: 1200, attack: { damage: 30, type: 'melee', range: 4, reload: 2, blast: 1, splash: 15, shot: 'fire', lead: true, versus: { building: 0.2 } }, speed: 2.4, body: 0.6 },
   trojanHorse: { name: 'Trojský kůň', hp: 300, speed: 0, body: 0.6 },
   merchant: { name: 'Kupec', hp: 60, speed: 1.8, body: 0.38 },
