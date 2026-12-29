@@ -6,7 +6,21 @@ import { onFreeTile } from './spots'
 import { defFor } from './stats'
 import { afloat, groundFor } from './water'
 
-const speedOf = (state: GameState, e: Entity): number => (defFor(state, e) as UnitDef).speed
+const ownSpeed = (state: GameState, e: Entity): number => (defFor(state, e) as UnitDef).speed
+
+/** Jak rychle právě jde. Na společném pochodu drží krok se skupinou, za nepřítelem běží naplno. */
+export const speedOf = (state: GameState, e: Entity): number =>
+  e.pace && e.target === null ? Math.min(e.pace, ownSpeed(state, e)) : ownSpeed(state, e)
+
+/** Skupina půjde pohromadě podle nejpomalejšího, lodě a pěší zvlášť. */
+export function keepPace(state: GameState, units: Entity[]): void {
+  for (const water of [false, true]) {
+    const group = units.filter((e) => afloat(e.kind) === water)
+    if (group.length < 2) continue
+    const pace = Math.min(...group.map((e) => ownSpeed(state, e)))
+    for (const e of group) e.pace = pace
+  }
+}
 const bodyOf = (e: Entity): number => UNITS[e.kind as UnitKind].body
 
 /** Trebuchet se před cestou složí. False = teď jet nemůže. */

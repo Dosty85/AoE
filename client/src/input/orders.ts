@@ -5,6 +5,7 @@ import { allied, hostile } from '@shared/sim/diplomacy'
 import { gatherAt } from '@shared/sim/farm'
 import { canHide } from '@shared/sim/garrison'
 import { isMonk, monkTarget } from '@shared/sim/monk'
+import { hasStance } from '@shared/sim/stance'
 import { Entity, GameState, footprintDist, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 import { hasRoom, isShelter } from './hiding'
@@ -26,7 +27,7 @@ export interface Hover {
 }
 
 /** Druhy značek na zemi. */
-export type OrderKind = 'move' | 'gather' | 'attack' | 'attackMove' | 'patrol' | 'assist' | 'rally' | 'none'
+export type OrderKind = 'move' | 'gather' | 'attack' | 'attackMove' | 'patrol' | 'guard' | 'assist' | 'rally' | 'none'
 /** Druhy rozkazů. Jemnější než značky, každý má svůj kurzor. */
 export type Deed = OrderKind | 'garrison' | 'heal' | 'convert'
 
@@ -127,6 +128,14 @@ export function resolvePatrol(state: GameState, selection: Entity[], { ground: {
   const units = selection.filter((e) => isUnit(e.kind))
   if (!units.length || !tileAt(state.map, gx, gy)) return NONE
   return { kind: 'patrol', commands: [{ type: 'patrol', ids: idsOf(units), tx: gx, ty: gy }] }
+}
+
+/** Klik v režimu doprovodu: na vlastní nebo spojeneckou jednotku či budovu, jinam nic. */
+export function resolveGuard(selection: Entity[], { own, ally }: Hover): Order {
+  const ward = own ?? ally
+  const units = selection.filter((e) => hasStance(e.kind) && e !== ward)
+  if (!ward || !units.length || isAnimal(ward.kind)) return NONE
+  return { kind: 'guard', commands: [{ type: 'guard', ids: idsOf(units), targetId: ward.id }] }
 }
 
 export const isAlly = (state: GameState, me: number, e: Entity): boolean => e.owner !== me && allied(state, me, e.owner)

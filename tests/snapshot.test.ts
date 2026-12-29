@@ -55,7 +55,7 @@ describe('N-12: změnový snapshot', () => {
     foe.sync()
     const [b, w] = own.state.entities
     expect(b.queue).toEqual([{ kind: 'villager', left: 3, total: 6 }])
-    expect(b.rally).toEqual({ x: 10, y: 5, resource: 'gold' })
+    expect(b.rally).toEqual({ x: 10, y: 5, resource: null }) // co je pod praporkem, se neposílá
     expect([w.task, w.carryKind, w.carry]).toEqual(['gather', 'gold', Math.floor(v.carry)])
     expect(own.state.players[0].food).toBe(150)
     const [fb, fw] = foe.state.entities

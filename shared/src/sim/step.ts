@@ -7,11 +7,13 @@ import { gatherSystem, trainSystem } from './economy'
 import { activitySystem } from './activity'
 import { attackMoveSystem, combatSystem, removeDead } from './combat'
 import { garrisonSystem } from './garrison'
+import { guardSystem } from './guard'
 import { customsSystem } from './customs'
 import { diplomacySystem } from './diplomacy'
 import { monkSystem } from './monk'
 import { scoreSystem } from './score'
 import { sightSystem } from './sight'
+import type { Stance } from './stance'
 import { transportSystem } from './transport'
 import { checkVictory } from './victory'
 import { wildlifeSystem } from './wildlife'
@@ -33,6 +35,8 @@ export type Command =
   | ({ type: 'attack'; ids: number[]; targetId: number } & Queued) // vesničan zvíře i zpracuje, i vlastní ovci
   | ({ type: 'attackMove'; ids: number[]; tx: number; ty: number } & Queued)
   | ({ type: 'patrol'; ids: number[]; tx: number; ty: number } & Queued) // tam a zpátky, cestou bojují
+  | ({ type: 'guard'; ids: number[]; targetId: number } & Queued) // doprovod vlastní nebo spojenecké jednotky či budovy
+  | { type: 'stance'; ids: number[]; stance: Stance } // do čeho se pustí samy, rozkazy ani frontu nemění
   | { type: 'stop'; ids: number[] }
   | ({ type: 'assist'; ids: number[]; buildingId: number } & Queued) // pomoz stavět, oprav, mnich vyléčí
   | { type: 'research'; buildingId: number; tech: TechId } // věk, vylepšení linie nebo technologie
@@ -64,6 +68,7 @@ export function step(state: GameState, dt: number): void {
   combatSystem(state, dt)
   monkSystem(state, dt)
   attackMoveSystem(state)
+  guardSystem(state)
   removeDead(state)
   activitySystem(state)
   scoreSystem(state, dt)

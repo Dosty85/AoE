@@ -10,6 +10,7 @@ import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
 import type { PlanStep } from './plan'
 import type { Fog } from './sight'
+import type { Stance } from './stance'
 import { Mark, Sample, Score, Summary, Tally, freshTally, noScore } from './score'
 import { buildingDef, defFor, economyOf } from './stats'
 
@@ -34,7 +35,7 @@ export interface Vec {
  * Trvalý úkol jednotky. Boj na obranu ho jen přeruší (viz `target`), pak se k němu jednotka vrátí.
  * Obyčejný přesun je 'idle' s cestou.
  */
-export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow'
+export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow' | 'guard'
 
 /** Trebuchet jezdí jen složený a střílí jen rozložený. */
 export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
@@ -72,17 +73,19 @@ export interface Entity {
   hp: number
   maxHp: number
   path: Vec[] // zbývající waypointy (středy dlaždic, poslední může být kdekoli v dlaždici)
+  pace: number // tempo skupiny, se kterou jde, 0 = jde sama; v boji neplatí
   // --- jednotky ---
   task: UnitTask
   gather: GatherTarget | null
   carry: number
   carryKind: ResourceKind | null
-  site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, nebo za kým jde ovce
+  site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, za kým jde ovce, nebo koho doprovází
   dest: Vec | null // kam jde útok za pochodu nebo hlídka, nebo kde má loď vyložit
-  post: Vec | null // druhý konec trasy hlídky
+  post: Vec | null // druhý konec trasy hlídky, nebo místo, na které se obranný voják vrací
   plan: PlanStep[] // další rozkazy, viz plan.ts
   goal: PlanStep | null // co právě plní; zná jen klient ze snapshotu, viz goalOf
   // --- boj ---
+  stance: Stance // do čeho se pustí sama, viz stance.ts
   target: number | null // id zaměřeného nepřítele
   home: Vec | null // odkud se samo pustilo do boje, null = cíl určil hráč
   aim: Vec | null // kde byl cíl, když se k němu plánovala cesta
@@ -311,6 +314,7 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     post: null,
     plan: [],
     goal: null,
+    stance: 'aggressive',
     target: null,
     home: null,
     aim: null,
@@ -329,6 +333,7 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     food: 0,
     seenAt: 0,
     chant: 0,
+    pace: 0,
     stun: 0,
     trip: 0,
     ejectAt: 0,
@@ -372,5 +377,5 @@ export function entityById(state: GameState, id: number): Entity | undefined {
 
 /** Zruší, co jednotka dělá. Náklad v ruce a další rozkazy ve frontě zůstanou. */
 export function clearOrders(e: Entity): void {
-  Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, post: null, target: null, home: null, aim: null, path: [], pathCd: 0 })
+  Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, post: null, target: null, home: null, aim: null, path: [], pathCd: 0, pace: 0 })
 }

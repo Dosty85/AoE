@@ -12,10 +12,11 @@ import { gatherAt } from './farm'
 import { letOut, startHiding } from './garrison'
 import { give, trade } from './market'
 import { isMonk, monkTarget } from './monk'
-import { groupMove, halt, rerouteAround } from './movement'
+import { groupMove, halt, keepPace, rerouteAround } from './movement'
 import { append, isFree, mayOrder } from './plan'
 import { settle } from './purse'
-import { canSee, isExplored, knownById } from './sight'
+import { canSee, isExplored, knownById, secretlyCleared } from './sight'
+import { hasStance, setStance } from './stance'
 import { forgetSurvey, roomNear } from './spots'
 import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
@@ -190,6 +191,7 @@ export function applyCommand(state: GameState, cmd: Command): void {
   forgetSurvey(state)
   if (!('ids' in cmd) || cmd.type === 'build' || cmd.type === 'buildLine') return execute(state, cmd)
   const crew = units(state, cmd.ids)
+  if (cmd.type === 'stance') return crew.forEach((e) => setStance(e, cmd.stance))
   if (cmd.type === 'stop' || !cmd.queue) {
     for (const e of crew) e.plan = []
     return execute(state, cmd)
@@ -211,7 +213,9 @@ export function planSystem(state: GameState): void {
     if (!mayOrder(state, e.owner, step)) continue
     // každý dojde ve vlastní chvíli, proto si volné místo hledá sám
     const place = step.type === 'move' || step.type === 'attackMove' || step.type === 'patrol' ? roomNear(state, e, step.tx, step.ty) : null
+    const { pace } = e
     execute(state, { ...step, ...(place && { tx: place.x, ty: place.y }), ids: [e.id] } as Command)
+    if (place) e.pace = pace // na další cestu vyrazí stejným tempem
   }
 }
 
@@ -220,22 +224,33 @@ function execute(state: GameState, cmd: Command): void {
     case 'move': {
       const movers = units(state, cmd.ids)
       movers.forEach(clearOrders)
+      keepPace(state, movers)
       groupMove(state, movers, cmd.tx, cmd.ty)
       break
     }
     case 'attackMove': {
       const movers = units(state, cmd.ids)
       movers.forEach(clearOrders)
+      keepPace(state, movers)
       marchTo(state, movers, cmd.tx, cmd.ty)
       break
     }
     case 'patrol': {
       const movers = units(state, cmd.ids)
       movers.forEach(clearOrders)
+      keepPace(state, movers)
       marchTo(state, movers, cmd.tx, cmd.ty)
       for (const e of movers) Object.assign(e, { task: 'patrol', post: { x: e.x, y: e.y } })
       break
     }
+    case 'guard':
+      for (const e of units(state, cmd.ids)) {
+        if (e.id === cmd.targetId || !hasStance(e.kind)) continue
+        clearOrders(e)
+        halt(state, e)
+        Object.assign(e, { task: 'guard', site: cmd.targetId })
+      }
+      break
     case 'attack':
       attack(state, cmd.ids, cmd.targetId)
       break
@@ -248,7 +263,13 @@ function execute(state: GameState, cmd: Command): void {
     case 'gather': {
       for (const e of units(state, cmd.ids).filter(isGatherer)) {
         const want = gatherAt(state, e.owner, cmd.gx, cmd.gy)
-        if (!want) continue
+        if (!want) {
+          // z odmítnutí by se poznalo, že tam už nic není, tak se jde podívat
+          if (!secretlyCleared(state, e.owner, cmd.gx, cmd.gy)) continue
+          clearOrders(e)
+          groupMove(state, [e], cmd.gx, cmd.gy)
+          continue
+        }
         clearOrders(e)
         startGathering(state, e, want)
       }

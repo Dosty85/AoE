@@ -58,6 +58,7 @@ function doing(state: GameState, e: Entity): string {
   }
   if (e.task === 'attackMove') return 'Útočí za pochodu'
   if (e.task === 'patrol') return 'Hlídkuje'
+  if (e.task === 'guard') return 'Doprovází'
   if (e.task === 'build') return e.act === 'chop' ? 'Staví' : 'Jde stavět'
   if (e.act === 'chop') return 'Kácí strom'
   if (e.act === 'mine') return e.carryKind === 'stone' ? 'Těží kámen' : 'Těží zlato'

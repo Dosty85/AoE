@@ -72,6 +72,10 @@ export class CardPanel {
       button.setAttribute('aria-label', item.label)
       button.setAttribute('aria-disabled', String(item.blocked !== null))
       button.classList.toggle('active', item.id === active)
+      button.classList.toggle('held', item.held === 'all')
+      button.classList.toggle('part', item.held === 'some')
+      if (item.held) button.setAttribute('aria-pressed', item.held === 'all' ? 'true' : 'mixed')
+      else button.removeAttribute('aria-pressed')
     })
     this.showTip()
   }

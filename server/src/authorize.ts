@@ -28,7 +28,7 @@ export function authorize(state: GameState, cmd: Command, player: number): Comma
     default: {
       const ids = ownUnits(cmd.ids)
       if (!ids.length) return null
-      if (cmd.type !== 'stop' && !mayOrder(state, player, cmd)) return null
+      if (cmd.type !== 'stop' && cmd.type !== 'stance' && !mayOrder(state, player, cmd)) return null
       return { ...cmd, ids }
     }
   }

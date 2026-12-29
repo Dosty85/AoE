@@ -1,10 +1,12 @@
+import { hasStance } from '@shared/sim/stance'
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
+import { NEXT_FARM, gatherAt, isFarm } from '@shared/sim/farm'
 import { Command, siteKnown } from '@shared/sim/step'
 import { CardAction, CardItem, commandCard, trainPlan } from '../input/commandCard'
 import { ControlGroups } from '../input/groups'
 import { KeyAction, ViewAction } from '../input/hotkeys'
 import { Viewed, stillThere } from '../input/inspect'
-import { Hover, Order, resolveAttackMove, resolveHide, resolveOrder, resolvePatrol } from '../input/orders'
+import { Hover, Order, resolveAttackMove, resolveGuard, resolveHide, resolveOrder, resolvePatrol } from '../input/orders'
 import { Placement } from '../input/placement'
 import { IdleWho, demolishPlan, idleIds, nextIdle } from '../input/selection'
 import { settings } from '../settings'
@@ -23,7 +25,7 @@ export interface CommanderUi {
 }
 
 /** Rozkaz jednotkám do fronty, ostatní příkazy beze změny. */
-const queued = (c: Command): Command => ('ids' in c && c.type !== 'stop' ? { ...c, queue: true } : c)
+const queued = (c: Command): Command => ('ids' in c && c.type !== 'stop' && c.type !== 'stance' ? { ...c, queue: true } : c)
 
 /** Výběr hráče a příkazy, které z něj vzniknou. Neví nic o myši ani o kreslení. */
 export class Commander {
@@ -33,7 +35,7 @@ export class Commander {
   /** Cizí věc nebo zdroj, který si hráč jen prohlíží. Rozkazy nedostává, proto není ve výběru. */
   viewed: Viewed | null = null
   /** Rozkaz, který dostane cíl dalším levým klikem do mapy. */
-  aim: 'attackMove' | 'patrol' | 'garrison' | null = null
+  aim: 'attackMove' | 'patrol' | 'guard' | 'garrison' | null = null
 
   private groups = new ControlGroups()
   private page = 0
@@ -126,12 +128,16 @@ export class Commander {
         break
       case 'attackMove':
       case 'patrol':
+      case 'guard':
       case 'garrison':
         this.stopAiming()
         this.aim = action.type
         break
       case 'ungarrison':
         this.letOut()
+        break
+      case 'stance':
+        this.driver.command({ type: 'stance', ids: this.selection().filter((e) => hasStance(e.kind)).map((e) => e.id), stance: action.stance })
         break
       case 'stop':
         this.stopAiming()
@@ -217,6 +223,7 @@ export class Commander {
     const selection = this.selection()
     if (this.aim === 'attackMove') return resolveAttackMove(this.state, selection, hover)
     if (this.aim === 'patrol') return resolvePatrol(this.state, selection, hover)
+    if (this.aim === 'guard') return resolveGuard(selection, hover)
     if (this.aim === 'garrison') return resolveHide(this.state, selection, hover)
     return resolveOrder(this.state, selection, hover, hide)
   }
@@ -225,10 +232,25 @@ export class Commander {
   issue(hover: Hover, hide = false, queue = false): Order {
     const order = this.orderFor(hover, hide)
     for (const c of order.commands) this.driver.command(queue ? queued(c) : c)
+    this.countFields(order)
     if (order.kind === 'none' && (hide || this.aim === 'garrison')) this.ui.refuse('Tam se schovat nejde')
+    if (order.kind === 'none' && this.aim === 'guard') this.ui.refuse('Doprovodit jde jen vlastní nebo spojenecká jednotka či budova')
     if (queue) this.aimed = true
     else this.aim = null
     return order
+  }
+
+  /** Na poli pracuje jen jeden. Když jich hráč pošle víc, než je kolem volných polí, má to vědět. */
+  private countFields({ commands }: Order): void {
+    const c = commands.find((x) => x.type === 'gather')
+    const target = c && gatherAt(this.state, this.driver.me, c.gx, c.gy)
+    if (!c || target?.farm === undefined) return
+    const sent = this.builders().filter((id) => c.ids.includes(id))
+    const taken = new Set(this.state.entities.flatMap((e) => (e.goal?.type === 'gather' && !sent.includes(e.id) ? [`${e.goal.gx},${e.goal.gy}`] : [])))
+    const free = this.state.entities.filter(
+      (f) => isFarm(f) && f.owner === this.driver.me && f.buildLeft <= 0 && !taken.has(`${f.x},${f.y}`) && Math.hypot(f.x - target.gx, f.y - target.gy) <= NEXT_FARM,
+    )
+    if (sent.length > free.length) this.ui.refuse('Na každém poli pracuje jen jeden, pro další postav nové')
   }
 
   /** Shift se pustil: kdo s ním už kliknul, ten domířil. */
