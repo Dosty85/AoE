@@ -12,7 +12,7 @@ import { Wave, memoryOf } from './memory'
 import { reachable, terrain, waveLand } from './ground'
 import { embark, explores } from './landing'
 import { statsOf, usualArmy } from './recall'
-import { FIGHTERS, RESOURCES, WORKERS, isCenter, isFighter, isRam, isWall } from './roles'
+import { FIGHTERS, RESOURCES, WORKERS, isBreaker, isCenter, isFighter, isRam, isWall } from './roles'
 import { lair, unchecked } from './scout'
 import { abroad } from './sea'
 import { stalled, supply } from './sources'
@@ -281,12 +281,12 @@ function search(v: View, w: Wave, men: Entity[]): boolean {
   return true
 }
 
-/** Napřed vojáci poblíž, pak hlavní budova. Beranidla se nerozptylují a buší. */
+/** Napřed vojáci poblíž, pak hlavní budova. Beranidla a kanony se nerozptylují a buší. */
 function assault(v: View, men: Entity[], goal: Entity, fighters: Entity[]): void {
   const ordered = (e: Entity): boolean => e.target === goal.id
-  const rams = men.filter((e) => isRam(e.kind) && !ordered(e))
-  if (rams.length && !isUnit(goal.kind)) v.send({ type: 'attack', ids: ids(rams), targetId: goal.id })
-  const troops = men.filter((e) => !isRam(e.kind))
+  const breakers = men.filter((e) => isBreaker(e.kind) && !ordered(e))
+  if (breakers.length && !isUnit(goal.kind)) v.send({ type: 'attack', ids: ids(breakers), targetId: goal.id })
+  const troops = men.filter((e) => !isBreaker(e.kind))
   if (fighters.length) {
     // kdo buší do budovy, otočí se proti vojákům
     const busy = troops.filter((e) => {

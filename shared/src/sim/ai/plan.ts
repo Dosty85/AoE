@@ -1,6 +1,7 @@
 import { MAX_POP } from '../../constants'
 import { BUILDINGS, BuildingKind } from '../../data/buildings'
 import { Cost } from '../../data/defs'
+import { TECHS, TECH_IDS } from '../../data/techs'
 import { UNITS } from '../../data/units'
 import { ResourceKind, tileAt } from '../../types'
 import { Entity, Vec, footprintDist, isDropoff, popCap, popUsed } from '../state'
@@ -9,8 +10,8 @@ import { choice, fighterOf, nowDef } from './choice'
 import { field } from './farming'
 import { fishing, landed, warfleet } from './harbor'
 import { FAR, findSite, homeField, terrain, unsafe } from './ground'
-import { advance, improve } from './progress'
-import { CENTERS, FIGHTERS, HOUSES, RAMS, RESOURCES, WORKERS, campsFor, isCenter, total } from './roles'
+import { advance, improve, pays } from './progress'
+import { BREAKERS, CENTERS, FIGHTERS, HOUSES, RESOURCES, WORKERS, campsFor, isCenter, total } from './roles'
 import { haul, reachOf, scarce, share, sources, supply, yieldAt } from './sources'
 import { clergy, tower } from './support'
 import { View, dist, once, workerCount } from './view'
@@ -152,13 +153,14 @@ function timber(v: View): Wish | null {
   return raise(v, kind, 3, near(v, kind))
 }
 
-/** Kovárna k vylepšením, dílna na beranidla, tržiště, než dojde zlato nebo dřevo. */
+/** Kovárna k vylepšením, univerzita, když v ní čeká výhodný výzkum, dílna na beranidla, tržiště, než dojde zlato nebo dřevo. */
 function extras(v: View): (Wish | null)[] {
   if (v.army.length < TROOP) return [spareGold(v)]
   const { profile } = v
   return [
     profile.upgrades ? single(v, 'blacksmith') : null,
-    profile.rams ? single(v, UNITS[RAMS[0]].trainedAt) : null,
+    TECH_IDS.some((t) => TECHS[t].building === 'university' && pays(v, t)) ? single(v, 'university') : null,
+    profile.rams ? single(v, UNITS[BREAKERS[0]].trainedAt) : null,
     profile.kinds > 1 && (scarce(v, 'gold') || scarce(v, 'wood')) ? single(v, 'market') : spareGold(v),
   ]
 }

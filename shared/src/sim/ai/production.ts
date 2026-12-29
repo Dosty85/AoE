@@ -10,7 +10,7 @@ import { countLine, fighterOf, nowDef, spareFighter, trainable } from './choice'
 import { unsafe } from './ground'
 import { armyAt, workerGoal } from './plan'
 import { usualArmy } from './recall'
-import { RAMS, RESOURCES, WORKERS, isFighter } from './roles'
+import { BREAKERS, RESOURCES, WORKERS, isFighter } from './roles'
 import { exhausted, sources, stalled } from './sources'
 import { View, queued, workerCount } from './view'
 import { Wish, crew } from './wish'
@@ -58,7 +58,7 @@ export function spend(v: View, plan: readonly Wish[], threatened: boolean): void
   const spent = exhausted(v)
   if (!spent) trainWorkers(v, purse)
   if (n >= start || spent) {
-    if (!idle) trainRams(v, purse)
+    if (!idle) trainBreakers(v, purse)
     trainFighters(v, purse, room)
   }
   settle(ready.filter((w) => w.late))
@@ -85,13 +85,13 @@ function trainWorkers(v: View, purse: Purse): void {
   }
 }
 
-/** Beranidla na zbourání Town Center. Víc druhů se střídá. */
-function trainRams(v: View, purse: Purse): void {
-  const have = RAMS.reduce((n, k) => n + countLine(v, k), 0)
+/** Beranidla, trebuchety a kanony na zbourání Town Center. Víc druhů se střídá. */
+function trainBreakers(v: View, purse: Purse): void {
+  const have = BREAKERS.reduce((n, k) => n + countLine(v, k), 0)
   if (have >= v.profile.rams) return
   for (const b of v.built) {
-    if (b.queue.length) continue
-    const [kind] = trainable(v, b, RAMS).sort((a, c) => countLine(v, a) - countLine(v, c))
+    if (!free(v, b)) continue // čekat na prázdnou frontu nejde, vojáci ji drží plnou
+    const [kind] = trainable(v, b, BREAKERS).sort((a, c) => countLine(v, a) - countLine(v, c))
     if (kind) return void order(v, purse, b, kind)
   }
 }
