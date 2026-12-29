@@ -13,6 +13,7 @@
 // PRIRODA=low|medium|high, LEGENDY=1 a RAZ=both|good|harsh|show zapnou přírodu. Vypíše se pak první škodlivá událost a na koho šla,
 // návštěva obra a kolik vesničanů kdo ztratil. Zápas, který do hodiny neskončil, je označený ZASEKNUTÝ.
 import { appendFileSync, readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { SIM_DT, SIM_HZ } from '../shared/src/constants'
 import { Difficulty, MAPS, MOODS, MapSize, MapType, MatchSettings, Mood, NATURES, NatureLevel, minSize } from '../shared/src/match'
 import { CIVS } from '../shared/src/civs'
@@ -69,15 +70,19 @@ function choice<T extends string>(name: string, among: Record<T, unknown>): T | 
 }
 const nature = choice<NatureLevel>('PRIRODA', NATURES)
 const mood = choice<Mood>('RAZ', MOODS)
-const legends = process.env.LEGENDY === '1'
+const SWITCH = { 0: false, 1: true }
+const legends = choice<'0' | '1'>('LEGENDY', SWITCH) === '1'
+const mirror = choice<'0' | '1'>('STEJNY', SWITCH) === '1'
+if (Number.isNaN(SHIFT)) throw new Error(`SEED=${process.env.SEED} není číslo`)
 
 /** Zapisuje, co dělá příroda. Volá se po každém kroku, do stavu nesahá. */
-function watcher(state: GameState): { wild: Wild; look: () => void } {
+export function watcher(state: GameState): { wild: Wild; look: () => void } {
   const wild: Wild = { first: null, aimed: state.players.map(() => 0), giant: null, lost: state.players.map(() => ({ raid: 0, giant: 0, other: 0 })) }
-  const folk = new Map<number, Entity>()
+  const folk = new Map<number, { e: Entity; spoiled: number }>()
   let known = 0 // poslední událost, o které už se ví
   let nextId = 0
   let shares: Record<number, number> = {}
+  let ogre: Entity | undefined // drží se i padlý, ze seznamu ho simulace vyndá hned
   const look = (): void => {
     const { events, bands, giant, damage, wrath } = state.nature!
     for (const ev of events) {
@@ -89,17 +94,26 @@ function watcher(state: GameState): { wild: Wild; look: () => void } {
       wild.first ??= { kind: ev.kind, of, at: ev.start / SIM_HZ }
     }
     known = Math.max(known, ...events.map((ev) => ev.id))
-    if (state.nextId !== nextId) for (const e of state.entities) if (e.owner >= 0 && isWorker(e)) folk.set(e.id, e)
+    if (state.nextId !== nextId) for (const e of state.entities) if (e.owner >= 0 && isWorker(e) && !folk.has(e.id)) folk.set(e.id, { e, spoiled: e.spoiled })
     nextId = state.nextId
-    const ogre = giant && state.entities.find((e) => e.id === giant.unit)
+    const now = giant ? state.entities.find((e) => e.id === giant.unit) : undefined
+    ogre = now ?? (ogre && ogre.hp <= 0 && !wild.giant!.by ? ogre : undefined) // padl v tomhle kroku, nebo odešel
     if (ogre) shares = damage[ogre.id] ?? shares
-    if (giant && ogre && ogre.hp <= 0) wild.giant!.by = Object.keys(shares).map(Number).sort((a, b) => shares[b] - shares[a])
-    for (const [id, e] of folk) {
-      if (e.hp > 0) continue
+    if (ogre && ogre.hp <= 0) {
+      const by = Object.keys(shares).map(Number).sort((a, b) => shares[b] - shares[a])
+      wild.giant!.by = by.length || ogre.hurtBy < 0 ? by : [ogre.hurtBy]
+    }
+    for (const [id, { e, spoiled }] of folk) {
+      if (e.hp > 0) {
+        folk.get(id)!.spoiled = e.spoiled
+        continue
+      }
       folk.delete(id)
       if (e.hurtBy !== BY_NATURE) continue
-      const raid = bands.some((b) => b.of === e.owner || b.ids.some((i) => state.entities.some((o) => o.id === i && dist(o, e) < 9)))
-      wild.lost[e.owner][ogre && dist(ogre, e) < 4 ? 'giant' : raid ? 'raid' : 'other']++
+      // blesk, oheň a tornádo píšou do `spoiled`, rány od obra a nájezdníků ne
+      const struck = e.spoiled > spoiled
+      const raid = bands.some((b) => b.ids.some((i) => state.entities.some((o) => o.id === i && dist(o, e) < 9)))
+      wild.lost[e.owner][struck ? 'other' : ogre && dist(ogre, e) < 4 ? 'giant' : raid ? 'raid' : 'other']++
     }
   }
   return { wild, look }
@@ -187,10 +201,11 @@ function summary(all: readonly Game[]): void {
   for (const n of NAMES) {
     const games = all.filter((r) => r.civs.includes(n))
     if (!games.length) continue
-    const wins = games.filter((r) => r.winners.some((w) => r.civs[w] === n)).length
-    const own = games.map((r) => r.armies[r.civs.indexOf(n)])
-    const late = games.filter((r) => r.ages[r.civs.indexOf(n)].castle).length
-    console.log(`${n.padEnd(11)} ${rate(wins, games.length)}, v hradním ${pct(late, games.length)}, ${mix(own, 5)}`)
+    const fair = games.filter((r) => r.civs.indexOf(n) === r.civs.lastIndexOf(n)) // proti sobě samému vyhraje vždycky
+    const wins = fair.filter((r) => r.winners.some((w) => r.civs[w] === n)).length
+    const own = games.flatMap((r) => r.civs.flatMap((c, p) => (c === n ? [{ army: r.armies[p], ages: r.ages[p] }] : [])))
+    const late = own.filter((o) => o.ages.castle).length
+    console.log(`${n.padEnd(11)} ${fair.length ? rate(wins, fair.length) : 'jen sám proti sobě'}, v hradním ${pct(late, own.length)}, ${mix(own.map((o) => o.army), 5)}`)
   }
   console.log(`celkem: ${mix(all.flatMap((r) => r.armies), 40)}`)
   lengths(all)
@@ -254,6 +269,7 @@ function lengths(all: readonly Pick<Outcome, 'seconds' | 'ages' | 'winners' | 's
 
 function main(): void {
   const args = process.argv.slice(2)
+  if (args[0] !== 'souhrn') console.log(`volby: příroda ${nature ?? 'off'}, legendy ${legends ? 'ano' : 'ne'}, ráz ${mood ?? 'both'}, stejný národ ${mirror ? 'ano' : 'ne'}, semínka +${SHIFT}, mapy ${process.env.MAPA ?? 'všechny'}`)
   if (args[0] === 'civs') {
     const [k, of] = (args[2] ?? '1/1').split('/').map(Number)
     return civs(Number(args[1] ?? 1), k, of)
@@ -272,7 +288,7 @@ function main(): void {
     // každý zápas začíná jiný hráč na prvním místě
     const turn = i % who.length
     const order = who.map((_, p) => (p + turn) % who.length)
-    const settings = setup(i, order.map((p) => who[p]), order.map((p) => NAMES[(i + Math.floor(i / NAMES.length) + (process.env.STEJNY ? 0 : p * 3)) % NAMES.length]))
+    const settings = setup(i, order.map((p) => who[p]), order.map((p) => NAMES[(i + Math.floor(i / NAMES.length) + (mirror ? 0 : p * 3)) % NAMES.length]))
     if (teams) settings.teams = order.map((p) => teams[p])
     const r = play(settings)
     for (const w of r.winners) wins[order[w]]++
@@ -290,4 +306,4 @@ function main(): void {
   console.log(`vycvičeno: ${mix(done.flatMap((r) => r.armies), 40)}`)
 }
 
-main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
