@@ -91,7 +91,7 @@ ok('pruh o výpadku zmizel', await petr.locator('.banner').isHidden())
 
 // delší výpadek: zavřená stránka a návrat po obnovení
 await petr.goto('about:blank')
-ok('zakladatel vidí výpadek', await see(eva, 'Petr: výpadek spojení, čeká se na návrat'))
+ok('zakladatel vidí výpadek', await see(eva, 'Petr: výpadek spojení, může se vrátit'))
 await shot(eva, 'vypadek')
 await petr.goto(`${URL_}?hra=${code}`)
 await inGame(petr)
