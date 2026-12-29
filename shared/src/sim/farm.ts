@@ -9,7 +9,7 @@ import { natureOf } from './wildlife'
 
 export const FARM_RANGE = 0.1 // sedlák stojí přímo na poli
 const SHIP_LOAD = 15 // kolik uveze rybářská loď
-const NEXT_FARM = 12 // jak daleko půjde na jiné volné pole
+export const NEXT_FARM = 12 // jak daleko půjde na jiné volné pole
 
 export const isFarm = (e: Entity): boolean => e.kind === 'farm'
 

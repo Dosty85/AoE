@@ -109,6 +109,12 @@ export function knownCleared({ fog }: GameState, player: number): number[] {
   return fog.share[player] === ALL ? fog.cleared : fog.cleared.filter((i) => (fog.knows[i] >> player) & 1)
 }
 
+/** Byla na dlaždici surovina, kterou někdo vytěžil, a hráč o tom neví? */
+export function secretlyCleared(state: GameState, player: number, gx: number, gy: number): boolean {
+  const i = gy * state.map.size + gx
+  return !!state.fog?.cleared.includes(i) && isExplored(state, player, gx, gy) && !knownCleared(state, player).includes(i)
+}
+
 /** Kolik procent mapy hráč viděl. Počítá se i na odkryté mapě. */
 export function exploredPercent({ fog }: GameState, player: number): number {
   if (!fog) return 0

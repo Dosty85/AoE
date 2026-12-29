@@ -57,7 +57,7 @@ Zblízka se na budovu dosáhne na 1.3 dlaždice. Kde se čísla liší od dokume
 - Na cizí jednotku se stavět nedá, vlastní uhnou. Komu vede cesta přes novou budovu, ten ji obejde.
 
 ### Pole, zdi, brány a posádka
-- Pole je průchozí a pracuje na něm jeden vesničan. Prázdné se oseje samo, bez dřeva sedlák počká.
+- Pole je průchozí a pracuje na něm jeden vesničan. Prázdné se oseje samo, bez dřeva sedlák počká. Kdo se na pole nevejde, jde na jiné volné pole nebo na keře poblíž.
 - Zeď se staví po řadě, i šikmá je neprůchozí. Brána je 1×1, pustí jen majitele a dá se postavit místo dílku vlastní zdi.
 - Do budov s posádkou se schová kdokoli kromě strojů, do beranidla a šaliny jen pěší. Každý schovaný přidá věži, hradu
   nebo Town Center jeden šíp. Po zboření všichni vyjdou ven.

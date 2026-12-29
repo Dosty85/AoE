@@ -1,4 +1,5 @@
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
+import { NEXT_FARM, gatherAt, isFarm } from '@shared/sim/farm'
 import { Command, siteKnown } from '@shared/sim/step'
 import { CardAction, CardItem, commandCard, trainPlan } from '../input/commandCard'
 import { ControlGroups } from '../input/groups'
@@ -225,10 +226,24 @@ export class Commander {
   issue(hover: Hover, hide = false, queue = false): Order {
     const order = this.orderFor(hover, hide)
     for (const c of order.commands) this.driver.command(queue ? queued(c) : c)
+    this.countFields(order)
     if (order.kind === 'none' && (hide || this.aim === 'garrison')) this.ui.refuse('Tam se schovat nejde')
     if (queue) this.aimed = true
     else this.aim = null
     return order
+  }
+
+  /** Na poli pracuje jen jeden. Když jich hráč pošle víc, než je kolem volných polí, má to vědět. */
+  private countFields({ commands }: Order): void {
+    const c = commands.find((x) => x.type === 'gather')
+    const target = c && gatherAt(this.state, this.driver.me, c.gx, c.gy)
+    if (!c || target?.farm === undefined) return
+    const sent = this.builders().filter((id) => c.ids.includes(id))
+    const taken = new Set(this.state.entities.flatMap((e) => (e.goal?.type === 'gather' && !sent.includes(e.id) ? [`${e.goal.gx},${e.goal.gy}`] : [])))
+    const free = this.state.entities.filter(
+      (f) => isFarm(f) && f.owner === this.driver.me && f.buildLeft <= 0 && !taken.has(`${f.x},${f.y}`) && Math.hypot(f.x - target.gx, f.y - target.gy) <= NEXT_FARM,
+    )
+    if (sent.length > free.length) this.ui.refuse('Na každém poli pracuje jen jeden, pro další postav nové')
   }
 
   /** Shift se pustil: kdo s ním už kliknul, ten domířil. */

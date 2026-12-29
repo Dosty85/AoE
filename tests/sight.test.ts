@@ -4,6 +4,7 @@ import { explored } from '@shared/sim/score'
 import { createMatch } from '@shared/sim/setup'
 import { canSee, isExplored, knownById, knownTo, seesTile, startFog, sightSystem } from '@shared/sim/sight'
 import { addPlayer, createState, entityById, spawn } from '@shared/sim/state'
+import { SnapshotEncoder } from '@shared/snapshot'
 import { applyCommand, siteFree, step } from '@shared/sim/step'
 import { generateMap } from '@shared/sim/mapgen'
 import { befriend, emptyGame, foggyGame, putResource, run } from './helpers'
@@ -232,6 +233,38 @@ describe('neprozkoumané místo', () => {
     applyCommand(s, { type: 'gather', ids: [v.id], gx: 30, gy: 30 })
     applyCommand(s, { type: 'rally', buildingId: tc.id, gx: 30, gy: 30 })
     expect([v.task, tc.rally]).toEqual(['idle', { x: 30, y: 30, resource: null }])
+  })
+})
+
+describe('tajně vytěžené ložisko', () => {
+  /** Hráč zlato viděl, odešel a mezitím ho někdo vytěžil. */
+  const robbed = () => {
+    const s = foggyGame()
+    const v = spawn(s, 0, 'villager', 27, 30)
+    putResource(s.map, 30, 30, 'gold')
+    s.fog!.resources.push(30 * 40 + 30)
+    run(s, LOOK)
+    Object.assign(v, { x: 10, y: 10 })
+    run(s, LOOK)
+    Object.assign(s.map.tiles[30 * 40 + 30], { resource: null, amount: 0, blocked: false })
+    run(s, LOOK)
+    return { s, v }
+  }
+
+  it('rozkaz k těžbě ho neprozradí, vesničan se tam jde podívat', () => {
+    const { s, v } = robbed()
+    applyCommand(s, { type: 'gather', ids: [v.id], gx: 30, gy: 30 })
+    const end = v.path[v.path.length - 1]
+    expect(Math.hypot(end.x - 30, end.y - 30)).toBeLessThan(2)
+  })
+
+  it('ani shromaždiště: co leží pod praporkem, se klientovi neposílá', () => {
+    const { s } = robbed()
+    const tc = s.entities[0]
+    putResource(s.map, 9, 9, 'wood')
+    applyCommand(s, { type: 'rally', buildingId: tc.id, gx: 9, gy: 9 })
+    expect(tc.rally).toMatchObject({ resource: 'wood' })
+    expect(JSON.stringify(new SnapshotEncoder(0).encode(s))).not.toContain('"wood"')
   })
 })
 

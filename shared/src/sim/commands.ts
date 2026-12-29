@@ -15,7 +15,7 @@ import { isMonk, monkTarget } from './monk'
 import { groupMove, halt, rerouteAround } from './movement'
 import { append, isFree, mayOrder } from './plan'
 import { settle } from './purse'
-import { canSee, isExplored, knownById } from './sight'
+import { canSee, isExplored, knownById, secretlyCleared } from './sight'
 import { forgetSurvey, roomNear } from './spots'
 import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
@@ -248,7 +248,13 @@ function execute(state: GameState, cmd: Command): void {
     case 'gather': {
       for (const e of units(state, cmd.ids).filter(isGatherer)) {
         const want = gatherAt(state, e.owner, cmd.gx, cmd.gy)
-        if (!want) continue
+        if (!want) {
+          // z odmítnutí by se poznalo, že tam už nic není, tak se jde podívat
+          if (!secretlyCleared(state, e.owner, cmd.gx, cmd.gy)) continue
+          clearOrders(e)
+          groupMove(state, [e], cmd.gx, cmd.gy)
+          continue
+        }
         clearOrders(e)
         startGathering(state, e, want)
       }

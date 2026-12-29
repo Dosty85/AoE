@@ -46,7 +46,8 @@ function startFarming(state: GameState, e: Entity, want: GatherTarget): void {
     Object.assign(e, { task: 'gather', gather: fieldTarget(farm), path })
     return
   }
-  rest(e)
+  // všechna pole mají svého sedláka, jde se na keře nebo jiné jídlo poblíž
+  startGathering(state, e, { gx: want.gx, gy: want.gy, kind: 'food' })
 }
 
 /**
