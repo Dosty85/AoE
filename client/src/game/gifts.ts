@@ -1,11 +1,13 @@
 import { Container, Sprite, Texture } from 'pixi.js'
+import { SIM_HZ } from '@shared/constants'
 import type { SeenEvent } from '@shared/sim/nature'
-import type { GameState } from '@shared/sim/state'
+import type { GameState, Vec } from '@shared/sim/state'
 import { FogLevels, tintOf } from '../render/fogLevels'
-import { hullAt, impactOf, meteorFall, wreckShade } from '../render/gifts'
+import { campAt, hullAt, impactOf, meteorFall, wreckShade } from '../render/gifts'
 import { depth, tileToWorld } from '../render/iso'
 import { calm } from '../render/life'
 import { hash } from '../render/scatter'
+import { flame } from '../render/smoke'
 import type { Sprites } from '../render/sprites'
 import { skyEvents } from '../render/weather'
 import { softSpot } from './nature'
@@ -13,10 +15,12 @@ import { makeSprite, showSprite } from './spriteKit'
 
 const TAIL = 14 // kousků ohnivé stopy
 const CLOUDS = 16 // obláčků prachu
+const BLAZE = 0.75 // velikost plamene v ohništi
 
 /** Co spadne z nebe a co vyplaví moře. Hromádky zlata, ložisko a velryba jsou ve hře doopravdy a kreslí je jiné vrstvy. */
 export class GiftLayer {
   private wrecks = new Map<number, Sprite>()
+  private camps = new Map<number, { fire: Sprite; blaze: Sprite }>()
   private sky = new Container()
   private tail: Sprite[] = []
   private rock: Sprite | null = null
@@ -40,6 +44,7 @@ export class GiftLayer {
     this.sky.visible = !!meteor
     if (meteor) this.drawMeteor(meteor, state.tick)
     this.drawWrecks(events, state)
+    this.drawCamps(events, state.tick)
   }
 
   private spark(tint: number): Sprite {
@@ -105,12 +110,47 @@ export class GiftLayer {
         this.wrecks.set(e.id, s)
       }
       showSprite(this.art, s, 'wreck')
-      s.alpha = wreckShade(e, tick) * (this.fog.on ? this.fog.known(e.at.x, e.at.y) : 1)
-      s.tint = this.fog.on ? tintOf(this.fog.light(e.at.x, e.at.y)) : 0xffffff
+      this.shade(s, e.at, wreckShade(e, tick))
     }
     for (const id of lost) {
       this.wrecks.get(id)!.destroy()
       this.wrecks.delete(id)
+    }
+  }
+
+  /** Co je v mlze, je ztlumené, a neznámé místo není vidět vůbec. */
+  private shade(s: Sprite, at: Vec, alpha = 1): void {
+    s.alpha = alpha * (this.fog.on ? this.fog.known(at.x, at.y) : 1)
+    s.tint = this.fog.on ? tintOf(this.fog.light(at.x, at.y)) : 0xffffff
+  }
+
+  /** Oheň hoří, dokud u něj žoldák čeká. */
+  private drawCamps(events: readonly SeenEvent[], tick: number): void {
+    const out = new Set(this.camps.keys())
+    for (const e of events) {
+      if (e.kind !== 'mercenary' || !e.at) continue
+      out.delete(e.id)
+      let c = this.camps.get(e.id)
+      if (!c) {
+        const at = campAt(e.at)
+        const { x, y } = tileToWorld(at.x, at.y)
+        c = { fire: this.objects.addChild(makeSprite(this.art, 'campfire', x, y)), blaze: this.objects.addChild(makeSprite(this.art, 'flame_0', x, y)) }
+        c.fire.zIndex = depth(at.x, at.y) * 100
+        c.blaze.zIndex = c.fire.zIndex + 0.01
+        this.camps.set(e.id, c)
+      }
+      const { sprite, scale } = flame(this.still ? 0 : tick / SIM_HZ, e.id, BLAZE)
+      showSprite(this.art, c.fire, 'campfire')
+      showSprite(this.art, c.blaze, sprite)
+      c.blaze.scale.set(this.art.get(sprite).scale * scale)
+      this.shade(c.fire, e.at)
+      this.shade(c.blaze, e.at)
+    }
+    for (const id of out) {
+      const { fire, blaze } = this.camps.get(id)!
+      fire.destroy()
+      blaze.destroy()
+      this.camps.delete(id)
     }
   }
 

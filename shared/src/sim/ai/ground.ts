@@ -103,7 +103,7 @@ export function passable(map: Ground, cx: number, cy: number, radius: number): b
 const LAND_KEEP = 100 // kroků, po které platí přehled dostupných míst
 
 /** Dá se k tomu z domova dojít po souši? Bez `land` platí přehled dostupných míst z domova. */
-export function reachable(v: View, e: Entity, land?: Uint16Array): boolean {
+export function reachable(v: View, e: Pick<Entity, 'x' | 'y' | 'radius'>, land?: Uint16Array): boolean {
   const { mem, state } = v
   if (!land && (!mem.land || mem.land.until <= state.tick)) mem.land = { until: state.tick + LAND_KEEP, field: homeField(v) }
   const field = land ?? mem.land!.field

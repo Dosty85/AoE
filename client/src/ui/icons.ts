@@ -92,9 +92,9 @@ export class Icons {
     private player: number,
   ) {}
 
-  /** `owner` = čí barva a národ, příroda žádné nemá. */
+  /** `owner` = čí barva a národ. */
   src(name: string, owner = this.player): string {
-    return DRAWN[name] ?? this.portrait(name as EntityKind, owner < 0 ? this.player : owner)
+    return DRAWN[name] ?? this.portrait(name as EntityKind, owner)
   }
 
   /** Strom nebo ložisko podle jména jeho obrázku, hejno ryb má portrét. */
@@ -143,7 +143,7 @@ export class Icons {
       this.fit(ctx, parts, base)
     }
     const image = ctx.getImageData(0, 0, 128, 128)
-    recolor(image.data, this.art.colors[owner])
+    recolor(image.data, this.art.colorOf(owner))
     ctx.putImageData(image, 0, 0)
     return c.toDataURL()
   }

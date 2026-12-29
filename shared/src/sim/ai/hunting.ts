@@ -2,6 +2,7 @@ import { ANIMALS, AnimalKind } from '../../data/animals'
 import { Entity, Vec, footprintDist, isAnimal, isDropoff } from '../state'
 import { natureOf } from '../wildlife'
 import { guards } from './army'
+import { beached } from './gifts'
 import { findSite, unsafe } from './ground'
 import { campsFor } from './roles'
 import { View, dist, isFree, once, workerCount } from './view'
@@ -32,10 +33,10 @@ function noteHerd(v: View): Vec | null {
   return mem.herd
 }
 
-/** Mlýn u stáda, které je od skladů daleko. */
+/** Mlýn u stáda nebo velryby, které jsou od skladů daleko. */
 export function lodge(v: View): Wish | null {
   if (!v.profile.hunt) return null
-  const at = noteHerd(v)
+  const at = beached(v).find((w) => !near(v, w)) ?? noteHerd(v)
   const kind = campsFor('food').find((k) => allowed(v, k))
   if (!at || !kind || workerCount(v) < HUNTERS || v.sites.some((b) => b.kind === kind) || unsafe(v, at)) return null
   return raise(v, kind, 2, () => findSite(v, kind, at, HERD), { calm: true })

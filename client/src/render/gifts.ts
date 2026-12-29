@@ -3,7 +3,7 @@ import type { SeenEvent } from '@shared/sim/nature'
 import type { Vec } from '@shared/sim/state'
 import { GameMap, tileAt } from '@shared/types'
 
-// Kdy a kde se kreslí meteorit a vrak. Čisté funkce bez PixiJS, kreslí je game/gifts.ts.
+// Kdy a kde se kreslí meteorit, vrak a žoldákův oheň. Čisté funkce bez PixiJS, kreslí je game/gifts.ts.
 
 type Times = Pick<SeenEvent, 'start' | 'on' | 'until'>
 
@@ -55,3 +55,6 @@ export function hullAt(map: GameMap, at: Vec): Vec {
   const out = AFLOAT + CLEAR * Math.max(0, (to.x + to.y) * Math.SQRT1_2)
   return { x: at.x + to.x * out, y: at.y + to.y * out }
 }
+
+/** Kde hoří oheň žoldáka, který čeká na `at`: na obrazovce po jeho pravé ruce, ať jeden druhého nezakrývá. */
+export const campAt = (at: Vec): Vec => ({ x: at.x + 0.75, y: at.y - 0.45 })

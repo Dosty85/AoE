@@ -35,7 +35,6 @@ export const WILD_STANDIN: Partial<Record<WildKind, string>> = {
   kraken: 'fishingShip',
   giant: 'golem',
   san: 'brnoDragon',
-  merchant: 'monk',
   piper: 'villager',
 }
 const artName = (kind: string): string => ALIAS[kind] ?? WILD_STANDIN[kind as WildKind] ?? kind

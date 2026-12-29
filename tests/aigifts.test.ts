@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest'
+import { SIM_DT, SIM_HZ } from '@shared/constants'
+import { MERCENARY, METEOR, WRECK } from '@shared/data/nature'
+import { Difficulty, defaultSettings } from '@shared/match'
+import { runBots } from '@shared/sim/ai'
+import { NatureEvent, startEvent, startNature } from '@shared/sim/nature'
+import { startFog } from '@shared/sim/sight'
+import { Entity, GameState, Vec, entityById, spawn } from '@shared/sim/state'
+import { Command, applyCommand, step } from '@shared/sim/step'
+import { freeGame, putResource } from './helpers'
+
+const settingsOf = (bot: Difficulty) => {
+  const set = defaultSettings()
+  return { ...set, nature: 'high' as const, players: [{ ...set.players[0], bot }, { ...set.players[0], bot: null }] }
+}
+const LEVELS: readonly Difficulty[] = ['beginner', 'easy', 'medium', 'hard']
+
+/** Počítač má Town Center vlevo nahoře, tři dřevorubce a tři vojáky, soupeř je vpravo nahoře. Události spouští test. */
+function game(gold = 0): { s: GameState; men: Entity[]; troops: Entity[] } {
+  const s = freeGame(2, 60)
+  startNature(s, settingsOf('hard'), 1)
+  s.nature!.nextAt = Infinity
+  Object.assign(s.players[0], { food: 0, wood: 0, gold, stone: 0 })
+  spawn(s, 0, 'lumberCamp', 8, 13)
+  for (let y = 11; y <= 13; y++) putResource(s.map, 11, y, 'wood', 900)
+  const men = [11, 12, 13].map((y) => spawn(s, 0, 'villager', 12, y))
+  men.forEach((m, i) => applyCommand(s, { type: 'gather', ids: [m.id], gx: 11, gy: 11 + i }))
+  return { s, men, troops: [0, 1, 2].map((i) => spawn(s, 0, 'soldier', 13 + i, 9)) }
+}
+
+function play(s: GameState, bot: Difficulty, seconds: number, each?: () => void): Command[] {
+  const sent: Command[] = []
+  for (let i = 0; i < seconds * SIM_HZ; i++) {
+    runBots(s, settingsOf(bot), (c) => {
+      sent.push(c)
+      applyCommand(s, c)
+    })
+    step(s, SIM_DT)
+    each?.()
+  }
+  return sent
+}
+const gift = (s: GameState, kind: 'pilgrims' | 'mercenary' | 'wreck' | 'whale' | 'meteor', at: Vec): NatureEvent => startEvent(s, kind, undefined, { at, radius: 2 })!
+const NEAR = { x: 17, y: 12 }
+const FAR = { x: 30, y: 28 }
+const count = (s: GameState, kind: string): number => s.entities.filter((e) => e.owner === 0 && e.kind === kind).length
+
+describe('počítač bere dary', () => {
+  it.each(LEVELS)('%s: poutníky u základny vezme každý, ty uprostřed mapy jen střední a těžký', (bot) => {
+    for (const [at, takes] of [[NEAR, true], [FAR, bot === 'medium' || bot === 'hard']] as const) {
+      const { s } = game()
+      gift(s, 'pilgrims', at)
+      play(s, bot, 40)
+      expect(count(s, 'villager')).toBe(takes ? 5 : 3)
+    }
+  })
+
+  it.each(LEVELS)('%s: zlato z vraku sebere vesničan a vrátí se ke své práci', (bot) => {
+    for (const [at, takes] of [[NEAR, true], [FAR, bot === 'medium' || bot === 'hard']] as const) {
+      const { s, men } = game()
+      gift(s, 'wreck', at)
+      const sent = play(s, bot, 60)
+      expect(s.players[0].gold).toBe(takes ? WRECK.piles * WRECK.each : 0)
+      // kdo šel, dostal po sebrání zpátky přesně ten strom, u kterého kácel
+      const went = men.filter((m) => sent.some((c) => c.type === 'move' && c.ids.includes(m.id)))
+      expect(went).toHaveLength(takes ? 1 : 0)
+      for (const m of went) expect(sent).toContainEqual({ type: 'gather', ids: [m.id], gx: 11, gy: 11 + men.indexOf(m) })
+      expect(men.map((m) => m.task)).toEqual(men.map(() => 'gather'))
+    }
+  })
+
+  it('pro zlato, které leží v mlze jinde, nejde: ví jen o tom, co vidí', () => {
+    const { s } = game()
+    s.items.push({ id: s.nextId++, kind: 'gold', x: 40, y: 12, gold: 60 })
+    startFog(s, 'explored')
+    gift(s, 'wreck', NEAR)
+    play(s, 'hard', 50)
+    expect(s.players[0].gold).toBe(WRECK.piles * WRECK.each)
+  })
+
+  it('kdo cestou uhýbá blesku, ten pak pro dar dojde', () => {
+    const { s } = game()
+    gift(s, 'pilgrims', NEAR)
+    play(s, 'hard', 1)
+    const man = s.entities.find((e) => e.owner === 0 && e.path.length && e.path[e.path.length - 1].x === NEAR.x)!
+    const ev = startEvent(s, 'storm', 0)!
+    const at = { x: man.x, y: man.y }
+    Object.assign(ev, { on: s.tick - 1, until: s.tick + 45 * SIM_HZ, marks: [{ ...at, at: s.tick + 3 * SIM_HZ }] })
+    play(s, 'hard', 20)
+    expect(man.hp).toBe(man.maxHp)
+    expect(count(s, 'villager')).toBe(5)
+  })
+
+  it('k cizí základně pro dar nejde a kam se dojít nedá, tam nikoho nepošle', () => {
+    const { s } = game()
+    gift(s, 'pilgrims', { x: 50, y: 40 })
+    const wall = game()
+    for (let y = 0; y < 60; y++) spawn(wall.s, 1, 'stoneWall', 25, y)
+    gift(wall.s, 'pilgrims', FAR)
+    for (const g of [s, wall.s]) {
+      play(g, 'hard', 40, () => expect(g.entities.some((e) => e.owner === 0 && e.x > 26)).toBe(false))
+      expect(count(g, 'villager')).toBe(3)
+    }
+  })
+})
+
+describe('počítač a žoldák', () => {
+  it.each(LEVELS)('%s: najme ho, kdo na něj má, od střední obtížnosti', (bot) => {
+    const { s } = game(MERCENARY.price)
+    const merc = entityById(s, gift(s, 'mercenary', FAR).ids![0])!
+    const sent = play(s, bot, 45)
+    const hires = bot === 'medium' || bot === 'hard'
+    expect(merc.owner).toBe(hires ? 0 : -1)
+    expect(sent.some((c) => c.type === 'visit')).toBe(hires)
+  })
+
+  it('bez zlata k němu ani nejde', () => {
+    const { s } = game(MERCENARY.price - 1)
+    gift(s, 'mercenary', FAR)
+    play(s, 'hard', 30, () => expect(s.entities.some((e) => e.owner === 0 && e.x > 24)).toBe(false))
+  })
+})
+
+describe('počítač a kupec', () => {
+  /** Kupec jde středem mapy shora dolů. */
+  function trade(s: GameState): Entity {
+    const at = { x: 28, y: 28 }
+    const ev = startEvent(s, 'merchant', undefined, { at, radius: 4, path: [{ x: 28, y: 3 }, at, { x: 28, y: 56 }] })!
+    return entityById(s, ev.ids![0])!
+  }
+  const guarding = (s: GameState, man: Entity): number => s.entities.filter((e) => e.owner === 0 && e.task === 'guard' && e.site === man.id).length
+
+  it.each(LEVELS)('%s: hlídá ho jen těžký, dvěma vojáky, a nikdy ho neokrade', (bot) => {
+    const { s } = game()
+    const man = trade(s)
+    const sent = play(s, bot, 90)
+    expect(guarding(s, man)).toBe(bot === 'hard' ? 2 : 0)
+    expect(s.players[0].gold > 30).toBe(bot === 'hard')
+    expect(sent.filter((c) => c.type === 'visit' || (c.type === 'attack' && c.targetId === man.id))).toEqual([])
+    expect(man.carry).toBe(150)
+  })
+
+  it('když základně hrozí nebezpečí, doprovod se vrátí', () => {
+    const { s } = game()
+    const man = trade(s)
+    play(s, 'hard', 40)
+    expect(guarding(s, man)).toBe(2)
+    for (let i = 0; i < 3; i++) spawn(s, 1, 'knight', 14 + i, 16)
+    play(s, 'hard', 3)
+    expect(guarding(s, man)).toBe(0)
+  })
+
+  it('po něm se vojáci vrátí domů', () => {
+    const { s, troops } = game()
+    const man = trade(s)
+    play(s, 'hard', 40)
+    man.carry = 0
+    play(s, 'hard', 40)
+    for (const e of troops) expect(e.x).toBeLessThan(20)
+  })
+})
+
+describe('počítač, meteorit a velryba', () => {
+  function rich() {
+    const g = game()
+    for (let i = 0; i < 11; i++) applyCommand(g.s, { type: 'gather', ids: [spawn(g.s, 0, 'villager', 12, 10 + (i % 5)).id], gx: 11, gy: 12 })
+    g.s.players[0].wood = 400
+    return g
+  }
+
+  it.each(LEVELS)('%s: k meteoritu uprostřed postaví důl a těží, od střední obtížnosti', (bot) => {
+    const { s } = rich()
+    startFog(s, 'explored')
+    gift(s, 'meteor', FAR)
+    play(s, bot, 100)
+    const left = s.map.tiles.filter((t) => t.resource === 'gold').reduce((n, t) => n + t.amount, 0)
+    expect(left < 3 * METEOR.gold).toBe(bot === 'medium' || bot === 'hard')
+  })
+
+  it.each(LEVELS)('%s: k velrybě dál od skladu postaví mlýn jen ten, kdo loví', (bot) => {
+    const { s } = rich()
+    startFog(s, 'explored')
+    gift(s, 'whale', NEAR)
+    play(s, bot, 60)
+    const mill = s.entities.find((e) => e.owner === 0 && e.kind === 'mill')
+    expect(!!mill && Math.hypot(mill.x - NEAR.x, mill.y - NEAR.y) < 7).toBe(bot === 'medium' || bot === 'hard')
+  })
+})

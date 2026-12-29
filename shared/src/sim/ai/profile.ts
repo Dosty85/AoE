@@ -26,6 +26,8 @@ export interface Profile {
   help: boolean // jde bránit spojence
   hunt: boolean // loví srny a kance
   careful: boolean // útočí, až když mu to vychází, a prohranou vlnu stáhne
+  gifts: 'home' | 'map' // pro které dary přírody si dojde: jen u základny, nebo po celé mapě
+  trade: 'none' | 'hire' | 'all' // najímá žoldáky, a kdo umí všechno, i hlídá kupce
   dodge: 'none' | 'workers' | 'all' // kdo uhne z místa, kam uhodí blesk
 }
 
@@ -55,6 +57,8 @@ export const PROFILES: Record<Difficulty, Profile> = {
     help: false,
     hunt: false,
     careful: false,
+    gifts: 'home',
+    trade: 'none',
     dodge: 'none',
   },
   easy: {
@@ -81,6 +85,8 @@ export const PROFILES: Record<Difficulty, Profile> = {
     help: false,
     hunt: false,
     careful: false,
+    gifts: 'home',
+    trade: 'none',
     dodge: 'none',
   },
   medium: {
@@ -107,6 +113,8 @@ export const PROFILES: Record<Difficulty, Profile> = {
     help: true,
     hunt: true,
     careful: false,
+    gifts: 'map',
+    trade: 'hire',
     dodge: 'workers',
   },
   hard: {
@@ -133,6 +141,8 @@ export const PROFILES: Record<Difficulty, Profile> = {
     help: true,
     hunt: true,
     careful: true,
+    gifts: 'map',
+    trade: 'all',
     dodge: 'all',
   },
 }

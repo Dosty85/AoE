@@ -21,7 +21,7 @@ export interface View {
   profile: Profile
   mem: BotMemory
   send: (cmd: Command) => void
-  workers: Entity[] // bez zvěda a těch, kdo šli do posledního útoku
+  workers: Entity[] // bez zvěda a těch, kdo šli do posledního útoku nebo pro dar přírody
   army: Entity[]
   built: Entity[]
   sites: Entity[]
@@ -56,6 +56,7 @@ export function look(state: GameState, me: number, level: Difficulty, send: (cmd
   const mem = memoryOf(state, me)
   const away = new Set(mem.waves.flatMap((w) => w.ids))
   if (mem.scout) away.add(mem.scout.id)
+  for (const g of mem.gifts.values()) for (const id of g.ids) away.add(id)
   const foes = seen.filter((e) => e.hp > 0 && !isAnimal(e.kind) && isFoe(state, me, e.owner))
   const { x, y } = centers[0] ?? built[0] ?? mine[0] ?? state.map.starts[me]
   return {

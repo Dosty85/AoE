@@ -52,8 +52,11 @@ export const unitAtlases = (m: Manifest, kind: string): Atlas[] => Object.values
 
 const NATURE = 99 // zvíře bez majitele, žádnou barvu hráče nedostane
 
+/** Číslo majitele ve jméně snímku. */
+export const ownerNo = (player: number): number => (player < 0 ? NATURE : player)
+
 export const unitFrame = (kind: string, player: number, anim: string, dir: number, frame: number): string =>
-  `${kind}_${player < 0 ? NATURE : player}_${anim}_${dir}_${frame}`
+  `${kind}_${ownerNo(player)}_${anim}_${dir}_${frame}`
 
 /** Směr, podle kterého se jednotka měří a kliká. Trojský kůň a velryba jsou vyfocení jen z jedné strany. */
 export const baseFace = (kind: string): number => (kind === 'trojanHorse' ? HORSE.face : kind === 'whale' ? WHALE.face : 0)

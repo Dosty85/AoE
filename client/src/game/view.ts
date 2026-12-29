@@ -89,6 +89,7 @@ export class GameView {
   private hudAge = Infinity
   private hudKey = ''
   private cursor = ''
+  private note = '' // co klik na pocestného pod kurzorem udělá
 
   constructor(
     private scene: Scene,
@@ -417,7 +418,7 @@ export class GameView {
     if (aim === 'garrison') return 'Klikni na budovu, beranidlo nebo šalinu, kam se mají schovat. Pravý klik nebo Esc zruší.'
     if (placement.kind && isLine(placement.kind)) return this.wallHint(KIND_TEXT[placement.kind].name)
     if (placement.kind) return `${KIND_TEXT[placement.kind].name}: klik postaví, se Shiftem další. Pravý klik nebo Esc zruší.`
-    return ''
+    return this.note
   }
 
   private wallHint(name: string): string {
@@ -443,11 +444,12 @@ export class GameView {
     this.ghost.update(kind, last, last.ok, this.overlays.ground)
   }
 
-  private markOrder({ kind: deed, commands: [first] }: Order, { enemy, own, ally }: Hover, click: Point): void {
+  private markOrder({ kind: deed, commands: [first] }: Order, { enemy, own, ally, stranger }: Hover, click: Point): void {
     if (!first) return
     const kind = markOf(deed)
     const helped = first.type === 'assist' ? first.buildingId : first.type === 'garrison' ? first.targetId : null
-    const target = kind === 'attack' && deed !== 'attackGround' ? enemy : ([own, ally].find((e) => e?.id === helped) ?? null)
+    const met = first.type === 'visit' || first.type === 'guard' ? stranger : null
+    const target = met ?? (kind === 'attack' && deed !== 'attackGround' ? enemy : ([own, ally].find((e) => e?.id === helped) ?? null))
     if (target) {
       const rx = isUnit(target.kind) ? 30 : 50 + target.radius * 60
       this.overlays.marks.add({ ...tileToWorld(target.x, target.y), rx, kind })
@@ -458,14 +460,17 @@ export class GameView {
     }
   }
 
-  /** Kurzor bere příkaz ze stejné funkce jako klik, takže vždy ukazuje, co se stane. */
+  /** Kurzor i poznámka u pocestného berou příkaz ze stejné funkce jako klik, takže vždy ukazuje, co se stane. */
   private updateCursor(): void {
     const p = this.controls.overMap
+    this.note = ''
     if (!p) return
     const { kind } = this.commander.placement
     const placing = kind && (this.site?.count ? 'ok' : 'blocked')
     const canOrder = !placing && this.commander.selection().some((e) => isUnit(e.kind))
-    const order = placing || !this.commander.selected.size ? 'none' : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide).kind
+    const { kind: order, note = '' }: Pick<Order, 'kind' | 'note'> =
+      placing || !this.commander.selected.size ? { kind: 'none' } : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide)
+    this.note = note
     const css = cursorCss(
       cursorFor({
         placing,

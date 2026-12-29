@@ -3,6 +3,7 @@ import { hostile } from '@shared/sim/diplomacy'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { canSee } from '@shared/sim/sight'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
+import { isSpared } from '@shared/sim/wild'
 import { OrderKind } from '../input/orders'
 import { Point } from '../input/picking'
 import { routes } from '../input/route'
@@ -166,7 +167,7 @@ export class Overlays {
     this.hp.clear()
     const { healthBars } = settings.get()
     for (const e of state.entities) {
-      if (e.hp <= 0 || !showsHealth(healthBars, e.hp < e.maxHp, e === viewed || selected.has(e.id)) || !canSee(state, this.me, e)) continue // nulu má zabité zvíře
+      if (e.hp <= 0 || isSpared(e) || !showsHealth(healthBars, e.hp < e.maxHp, e === viewed || selected.has(e.id)) || !canSee(state, this.me, e)) continue // nulu má zabité zvíře, pocestným se ublížit nedá
       const w = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
       const bw = isUnit(e.kind) ? 30 : 60 + e.radius * 60
       const oy = this.art.get(this.entities.baseOf(e)).top + 8

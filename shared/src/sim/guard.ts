@@ -10,8 +10,8 @@ const BESIDE = 2 // jak blízko se drží
 const STRAY = 1 // o kolik smí cíl cesty zaostat, než se hledá nová
 const LOOK_EVERY = 10 // kroků mezi pohledy, kde chráněný je
 
-/** Koho jde doprovázet: vlastního, spojence a kupce. */
-export const mayGuard = (state: GameState, player: number, ward: Entity): boolean => allied(state, player, ward.owner) || isMerchant(ward)
+/** Koho jde doprovázet: vlastního, spojence a kupce, dokud ho nikdo neokradl. */
+export const mayGuard = (state: GameState, player: number, ward: Entity): boolean => allied(state, player, ward.owner) || (isMerchant(ward) && ward.carry > 0)
 
 export const guards = (e: Entity, ward: Entity): boolean => e.task === 'guard' && e.site === ward.id && e.target === null
 

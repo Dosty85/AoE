@@ -1,4 +1,5 @@
 import { UnitKind } from '../../data/units'
+import type { NatureKind } from '../../data/nature'
 import { ResourceKind } from '../../types'
 import type { PlanStep } from '../plan'
 import { Entity, GameState, Vec } from '../state'
@@ -63,6 +64,20 @@ export interface SeaMemory {
   looked: Vec[] // kam už se zvědové loď podívala
 }
 
+/** Dar přírody a kdo pro něj jde. */
+export interface Gift {
+  kind: NatureKind
+  at: Vec
+  on: number // tick začátku
+  half: number // tick, kdy je událost v půlce
+  until: number
+  ids: number[]
+  back: PlanStep[] // k čemu se vesničan vrátí, vojáci nic nemají
+  to: Vec | null // kam je poslal
+  since: number // tick, kdy je tam poslal
+  lost: boolean // nedá se tam dojít
+}
+
 export interface BotMemory {
   sea: SeaMemory
   waves: Wave[]
@@ -82,11 +97,12 @@ export interface BotMemory {
   courted: { next: number; asked: Map<number, { at: number; times: number }> } // komu už nabídl spojenectví a kdy o tom zas bude přemýšlet
   herd: Vec | null // kde naposledy viděl srny, ke kterým nemá sklad
   dodging: Map<number, { until: number; back: PlanStep[] }> // kdo uhýbá blesku, do kterého kroku a k čemu se pak vrátí
+  gifts: Map<number, Gift> // dary přírody podle id události
   cutOff: Set<string> // kdo se ke které hořící budově nedostane, „vesničan budova“
   shiftAt: number // tick, od kdy smí zase přesouvat vesničany mezi surovinami
 }
 
-const blank = (): BotMemory => ({ sea: { shoals: null, isles: null, main: null, port: null, voyage: null, scout: null, sites: new Map(), looked: [] }, waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, income: { sum: 0, at: 0 }, choice: null, met: new Map(), scout: null, scoutAt: 0, tried: [], attacked: [], courted: { next: 0, asked: new Map() }, herd: null, dodging: new Map(), cutOff: new Set(), shiftAt: 0 })
+const blank = (): BotMemory => ({ sea: { shoals: null, isles: null, main: null, port: null, voyage: null, scout: null, sites: new Map(), looked: [] }, waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, income: { sum: 0, at: 0 }, choice: null, met: new Map(), scout: null, scoutAt: 0, tried: [], attacked: [], courted: { next: 0, asked: new Map() }, herd: null, dodging: new Map(), gifts: new Map(), cutOff: new Set(), shiftAt: 0 })
 
 // Paměť visí na stavu zápasu: víc místností ani odveta se nepletou a se zápasem zmizí i ona.
 const memories = new WeakMap<GameState, Map<number, BotMemory>>()

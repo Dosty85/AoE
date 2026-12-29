@@ -3,7 +3,9 @@ import { BUILDING_KINDS } from '@shared/data/buildings'
 import { TECH_IDS } from '@shared/data/techs'
 import { UNIT_KINDS } from '@shared/data/units'
 import { WILD_KINDS } from '@shared/data/wild'
-import { KIND_TEXT, TECH_TEXT, itemName } from '../client/src/ui/names'
+import { spawn } from '@shared/sim/state'
+import { KIND_TEXT, TECH_TEXT, itemName, textOf } from '../client/src/ui/names'
+import { emptyGame } from './helpers'
 
 describe('texty ke všemu, co hráč ve hře potká', () => {
   const all = [...[...UNIT_KINDS, ...BUILDING_KINDS, ...WILD_KINDS].map((k) => [k, KIND_TEXT[k]] as const), ...TECH_IDS.map((t) => [t, TECH_TEXT[t]] as const)]
@@ -27,5 +29,15 @@ describe('texty ke všemu, co hráč ve hře potká', () => {
   it('vyšší stupeň má vysvětlení, i když nemá vlastní', () => {
     expect(KIND_TEXT.champion.hint).toBe(KIND_TEXT.soldier.hint)
     expect(KIND_TEXT.eliteSalina.hint).not.toBe(KIND_TEXT.salina.hint)
+  })
+
+  it('pocestní mají jméno, i když vypadají jako obyčejná jednotka', () => {
+    const s = emptyGame()
+    const on = (kind: 'villager' | 'manAtArms' | 'merchant') => Object.assign(spawn(s, -1, kind, 5, 5), { neutral: true })
+    expect(textOf(on('villager')).name).toBe('Poutník')
+    expect(textOf(on('manAtArms')).name).toBe('Žoldák')
+    expect(textOf(on('manAtArms')).hint).toContain('80 zlata')
+    expect(textOf(on('merchant')).hint).toMatch(/1 zlato.*150/)
+    expect(textOf(spawn(s, 0, 'villager', 6, 6))).toBe(KIND_TEXT.villager)
   })
 })

@@ -61,6 +61,16 @@ const STAFF =
   '<path d="M3 3l9 2-7 7z" fill="#d79bff" stroke="#222" stroke-width="1.5"/>' +
   '<path d="M12 28l9-13" stroke="#222" stroke-width="5"/><path d="M12 28l9-13" stroke="#a9713b" stroke-width="2.5"/>' +
   '<circle cx="23" cy="12" r="4.5" fill="#d79bff" stroke="#222" stroke-width="1.5"/>'
+// jednání: bublina s mincí
+const DEAL =
+  '<path d="M3 3l9 2-7 7z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M12 9h14q3 0 3 3v9q0 3-3 3h-7l-6 5 1-5h-2q-3 0-3-3v-9q0-3 3-3z" fill="#fbeecb" stroke="#222" stroke-width="1.5"/>' +
+  '<circle cx="19" cy="16.5" r="4.5" fill="#f4bd2c" stroke="#222" stroke-width="1.5"/>'
+// okradení: měšec
+const LOOT =
+  '<path d="M3 3l9 2-7 7z" fill="#ff5a42" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M15 12l-2-4q6-3 12 0l-2 4q7 5 6 12-1 5-10 5t-10-5q-1-7 6-12z" fill="#b5803f" stroke="#222" stroke-width="1.5"/><path d="M14 12h10" stroke="#d2452f" stroke-width="3"/>' +
+  '<circle cx="19" cy="21" r="4" fill="#f4bd2c" stroke="#222" stroke-width="1.5"/>'
 const RELIC =
   '<path d="M3 3l9 2-7 7z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>' +
   '<path d="M9 17l10-6 10 6v11H9z" fill="#f4bd2c" stroke="#222" stroke-width="1.5"/><path d="M9 17h20M19 4v7M16 6.5h6" fill="none" stroke="#222" stroke-width="1.5"/><circle cx="19" cy="22" r="2.5" fill="#c8301a"/>'
@@ -81,6 +91,8 @@ const CSS: Record<CursorName, string> = {
   heal: svg(CROSS, 'help'),
   convert: svg(STAFF, 'help'),
   relic: svg(RELIC, 'grab'),
+  visit: svg(DEAL, 'pointer'),
+  rob: svg(LOOT, 'grab'),
   build: 'copy',
   forbidden: 'not-allowed',
 }

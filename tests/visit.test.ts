@@ -469,6 +469,25 @@ describe('kupec', () => {
     expect(authorize(s, { ...order, targetId: spawn(s, 1, 'soldier', 20, 20).id }, 0)).toBeNull()
   })
 
+  it('okradeného nikdo dál nedoprovází, ochránce zůstane stát', () => {
+    const s = game()
+    const { man } = trade(s)
+    run(s, 70)
+    const guard = spawn(s, 0, 'soldier', man.x + 1, man.y + 1)
+    const order: Command = { type: 'guard', ids: [guard.id], targetId: man.id }
+    applyCommand(s, order)
+    run(s, 5)
+    expect(guard.task).toBe('guard')
+    const at = { x: guard.x, y: guard.y }
+    applyCommand(s, visit(spawn(s, 1, 'soldier', man.x + 1, man.y - 1), man))
+    guard.stance = 'passive'
+    run(s, 4)
+    expect(man.carry).toBe(0)
+    expect(guard).toMatchObject({ task: 'idle', path: [] })
+    expect(dist(guard, at)).toBeLessThan(1.5)
+    expect(authorize(s, order, 0)).toBeNull()
+  })
+
   it('kdo ho ztratí v mlze, jde tam, kde byl naposledy, a víc se nedozví', () => {
     const s = game()
     const { man } = trade(s)

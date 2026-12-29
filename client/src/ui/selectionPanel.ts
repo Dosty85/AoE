@@ -106,7 +106,7 @@ export class SelectionPanel {
     const civ = e.owner === me ? undefined : CIVS[state.players[e.owner]?.civ]?.name
     setText(this.owner, playerName(this.settings, e.owner) + (civ ? `, ${civ}` : ''))
     this.color.style.background = playerColor(this.settings, e.owner)
-    this.hp.root.hidden = !info.maxHp // vyplavená velryba zdraví nemá
+    this.hp.root.hidden = !info.maxHp // vyplavená velryba a pocestní zdraví nemají
     this.hp.set(info.hp / (info.maxHp || 1))
     this.showStats(info)
     this.showQueue(e)

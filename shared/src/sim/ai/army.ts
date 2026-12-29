@@ -57,9 +57,9 @@ export function help(v: View): void {
   if (ready.length && reachable(v, near)) v.send({ type: 'attackMove', ids: ids(ready), tx: Math.round(near.x), ty: Math.round(near.y) })
 }
 
-export const inWave = (v: View): Set<number> => new Set([...v.mem.waves.flatMap((w) => w.ids), ...(v.mem.sea.voyage?.ids ?? []), ...(v.mem.scout ? [v.mem.scout.id] : [])])
+export const inWave = (v: View): Set<number> => new Set([...v.mem.waves.flatMap((w) => w.ids), ...(v.mem.sea.voyage?.ids ?? []), ...(v.mem.scout ? [v.mem.scout.id] : []), ...[...v.mem.gifts.values()].flatMap((g) => g.ids)])
 
-/** Vojáci, kteří nejsou ve vlně ani na zvědách. */
+/** Vojáci, kteří nejsou ve vlně, na zvědách ani pro dar přírody. */
 export function guards(v: View): Entity[] {
   const away = inWave(v)
   return v.army.filter((e) => !away.has(e.id) && !abroad(v, e))

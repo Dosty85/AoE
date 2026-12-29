@@ -3,11 +3,12 @@ import { ANIMAL_KINDS, AnimalKind } from '@shared/data/animals'
 import { BUILDING_KINDS, BuildingKind } from '@shared/data/buildings'
 import { baseOf } from '@shared/data/effects'
 import type { ClassTag } from '@shared/data/defs'
-import type { SiteKind } from '@shared/data/nature'
+import { MERCENARY, MERCHANT, type SiteKind } from '@shared/data/nature'
 import { TECHS, TECH_IDS, TechId } from '@shared/data/techs'
 import { UNITS, UNIT_KINDS, UnitKind } from '@shared/data/units'
 import { WILD_KINDS, WildKind } from '@shared/data/wild'
-import { EntityKind, defOf, isAnimal, isUnit } from '@shared/sim/state'
+import { Entity, EntityKind, defOf, isAnimal, isUnit } from '@shared/sim/state'
+import type { VisitBlock, VisitKind } from '@shared/sim/visit'
 import { isWild } from '@shared/sim/wild'
 import { ResourceKind } from '@shared/types'
 
@@ -164,9 +165,28 @@ const WILD_HINT: Record<WildKind, string> = {
   giant: 'Pomalý obr, jehož rána zasáhne všechny kolem. Na jednoho je moc silný.',
   san: 'Dračice, která plive oheň. Dokud spí, nech ji být.',
   trojanHorse: 'Dřevěný kůň, kterého tu někdo nechal. Kdo ví, co je uvnitř. Útokem ho rozbiješ.',
-  merchant: 'Pocestný s nákladem zboží. Nikomu neublíží.',
+  merchant: `Kdo má do ${MERCHANT.guard} dlaždic od něj vojáka, dostává 1 zlato za sekundu. S Altem ho vojáci okradou o ${MERCHANT.gold} zlata.`,
   piper: 'Hraje na píšťalu a nikomu nepatří.',
 }
+
+/** Pocestní, kteří vypadají jako obyčejná jednotka. */
+const STRANGER_TEXT: Partial<Record<EntityKind, Text>> = {
+  villager: { name: 'Poutník', hint: 'Čeká na cestu. Přidá se k tomu, kdo k němu dojde první, i když máš plnou populaci.' },
+  [MERCENARY.looks]: { name: 'Žoldák', hint: `Silný bojovník, kterému došla práce. Za ${MERCENARY.price} zlata je tvůj, pošli k němu kohokoli.` },
+}
+
+/** Co se s kým dá na místě vyřídit a proč to někdy nejde. */
+export const VISIT_NOTE: Partial<Record<VisitKind, { does: string; no: Partial<Record<VisitBlock, string>> }>> = {
+  mercenary: {
+    does: `Najmout za ${MERCENARY.price} zlata`,
+    no: { poor: `Nemáš ${MERCENARY.price} zlata.`, wrongUnit: 'Najmout ho může jen jednotka na souši.' },
+  },
+  merchant: {
+    does: `Okrást o ${MERCHANT.gold} zlata. Příští nájezdníci pak půjdou na tebe.`,
+    no: { gone: 'Už ho někdo okradl.', wrongUnit: 'Okrást ho může jen voják.' },
+  },
+}
+export const ESCORT_NOTE = 'Doprovodit za 1 zlato za sekundu, s Altem okrást'
 
 /** Jméno a krátké vysvětlení každého legendárního místa. */
 export const SITE_TEXT: Record<SiteKind, Text> = {
@@ -186,6 +206,9 @@ const kindText = (k: EntityKind): Text => {
 
 /** Jméno a krátké vysvětlení každé jednotky a budovy. */
 export const KIND_TEXT = Object.fromEntries([...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS, ...WILD_KINDS].map((k) => [k, kindText(k)])) as Record<EntityKind, Text>
+
+/** Totéž pro postavu na mapě, pocestné pozná. */
+export const textOf = (e: Pick<Entity, 'kind' | 'neutral'>): Text => (e.neutral && STRANGER_TEXT[e.kind]) || KIND_TEXT[e.kind]
 
 const techText = (id: TechId): Text => {
   const { name, replaces } = TECHS[id]

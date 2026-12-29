@@ -1,8 +1,11 @@
 import * as THREE from 'three'
-import { ball, box, cone, cylY, finish, joint, kit, PI, put, ring, sin, cos, sheet } from './rig.js'
+import * as G from './gear.js'
+import * as P from './poses.js'
+import { ball, box, cone, cylY, finish, joint, kit, PI, put, ring, rod, sin, cos, sheet } from './rig.js'
 import { rng } from '../studio.js'
+import { go, horse, rest } from './beasts.js'
 import { wheel, wreck } from './machines.js'
-import { crop } from './unit.js'
+import { crop, cycle } from './unit.js'
 
 // Postavy bez hráče. Barvu hráče na sobě nemají.
 
@@ -89,7 +92,76 @@ function trojanHorse() {
   return g
 }
 
+const STRIDE = 0.85 // volný krok
+const WHEEL = STRIDE / PI // za cyklus půl otáčky, smyčka navazuje
+const DONKEY = 0.78
+const [CANVAS, STRIPE] = [0xeadfc0, 0xb5532c]
+
+/** Dvoukolák naložený zbožím, vzadu pod pruhovanou plachtou. */
+function cart(g, turn) {
+  for (const s of [-1, 1]) wheel(g, s * 0.36, 0, WHEEL, turn, { w: 0.06 })
+  kit(g, 61, (k) => {
+    k.beam(-0.36, WHEEL, 0, 0.36, WHEEL, 0, 0.06, DARK)
+    for (const s of [-1, 1]) {
+      k.beam(s * 0.2, 0.33, 0.4, s * 0.17, 0.56, 1.28, 0.04, DARK) // oje
+      for (const y of [0.42, 0.53]) k.beam(s * 0.28, y, -0.5, s * 0.28, y, 0.42, 0.045, y > 0.5 ? DARK : OAK)
+      for (const z of [-0.48, -0.04, 0.4]) k.beam(s * 0.28, 0.33, z, s * 0.28, 0.58, z, 0.045, DARK)
+    }
+    for (let i = 0; i < 9; i++) k.add('box', 0, 0.35, (i / 8 - 0.5) * 0.86 - 0.04, 0.54, 0.04, 0.1, k.r.pick([OAK, PALE, 0x8a5c30]), { vary: 0.14 })
+    // truhla, pytle a role látek
+    k.add('box', 0.1, 0.5, 0.3, 0.27, 0.24, 0.2, 0x7a4d28)
+    for (const y of [0.43, 0.56]) k.add('box', 0.1, y, 0.3, 0.285, 0.03, 0.215, G.GOLD)
+    for (const [x, y, z, c] of [[-0.13, 0.47, 0.3, 0xcdb487], [-0.13, 0.5, 0.08, 0xb89a68], [0.09, 0.5, 0.05, 0xd8c49a]]) k.add('ball', x, y, z, 0.23, 0.27, 0.22, c)
+  })
+  for (const [x, y, c] of [[-0.12, 0.45, 0x2f7f86], [0.02, 0.45, 0xc98a2b], [0.14, 0.45, 0x9c3b26], [-0.05, 0.56, 0x9c3b26], [0.08, 0.56, 0x2f7f86]]) {
+    put(g, rod(0.062, 0.062, 0.5, -0.64, 10), c, x, y, 0)
+    put(g, rod(0.035, 0.035, 0.504, -0.642, 8), CANVAS, x, y, 0)
+  }
+  // plachta na obloucích
+  const arch = (i, j) => {
+    const a = (j / 10) * PI
+    return [cos(a) * 0.31, 0.56 + sin(a) * 0.4, -0.52 + (i / 6) * 0.56]
+  }
+  sheet(g, 6, 10, arch, (i) => (i % 2 ? STRIPE : CANVAS), { amount: 0.05, seed: 63 })
+}
+
+/** Kupec vede oslíka s vozem. Všechno je jedna postava. */
+function merchant(anim, t) {
+  const g = new THREE.Group()
+  const walks = anim === 'walk'
+  const ass = joint(g, 0.1, 0, 0.42)
+  ass.scale.setScalar(DONKEY)
+  const q = horse('grey')
+  ass.add(q.root)
+  for (const s of [-1, 1]) put(q.head, cone(0.028, 0.2, 6), 0x8f8a82, s * 0.045, 0.16, -0.05, -0.35, 0, -s * 0.32)
+  put(q.head, ball(0.045, 1, 0.8, 0.9), 0xe6e0d4, 0, -0.17, 0.25)
+  put(q.body, ring(0.2, 0.022), DARK, 0, 0.74, 0.3).scale.x = 0.85
+  put(q.body, box(0.3, 0.03, 0.26), STRIPE, 0, 0.9, -0.06)
+  if (walks) go(q, t, { stride: STRIDE / DONKEY, gait: 'walk' })
+  else rest(q, t)
+  cart(joint(g, 0.1, 0, -0.72), walks ? t * PI : 0.2)
+  const b = G.human({ sleeve: 0x2f7f86, trousers: 0xd9c79c, boots: 0x6b4524 })
+  G.tunic(b, 0x2f7f86, { hem: -0.33, flare: 0.17 })
+  G.belt(b, { color: 0xc98a2b })
+  G.pouch(b)
+  G.turban(b, CANVAS, { wrap: STRIPE })
+  const hold = { ...P.HOLD.free, L: [0.16, 0.17, 0.12] } // levou drží uzdu
+  if (walks) P.walk(b, t, { stride: STRIDE, hold })
+  else P.idle(b, t, { hold })
+  joint(g, -0.36, 0, 0.72).add(b.root)
+  kit(g, 65, (k) => k.beam(-0.2, 0.62, 0.86, 0.06, 0.72, 0.98, 0.018, ROPE))
+  return g
+}
+
 export const WILD = {
+  merchant: {
+    anims: { idle: { frames: 1, time: 1 }, walk: { frames: 8, time: cycle(STRIDE, 0.72) } },
+    box: crop(140, 190, 125, 85),
+    reach: 2,
+    build(_team, anim, t, dir) {
+      return finish(merchant(anim, t), dir)
+    },
+  },
   trojanHorse: {
     anims: { idle: { frames: 1, time: 1 }, die: { frames: 5, time: 0.7, once: true } },
     box: crop(200, 330, 280, 150),

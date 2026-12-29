@@ -1,0 +1,26 @@
+import { isSoldier } from '@shared/sim/nature/merchant'
+import { Entity, GameState } from '@shared/sim/state'
+import { visitBlock, visitTarget } from '@shared/sim/visit'
+import { isMerchant } from '@shared/sim/wild'
+import { ESCORT_NOTE, VISIT_NOTE } from '../ui/names'
+import type { Order } from './orders'
+
+const idsOf = (all: Entity[]): number[] => all.map((e) => e.id)
+
+/** Doprovod kupce. Jen vojáci a jen dokud má u sebe zlato, jinak null. */
+export function escortOrder(units: Entity[], who: Entity): Order | null {
+  const guards = units.filter(isSoldier)
+  if (!isMerchant(who) || !who.carry || !guards.length) return null
+  return { kind: 'guard', commands: [{ type: 'guard', ids: idsOf(guards), targetId: who.id }], note: ESCORT_NOTE }
+}
+
+/** Jednání na místě: jde ten, kdo smí. Když nesmí nikdo, poznámka řekne proč. Null = tady se nejedná, jen se tam dojde. */
+export function visitOrder(state: GameState, units: Entity[], targetId: number): Order | null {
+  const me = units[0].owner
+  const seen = visitTarget(state, me, targetId)
+  const note = seen && VISIT_NOTE[seen.kind]
+  if (!note) return null
+  const able = units.filter((e) => !visitBlock(state, me, targetId, undefined, e))
+  if (!able.length) return { kind: 'none', commands: [], note: note.no[visitBlock(state, me, targetId) ?? 'wrongUnit'] }
+  return { kind: seen.kind === 'merchant' ? 'rob' : 'visit', commands: [{ type: 'visit', ids: idsOf(able), targetId }], note: note.does }
+}

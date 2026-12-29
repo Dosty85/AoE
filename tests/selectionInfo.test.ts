@@ -32,6 +32,22 @@ describe('panel výběru', () => {
     expect(stats(s, a)).toEqual({ Útok: '4+1', Brnění: '0+1 / 0+1', Dosah: '4+1' })
   })
 
+  it('u pocestného řekne, kdo to je a co s ním; zdraví a boj ne, neublíží mu nikdo', () => {
+    const s = emptyGame()
+    const merc = Object.assign(spawn(s, -1, 'manAtArms', 2, 2), { neutral: true })
+    expect(unitInfo(s, merc, 0)).toMatchObject({ name: 'Žoldák', maxHp: 0, stats: [] })
+    expect(unitInfo(s, merc, 0).notes.join()).toContain('80 zlata')
+    const merchant = Object.assign(spawn(s, -1, 'merchant', 4, 2), { neutral: true, carry: 150 })
+    expect(unitInfo(s, merchant, 0)).toMatchObject({ name: 'Kupec', maxHp: 0, stats: [], load: null })
+    const horse = Object.assign(spawn(s, -1, 'trojanHorse', 6, 2), { neutral: true })
+    expect(unitInfo(s, horse, 0).maxHp).toBeGreaterThan(0)
+  })
+
+  it('vlastní jednotka jde jednat', () => {
+    const s = emptyGame()
+    expect(unitInfo(s, Object.assign(spawn(s, 0, 'soldier', 2, 2), { task: 'visit', act: 'walk' })).notes[0]).toBe('Jde vyjednávat')
+  })
+
   it('zdraví živé jednotky nikdy neukáže nulu', () => {
     const s = emptyGame()
     const v = spawn(s, 0, 'villager', 2, 2)

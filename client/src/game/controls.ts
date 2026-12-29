@@ -28,7 +28,7 @@ export interface ControlsCallbacks {
 export class Controls {
   /** Poslední poloha myši v pixelech canvasu, null když je mimo okno. */
   pointer: Point | null = null
-  /** Drží se Alt, pravý klik schovává do budov. */
+  /** Drží se Alt, pravý klik schovává do budov a kupce okrade. */
   hide = false
   /** Drží se Shift, rozkazy se řadí za sebe a je vidět, co jednotky čeká. */
   queue = false

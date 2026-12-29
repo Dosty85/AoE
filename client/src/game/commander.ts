@@ -248,7 +248,8 @@ export class Commander {
     const order = this.orderFor(hover, hide, queue)
     for (const c of order.commands) this.driver.command(queue ? queued(c) : c)
     this.countFields(order)
-    if (order.kind === 'none' && (hide || this.aim === 'garrison')) this.ui.refuse('Tam se schovat nejde')
+    if (order.kind === 'none' && order.note) this.ui.refuse(order.note)
+    else if (order.kind === 'none' && (hide || this.aim === 'garrison')) this.ui.refuse('Tam se schovat nejde')
     if (order.kind === 'none' && this.aim === 'guard') this.ui.refuse('Doprovodit jde jen vlastní nebo spojenecká jednotka či budova')
     if (order.kind === 'none' && this.aim === 'attackGround') this.ui.refuse('Tak blízko stroj nedostřelí, zamiř dál nebo s ním popojeď')
     if (queue) this.aimed = true

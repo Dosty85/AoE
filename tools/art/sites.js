@@ -3,7 +3,7 @@ import { Kit } from './kit.js'
 import { RES, rng, shoot } from './studio.js'
 import { ball, cylY, finish, joint, kit, mix, PI, put, sheet, sin, cos, max } from './units/rig.js'
 
-// Co přinese příroda: vrak na břehu, meteorit a kráter po něm.
+// Co přinese příroda: vrak na břehu, meteorit a kráter po něm, ohniště žoldáka.
 
 const [OAK, DARK, PALE, SAIL] = [0x96693f, 0x4a3120, 0xb48a58, 0xe6dcc2]
 const { pow } = Math
@@ -87,6 +87,28 @@ export function meteor() {
     k.add(i % 2 ? 'glow' : 'stone', cos(a) * q, 0.3 + y * 0.27, sin(a) * q, s, s, s, r.pick([0xffb01e, 0xffd75a, 0xff7a18]), { rot: [r(3), r(3), r(3)], vary: 0.06 })
   }
   return k.build()
+}
+
+/** Ohniště: kruh kamenů, zkřížená polena a kláda na sezení. Plamen kreslí hra. */
+export function campfire() {
+  const g = new THREE.Group()
+  kit(g, 71, (k) => {
+    const { r } = k
+    for (let i = 0; i < 10; i++) {
+      const [a, s] = [(i / 10) * PI * 2, r(0.08, 0.12)]
+      k.add('stone', cos(a) * 0.21, 0.035, sin(a) * 0.21, s, s * 0.8, s, r.pick([0x9a958a, 0x7f7a70, 0xb0a99b]), { rot: [r(3), r(3), r(3)], vary: 0.12 })
+    }
+    for (let i = 0; i < 14; i++) k.add('stone', r.around(0.13), 0.015, r.around(0.13), 0.06, 0.03, 0.06, i % 3 ? 0x2c2520 : 0xd8622a, { rot: [r(3), r(3), r(3)] })
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * PI * 2 + 0.3
+      k.beam(cos(a) * 0.17, 0.03, sin(a) * 0.17, -cos(a) * 0.03, 0.2, -sin(a) * 0.03, 0.05, i % 2 ? DARK : 0x6a4a2e)
+    }
+  })
+  const seat = joint(g, -0.36, 0.07, 0.2)
+  seat.rotation.set(PI / 2, 0, 0.7)
+  put(seat, cylY(0.07, 0.075, 0.5, 9), 0x7a5636)
+  for (const s of [-1, 1]) put(seat, cylY(0.055, 0.055, 0.012, 9), PALE, 0, s * 0.25, 0)
+  return finish(g, 0)
 }
 
 const EDGE = 96 // px od středu ke kraji kráteru

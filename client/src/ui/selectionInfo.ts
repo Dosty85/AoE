@@ -6,10 +6,10 @@ import { RELIC_GOLD, isMonastery } from '@shared/sim/relics'
 import { canSee, seesTile } from '@shared/sim/sight'
 import { Entity, GameState, Mode, buildProgress, defOf, entityById, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { buildingDef, defFor, economyOf } from '@shared/sim/stats'
-import { isWild } from '@shared/sim/wild'
+import { isSpared, isWild } from '@shared/sim/wild'
 import { GameMap, ResourceKind } from '@shared/types'
 import { number } from './facts'
-import { KIND_TEXT } from './names'
+import { textOf } from './names'
 import { says } from './newsText'
 
 export interface UnitInfo {
@@ -53,6 +53,7 @@ function doing(state: GameState, e: Entity): string {
   if (e.relics) return e.task === 'garrison' ? 'Nese relikvii do kláštera' : 'Nese relikvii'
   if (e.task === 'relic') return 'Jde pro relikvii'
   if (e.task === 'garrison') return 'Jde se schovat'
+  if (e.task === 'visit') return 'Jde vyjednávat'
   if (isUnit(e.kind) && UNITS[e.kind].unpacked && e.act !== 'fight') return MODE_TEXT[e.mode]
   if (e.task === 'bombard') return e.act === 'fight' ? 'Střílí na zem' : 'Jede na dostřel'
   if (e.act === 'fight') {
@@ -87,7 +88,7 @@ function foreignNotes(state: GameState, me: number, e: Entity): string[] {
 }
 
 function notesOf(state: GameState, e: Entity, me: number): string[] {
-  if (isAnimal(e.kind) || isWild(e.kind)) return [KIND_TEXT[e.kind].hint]
+  if (isAnimal(e.kind) || isWild(e.kind) || isSpared(e)) return [textOf(e).hint]
   if (e.owner !== me) return foreignNotes(state, me, e)
   if (isUnit(e.kind)) {
     const words = says(e.kind)
@@ -108,11 +109,12 @@ function notesOf(state: GameState, e: Entity, me: number): string[] {
 /** Co ukázat o jedné jednotce nebo budově. U cizí (`me` není její majitel) jen to, co je na ní vidět. */
 export function unitInfo(state: GameState, e: Entity, me = e.owner): UnitInfo {
   const amount = Math.floor(e.carry)
+  const spared = isSpared(e) // zranit ho nejde, tak ať jeho čísla neklamou
   return {
-    name: KIND_TEXT[e.kind].name,
+    name: textOf(e).name,
     hp: Math.ceil(e.hp),
-    maxHp: e.maxHp,
-    stats: statsOf(state, e),
+    maxHp: spared ? 0 : e.maxHp,
+    stats: spared ? [] : statsOf(state, e),
     load: e.owner === me && amount > 0 && e.carryKind ? { kind: e.carryKind, amount, max: economyOf(state.players[e.owner]).carry } : null,
     notes: notesOf(state, e, me),
   }

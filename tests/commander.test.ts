@@ -157,3 +157,26 @@ describe('odmítnuté akce', () => {
     expect([...selected]).toEqual([vil.id])
   })
 })
+
+describe('pocestní', () => {
+  it('proč najmout nejde, se řekne nahlas; Alt nad kupcem okrade a jinde dál schovává', () => {
+    const { state, sent, refused, commander } = setup()
+    const sol = spawn(state, 0, 'soldier', 3, 2)
+    const merc = Object.assign(spawn(state, -1, 'manAtArms', 9, 9), { neutral: true })
+    const merchant = Object.assign(spawn(state, -1, 'merchant', 12, 9), { neutral: true, carry: 150 })
+    const on = (stranger: typeof merc | null) => ({ own: null, enemy: null, stranger, resource: null, ground: { gx: 9, gy: 9 } })
+    commander.select([sol.id])
+    state.players[0].gold = 10
+    commander.issue(on(merc))
+    expect([sent, refused]).toEqual([[], ['Nemáš 80 zlata.']])
+    state.players[0].gold = 80
+    commander.issue(on(merc))
+    expect(sent.pop()).toEqual({ type: 'visit', ids: [sol.id], targetId: merc.id })
+    commander.issue(on(merchant), true)
+    expect(sent.pop()).toEqual({ type: 'visit', ids: [sol.id], targetId: merchant.id })
+    merchant.carry = 0
+    commander.issue(on(merchant), true)
+    commander.issue(on(null), true)
+    expect(refused).toEqual(['Nemáš 80 zlata.', 'Už ho někdo okradl.', 'Tam se schovat nejde'])
+  })
+})

@@ -11,6 +11,7 @@ import { assignWorkers } from './ai/economy'
 import { wishes } from './ai/plan'
 import { barter, spend, tendBuildings } from './ai/production'
 import { comeBack, dodge, mend } from './ai/nature'
+import { fetchGifts } from './ai/gifts'
 import { fetchRelics } from './ai/relics'
 import { scout } from './ai/scout'
 import { shelter } from './ai/shelter'
@@ -48,6 +49,7 @@ function fight(v: View): void {
   scout(v)
   seaScout(v)
   dodge(v)
+  fetchGifts(v, foes)
   shelter(v)
   protectWorkers(v, foes)
   noteAttack(v, foes)

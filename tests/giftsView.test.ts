@@ -1,12 +1,14 @@
 import { Container, Texture } from 'pixi.js'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { SIM_HZ } from '@shared/constants'
 import type { SeenEvent } from '@shared/sim/nature'
 import { spawn } from '@shared/sim/state'
 import { emptyTile } from '@shared/types'
 import { unitInfo } from '../client/src/ui/selectionInfo'
 import { DecorLayer } from '../client/src/game/decor'
-import { FALL, hullAt, impactOf, meteorFall, meteorWarn, seaward, wreckShade } from '../client/src/render/gifts'
+import { GiftLayer } from '../client/src/game/gifts'
+import { FALL, campAt, hullAt, impactOf, meteorFall, meteorWarn, seaward, wreckShade } from '../client/src/render/gifts'
+import type { FogLevels } from '../client/src/render/fogLevels'
 import type { Sprites } from '../client/src/render/sprites'
 import { emptyGame, flood, putResource } from './helpers'
 
@@ -102,6 +104,27 @@ describe('vrak na břehu', () => {
     expect(wreckShade(ev, ev.until - 20 * SIM_HZ)).toBe(1)
     expect(wreckShade(ev, ev.until - 2 * SIM_HZ)).toBeLessThan(0.5)
     expect(wreckShade(ev, ev.until)).toBe(0)
+  })
+})
+
+describe('žoldákův oheň', () => {
+  it('hoří vedle něj a zhasne, když žoldák odejde', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    const s = emptyGame()
+    const at = { x: 10, y: 10 }
+    s.seenEvents = [{ ...event('meteor', 0), kind: 'mercenary', at }]
+    const [objects, seen] = [new Container(), [] as string[]]
+    const watched = { ...art, get: (n: string) => (seen.push(n), art.get(n)) } as unknown as Sprites
+    const layer = new GiftLayer(watched, objects, new Container(), { on: false } as FogLevels)
+    layer.update(s)
+    expect(objects.children).toHaveLength(2)
+    expect(seen).toContain('campfire')
+    expect(seen.some((n) => /^flame_\d$/.test(n))).toBe(true)
+    const fire = campAt(at)
+    expect(Math.hypot(fire.x - at.x, fire.y - at.y)).toBeLessThan(1.2)
+    s.seenEvents = []
+    layer.update(s)
+    expect(objects.children).toHaveLength(0)
   })
 })
 

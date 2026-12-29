@@ -1,5 +1,7 @@
 import { Container, Sprite } from 'pixi.js'
+import { UNITS } from '@shared/data/units'
 import { Entity, isUnit } from '@shared/sim/state'
+import { isMerchant } from '@shared/sim/wild'
 import { GameMap } from '@shared/types'
 import { frameAt, unitFrame } from '../render/frames'
 import { FogLevels, tintOf } from '../render/fogLevels'
@@ -7,7 +9,7 @@ import { Ground } from '../render/ground'
 import { depth, tileToWorld } from '../render/iso'
 import { calm } from '../render/life'
 import { animOf, Around, drawnAs, Look, lookOf, rubbleOf, SHADOW, Site, spin, wallTiles } from '../render/looks'
-import { Motion } from '../render/motion'
+import { Motion, tilesOf } from '../render/motion'
 import { Sprites } from '../render/sprites'
 import { Undergrowth } from '../render/undergrowth'
 import { makeSprite, showSprite } from './spriteKit'
@@ -136,9 +138,11 @@ export class EntityLayer {
     const w = tileToWorld(e.x, e.y)
     v.motion.to(w.x, w.y)
     const at = v.motion.advance(dt)
+    const { x, y } = v.sprite.position
     v.sprite.position.set(at.x, at.y)
     v.sprite.zIndex = depth(e.x, e.y) * 100 + 10
-    v.since += dt
+    // kupec se cestou loudá, nohy i kola mu jdou podle toho, kolik opravdu ujel
+    v.since += isMerchant(e) && e.act === 'walk' ? tilesOf(at.x - x, at.y - y) / UNITS.merchant.speed : dt
     const act = e.hp <= 0 ? 'die' : e.act // zabité zvíře zůstává ležet
     if (v.act !== act) {
       v.act = act
