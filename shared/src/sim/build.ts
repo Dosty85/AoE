@@ -90,6 +90,7 @@ function work(state: GameState, b: Entity, crew: Entity[], dt: number): boolean 
     b.hp += b.maxHp * part
   }
   if (b.hp > b.maxHp - 0.01) b.hp = b.maxHp
+  b.burnUntil = 0 // první úder zhasne oheň od blesku
   return true
 }
 

@@ -35,3 +35,12 @@ export function landing(state: GameState, e: Entity, from: Vec, tiles: number): 
   }
   return null
 }
+
+/** Dlaždice mapy v kruhu. */
+export function tilesAround({ map: { size } }: GameState, at: Vec, radius: number): Vec[] {
+  const out: Vec[] = []
+  for (let y = Math.max(0, Math.ceil(at.y - radius)); y <= Math.min(size - 1, at.y + radius); y++) {
+    for (let x = Math.max(0, Math.ceil(at.x - radius)); x <= Math.min(size - 1, at.x + radius); x++) if (dist({ x, y }, at) <= radius) out.push({ x, y })
+  }
+  return out
+}

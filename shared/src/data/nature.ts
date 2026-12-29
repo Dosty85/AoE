@@ -57,3 +57,21 @@ export const CAPS: Partial<Record<NatureKind, { units: number; buildings: number
   tornado: { units: 3, buildings: 1 },
   giant: { units: 8, buildings: 2 },
 }
+
+/** Bouřka: blesky jsou rozložené rovnoměrně po celé její době. Zdraví v HP, vzdálenosti v dlaždicích. */
+export const STORM = {
+  radius: 10,
+  strikes: 4,
+  aimed: 0.5, // jaký díl blesků míří na něco, co cíl v kruhu má
+  core: 0.5, // kdo je takhle blízko, toho blesk zasáhl přímo
+  hit: 40,
+  reach: 1.5,
+  near: 10,
+  toss: 1,
+}
+/** Budova zasažená bleskem. Všechno jsou díly plného zdraví, `lasts` sekundy. */
+export const BLAZE = { hit: 0.2, burn: 0.15, lasts: 30, floor: 0.1 }
+/** Požár lesa: kolik stromů, kolik HP za sekundu bere vedle nich a jak daleko od Town Center nejmíň hoří. */
+export const WILDFIRE = { least: 3, most: 6, hurts: 2, reach: 1.5, hall: 12 }
+/** Duha: jak často přijde po bouřce a kolikrát rychleji pak nesou pole. */
+export const RAINBOW = { after: 0.5, boost: 1.25 }

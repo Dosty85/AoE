@@ -1,6 +1,6 @@
 import { GameMap, MapTile, ResourceKind, StartSpot, tileAt } from '../types'
 import { MAPS, MapType, isCrowded } from '../match'
-import { FISH, FISH_AMOUNT, MapRecipe, RECIPES, TILE_AMOUNT, sizeStep } from '../data/maps'
+import { ARENA_RING, FISH, FISH_AMOUNT, MapRecipe, RECIPES, TILE_AMOUNT, sizeStep } from '../data/maps'
 import { groundOf, Heap, labelRegions } from './pathfinding'
 import { RNG } from './rng'
 
@@ -310,7 +310,7 @@ class Painter {
       for (const s of this.map.starts) {
         const [dx, dy] = rotate([x - s.x, y - s.y], (4 - s.turn) % 4)
         const d2 = dx * dx + dy * dy
-        if (d2 < 11.2 ** 2 || d2 > 13.2 ** 2) continue
+        if (d2 < ARENA_RING.from ** 2 || d2 > ARENA_RING.to ** 2) continue
         const corner = dx > 0 && dy > 0 && Math.abs(dx - dy) <= 2
         const flank = dx * side[0] + dy * side[1] > 0 && Math.abs(dx * side[1] + dy * side[0]) <= 1
         if (!corner && !flank) this.tree(x, y)

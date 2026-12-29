@@ -4,7 +4,10 @@ import { MapType, MatchSettings, Mood, NATURES, NatureLevel } from '../match'
 import { tell } from './customs'
 import { allied } from './diplomacy'
 import { eligible, mayHarm, victim } from './nature/fair'
+import { fire } from './nature/fire'
 import { chance, pick } from './nature/luck'
+import { rainbow } from './nature/rainbow'
+import { smoulder, storm } from './nature/storm'
 import { seesTile } from './sight'
 import type { GameState, Vec } from './state'
 
@@ -50,25 +53,29 @@ export interface NatureState {
   events: NatureEvent[]
   nextAt: number // krok, kdy přijde další
   hits: { count: number; calmUntil: number }[] // škodlivé události podle hráčů
+  burning: { id: number; ev: NatureEvent }[] // budovy zapálené bleskem, hoří i po bouřce
 }
+
+/** Kde událost je a co se o ní ví předem. */
+export type Place = Pick<NatureEvent, 'at' | 'radius'> & Partial<NatureEvent>
 
 /** Co událost dělá. `place` najde místo, null = nevejde se. */
 export interface Rule {
-  place(state: GameState, target: number | null): (Pick<NatureEvent, 'at' | 'radius'> & Partial<NatureEvent>) | null
+  place(state: GameState, target: number | null): Place | null
   begin?(state: GameState, ev: NatureEvent): void
   tick?(state: GameState, ev: NatureEvent, dt: number): void
   end?(state: GameState, ev: NatureEvent): void
 }
 
 /** Plánovač losuje jen z těch, které tu jsou. */
-export const RULES: Partial<Record<NatureKind, Rule>> = {}
+export const RULES: Partial<Record<NatureKind, Rule>> = { storm, fire, rainbow }
 
 /** Založí přírodu na začátku zápasu. Vypnutá i s Legendami = žádná není. */
 export function startNature(state: GameState, s: MatchSettings, secret: number): void {
   const { nature: level = 'off', legends = false, mood = 'both', mapType } = s
   if (level === 'off' && !legends) return
   const hits = s.players.map(() => ({ count: 0, calmUntil: 0 }))
-  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits }
+  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [] }
   plan(state)
 }
 
@@ -112,8 +119,9 @@ function draw(state: GameState, failed: readonly NatureKind[]): NatureKind | nul
 /**
  * Spustí událost, začíná varováním. Bez `target` si škodlivá najde oběť podle pravidel férovosti, null = nemíří na nikoho.
  * Do střídání a klidu se počítá jen oběť, kterou si našla sama. Vrátí null, když se nenašlo místo nebo oběť.
+ * `here` = místo už zná ten, kdo ji spouští.
  */
-export function startEvent(state: GameState, kind: NatureKind, target?: number | null): NatureEvent | null {
+export function startEvent(state: GameState, kind: NatureKind, target?: number | null, here?: Place): NatureEvent | null {
   const { nature } = state
   const rule = RULES[kind]
   if (!nature || !rule) return null
@@ -121,7 +129,7 @@ export function startEvent(state: GameState, kind: NatureKind, target?: number |
   const seeks = target === undefined && AIMED.has(kind) && !show
   const who = seeks ? victim(state) : (target ?? null)
   if (seeks && who === null) return null
-  const spot = rule.place(state, who)
+  const spot = here ?? rule.place(state, who)
   if (!spot) return null
   const { warn, lasts } = NATURE[kind]
   const on = state.tick + warn * SIM_HZ
@@ -208,6 +216,7 @@ function strike(state: GameState): void {
 export function natureSystem(state: GameState, dt: number): void {
   const { nature } = state
   if (!nature) return
+  if (nature.burning.length) smoulder(state, dt)
   for (const ev of [...nature.events]) {
     if (ev.start === state.tick) continue // spustil ji někdo v tomhle kroku, běží až od příštího
     const rule = RULES[ev.kind]

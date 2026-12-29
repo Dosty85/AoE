@@ -44,3 +44,8 @@ export function tileAt(map: GameMap, gx: number, gy: number): MapTile | undefine
   if (gx < 0 || gy < 0 || gx >= map.size || gy >= map.size) return undefined
   return map.tiles[gy * map.size + gx]
 }
+
+/** Surovina došla: dlaždice zůstane prázdná a na souši se po ní dá chodit. */
+export function emptyTile(t: MapTile): void {
+  Object.assign(t, { resource: null, amount: 0, blocked: t.terrain === 'water' })
+}

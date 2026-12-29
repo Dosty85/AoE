@@ -1,4 +1,4 @@
-import { ResourceKind, tileAt } from '../types'
+import { ResourceKind, emptyTile, tileAt } from '../types'
 import { GATHER_RANGE, DROP_RANGE } from '../constants'
 import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isGatherer, isUnit, isWorker, spawn } from './state'
 import { TECHS } from '../data/techs'
@@ -8,6 +8,7 @@ import { FARM_RANGE, farmOf, fieldTarget, freeFarms, gatherAt, isFish, loadOf, p
 import { attackPrey, keepHunting } from './hunt'
 import { pathWithin } from './pathfinding'
 import { groupMove } from './movement'
+import { fieldBoost } from './nature/rainbow'
 import { onFreeTile, spotFinder } from './spots'
 import { countGathered, countTech } from './score'
 import { isExplored } from './sight'
@@ -130,13 +131,14 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
   const { gather, amount } = economyOf(state.players[e.owner])
   const body = farm ?? prey // pole i zvíře mají jídlo v sobě
   const stock = body ? body.food : tile!.amount
-  const gained = Math.min(gather[sourceOf(state, e, tgt)] * zeal(state, state.players[e.owner]) * dt, load - e.carry, stock * amount)
+  const rate = gather[sourceOf(state, e, tgt)] * zeal(state, state.players[e.owner]) * (farm ? fieldBoost(state) : 1)
+  const gained = Math.min(rate * dt, load - e.carry, stock * amount)
   e.carry += gained
   const left = stock - gained / amount
   if (body) body.food = left
   else {
     tile!.amount = left
-    if (left <= 0) Object.assign(tile!, { resource: null, amount: 0, blocked: tile!.terrain === 'water' })
+    if (left <= 0) emptyTile(tile!)
   }
 }
 
