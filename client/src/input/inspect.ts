@@ -27,11 +27,11 @@ export function viewPick(own: PickTarget[], foreign: PickTarget[], resources: Pi
   return site === null ? null : { site }
 }
 
-/** Legendární místo pod bodem. Null i tehdy, když je tam přes něj nakreslené něco, co stojí před ním. */
-export function pickSite(sites: PickTarget[], others: PickTarget[], x: number, y: number): number | null {
+/** Legendární místo pod bodem. Null i tehdy, když je tam přes něj nakreslené něco, co stojí před ním. Na `others` se ptá, až když bod místo trefí. */
+export function pickSite(sites: PickTarget[], others: () => PickTarget[], x: number, y: number): number | null {
   const id = pickTarget(sites, x, y, 0)
   const site = sites.find((t) => t.id === id)
-  return site && !others.some((t) => t.order > site.order && hits(t, x, y)) ? site.id : null
+  return site && !others().some((t) => t.order > site.order && hits(t, x, y)) ? site.id : null
 }
 
 /** Je to ještě k vidění? Jednotku v mlze klient nezná, budovu a zdroj si pamatuje. */

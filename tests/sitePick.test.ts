@@ -15,23 +15,36 @@ const ARCH = maskFromAlpha((x, y) => (y < 40 || x < 60 || x >= 140 ? 255 : 0), 2
 const MASKS: Record<string, HitMask> = { site: ARCH, tree: block(80, 160), watchTower: block(100, 340), ...Object.fromEntries(['soldier', 'villager', 'monk', 'sheep', 'deer'].map((k) => [k, block(40, 100)])), batteringRam: block(100, 100) }
 
 /** Místo a kolem něj svět, jak je nakreslený. Kurzor je `up` px nad středem místa. */
-function scene(kind: SiteKind): { s: GameState; order: (who: Entity | Entity[], up?: number) => string; add: (k: EntityKind, off: number, owner?: number) => Entity; tree: (off: number) => void } {
+function scene(kind: SiteKind): { s: GameState; order: (who: Entity | Entity[], up?: number) => string; add: (k: EntityKind, off: number, owner?: number) => Entity; tree: (off: number) => void; looks: (up: number) => { entities: number; resources: number } } {
   const s = emptyGame(30)
   s.diplomacy = 'free'
   s.seenSites = [{ id: 900, kind, x: AT, y: AT, radius: 1, readyAt: 0 }]
   const zIndex = (e: Entity): number => (isUnit(e.kind) ? depth(e.x, e.y) * 100 + 10 : buildingOrder(e, { flat: false } as never))
-  const resources = new Map<number, object>()
+  const seen = { entities: 0, resources: 0 }
+  const resources = new (class extends Map<number, object> {
+    [Symbol.iterator]() {
+      seen.resources++
+      return super[Symbol.iterator]()
+    }
+  })()
   const picker = new Picker(
     { world: { x: 0, y: 0, scale: { x: 1, y: 1 } } } as never,
     { mask: (name: string) => MASKS[name] } as never,
     s,
     0,
-    { spriteOf: (id: number) => s.entities.filter((e) => e.id === id).map((e) => ({ ...tileToWorld(e.x, e.y), zIndex: zIndex(e) }))[0], baseOf: (e: Entity) => e.kind } as never,
+    { spriteOf: (id: number) => (seen.entities++, s.entities).filter((e) => e.id === id).map((e) => ({ ...tileToWorld(e.x, e.y), zIndex: zIndex(e) }))[0], baseOf: (e: Entity) => e.kind } as never,
     { resources } as never,
     { frame: () => 'site' } as never,
   )
   return {
     s,
+    // kolikrát se kvůli jednomu najetí prošly entity a zdroje
+    looks: (up) => {
+      Object.assign(seen, { entities: 0, resources: 0 })
+      const w = tileToWorld(AT, AT)
+      picker.hoverAt({ x: w.x, y: w.y - up })
+      return { ...seen }
+    },
     add: (k, off, owner = 0) => spawn(s, owner, k, AT + off, AT + off),
     tree: (off) => {
       const [x, y] = [AT + off, AT + off]
@@ -147,6 +160,15 @@ describe('klik na legendární místo a co je před ním', () => {
     const man = add('soldier', 8)
     for (const up of [40, 60, 90, 120]) expect(order(man, up), `${up}`).toBe('watch')
     expect(order(man, 230)).toBe('move')
+  })
+
+  it('mimo místo se nehledá, co by ho zakrývalo', () => {
+    const { s, add, looks } = scene('henge')
+    add('soldier', 8)
+    expect(looks(60)).toEqual({ entities: 4, resources: 1 }) // vlastní, nepřítel, spojenec a co stojí před kameny
+    expect(looks(230)).toEqual({ entities: 3, resources: 1 }) // zdroj jen kvůli těžbě
+    s.seenSites = []
+    expect(looks(60)).toEqual({ entities: 3, resources: 1 })
   })
 
   it('výplň řádku nejde za krajní kameny a prázdný řádek nechá být', () => {

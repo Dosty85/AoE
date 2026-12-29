@@ -85,8 +85,9 @@ export class Picker {
 
   /** Legendární místo, do jehož kruhu nebo obrázku míří a nic ho tam nezakrývá. Vlastní a spojenecké jednotky kolem něj postávají běžně, ty se nepočítají. */
   private siteAt(p: Point, blocks = (e: Entity): boolean => !isUnit(e.kind) || !allied(this.state, this.me, e.owner)): SeenSite | null {
+    if (!this.state.seenSites.length) return null
     const w = this.toWorld(p)
-    const id = pickSite(this.siteTargets(), [...this.targets(blocks), ...this.resourceTargets()], w.x, w.y)
+    const id = pickSite(this.siteTargets(), () => [...this.targets(blocks), ...this.resourceTargets()], w.x, w.y)
     return this.state.seenSites.find((s) => s.id === id) ?? null
   }
 
