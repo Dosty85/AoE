@@ -29,7 +29,7 @@ export interface Piping {
 }
 
 const TRIES = 20 // příchodů, než se to vzdá
-const SEARCHES = 120 // hledání cesty na jeden příchod dohromady, víc by zdrželo krok
+const SEARCHES = 160 // hledání cesty na jeden příchod dohromady, víc by zdrželo krok
 const LISTEN = 10 // kroků mezi hledáním dalších posluchačů
 const SURE = 0.3 // o kolik blíž, než kam je slyšet, musí při hledání cesty někdo být, ať ho mezi dvěma hledáními nemine
 const REPATH = 10 // kroků mezi hledáním cesty na místo v řadě
