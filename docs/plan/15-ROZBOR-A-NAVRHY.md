@@ -43,12 +43,11 @@ Tohle test nepozná, chce to člověka. Seřazeno podle důležitosti.
 
 ## Známé slabiny
 
-**Vyvážení.** V zápasech počítačů vyhrávají Britové 64 %, Frankové 61 %, Vikingové 58 %, Pražáci 56 %, Čechové 50 %,
-Saracéni 47 %, Byzantinci 44 %, Mongolové, Mayové a Brňané 39 %. Rozptyl je částečně tím, jak počítač hraje: jízdní lučištníky
-a couvání neumí využít.
+**Vyvážení.** V zápasech počítačů vyhrávají národy 40 až 58 % (± 8), nejslabší jsou Mongolové a Saracéni. Měření a změny
+jsou v [14](14-VYVAZENI.md#třetí-kolo-počítač-využívá-co-má). Couvání s jízdními lučištníky počítač řídit neumí.
 
-**Počítač.** Nestaví hradby, necvičí ručničkáře, kanony, brněnského draka ani golema, mniši nejezdí přes
-moře, spojenectví jen přijímá a sám nenabízí. Občas nenajde místo na hrad. Na Ostrovech umí nečinného hráče porazit za šest minut.
+**Počítač.** Nestaví hradby, v měření nepomohly ani zadarmo. Brněnského draka a golema cvičí jen v dlouhých zápasech. V hustém lese
+občas nenajde místo na hrad. Na Ostrovech umí nečinného hráče porazit za šest minut.
 
 **Drobnosti.** Shromaždiště na vytěženém zdroji a odmítnutá stavba můžou prozradit, co je v mlze. „Vypustit ven“
 pustí vždy všechny. Rybaření a zvířata jsou bez zvuku. Když pošleš na pole víc vesničanů, než se vejde, zbytek jen stojí.
