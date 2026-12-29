@@ -144,11 +144,11 @@ client/
   index.html
   src/{main,app,player}.ts    # start, střídání obrazovek, zapamatované jméno a klíč
   src/net/connection.ts       # WebSocket s automatickým návratem
-  src/render/{iso,sprites,sheets,looks,smoke,ground,groundMap,fog,fogLevels,scatter,motion,scene,camera,orderMarks}.ts
+  src/render/{iso,sprites,sheets,looks,smoke,ground,groundMap,fog,fogLevels,scatter,motion,scene,camera,orderMarks,cover,outlineMesh}.ts
   src/settings.ts             # nastavení hráče v localStorage, subscribe pro změny
-  src/input/{picking,orders,placement,selection,groups,hotkeys,commandCard}.ts   # rozhodování o vstupu, bez PixiJS a testované
+  src/input/{picking,inspect,orders,placement,selection,groups,hotkeys,commandCard}.ts   # rozhodování o vstupu, bez PixiJS a testované
   src/game/{view,driver,session}.ts   # view jen skládá vrstvy a řídí smyčku
-  src/game/{entities,decor,overlays,ghost,spriteKit}.ts   # kreslení
+  src/game/{entities,decor,overlays,outline,ghost,spriteKit}.ts   # kreslení
   src/game/{controls,commander,picker,alerts,cleanup}.ts  # události, příkazy, upozornění, úklid
   src/ui/{hud,cardPanel,selectionPanel,menu,minimap}.ts, hud.css   # panely (DOM)
   src/ui/{names,players,selectionInfo,minimapView,cursor,blockText}.ts  # texty a výpočty bez DOM

@@ -33,6 +33,7 @@ import { LocalDriver, SimDriver } from './driver'
 import { EntityLayer } from './entities'
 import { FireLayer } from './fires'
 import { Ghost } from './ghost'
+import { OutlineLayer } from './outline'
 import { Overlays, footprint } from './overlays'
 import { Picker } from './picker'
 import type { SessionEvents } from './session'
@@ -51,6 +52,7 @@ export class GameView {
   private decor: DecorLayer
   private entities: EntityLayer
   private fires: FireLayer
+  private outline: OutlineLayer
   private overlays: Overlays
   private picker: Picker
   private ghost: Ghost
@@ -95,6 +97,7 @@ export class GameView {
     scene.overlay.addChild(this.shots.view, this.life.high)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
     if (this.levels.on) this.decor.shade(this.levels)
+    this.outline = new OutlineLayer(scene, art, this.entities, this.decor, me)
     this.overlays = new Overlays(scene, art, this.entities, me, playerColor(match, me))
     this.picker = new Picker(scene, art, state, me, this.entities, this.decor)
     this.ghost = new Ghost(art, scene.objects, me, this.entities.around)
@@ -243,6 +246,7 @@ export class GameView {
     if (this.decor.removeDepleted()) this.minimap.drawTerrain()
     if (!this.centered) this.tryCenter()
     this.controls.moveCamera(dt)
+    this.outline.update(this.state, this.viewRect())
     this.showAlerts()
 
     this.overlays.drawSelection(this.commander.selection())
@@ -414,6 +418,7 @@ export class GameView {
     this.cleanup.run()
     this.ghost.show(null)
     this.overlays.destroy()
+    this.outline.destroy()
     this.ground.mesh.destroy()
     this.fog.destroy()
     delete (window as { __aoe?: unknown }).__aoe
