@@ -387,6 +387,24 @@ describe('hlasy zvířat', () => {
     expect(out.length).toBeLessThanOrEqual(12)
   })
 
+  it('spící saň na obrazovce chrápe pravidelně, vzbuzená ne', () => {
+    const s = emptyGame()
+    const san = spawn(s, -1, 'san', 8, 5)
+    expect(calls(s, 60)).toEqual([])
+    san.neutral = true
+    const out = calls(s, 60)
+    expect(out[0]).toEqual({ name: 'snore', x: 8, y: 5 })
+    expect(out.length).toBeGreaterThanOrEqual(10)
+    expect(calls(s, 60, () => false)).toEqual([])
+  })
+
+  it('výdech sani je slyšet, jen když na ni hráč vidí', () => {
+    const s = emptyGame()
+    const breath = (by: number) => names(s, () => s.shots.push({ id: s.nextId++, kind: 'fire', from: { x: 5, y: 5 }, to: { x: 8, y: 5 }, target: 0, start: s.tick, land: s.tick + 9, damage: 30, by, owner: -1, unit: by ? 'san' : 'villager' }))
+    expect(breath(7)).toEqual(['fire'])
+    expect(breath(0)).toEqual([])
+  })
+
   it('mimo obrazovku, mrtvá a útočící zvířata mlčí, lidé taky', () => {
     const s = emptyGame()
     spawn(s, 0, 'villager', 3, 3)

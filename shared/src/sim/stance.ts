@@ -1,6 +1,7 @@
 import { UNITS } from '../data/units'
 import { allied } from './diplomacy'
 import { raids } from './nature/band'
+import { isSacred } from './nature/harm'
 import { findPath } from './pathfinding'
 import { Entity, EntityKind, GameState, Vec, footprintDist, isUnit } from './state'
 import { defFor } from './stats'
@@ -15,6 +16,7 @@ export type Stance = (typeof STANCES)[number]
 export const REACH_SLACK = 0.1 // o kolik smí soused jednotku odstrčit, než musí znovu dojít
 const ZONE = 5 // koho si obranný všimne, měří se od jeho místa
 const CHASE = 6 // kam nejdál od něj za ním jde
+const SPOT = 0.5 // místa k stání jsou po půl dlaždici, na samý kraj dosahu se proto nespoléhá
 const SETTLED = 0.7 // blíž ke svému místu se už nevrací
 
 /** Kdo postoj má: všechno, co se samo pouští do boje. Vesničané, mniši, zvířata a budovy ne. */
@@ -35,12 +37,14 @@ export function takes(state: GameState, e: Entity, foe: Entity, hit = false): bo
   const range = weaponFor(e, foe, defFor(state, e).attack)?.range ?? 0
   if (e.stance === 'stand') return inReach(state, e, foe) && footprintDist(foe, e.x, e.y) >= (UNITS[e.kind as keyof typeof UNITS].attack?.minRange ?? 0)
   const { x, y } = placeOf(e)
+  // stavby nechá saň být, dokud na ni nestřílejí
+  if (e.leash) return (isUnit(foe.kind) || (hit && !isSacred(foe))) && footprintDist(foe, x, y) <= e.leash + range - SPOT
   const prey = e.ambush && isUnit(foe.kind) && allied(state, foe.owner, e.ambush.of) ? e.ambush.within : 0
   return footprintDist(foe, x, y) <= Math.max(prey, hit ? CHASE + range : Math.max(ZONE, range))
 }
 
 /** Jak daleko od svého místa smí, `usual` platí pro útočné a pro ty, kdo postoj nemají. */
-export const leashOf = (e: Entity, usual: number): number => (e.stance === 'defensive' ? Math.max(Math.min(CHASE, usual), e.ambush?.within ?? 0) : usual)
+export const leashOf = (e: Entity, usual: number): number => e.leash ?? (e.stance === 'defensive' ? Math.max(Math.min(CHASE, usual), e.ambush?.within ?? 0) : usual)
 
 /** Obranný jde po boji zpátky na své místo a pamatuje si ho, ať ho nikdo neodláká po kouskách. */
 export function goBack(state: GameState, e: Entity, home: Vec | null): void {

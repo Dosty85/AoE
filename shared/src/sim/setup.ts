@@ -11,6 +11,7 @@ import { joinTeams } from './diplomacy'
 import { gainTech } from './research'
 import { startFog } from './sight'
 import { placeHorse } from './legends/horse'
+import { placeLair } from './legends/lair'
 import { placeSites } from './legends/sites'
 import { startNature } from './nature'
 import { economyOf, hasTech } from './stats'
@@ -63,6 +64,7 @@ export function createMatch(s: MatchSettings, secret = 0): GameState {
   startNature(state, s, secret)
   placeSites(state, ways)
   placeHorse(state)
+  placeLair(state)
   return state
 }
 

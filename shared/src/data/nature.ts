@@ -7,6 +7,9 @@ import type { MapSize, MapType, Mood, NatureLevel } from '../match'
 
 export type NatureKind = 'storm' | 'fire' | 'fog' | 'pack' | 'raid' | 'tornado' | 'rainbow' | 'herd' | 'pilgrims' | 'merchant' | 'mercenary' | 'meteor' | 'wreck' | 'whale' | 'piper' | 'giant'
 
+/** O čem jsou zprávy přírody: události a chobotnice, ta událost není, hlídá pořád. */
+export type NatureTopic = NatureKind | 'kraken'
+
 const LAND = ['arabia', 'blackForest', 'goldRush', 'yucatan', 'coast', 'rivers', 'arena'] as const // všude, kde se dá mezi základnami dojít
 
 /** `from` = od které úrovně chodí, null = neplánuje se, spouští ho něco jiného. `warn` = varování předem, `lasts` = jak dlouho pak trvá. */
@@ -159,6 +162,31 @@ export const WHALE = { face: 2 }
 /** Mlha: jaký díl výhledu zbude a kolik dlaždic nejmíň. */
 export const FOG = { sight: 0.6, least: 3 }
 
+/**
+ * Chobotnice: od které mapy jsou dvě, na kolik dlaždic dosáhne, jak dlouho musí loď v dosahu být, než ji chytí, jak dlouho ji drží,
+ * kolik HP jí kdo musí ubrat, aby pustila, jak dlouho pak nic nechytá a za jak dlouho po posledním zásahu je zase zdravá.
+ * Pak zlato za zabití, za kolik sekund přijde nová, kolikrát dál to k ní smí mít nejvzdálenější hráč než nejbližší a nejmíň dlaždic od Town Center a mezi dvěma.
+ * Další číslo ve `fair` platí, jen když se podle předchozího nevejde. Když nestačí žádné, bere se nejspravedlivější místo.
+ */
+export const KRAKEN = {
+  from: 'medium',
+  maps: ['coast', 'islands'],
+  moods: ['both', 'harsh'],
+  big: 96,
+  reach: 4,
+  waits: 8,
+  holds: 20,
+  frees: 100,
+  rests: 20,
+  heals: 60,
+  gold: 200,
+  back: 4 * 60,
+  fair: [1.25, 1.6, 2.2],
+  hall: 14,
+  apart: 10,
+  face: 0, // kouká k divákovi, jinak vyfocená není
+} as const satisfies { from: NatureLevel; maps: readonly MapType[]; moods: readonly Mood[] } & Record<string, unknown>
+
 /** Co se dá přinést na obětiště. */
 export const OFFERINGS = ['food', 'wood', 'gold'] as const
 export type Gift = (typeof OFFERINGS)[number]
@@ -193,3 +221,14 @@ export const HORSE = {
   knock: { every: 12, sway: 0.5, near: 4 }, // po kolika sekundách ťukají, o jaký díl rozestup kolísá a na kolik dlaždic je slyšet
   troop: { dark: 'soldier', feudal: 'manAtArms', castle: 'longSwordsman', imperial: 'twoHandedSwordsman' }, // podle věku toho, kdo ho rozbil
 } as const satisfies { troop: Record<Age, UnitKind> } & Record<string, unknown>
+
+/** Saň v jeskyni. */
+export const LAIR = {
+  face: 2, // jak leží, když spí, aby byla vidět z boku
+  near: 2, // kdo je do tolika dlaždic
+  patience: 3, // a takhle dlouho v sekundách, ten ji vzbudí
+  leash: 12, // nejdál od jeskyně, kam za někým jde
+  rest: 60, // s klidu doma, než se vyléčí a zase usne
+  piles: 4, // hromádek zlata, které po ní zůstanou
+  gold: 200, // v každé
+} as const

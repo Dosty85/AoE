@@ -9,7 +9,7 @@ export const canHideAnywhere = (e: Entity): boolean => canHide(e, CASTLE)
 
 /** Vejde se do budovy nebo vozu ještě někdo? */
 export const hasRoom = (state: GameState, host: Entity): boolean =>
-  host.buildLeft <= 0 && host.garrison.length < defFor(state, host).garrison
+  host.buildLeft <= 0 && host.heldBy === null && host.garrison.length < defFor(state, host).garrison
 
 /**
  * Kam se jde schovat obyčejným pravým klikem: obranné stavby a vozy. Do kasáren nebo tržiště jen s Altem,

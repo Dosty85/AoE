@@ -25,9 +25,9 @@ export function canHide(e: Entity, host: Entity): boolean {
   return !isUnit(host.kind) || !classes.some((c) => MOUNTED.includes(c))
 }
 
-/** Kolik lidí se ještě vejde dovnitř. */
+/** Kolik lidí se ještě vejde dovnitř. Na loď v chapadlech nikdo. */
 export const roomIn = (state: GameState, host: Entity): number =>
-  host.hp > 0 && host.buildLeft <= 0 ? defFor(state, host).garrison - host.garrison.length : 0
+  host.hp > 0 && host.buildLeft <= 0 && host.heldBy === null ? defFor(state, host).garrison - host.garrison.length : 0
 
 const hasRoom = (state: GameState, host: Entity): boolean => roomIn(state, host) > 0
 
@@ -47,11 +47,13 @@ export function startHiding(state: GameState, units: Entity[], host: Entity): vo
 export function garrisonSystem(state: GameState): void {
   const inside = new Set<Entity>()
   for (const e of state.entities) {
-    if (e.task !== 'garrison' || e.target !== null) continue
+    if (e.task !== 'garrison' || e.target !== null || e.heldBy !== null) continue
     const host = entityById(state, e.site!)
     // cestou se mohlo změnit, čí je, kdo v něm sedí a jestli sám není uvnitř
-    if (!host || inside.has(host) || host.owner !== e.owner || !welcome(state, e, host)) {
+    if (!host || inside.has(host) || host.owner !== e.owner || (host.heldBy === null && !welcome(state, e, host))) {
       clearOrders(e)
+    } else if (host.heldBy !== null) {
+      continue // až ji chobotnice pustí, nastoupí
     } else if (footprintDist(host, e.x, e.y) <= ENTER_RANGE) {
       clearOrders(e)
       if (brings(e, host)) {

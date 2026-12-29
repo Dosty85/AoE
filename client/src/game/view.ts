@@ -42,6 +42,7 @@ import { EntityLayer } from './entities'
 import { FireLayer } from './fires'
 import { Ghost } from './ghost'
 import { OutlineLayer } from './outline'
+import { KrakenLayer } from './kraken'
 import { NatureLayer } from './nature'
 import { Overlays, footprint } from './overlays'
 import { Picker } from './picker'
@@ -65,6 +66,7 @@ export class GameView {
   private fires: FireLayer
   private relics: RelicLayer
   private nature: NatureLayer
+  private kraken: KrakenLayer
   private piles: RelicLayer
   private gifts: GiftLayer
   private sites: SiteLayer
@@ -111,6 +113,7 @@ export class GameView {
     this.fires = new FireLayer(art, this.entities, scene.objects)
     this.relics = new RelicLayer(art, scene.objects, this.levels)
     this.nature = new NatureLayer(scene, art, state.map, this.fog, fogLook(match.mapType))
+    this.kraken = new KrakenLayer(scene, art, this.entities, this.levels)
     this.piles = new RelicLayer(art, scene.objects, this.levels, 'goldPile')
     this.gifts = new GiftLayer(art, scene.objects, scene.overlay, this.levels)
     this.sites = new SiteLayer(art, scene.objects, this.levels)
@@ -261,6 +264,7 @@ export class GameView {
     this.relics.update(this.state.relics)
     this.piles.update(this.state.items.filter((i) => i.kind === 'gold'))
     this.sites.update(this.state.seenSites, this.state.entities)
+    this.kraken.update(this.state, simDt)
     this.commander.prune()
     const dt = Math.min(frame, 0.05) // kamera a animace po záseku neskočí
     const animDt = Math.min(simDt, dt * rate)
@@ -401,7 +405,9 @@ export class GameView {
     const { viewed } = this.commander
     if (viewed && 'tile' in viewed) return { ...viewed, picture: this.decor.resources.get(viewed.tile)?.name ?? '' }
     const site = this.viewedSite()
-    return site ? { legend: site.kind } : this.commander.viewedEntity()
+    if (!site) return this.commander.viewedEntity()
+    const awake = site.kind === 'lair' && this.state.entities.some((e) => e.kind === 'san' && !e.neutral)
+    return { legend: site.kind, taken: site.taken, awake }
   }
 
   private viewedSite(): SeenSite | undefined {
@@ -487,6 +493,7 @@ export class GameView {
     this.overlays.destroy()
     this.outline.destroy()
     this.nature.destroy()
+    this.kraken.destroy()
     this.gifts.destroy()
     this.ground.mesh.destroy()
     this.fog.destroy()

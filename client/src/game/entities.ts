@@ -21,6 +21,8 @@ interface EntityView {
   motion: Motion
   act: Entity['act'] | 'die'
   since: number // jak dlouho dělá totéž
+  hp: number
+  hurt: number // jak dlouho je to od poslední rány
   last: Entity
 }
 
@@ -107,9 +109,11 @@ export class EntityLayer {
   }
 
   /** Jednotky animuje činnost ze simulace. */
-  private unitSprite(e: Entity, act: EntityView['act'], since: number): string {
+  private unitSprite(e: Entity, act: EntityView['act'], since: number, hurt: number): string {
     const unit = drawnAs(this.art, e.kind, e.id)
     if (!unit) return SHADOW
+    const { hit } = this.art.units[unit]
+    if (hit && act !== 'die' && hurt < hit.time) return unitFrame(unit, e.owner, 'hit', e.face, frameAt(hurt, hit.frames, hit.time, true))
     const anim = act === 'die' ? (this.art.units[unit].die ? 'die' : 'idle') : animOf(e, this.art.units[unit])
     const a = this.art.units[unit][anim]
     return unitFrame(unit, e.owner, anim, e.face, frameAt(since, a.frames, a.time, a.once))
@@ -120,7 +124,7 @@ export class EntityLayer {
     const sprite = new Sprite()
     this.objects.addChild(sprite)
     // posun začátku, ať skupina nepochoduje jako jeden muž
-    const v = { sprite, extra: [], look: null, motion: new Motion(w.x, w.y), act: e.act, since: (e.id * 0.37) % 1, last: e }
+    const v = { sprite, extra: [], look: null, motion: new Motion(w.x, w.y), act: e.act, since: (e.id * 0.37) % 1, hp: e.hp, hurt: Infinity, last: e }
     this.views.set(e.id, v)
     if (isUnit(e.kind)) this.art.need([e.kind], e.id)
     else {
@@ -139,12 +143,14 @@ export class EntityLayer {
     v.sprite.position.set(at.x, at.y)
     v.sprite.zIndex = depth(e.x, e.y) * 100 + 10
     v.since += dt
+    v.hurt = e.hp < v.hp ? 0 : v.hurt + dt
+    v.hp = e.hp
     const act = e.hp <= 0 ? 'die' : e.act // zabité zvíře zůstává ležet
     if (v.act !== act) {
       v.act = act
       v.since = 0
     }
-    showSprite(this.art, v.sprite, this.unitSprite(e, act, v.since))
+    showSprite(this.art, v.sprite, this.unitSprite(e, act, v.since, v.hurt))
   }
 
   private syncBuilding(e: Entity, v: EntityView): void {

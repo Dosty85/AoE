@@ -1,7 +1,8 @@
 import * as THREE from 'three'
-import { ball, box, cone, cylY, finish, joint, kit, PI, put, ring, sin, cos, sheet } from './rig.js'
+import { ball, box, cone, cylY, finish, joint, kit, loft, max, mix, PI, put, ring, sin, cos, sheet, smooth } from './rig.js'
 import { rng } from '../studio.js'
 import { wheel, wreck } from './machines.js'
+import { SAN } from './san.js'
 import { crop } from './unit.js'
 
 // Postavy bez hráče. Barvu hráče na sobě nemají.
@@ -89,7 +90,159 @@ function trojanHorse() {
   return g
 }
 
+// Chobotnice. Hladina je y = 0 jako u lodí. Pod hladinou je z ní jen tmavý obrys, ten leží na vodě.
+const [SKIN, BACK, SUCKER, DEEP] = [0xb2502c, 0x7a3020, 0xecca9a, 0x1d3a40]
+
+/** Chapadlo od `at` směrem `turn` (0 = k divákovi). `lift` = sklon u kořene, `bend` a `curl` = o kolik se ohne po délce a u špičky. */
+function arm(parent, at, turn, { len, thick, lift, bend, curl, seed = 1 }) {
+  const j = joint(parent, ...at)
+  j.rotation.y = turn
+  const n = 16
+  const rings = []
+  let [y, z] = [0, 0]
+  for (let i = 0; i <= n; i++) {
+    const u = i / n
+    const a = lift + bend * u + curl * u * u * u
+    const r = thick * mix(1, 0.16, u ** 0.8)
+    rings.push([y, z, r, r])
+    if (i > 1 && i < n) for (const s of [-1, 1]) put(j, ball(0.42 * r), SUCKER, s * 0.45 * r, y - cos(a) * r * 0.8, z + sin(a) * r * 0.8)
+    y += (sin(a) * len) / n
+    z += (cos(a) * len) / n
+  }
+  loft(j, rings, SKIN, { amount: 0.12, seed, seg: 10 })
+}
+
+/** Bílá pěna kolem místa, kde něco leze z vody. */
+function froth(parent, x, z, radius, t, seed, n = 16) {
+  const r = rng(seed)
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * 2 * PI + r.around(0.2)
+    const k = 0.5 + 0.5 * sin((t + r()) * 2 * PI)
+    put(parent, ball(1), r.pick([0xe4f1f0, 0xc9e2e4, 0xf4faf8]), x + cos(a) * radius * (1 + k * 0.12), 0, z + sin(a) * radius * (1 + k * 0.12)).scale.set(0.05 + k * 0.03, 0.014, 0.04 + k * 0.03)
+  }
+}
+
+/** Oči na výšce `y` a kus před hlavou. `mad` = přimhouřené, `shut` = zavřené. */
+function eyes(head, y, z, mad, shut = false) {
+  for (const s of [-1, 1]) {
+    const eye = joint(head, s * 0.27, y, z)
+    eye.rotation.y = s * 0.35
+    put(eye, ball(0.17), BACK, 0, 0, -0.04)
+    if (!shut) {
+      put(eye, ball(0.135), 0xf4d442, 0, 0, 0.035)
+      put(eye, ball(1), 0x140d08, 0, -0.01, 0.15).scale.set(0.085, 0.036, 0.03)
+    }
+    // víčko šikmo dolů k nosu, ať kouká zle
+    put(eye, ball(1), BACK, 0, 0.1 - mad * 0.04, 0.05, 0.3, 0, s * 0.5).scale.set(0.2, 0.075, 0.13)
+  }
+}
+
+/** Hlava s očima. `up` = o kolik kouká z vody. */
+function headOf(g, up, { lean = 0, mad = 0.5, shut = false } = {}) {
+  const head = joint(g, 0, up, 0)
+  head.rotation.x = -0.35 + lean
+  loft(head, [[-0.6, 0, 0.42, 0.42], [-0.25, 0, 0.4, 0.38], [0.05, -0.02, 0.44, 0.42], [0.4, -0.06, 0.56, 0.53], [0.75, -0.12, 0.55, 0.52], [1.02, -0.18, 0.38, 0.36], [1.13, -0.2, 0.12, 0.12]], SKIN, { amount: 0.1, seed: 4, seg: 18, tint: (y, z) => (z < -0.12 ? BACK : undefined) })
+  const r = rng(8)
+  for (let i = 0; i < 16; i++) {
+    const [a, y] = [r.around(1.3), r(0.35, 0.95)]
+    const w = 0.55 * (y > 0.75 ? 1 - (y - 0.75) * 1.2 : 1)
+    put(head, ball(1), i % 3 ? BACK : 0xd07a3c, sin(a) * w * 0.96, y, -0.09 + cos(a) * w * 0.93).scale.set(r(0.035, 0.08), r(0.035, 0.08), 0.03)
+  }
+  eyes(head, 0.1, 0.33, mad, shut)
+}
+
+/** Obrys pod hladinou v měřítku `size`: placaté tělo a osm zvlněných ramen. */
+function shape(parent, t, size = 1) {
+  const g = joint(parent)
+  g.scale.set(size, 1, size)
+  put(g, ball(1), DEEP, 0, 0, -0.1).scale.set(0.72, 0.004, 0.85)
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * 2 * PI + 0.2
+    for (let k = 0; k < 28; k++) {
+      const u = k / 27
+      const q = a + sin(u * 4 + t * 2 * PI + i * 1.7) * 0.28 * u
+      const d = 0.55 + u * 1.15
+      put(g, ball(1), DEEP, sin(q) * d, 0, cos(q) * d).scale.set(mix(0.2, 0.05, u), 0.003, mix(0.2, 0.05, u))
+    }
+  }
+}
+
+/** Celá chobotnice u svého místa. */
+function kraken(anim, t) {
+  const g = new THREE.Group()
+  if (anim === 'idle') {
+    shape(g, t)
+    // z vody kouká jen temeno a oči
+    const top = joint(g, 0, 0.04 + sin(t * 2 * PI) * 0.035, 0)
+    put(top, ball(1), 0x8a4028, 0, -0.06, -0.12).scale.set(0.5, 0.26, 0.46)
+    for (const [x, z] of [[-0.2, -0.2], [0.12, -0.05], [0.24, -0.32], [-0.05, -0.4]]) put(top, ball(1), BACK, x, 0.12 - Math.abs(x) * 0.2, z).scale.set(0.08, 0.04, 0.07)
+    eyes(top, 0.08, 0.27, 0)
+    froth(g, 0, -0.02, 0.6, t, 5, 14)
+    // tu a tam vykoukne špička
+    arm(g, [0.95, -0.3 + sin(t * 2 * PI) * 0.12, 0.6], 0.9, { len: 0.75, thick: 0.1, lift: 1.5, bend: -0.6, curl: -2.4 })
+    arm(g, [-1.05, -0.3 + sin(t * 2 * PI + 2) * 0.12, 0.2], -1.2, { len: 0.75, thick: 0.1, lift: 1.5, bend: -0.5, curl: -2.6 })
+    return g
+  }
+  const down = anim === 'die' ? smooth(t) : 0
+  const hurt = anim === 'hit' ? 1 - t : 0
+  const beat = anim === 'fight' ? t : 0
+  shape(g, beat, 1 - down * 0.85)
+  const root = joint(g, 0, -down * 1.75, 0)
+  root.rotation.z = down * 0.5
+  headOf(root, 0.12 + sin(beat * 2 * PI) * 0.06 - hurt * 0.16, { lean: -hurt * 0.35 - down * 0.3, mad: hurt ? 0 : 0.6, shut: hurt > 0.4 || down > 0 })
+  for (let i = 0; i < 8; i++) {
+    const a = ((i + 0.5) / 8) * 2 * PI
+    const w = sin(beat * 2 * PI + i * 2.2)
+    const front = cos(a) > 0.6 // před obličejem nízko, ať je vidět
+    arm(root, [sin(a) * 0.38, -0.12, cos(a) * 0.38], a, {
+      len: front ? 1.35 : 1.75,
+      thick: 0.17,
+      lift: (front ? 0.45 : 1.0) + w * 0.12 + hurt * 0.35 - down * 0.6,
+      bend: (front ? -0.8 : 0.3) + w * 0.25 - hurt * 0.8,
+      curl: (i % 2 ? -2.6 : 2.2) - w * 0.5 - hurt * 1.5,
+      seed: i,
+    })
+  }
+  froth(g, 0, 0, 0.85, beat + t, 6, 26)
+  return g
+}
+
+const GRIP = [[0.35, 1], [1.3, 0.85], [2.4, 1.05], [3.6, 0.9], [4.7, 1.1], [5.7, 0.95]] // směr od lodi a délka
+/** Chapadla kolem lodi, `half` = zadní (−1), přední (1), nebo všechna (0). `down` je zatáhne pod hladinu. */
+function grip(half, beat, down) {
+  const g = new THREE.Group()
+  GRIP.forEach(([a, len], i) => {
+    if (half && cos(a) > 0 !== half > 0) return
+    const w = sin(beat * 2 * PI + i * 2.4)
+    const [x, z] = [sin(a) * 0.95, cos(a) * 0.95]
+    arm(g, [x, -0.2 - down * 1.7, z], a + PI, { len: len * 1.75, thick: 0.16, lift: 1.75 + w * 0.06, bend: -1.2 - w * 0.12, curl: -2.0 + w * 0.35, seed: i })
+    froth(g, x, z, 0.23, beat, i, 9)
+  })
+  if (down) froth(g, 0, 0, max(0.15, 0.95 * (1 - down * 0.7)), down, 9, 30)
+  return g
+}
+
 export const WILD = {
+  kraken: {
+    // `grip`, `gripBack` a `drag` jsou chapadla kolem chycené lodi, kreslí je game/kraken.ts
+    anims: {
+      idle: { frames: 6, time: 3 },
+      fight: { frames: 8, time: 1.8 },
+      hit: { frames: 3, time: 0.36, once: true },
+      die: { frames: 7, time: 1.6, once: true },
+      grip: { frames: 8, time: 1.8 },
+      gripBack: { frames: 8, time: 1.8 },
+      drag: { frames: 6, time: 1.2, once: true },
+    },
+    box: crop(230, 330, 260, 150),
+    reach: 3,
+    faces: [0], // z místa se nehne a kouká pořád k divákovi
+    build(_team, anim, t, dir) {
+      const g = anim === 'grip' ? grip(1, t, 0) : anim === 'gripBack' ? grip(-1, t, 0) : anim === 'drag' ? grip(0, 0, t) : kraken(anim, t)
+      return finish(g, dir, 1)
+    },
+  },
+  san: SAN,
   trojanHorse: {
     anims: { idle: { frames: 1, time: 1 }, die: { frames: 5, time: 0.7, once: true } },
     box: crop(200, 330, 280, 150),

@@ -26,6 +26,8 @@ export interface Site {
   taken?: true // už je po všem
   inside?: 'gold' | 'soldiers' // co skrývá trojský kůň, klient se to nesmí dozvědět
   knockAt?: number // krok, kdy z něj zase zaťukají, jen s vojáky
+  nearSince?: number // krok, od kdy je u spící saně pořád někdo
+  calmSince?: number // krok, od kdy je vzbuzená saň zase doma a nikoho nehoní
 }
 
 /** Co o místě ví klient. */

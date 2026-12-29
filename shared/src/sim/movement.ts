@@ -69,7 +69,7 @@ function moveAlong(state: GameState, e: Entity, dt: number): void {
 export function moveSystem(state: GameState, dt: number): void {
   const zones = slowZones(state)
   for (const e of state.entities) {
-    if (e.stun > 0 || (e.mode !== 'packed' && !packUp(e, dt)) || !e.path.length) continue
+    if (e.stun > 0 || e.heldBy !== null || (e.mode !== 'packed' && !packUp(e, dt)) || !e.path.length) continue
     moveAlong(state, e, zones.length ? dt * slowed(state, zones, e) : dt)
   }
   spread(state)

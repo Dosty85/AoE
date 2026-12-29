@@ -6,7 +6,7 @@ import { defFor } from '@shared/sim/stats'
 import { groupKinds } from '../input/selection'
 import { el, image, resizePool, setImage, setText } from './dom'
 import { Icons } from './icons'
-import { KIND_TEXT, RESOURCE_TEXT, SITE_TEXT, itemName } from './names'
+import { KIND_TEXT, RESOURCE_TEXT, SITE_TEXT, itemName, siteHint } from './names'
 import { entityColor, playerColor, playerName } from './players'
 import { UnitInfo, resourceInfo, resourceNotes, unitInfo } from './selectionInfo'
 
@@ -22,7 +22,7 @@ export interface SelectionCallbacks {
 }
 
 /** Cizí jednotka nebo budova, případně dlaždice se zdrojem a jméno jeho obrázku, nebo legendární místo. */
-export type ViewedModel = Entity | { tile: number; picture: string } | { legend: SiteKind } | null
+export type ViewedModel = Entity | { tile: number; picture: string } | { legend: SiteKind; taken?: true; awake: boolean } | null
 
 /** Obrázek, nebo jméno, když obrázek není. */
 function face(): { nodes: HTMLElement[]; show(src: string, name: string): void } {
@@ -92,7 +92,7 @@ export class SelectionPanel {
     this.many.hidden = selection.length < 2 || mixed
     this.kinds.hidden = !mixed
     if (viewed && 'tile' in viewed) this.showResource(state, viewed.tile, viewed.picture, me)
-    else if (viewed && 'legend' in viewed) this.showSite(viewed.legend)
+    else if (viewed && 'legend' in viewed) this.showSite(viewed)
     else if (viewed) this.showOne(state, viewed, me)
     else if (selection.length === 1) this.showOne(state, selection[0], me)
     else if (mixed) this.showKinds(selection)
@@ -130,16 +130,19 @@ export class SelectionPanel {
     this.stats.replaceChildren(left, ...notes.map((n) => el('span', 'doing', n)))
   }
 
-  private showSite(kind: SiteKind): void {
-    const { name, hint } = SITE_TEXT[kind]
-    this.portrait.show(kind === 'horse' ? this.icons.src('trojanHorse', -1) : '', name) // u ostatních přibude s modelem
+  private showSite(site: { legend: SiteKind; taken?: true; awake: boolean }): void {
+    const kind = site.legend
+    const { name } = SITE_TEXT[kind]
+    const model = kind === 'horse' ? 'trojanHorse' : kind === 'lair' ? kind : null // u ostatních přibude s modelem
+    this.portrait.show(model ? this.icons.src(model, -1) : '', name)
     setText(this.name, name)
     setText(this.owner, playerName(this.settings, -1))
     this.color.style.background = playerColor(this.settings, -1)
     this.hp.root.hidden = this.queueRow.hidden = this.crew.hidden = true
-    if (this.statsKey === kind) return
-    this.statsKey = kind
-    this.stats.replaceChildren(el('span', 'doing', hint))
+    const text = siteHint(kind, site)
+    if (this.statsKey === text) return
+    this.statsKey = text
+    this.stats.replaceChildren(el('span', 'doing', text))
   }
 
   private showStats(info: UnitInfo): void {

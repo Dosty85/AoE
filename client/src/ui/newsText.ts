@@ -1,11 +1,11 @@
 import { AGES, Age } from '@shared/data/ages'
-import { NATURE, NatureKind, SiteKind } from '@shared/data/nature'
+import { KRAKEN, LAIR, NATURE, NatureKind, SiteKind } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
 import { MatchSettings } from '@shared/match'
 import { hostile } from '@shared/sim/diplomacy'
 import { FogLook, fogLook } from '@shared/sim/nature/fog'
-import { BuildingKind, Entity, EntityKind, GameState, News } from '@shared/sim/state'
+import { BuildingKind, Entity, EntityKind, GameState, News, NewsKind } from '@shared/sim/state'
 import type { ResourceKind } from '@shared/types'
 import type { CardItem } from '../input/commandCard'
 import { AGE_TEXT, KIND_TEXT, SITE_TEXT, TECH_TEXT } from './names'
@@ -64,11 +64,29 @@ function natureText(kind: NatureKind, settings: MatchSettings | null): NatureTex
 }
 
 /** Co místo komu dalo nebo provedlo. Které tu není, řekne jen svoje jméno. */
-const LEGEND_TEXT: Partial<Record<SiteKind, Record<'prize' | 'lost', { mine: [string, string]; theirs: string }>>> = {
+const LEGEND_TEXT: Partial<Record<SiteKind, Partial<Record<'prize' | 'lost', { mine: [string, string]; theirs: string }>>>> = {
   horse: {
     prize: { mine: ['V koni bylo zlato.', 'Pošli pro něj vesničana.'], theirs: 'v trojském koni bylo zlato.' },
     lost: { mine: ['V koni byli vojáci!', 'Ubraň se jim, leží pod nimi zlato.'], theirs: 'z trojského koně vyskočili vojáci.' },
   },
+  lair: {
+    prize: { mine: ['Saň je mrtvá.', 'Pošli do jeskyně vesničany pro zlato.'], theirs: 'saň je mrtvá, v jeskyni zůstalo zlato.' },
+  },
+}
+
+/** Před čím které místo varuje. */
+const LEGEND_OMEN: Partial<Record<SiteKind, [string, string]>> = {
+  lair: ['Saň se vzbudila!', `Plive oheň, ale dál než ${LAIR.leash} dlaždic od jeskyně nejde.`],
+}
+
+/** Co říká chobotnice: majiteli lodi nebo tomu, kdo ji zabil, a jeho spojencům. */
+const KRAKEN_TEXT: Partial<Record<NewsKind, { mine: [string, string]; theirs: [string, string] }>> = {
+  omen: {
+    mine: ['Chobotnice drží tvoji loď!', `Uber jí ${KRAKEN.frees} HP do ${KRAKEN.holds} s, jinak loď stáhne pod hladinu.`],
+    theirs: ['loď drží chobotnice.', 'Pomoz ji zachránit.'],
+  },
+  lost: { mine: ['Chobotnice stáhla tvoji loď.', 'Kde jdou z hloubky bubliny, tam se nezdržuj.'], theirs: ['loď stáhla chobotnice.', ''] },
+  prize: { mine: ['Chobotnice je mrtvá.', `Bereš za ni ${KRAKEN.gold} zlata.`], theirs: [`za chobotnici bere ${KRAKEN.gold} zlata.`, ''] },
 }
 
 /** Nadpis a text na jednom řádku. */
@@ -92,6 +110,12 @@ export function newsText({ kind, player, other: second, to, goods, amount, total
   const who = playerName(settings, player)
   const site = legend && (kind === 'prize' || kind === 'lost') && LEGEND_TEXT[legend]?.[kind]
   if (site) return mine ? line(...site.mine, kind === 'lost') : line(`${who}: ${site.theirs}`)
+  if (nature === 'kraken') {
+    const says = KRAKEN_TEXT[kind]
+    if (!says) return null
+    const [title, text] = mine ? says.mine : says.theirs
+    return line(mine ? title : `${who}: ${title}`, text, mine && kind !== 'prize')
+  }
   switch (kind) {
     case 'relic': {
       const has = amount === total ? 'Všechny relikvie jsou pohromadě.' : `${mine ? 'Máš' : 'Má'} už ${amount} z ${total}.`
@@ -152,6 +176,7 @@ export function newsText({ kind, player, other: second, to, goods, amount, total
     case 'wonderLost':
       return mine ? line('Tvůj div padl.', 'Odpočet se ruší.', true) : line(`${who}: div padl, hraje se dál.`)
     case 'omen': {
+      if (legend) return line(...(LEGEND_OMEN[legend] ?? [`Pozor: ${SITE_TEXT[legend].name}.`, '']), true)
       const { here, far, hint } = natureText(nature!, settings)
       return x === undefined ? line(far) : line(here, hint, mine && NATURE[nature!].harm)
     }

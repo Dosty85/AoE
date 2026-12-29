@@ -7,6 +7,7 @@ import { NewsKind, spawn } from '@shared/sim/state'
 import { capture, soundEvents } from '../client/src/audio/events'
 import { Alerts, pings } from '../client/src/game/alerts'
 import type { CardItem } from '../client/src/input/commandCard'
+import { SITE_TEXT } from '../client/src/ui/names'
 import { ageState, attackText, clock, newsLine, newsText, refusal, wonderText } from '../client/src/ui/newsText'
 import { emptyGame } from './helpers'
 
@@ -33,6 +34,37 @@ describe('zprávy ze hry', () => {
     for (const kind of ['prize', 'lost'] as const) {
       expect(say(kind, 1)).toMatchObject({ bad: false })
       expect(say(kind, 1).title).toContain('Hráč 2')
+    }
+  })
+
+  it('chobotnice řekne, komu loď drží, jak ji zachránit a co za ni je', () => {
+    const s = emptyGame()
+    const say = (kind: NewsKind, player: number) => newsText({ id: 1, tick: 1, kind, player, nature: 'kraken', x: 3, y: 3 }, s, 0, null)!
+    expect(say('omen', 0)).toMatchObject({ title: 'Chobotnice drží tvoji loď!', bad: true })
+    expect(say('omen', 0).text).toMatch(/100 HP.*20 s/)
+    expect(say('lost', 0).bad).toBe(true)
+    expect(say('prize', 0)).toMatchObject({ bad: false })
+    expect(say('prize', 0).text).toContain('200 zlata')
+    for (const kind of ['omen', 'lost', 'prize'] as const) {
+      expect(say(kind, 1).title).toContain('Hráč 2')
+      expect(say(kind, 1).title + say(kind, 1).text).not.toMatch(/[—–]/)
+    }
+  })
+
+  it('vzbuzenou saň ohlásí jako hrozbu a po její smrti pošle pro zlato', () => {
+    const s = emptyGame()
+    const say = (kind: NewsKind, player: number) => newsText({ id: 1, tick: 1, kind, player, legend: 'lair', x: 20, y: 20 }, s, 0, null)!
+    expect(say('omen', -1)).toMatchObject({ title: 'Saň se vzbudila!', bad: true })
+    expect(say('prize', 0)).toMatchObject({ title: 'Saň je mrtvá.', bad: false })
+    expect(say('prize', 1).title).toContain('Hráč 2')
+  })
+
+  it('výstraha z jiného místa nemluví o sani', () => {
+    const s = emptyGame()
+    for (const legend of (Object.keys(SITES) as SiteKind[]).filter((k) => k !== 'lair')) {
+      const { title, text } = newsText({ id: 1, tick: 1, kind: 'omen', player: -1, legend, x: 20, y: 20 }, s, 0, null)!
+      expect(title, legend).toContain(SITE_TEXT[legend].name)
+      expect(title + text, legend).not.toMatch(/saň/i)
     }
   })
 
@@ -89,7 +121,9 @@ describe('zprávy ze hry', () => {
     expect(pings({ ...at, kind: 'omen', nature: 'pilgrims' })).toBe(false)
     expect(pings({ ...at, kind: 'omen', nature: 'fog' })).toBe(false) // je po celé mapě
     expect(pings({ ...at, kind: 'harmless', nature: 'storm' })).toBe(false)
+    expect((['omen', 'prize', 'lost'] as const).map((kind) => pings({ ...at, kind, nature: 'kraken' }))).toEqual([true, false, true])
     expect((['knock', 'prize', 'lost'] as const).map((kind) => pings({ ...at, kind, legend: 'horse' }))).toEqual([false, false, true])
+    expect(pings({ ...at, kind: 'omen', legend: 'lair' })).toBe(true)
   })
 
   it('mlhu nazve podle mapy', () => {
