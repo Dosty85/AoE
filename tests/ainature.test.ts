@@ -4,7 +4,7 @@ import { MARK_AHEAD, STORM } from '@shared/data/nature'
 import { Difficulty, defaultSettings } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
 import { defend, launch, leadWaves, threats } from '@shared/sim/ai/army'
-import { mend } from '@shared/sim/ai/nature'
+import { dodge, mend } from '@shared/sim/ai/nature'
 import { PROFILES } from '@shared/sim/ai/profile'
 import { scout } from '@shared/sim/ai/scout'
 import { View, look } from '@shared/sim/ai/view'
@@ -175,6 +175,75 @@ describe('počítač uhýbá blesku', () => {
     ev.targets = [0]
     ev.marks![0].at = s.tick + MARK_AHEAD * SIM_HZ
     expect(moves()).toBeGreaterThan(0) // stejný blesk, o kterém ví
+  })
+})
+
+describe('počítač uhýbá tornádu', () => {
+  /** Dva dřevorubci a dva vojáci stojí v dráze, trychtýř k nim dojde za `seconds`. */
+  function camp(seconds: number): { s: GameState; men: Entity[]; troops: Entity[]; ev: NatureEvent } {
+    const s = game()
+    spawn(s, 0, 'lumberCamp', 8, 14)
+    for (let y = 6; y <= 12; y++) putResource(s.map, 12, y, 'wood', 900)
+    const men = [spawn(s, 0, 'villager', 11, 9), spawn(s, 0, 'villager', 11, 8)]
+    men.forEach((m, i) => applyCommand(s, { type: 'gather', ids: [m.id], gx: 12, gy: 9 - i }))
+    const troops = [spawn(s, 0, 'soldier', 11, 10), spawn(s, 0, 'soldier', 11, 7)]
+    // shora dolů po sloupci 11
+    const ev = startEvent(s, 'tornado', 0, { at: { x: 11, y: 9 }, radius: 1.5, path: [{ x: 11, y: 0 }, { x: 11, y: 59 }] })!
+    ev.on = Math.round(s.tick + (seconds - 7 / 2.6) * SIM_HZ)
+    ev.until = ev.on + 22 * SIM_HZ
+    return { s, men, troops, ev }
+  }
+
+  it.each([
+    ['beginner', false, false],
+    ['easy', false, false],
+    ['medium', true, false],
+    ['hard', true, true],
+  ] as const)('%s: vesničané uhnou %s, vojáci %s', (bot, workers, soldiers) => {
+    const { s, men, troops } = camp(10)
+    const hit = new Set<Entity>()
+    play(s, bot, 14, () => [...men, ...troops].forEach((e) => e.stun > 0 && hit.add(e)))
+    expect(men.map((e) => !hit.has(e))).toEqual([workers, workers])
+    expect(troops.map((e) => !hit.has(e))).toEqual([soldiers, soldiers])
+  })
+
+  it.each([['medium', PROFILES.medium.think], ['hard', PROFILES.hard.think]] as const)('%s: uhne až těsně předem a hned po přechodu se vrátí ke své práci', (bot, think) => {
+    const strayed: string[] = []
+    for (let phase = 0; phase < think; phase++) {
+      const { s, men } = camp(16)
+      s.tick += phase
+      const works = (when: string): void =>
+        men.forEach((m) => {
+          if (m.task !== 'gather' || m.gather?.gx !== 12) strayed.push(`${phase} ${when}: ${m.task} ${m.gather?.gx},${m.gather?.gy}`)
+        })
+      play(s, bot, 7)
+      works('předem')
+      play(s, bot, 14)
+      works('potom')
+      if (men.some((m) => m.hp < m.maxHp)) strayed.push(`${phase}: zasažen`)
+    }
+    expect(strayed).toEqual([])
+  })
+
+  it('kdo stojí v dráze za tornádem nebo mimo ni, ten nikam nejde', () => {
+    const { s, men, ev } = camp(10)
+    Object.assign(ev, { on: s.tick - 6 * SIM_HZ, until: s.tick + 16 * SIM_HZ }) // už je o 8 dlaždic dál
+    const aside = spawn(s, 0, 'villager', 20, 40)
+    const sent = play(s, 'hard', 3)
+    expect(sent.filter((c) => c.type === 'move' && c.ids.some((id) => id === aside.id || men.some((m) => m.id === id)))).toEqual([])
+  })
+
+  it('o dráze, kterou nezná, neví', () => {
+    const { s, ev } = camp(5)
+    startFog(s, 'hidden')
+    ev.targets = [1]
+    ev.path!.forEach((p) => (p.x = 40))
+    ev.at = { x: 40, y: 9 }
+    spawn(s, 0, 'soldier', 40, 30)
+    s.fog!.seen.fill(0)
+    expect(eventsFor(s, 0)[0].path).toBeUndefined()
+    dodge(look(s, 0, 'hard', () => {}))
+    expect(look(s, 0, 'hard', () => {}).mem.dodging.size).toBe(0)
   })
 })
 

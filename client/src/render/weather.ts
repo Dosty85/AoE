@@ -2,9 +2,11 @@ import { SIM_HZ } from '@shared/constants'
 import { EVERYWHERE, MARK_AHEAD, NatureKind } from '@shared/data/nature'
 import type { SeenEvent } from '@shared/sim/nature'
 import type { FogLook } from '@shared/sim/nature/fog'
+import { funnelAt } from '@shared/sim/nature/tornado'
 import type { GameState, Vec } from '@shared/sim/state'
 import { GameMap, tileAt } from '@shared/types'
 import { hash } from './scatter'
+import { isTwister } from './tornado'
 
 // Počasí z událostí přírody. Čisté funkce bez PixiJS, kreslí je game/nature.ts.
 
@@ -21,13 +23,17 @@ export interface WeatherLook {
 const NONE: readonly never[] = []
 
 /** Události, podle kterých se kreslí a hraje počasí. Po zápase žádné, stav zamrzne a jinak by pršelo dál. */
-export const skyEvents = ({ over, seenEvents }: Pick<GameState, 'over' | 'seenEvents'>): readonly SeenEvent[] => (over ? NONE : seenEvents)
+export function skyEvents({ over, seenEvents, tick }: Pick<GameState, 'over' | 'seenEvents' | 'tick'>): readonly SeenEvent[] {
+  if (over) return NONE
+  // místo tornáda jde s ním, server ho neposílá pořád znovu
+  return seenEvents.some(isTwister) ? seenEvents.map((e) => (isTwister(e) ? { ...e, at: funnelAt(e, tick) } : e)) : seenEvents
+}
 
 const EASE = 5 * SIM_HZ // tak dlouho počasí doznívá, a když nemá varování, i nabíhá
 const FADE = 12 // tolik dlaždic za kruhem už počasí není
 
 /** Co která událost dělá s počasím. Mlha podle mapy. */
-const LOOKS: Partial<Record<NatureKind, readonly (keyof WeatherLook)[]>> = { storm: ['dark', 'rain'], rainbow: ['rainbow'] }
+const LOOKS: Partial<Record<NatureKind, readonly (keyof WeatherLook)[]>> = { storm: ['dark', 'rain'], tornado: ['dark'], rainbow: ['rainbow'] }
 const FOGS: Record<FogLook, readonly (keyof WeatherLook)[]> = { mist: ['fog'], sand: ['sand'], rain: ['dark', 'rain', 'pour'] }
 
 export const clear = (): WeatherLook => ({ dark: 0, rain: 0, fog: 0, sand: 0, rainbow: 0, pour: 0 })

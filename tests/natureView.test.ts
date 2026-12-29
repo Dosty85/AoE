@@ -78,14 +78,16 @@ describe('kdo smí znát místo', () => {
     expect(news.x).toBeUndefined()
   })
 
-  it('dráha viděná až v druhé půli přijde s místem', () => {
+  it('dráha viděná až v druhé půli přijde s místem, ale jen s tím, na které vidím', () => {
     const from = { x: 8, y: 20 }
     const path = [from, { x: 20, y: 20 }, { x: 32, y: 20 }]
     RULES.storm = { place: () => ({ at: from, radius: 2, path }) }
     const { state, at, news } = fromPost({ x: 30, y: 25 })
     expect([from, path[1]].some((p) => seesTile(state, 3, p.x, p.y))).toBe(false)
-    expect(at).toEqual(from)
-    expect(news.x).toBe(from.x)
+    expect(at).toEqual(path[2])
+    expect(news.x).toBe(path[2].x)
+    const [first] = eventsFor(state, 3)[0].path!
+    expect(first.x).toBeGreaterThan(20) // odkud jde, nevidím
     expect(fromPost({ x: 30, y: 31 }).at).toBeUndefined()
   })
 

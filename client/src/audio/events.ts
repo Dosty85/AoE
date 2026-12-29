@@ -5,11 +5,13 @@ import { UNITS } from '@shared/data/units'
 import type { SeenEvent } from '@shared/sim/nature'
 import { allied } from '@shared/sim/diplomacy'
 import { unspoiled } from '@shared/sim/nature/harm'
+import { funnelAt } from '@shared/sim/nature/tornado'
 import { seesTile } from '@shared/sim/sight'
 import { Entity, EntityKind, GameState, Shot, isAnimal, isDropoff, isGate, isUnit } from '@shared/sim/state'
 import { ResourceKind, tileAt } from '@shared/types'
 import { LEFT } from '@shared/shotView'
 import { insideIds } from '../game/entering'
+import { isTwister } from '../render/tornado'
 import type { SoundName } from './bank'
 import { AGE_SOUND, CRIES, Crier, FALLEN, TRAINED, Voice, collapseSound, impactSound, launchSound, voiceOf } from './kinds'
 import { Told, newsSound } from './news'
@@ -219,14 +221,17 @@ function progress(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
 }
 
 const ROLL = { first: 4, every: 5 } // s, kdy během varování hřmí z dálky
+const ROAR = 3 // s, po kolika hřmí tornádo tam, kde zrovna je
 
-/** Hrom při úderu blesku a dopadu meteoritu, před bouřkou jen z dálky. Bouřka bez místa je jinde a slyšet není. */
+/** Hrom při úderu blesku a dopadu meteoritu, před bouřkou a tornádem jen z dálky. Co je bez místa, je jinde a slyšet není. */
 function weather(prev: Moment, next: Moment, out: SoundEvent[]): void {
   const now = (tick: number): boolean => tick > prev.tick && tick <= next.tick
-  for (const { kind, at, start, on, marks } of next.events) {
+  for (const e of next.events) {
+    const { kind, at, start, on, until, marks } = e
     if (kind === 'meteor' && at && now(on)) say(out, 'thunder', at)
-    if (kind !== 'storm' || !at) continue
+    if ((kind !== 'storm' && kind !== 'tornado') || !at) continue
     for (let t = start + ROLL.first * SIM_HZ; t < on; t += ROLL.every * SIM_HZ) if (now(t)) out.push({ name: 'rumble' })
+    if (isTwister(e)) for (let t = on; t < until; t += ROAR * SIM_HZ) if (now(t)) say(out, 'rumble', funnelAt(e, t))
     for (const m of marks ?? []) if (now(m.at)) say(out, 'thunder', m)
   }
 }

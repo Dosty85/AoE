@@ -1,18 +1,23 @@
 import { Container, Sprite } from 'pixi.js'
+import { UNITS } from '@shared/data/units'
 import { Entity, isUnit } from '@shared/sim/state'
+import { isDown } from '@shared/sim/wild'
 import { GameMap } from '@shared/types'
 import { frameAt, unitFrame } from '../render/frames'
 import { FogLevels, tintOf } from '../render/fogLevels'
 import { Ground } from '../render/ground'
-import { depth, tileToWorld } from '../render/iso'
+import { depth, tileToWorld, worldToGrid } from '../render/iso'
 import { calm } from '../render/life'
 import { animOf, Around, drawnAs, Look, lookOf, rubbleOf, SHADOW, Site, spin, wallTiles } from '../render/looks'
-import { Motion } from '../render/motion'
+import { Motion, isFlung } from '../render/motion'
 import { Sprites } from '../render/sprites'
 import { Undergrowth } from '../render/undergrowth'
 import { makeSprite, showSprite } from './spriteKit'
 
 const GATE_REACH = 1.6 // dlaždic od středu, kdy se brána otevře svým
+
+/** Kdo po odhození leží. Loď a stroj zůstanou, jak jsou, jejich pád je vrak. */
+const falls = (e: Entity): boolean => isUnit(e.kind) && isDown(e) && !UNITS[e.kind].classes.some((c) => c === 'ship' || c === 'siege')
 
 interface EntityView {
   sprite: Sprite
@@ -24,6 +29,9 @@ interface EntityView {
   hp: number
   hurt: number // jak dlouho je to od poslední rány
   last: Entity
+  x: number // kde byl v minulém snímku, v dlaždicích
+  y: number
+  down: number // jak dlouho leží
 }
 
 interface Remains {
@@ -109,10 +117,11 @@ export class EntityLayer {
   }
 
   /** Jednotky animuje činnost ze simulace. */
-  private unitSprite(e: Entity, act: EntityView['act'], since: number, hurt: number): string {
+  private unitSprite(e: Entity, act: EntityView['act'], since: number, hurt: number, down: number): string {
     const unit = drawnAs(this.art, e.kind, e.id)
     if (!unit) return SHADOW
-    const { hit } = this.art.units[unit]
+    const { hit, die } = this.art.units[unit]
+    if (die && down > 0) return unitFrame(unit, e.owner, 'die', e.face, frameAt(Math.min(down, e.stun), die.frames, die.time, true)) // padne a zase vstane
     if (hit && act !== 'die' && hurt < hit.time) return unitFrame(unit, e.owner, 'hit', e.face, frameAt(hurt, hit.frames, hit.time, true))
     const anim = act === 'die' ? (this.art.units[unit].die ? 'die' : 'idle') : animOf(e, this.art.units[unit])
     const a = this.art.units[unit][anim]
@@ -124,7 +133,7 @@ export class EntityLayer {
     const sprite = new Sprite()
     this.objects.addChild(sprite)
     // posun začátku, ať skupina nepochoduje jako jeden muž
-    const v = { sprite, extra: [], look: null, motion: new Motion(w.x, w.y), act: e.act, since: (e.id * 0.37) % 1, hp: e.hp, hurt: Infinity, last: e }
+    const v = { sprite, extra: [], look: null, motion: new Motion(w.x, w.y), act: e.act, since: (e.id * 0.37) % 1, hp: e.hp, hurt: Infinity, last: e, x: e.x, y: e.y, down: 0 }
     this.views.set(e.id, v)
     if (isUnit(e.kind)) this.art.need([e.kind], e.id)
     else {
@@ -138,11 +147,16 @@ export class EntityLayer {
     v.last = e
     if (!isUnit(e.kind)) return this.syncBuilding(e, v)
     const w = tileToWorld(e.x, e.y)
-    v.motion.to(w.x, w.y)
+    if (!this.still && isFlung(e, v)) v.motion.fly(w.x, w.y)
+    else v.motion.to(w.x, w.y)
+    v.x = e.x
+    v.y = e.y
     const at = v.motion.advance(dt)
     v.sprite.position.set(at.x, at.y)
-    v.sprite.zIndex = depth(e.x, e.y) * 100 + 10
+    const over = v.motion.flying ? worldToGrid(v.motion.ground.x, v.motion.ground.y) : { gx: e.x, gy: e.y }
+    v.sprite.zIndex = depth(over.gx, over.gy) * 100 + 10
     v.since += dt
+    v.down = falls(e) ? v.down + dt : 0
     v.hurt = e.hp < v.hp ? 0 : v.hurt + dt
     v.hp = e.hp
     const act = e.hp <= 0 ? 'die' : e.act // zabité zvíře zůstává ležet
@@ -150,7 +164,7 @@ export class EntityLayer {
       v.act = act
       v.since = 0
     }
-    showSprite(this.art, v.sprite, this.unitSprite(e, act, v.since, v.hurt))
+    showSprite(this.art, v.sprite, this.unitSprite(e, act, v.since, v.hurt, v.down))
   }
 
   private syncBuilding(e: Entity, v: EntityView): void {

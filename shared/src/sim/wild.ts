@@ -9,6 +9,9 @@ export const isWild = (k: EntityKind): k is WildKind => k in WILD_UNITS
 /** Zvíře nebo neutrál: nikdo se do něj nepustí sám od sebe. */
 export const leaveAlone = (e: Entity): boolean => e.neutral || isAnimal(e.kind)
 
+/** Leží, protože ji něco odhodilo, a chvíli nic nedělá. Golem ochromený mnichem stojí. */
+export const isDown = (e: Entity): boolean => e.stun > 0 && isUnit(e.kind) && !UNITS[e.kind].stunSeconds
+
 /** Neutrál, na kterého hráč smí zaútočit rozkazem: trojský kůň a spící saň. */
 export const mayStrike = (e: Entity): boolean => e.neutral && (e.kind === 'trojanHorse' || e.kind === 'san')
 

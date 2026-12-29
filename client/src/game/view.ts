@@ -50,6 +50,7 @@ import { RelicLayer } from './relics'
 import type { SessionEvents } from './session'
 import { ShotLayer } from './shots'
 import { SiteLayer } from './sites'
+import { TornadoLayer } from './tornado'
 
 const HUD_STEP = 0.1 // s mezi překresleními panelů, změna výběru je překreslí hned
 
@@ -67,6 +68,7 @@ export class GameView {
   private relics: RelicLayer
   private nature: NatureLayer
   private kraken: KrakenLayer
+  private tornado: TornadoLayer
   private piles: RelicLayer
   private gifts: GiftLayer
   private sites: SiteLayer
@@ -114,6 +116,7 @@ export class GameView {
     this.relics = new RelicLayer(art, scene.objects, this.levels)
     this.nature = new NatureLayer(scene, art, state.map, this.fog, fogLook(match.mapType))
     this.kraken = new KrakenLayer(scene, art, this.entities, this.levels)
+    this.tornado = new TornadoLayer(scene, state.map, this.levels)
     this.piles = new RelicLayer(art, scene.objects, this.levels, 'goldPile')
     this.gifts = new GiftLayer(art, scene.objects, scene.overlay, this.levels)
     this.sites = new SiteLayer(art, scene.objects, this.levels)
@@ -285,6 +288,7 @@ export class GameView {
     this.controls.moveCamera(dt)
     this.outline.update(this.state, this.viewRect())
     this.nature.update(this.state, animDt, this.viewRect())
+    this.tornado.update(this.state, animDt)
     this.gifts.update(this.state)
     this.showAlerts()
 
@@ -494,6 +498,7 @@ export class GameView {
     this.outline.destroy()
     this.nature.destroy()
     this.kraken.destroy()
+    this.tornado.destroy()
     this.gifts.destroy()
     this.ground.mesh.destroy()
     this.fog.destroy()

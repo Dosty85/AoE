@@ -81,7 +81,7 @@ export interface BotMemory {
   attacked: (Vec & { tick: number })[] // kde na základnu někdo útočil
   courted: { next: number; asked: Map<number, { at: number; times: number }> } // komu už nabídl spojenectví a kdy o tom zas bude přemýšlet
   herd: Vec | null // kde naposledy viděl srny, ke kterým nemá sklad
-  dodging: Map<number, { until: number; back: PlanStep[] }> // kdo uhýbá blesku, do kterého kroku a k čemu se pak vrátí
+  dodging: Map<number, { until: number; back: PlanStep[] }> // kdo uhýbá blesku nebo tornádu, do kterého kroku a k čemu se pak vrátí
   cutOff: Set<string> // kdo se ke které hořící budově nedostane, „vesničan budova“
   shiftAt: number // tick, od kdy smí zase přesouvat vesničany mezi surovinami
 }

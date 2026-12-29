@@ -6,6 +6,7 @@ import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, 
 import { defFor } from './stats'
 import { fetchCrew } from './transport'
 import { afloat, onShore } from './water'
+import { isDown } from './wild'
 
 // Schované jednotky nejsou v `state.entities`, takže je nic nezasáhne. Drží je budova nebo vůz v `garrison`.
 
@@ -47,7 +48,7 @@ export function startHiding(state: GameState, units: Entity[], host: Entity): vo
 export function garrisonSystem(state: GameState): void {
   const inside = new Set<Entity>()
   for (const e of state.entities) {
-    if (e.task !== 'garrison' || e.target !== null || e.heldBy !== null) continue
+    if (e.task !== 'garrison' || e.target !== null || e.heldBy !== null || isDown(e)) continue
     const host = entityById(state, e.site!)
     // cestou se mohlo změnit, čí je, kdo v něm sedí a jestli sám není uvnitř
     if (!host || inside.has(host) || host.owner !== e.owner || (host.heldBy === null && !welcome(state, e, host))) {
