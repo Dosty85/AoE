@@ -1,7 +1,7 @@
 import { UNITS, UnitDef } from '../data/units'
 import { Entity, GameState, UnitKind, Vec, isUnit } from './state'
 import { Ground, explore, findPath, nearestWalkable, straightPath, walkable } from './pathfinding'
-import { extentOf, formUp, formationOf, headingOf, middleOf, settleIn } from './formation'
+import { AT_SPOT, extentOf, formUp, formationOf, headingOf, middleOf, settleIn } from './formation'
 import { slowZones, slowed } from './customs'
 import { RELIC_SLOW } from './relics'
 import { onFreeTile } from './spots'
@@ -183,6 +183,7 @@ function marchTogether(state: GameState, units: Entity[], tx: number, ty: number
     reached.forEach((e, i) => {
       const spot = spots?.get(e) ?? free[Math.min(i, free.length - 1)]
       e.front = face
+      e.spot = spots ? at(map.size, spot) : null
       const from = starts.get(e)!
       e.path = branch(map, [at(map.size, from), ...field.pathBack(from)], [at(map.size, spot), ...field.pathBack(spot)], near)
       // kdo vychází ze staveniště, projde nejdřív jeho okrajem
@@ -211,6 +212,28 @@ function branch(map: Ground, route: Vec[], fromSpot: Vec[], near: number): Vec[]
     if (join !== undefined) return [...route.slice(1, i + 1), ...fromSpot.slice(0, join).reverse()]
   }
   return route.slice(1)
+}
+
+/** Kdo měl při srovnání ještě boj, dojde na své místo po něm. Platí i pro toho, koho kamarádi do boje teprve přitáhnou, dokud všichni nedobojují. */
+export function regroupSystem(state: GameState): void {
+  const waiting = state.entities.filter((e) => e.regroup && e.hp > 0)
+  const busy = new Set(waiting.filter((e) => e.target !== null).map((e) => e.owner))
+  for (const e of waiting) {
+    const { spot, post } = e
+    // obranného boj posílá tam, odkud vyběhl, teď ale patří jinam
+    const elsewhere = e.stance === 'defensive' && spot && post && Math.hypot(post.x - spot.x, post.y - spot.y) > AT_SPOT
+    if (e.target !== null || (e.path.length && !elsewhere)) continue
+    if (spot && e.task === 'idle' && !e.plan.length && Math.hypot(e.x - spot.x, e.y - spot.y) > AT_SPOT) {
+      const path = findPath(groundFor(state.map, e), e.x, e.y, spot.x, spot.y)
+      if (path.length) {
+        Object.assign(e, { path, post: spot }) // vrací se, není to rozkaz
+        continue
+      }
+    }
+    if (elsewhere) Object.assign(e, { path: [], post: spot })
+    if (e.stance !== 'defensive') e.post = null
+    if (!busy.has(e.owner)) e.regroup = false
+  }
 }
 
 /** Místa ve formaci pro rozkaz, který teprve čeká ve frontě: každý na něj dojde sám. Null = formaci nemají. */

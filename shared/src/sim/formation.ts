@@ -16,6 +16,14 @@ export function canForm(k: EntityKind): boolean {
   return !UNITS[k].classes.includes('ship')
 }
 
+export const AT_SPOT = 0.75 // blíž ke svému místu už je srovnaný
+
+/** Má formaci, ale nestojí v ní: boj ho zavedl jinam, nebo se ještě nesrovnal. Kdo má jiný úkol nebo jde na své místo, se nepočítá. */
+export function isLoose(e: Entity): boolean {
+  if (e.formation === 'none' || e.task !== 'idle' || e.plan.length || e.regroup || (e.path.length && e.target === null)) return false
+  return !e.spot || Math.hypot(e.x - e.spot.x, e.y - e.spot.y) > AT_SPOT
+}
+
 /** V jakém tvaru půjde celá skupina: podle většiny, při shodě vyhrává tvar. */
 export function formationOf(units: Entity[]): Formation {
   const able = units.filter((e) => canForm(e.kind))

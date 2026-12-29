@@ -228,6 +228,11 @@ describe('postoje v panelu', () => {
     expect(card(s, m)[6]?.action).toEqual({ type: 'formation', formation: 'box' })
     m.formation = 'box'
     expect(card(s, m)[6]).toMatchObject({ held: 'all', action: { type: 'formation', formation: 'none' } })
+    g.formation = 'box'
+    g.loose = true
+    expect(commandCard(s, 0, [m, g], 0)[6]).toMatchObject({ held: 'all', action: { type: 'formation', formation: 'box' } })
+    expect(card(s, g)[6]?.action).toEqual({ type: 'formation', formation: 'none' })
+    g.formation = 'none'
     expect(commandCard(s, 0, [m, g], 0)[6]).toMatchObject({ held: 'some', action: { type: 'formation', formation: 'box' } })
   })
 

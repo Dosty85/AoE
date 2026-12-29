@@ -65,6 +65,13 @@ for (const [key, name] of [['a', 'line'], ['s', 'box'], ['d', 'staggered'], ['f'
   if (name === 'staggered') ok('v rozestupu jsou mezery', most(all) === 1)
   await shot(name)
 }
+await p.evaluate(({ ids }) => __aoe.world.entities.filter((e) => ids.slice(0, 6).includes(e.id)).forEach((e, i) => Object.assign(e, { x: e.x + 1 + (i % 2), y: e.y + 1 })), field)
+await p.waitForTimeout(400)
+await p.keyboard.press('f')
+await p.waitForTimeout(300)
+await p.evaluate(() => __aoe.skip(12))
+await p.waitForTimeout(400)
+ok('rozházené vojsko stisk srovná a formaci nechá', (await mine()).every((e) => e.formation === 'flank' && e.act !== 'walk') && (await p.evaluate(({ ids }) => __aoe.state.entities.filter((e) => ids.includes(e.id)).every((e) => !e.loose), field)))
 await p.keyboard.press('f')
 await p.waitForTimeout(200)
 ok('druhý stisk formaci zruší', (await mine()).every((e) => e.formation === 'none'))

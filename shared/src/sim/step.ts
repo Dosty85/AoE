@@ -20,7 +20,7 @@ import { transportSystem } from './transport'
 import { checkVictory } from './victory'
 import { wildlifeSystem } from './wildlife'
 import { wonderSystem } from './wonder'
-import { moveSystem } from './movement'
+import { moveSystem, regroupSystem } from './movement'
 
 export { applyCommand, canAfford, canPlace, lineTiles, siteFree, siteKnown } from './commands'
 
@@ -81,6 +81,7 @@ export function step(state: GameState, dt: number): void {
   combatSystem(state, dt)
   monkSystem(state, dt)
   attackMoveSystem(state)
+  regroupSystem(state)
   guardSystem(state)
   removeDead(state)
   activitySystem(state)

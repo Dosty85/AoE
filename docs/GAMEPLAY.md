@@ -110,7 +110,9 @@ Formace říká, jak se skupina srovná **v cíli**. Cestou jde pohromadě, ale 
 | Rozestup | `D` | šachovnice, kámen mangonelu zasáhne méně lidí |
 | Křídla | `F` | dvě stejně silné skupiny s mezerou uprostřed |
 
-- Klik srovná vojsko hned a vojáci si formaci pamatují. Další klik ji zruší, nikdo se tím nepohne.
+- Klik srovná vojsko hned a vojáci si formaci pamatují. Kdo zrovna bojuje, dojde na své místo po boji.
+- Další klik rozházené vojsko znovu srovná. Srovnanému formaci zruší, nikdo se tím nepohne.
+- Po boji rozhoduje postoj: útoční zůstanou, kde dobojovali, obranní se vrátí na svá místa. Kdo má držet tvar, tomu dej obranný postoj.
 - Platí na přesunu, útoku za pochodu i na první cestě hlídky, i se Shiftem. V boji se vojáci rozejdou za cíli.
 - Mají ji pozemní vojáci, stroje a mniši, lodě a vesničané ne. Ve smíšené skupině rozhoduje většina.
 - Kdo má své místo ve zdi, lese nebo vodě, postaví se na nejbližší volné.
@@ -272,7 +274,7 @@ Ceny, klávesy a jména berou texty z tabulek (`client/src/guide/goals.ts`). `te
 | Útok za pochodu, stop | `Z` a klik na cíl, `X` |
 | Hlídka | `V` s vybraným vojskem a klik na druhý konec trasy |
 | Postoje, doprovod | s vybraným vojskem `Q` útočný, `W` obranný, `E` stát na místě, `R` neútočit, `T` a klik na chráněného. Platný postoj je v panelu zelený, u smíšeného výběru čárkovaně |
-| Formace | s vybraným vojskem `A` řada, `S` čtverec, `D` rozestup, `F` křídla, podruhé zruší |
+| Formace | s vybraným vojskem `A` řada, `S` čtverec, `D` rozestup, `F` křídla. Podruhé srovná rozházené, srovnaným ji zruší |
 | Útok na zem | `G` s vybraným mangonelem, dělem nebo dělovou galeonou a klik na místo |
 | Rozkazy za sebou | Shift + pravý klik, u útoku za pochodu a hlídky Shift + levý klik, i na minimapě |
 | Shromaždiště | pravý klik s vybranou budovou, která cvičí. Na surovině, vlastní ovci, srně nebo zabitém zvířeti se vesničani rovnou pustí do práce, k živému kanci jen dojdou |

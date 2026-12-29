@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { UnitKind } from '@shared/data/units'
-import { FORMATIONS, Formation, canForm, formUp } from '@shared/sim/formation'
+import { FORMATIONS, Formation, canForm, formUp, isLoose } from '@shared/sim/formation'
 import { Entity, GameState, Vec, createEntity, createState, spawn } from '@shared/sim/state'
 import { applyCommand } from '@shared/sim/step'
 import { SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
@@ -95,6 +95,65 @@ describe('formace', () => {
     run(s, 3)
     expect(all.map(tile)).toEqual(at)
     expect(all.every((e) => e.formation === 'none')).toBe(true)
+  })
+
+  it.each(['aggressive', 'defensive'] as const)('po boji: %s, klik na formaci rozházené srovná a kdo bojuje, přijde potom', (stance) => {
+    const s = emptyGame(60)
+    const all = army(s, [['soldier', 12]], 28, 30)
+    applyCommand(s, { type: 'stance', ids: ids(all), stance })
+    form(s, all, 'staggered')
+    run(s, 10)
+    expect(all.some(isLoose)).toBe(false)
+    const foe = spawn(s, 1, 'soldier', 30, 24)
+    foe.hp = foe.maxHp = 400
+    applyCommand(s, { type: 'attackMove', ids: [foe.id], tx: 30, ty: 30 })
+    while (!all.some((e) => e.target !== null)) run(s, 0.5)
+    run(s, 2)
+    const busy = all.filter((e) => e.target !== null)
+    expect(busy.length).toBeGreaterThan(0)
+    form(s, all, 'staggered')
+    expect(busy.every((e) => e.target !== null && e.regroup)).toBe(true)
+    run(s, 60)
+    expect(foe.hp).toBeLessThanOrEqual(0)
+    const alive = all.filter((e) => e.hp > 0)
+    expect(alive.length).toBeGreaterThan(8)
+    expect(alive.some((e) => e.regroup || e.path.length || isLoose(e))).toBe(false)
+    expect(mostHit(alive)).toBe(1)
+  })
+
+  it('obranný cestou z boje nejde na rozkaz, klik ho srovná s ostatními', () => {
+    const s = emptyGame(60)
+    const all = army(s, [['soldier', 8]], 28, 30)
+    applyCommand(s, { type: 'stance', ids: ids(all), stance: 'defensive' })
+    form(s, all, 'line')
+    run(s, 10)
+    // půlka se vrací z boje, půlka stojí
+    for (const e of all.slice(0, 4)) {
+      const post = { x: e.x, y: e.y }
+      Object.assign(e, { y: e.y - 5, post, path: [post] })
+    }
+    form(s, all, 'line')
+    run(s, 15)
+    expect(new Set(all.map((e) => `${e.spot?.x},${e.spot?.y}`)).size).toBe(8)
+    expect(all.some((e) => e.path.length || isLoose(e))).toBe(false)
+  })
+
+  it('útoční zůstanou po boji rozházení, dokud je hráč nesrovná, nový rozkaz srovnání zruší', () => {
+    const s = emptyGame(60)
+    const all = army(s, [['soldier', 12]], 28, 30)
+    form(s, all, 'staggered')
+    run(s, 10)
+    const foe = spawn(s, 1, 'soldier', 30, 24)
+    foe.hp = foe.maxHp = 200
+    run(s, 40)
+    expect([foe.hp <= 0, all.some(isLoose)]).toEqual([true, true])
+    form(s, all, 'staggered')
+    expect(all.some(isLoose)).toBe(false)
+    run(s, 15)
+    expect(mostHit(all)).toBe(1)
+    all[0].regroup = true
+    go(s, [all[0]], 40, 40)
+    expect([all[0].regroup, all[0].spot]).toEqual([false, null])
   })
 
   it('kdo má místo ve vodě, postaví se vedle a každý má svou dlaždici', () => {

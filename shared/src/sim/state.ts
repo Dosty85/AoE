@@ -90,6 +90,9 @@ export interface Entity {
   duty: Duty | null // k čemu se vrátí, až dozvoní poplach, viz bell.ts
   goal: PlanStep | null // co právě plní; zná jen klient ze snapshotu, viz goalOf
   formation: Formation // v jakém tvaru se skupina v cíli srovná, viz formation.ts
+  spot: Vec | null // jeho místo ve formaci, null = zatím žádné
+  regroup: boolean // až dobojuje, půjde na svoje místo ve formaci
+  loose: boolean // odešel ze svého místa; zná jen klient ze snapshotu, viz isLoose
   front: number | null // kam se srovnaný voják dívá, směr 0–7
   // --- boj ---
   stance: Stance // do čeho se pustí sama, viz stance.ts
@@ -332,6 +335,9 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     duty: null,
     goal: null,
     formation: 'none',
+    spot: null,
+    regroup: false,
+    loose: false,
     front: null,
     stance: 'aggressive',
     target: null,
@@ -396,5 +402,5 @@ export function entityById(state: GameState, id: number): Entity | undefined {
 
 /** Zruší, co jednotka dělá. Náklad v ruce a další rozkazy ve frontě zůstanou. */
 export function clearOrders(e: Entity): void {
-  Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, post: null, target: null, home: null, aim: null, path: [], pathCd: 0, pace: 0, front: null })
+  Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, post: null, target: null, home: null, aim: null, path: [], pathCd: 0, pace: 0, front: null, spot: null, regroup: false })
 }

@@ -18,7 +18,7 @@ import { PlanStep, append, isFree, mayOrder } from './plan'
 import { settle } from './purse'
 import { pushRelics, startFetching } from './relics'
 import { canSee, isExplored, knownById, secretlyCleared } from './sight'
-import { hasStance, setStance } from './stance'
+import { hasStance, setStance, returning } from './stance'
 import { Formation, canForm, middleOf } from './formation'
 import { startBombarding } from './bombard'
 import { forgetSurvey, roomNear } from './spots'
@@ -209,21 +209,34 @@ function marchTo(state: GameState, movers: Entity[], tx: number, ty: number): vo
 
 const SAME_ARMY = 12 // jak daleko od středu smí být cíle pochodu, aby šlo o jednu skupinu
 
-/** Zapamatuje si tvar a hned se do něj srovná: kdo stojí, na místě, kdo jde, v cíli. Boj a hlídku to nepřeruší. */
+/** Zapamatuje si tvar a hned se do něj srovná: kdo stojí, na místě, kdo jde, v cíli, kdo bojuje, až dobojuje. Hlídku to nepřeruší. */
 function setFormation(state: GameState, crew: Entity[], formation: Formation): void {
   const able = crew.filter((e) => canForm(e.kind))
   for (const e of able) e.formation = formation
-  if (formation === 'none') return
+  if (formation === 'none') {
+    for (const e of able) e.regroup = false
+    return
+  }
   const end = (e: Entity): Vec => e.path[e.path.length - 1] ?? e
-  const calm = able.filter((e) => e.target === null && !e.plan.length && !e.duty)
-  const standing = calm.filter((e) => e.task === 'idle' && !e.path.length)
-  const walking = calm.filter((e) => e.task === 'idle' && e.path.length)
+  const goingBack = (e: Entity): boolean => e.regroup || returning(e) // to není rozkaz hráče
+  const ready = able.filter((e) => !e.plan.length && !e.duty)
+  const calm = ready.filter((e) => e.target === null)
+  const fighting = ready.filter((e) => e.target !== null && e.task === 'idle')
+  const standing = [...calm.filter((e) => e.task === 'idle' && (!e.path.length || goingBack(e))), ...fighting]
+  const walking = calm.filter((e) => e.task === 'idle' && e.path.length && !goingBack(e))
   const attacking = calm.filter((e) => e.task === 'attackMove' && e.path.length)
   for (const group of [standing, walking, attacking]) {
     if (group.length < 2) continue
-    const to = middleOf(group.map(end))
+    const to = middleOf(group === standing ? group : group.map(end))
     if (group !== standing && group.some((e) => Math.hypot(end(e).x - to.x, end(e).y - to.y) > SAME_ARMY)) continue // každý jde jinam
-    if (group === standing) for (const e of group) Object.assign(e, { post: null, pace: 0 })
+    if (group === standing) {
+      const before = new Map(fighting.map((e) => [e, e.path]))
+      for (const e of group) Object.assign(e, { pace: 0, spot: null, ...(!before.has(e) && { post: null }) })
+      groupMove(state, group, to.x, to.y)
+      for (const e of group) e.regroup = fighting.length > 0 && e.spot !== null
+      before.forEach((path, e) => (e.path = path)) // místo má, ale napřed dobojuje
+      continue
+    }
     if (group === attacking) marchTo(state, group, to.x, to.y)
     else groupMove(state, group, to.x, to.y)
   }
@@ -241,7 +254,10 @@ function queueInFormation(state: GameState, crew: Entity[], step: PlanStep): boo
   if (!spots) return false
   for (const [e, { x, y }] of spots) {
     const own = { ...step, tx: x, ty: y }
-    if (append([e], own).length) execute(state, { ...own, ids: [e.id] })
+    if (append([e], own).length) {
+      execute(state, { ...own, ids: [e.id] })
+      e.spot = { x, y }
+    }
   }
   return true
 }
@@ -277,7 +293,9 @@ export function planSystem(state: GameState): void {
     const place = step.type === 'move' || step.type === 'attackMove' || step.type === 'patrol' ? roomNear(state, e, step.tx, step.ty) : null
     const { pace } = e
     execute(state, { ...step, ...(place && { tx: place.x, ty: place.y }), ids: [e.id] } as Command)
-    if (place) e.pace = pace // na další cestu vyrazí stejným tempem
+    if (!place) continue
+    e.pace = pace // na další cestu vyrazí stejným tempem
+    if (e.formation !== 'none') e.spot = place
   }
 }
 
