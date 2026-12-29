@@ -24,9 +24,9 @@ const SPLASHES = 36
 const SPLASH_TIME = 0.4 // s
 /** Mlha podle mapy. V dohledu řídká, ať jsou jednotky vidět. */
 const HAZES: Record<FogLook, HazeLook> = {
-  mist: { color: [0.87, 0.9, 0.91], far: 0.66, near: 0.24, streaks: 0 },
-  sand: { color: [0.82, 0.62, 0.34], far: 0.74, near: 0.34, streaks: 1 },
-  rain: { color: [0.5, 0.58, 0.66], far: 0.62, near: 0.24, streaks: 0 },
+  mist: { color: [0.87, 0.9, 0.91], far: 0.66, near: 0.24 },
+  sand: { color: [0.84, 0.67, 0.43], far: 0.9, near: 0.42, sand: true },
+  rain: { color: [0.5, 0.58, 0.66], far: 0.62, near: 0.24 },
 }
 const BOW = 0.27 // jednotky pod duhou musí být vidět
 const FLASH = 0.4
