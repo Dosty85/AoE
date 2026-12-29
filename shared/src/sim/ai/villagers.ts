@@ -4,8 +4,9 @@ import { defFor } from '../stats'
 import { afloat } from '../water'
 import { pickSource } from './economy'
 import { forecast } from './forecast'
+import { ambushed } from './gifts'
 import { RESOURCES } from './roles'
-import { View, dist, middle } from './view'
+import { View, dist, dodges, middle } from './view'
 
 const ALERT = 5 // na jakou vzdálenost vesničan před vojákem uteče
 const TOGETHER = 8 // odkud si vesničané přijdou na pomoc
@@ -17,7 +18,7 @@ export function protectWorkers(v: View, foes: Entity[]): void {
   const { mem, state } = v
   mem.danger = mem.danger.filter((d) => d.until > state.tick)
   // kdo jde pro dar přírody, o toho se základna nestará, ale utéct umí taky
-  const away = [...mem.gifts.values()].flatMap((g) => g.ids).map((id) => entityById(state, id)!).filter(isWorker)
+  const away = [...mem.gifts.values()].flatMap((g) => g.ids).map((id) => entityById(state, id)!).filter((e) => isWorker(e) && !dodges(v, e))
   const workers = [...v.workers, ...away]
   const met = away.length ? [...v.foes, ...v.wild].filter((f) => isUnit(f.kind) && !afloat(f.kind) && !foes.includes(f) && away.some((w) => dist(w, f) < ALERT)) : []
   const raiders = [...foes, ...met].filter((f) => !isWorker(f) || f.act === 'fight')
@@ -37,17 +38,20 @@ export function protectWorkers(v: View, foes: Entity[]): void {
   }
   if (!mem.danger.some((d) => dist(d, at) < 3)) mem.danger.push({ ...at, until: state.tick + REMEMBER })
   for (const g of mem.gifts.values()) {
-    if (!scared.some((w) => g.ids.includes(w.id))) continue
-    Object.assign(g, { ids: [], over: true }) // znovu by šel stejnou cestou
+    const ids = g.ids.filter((id) => !scared.some((w) => w.id === id))
+    if (ids.length === g.ids.length) continue
+    g.ids = ids
+    ambushed(v, g)
   }
-  for (const w of scared) flee(v, w, at)
+  for (const w of scared) flee(v, w, at, away.includes(w))
 }
 
 const closest = (foes: Entity[], w: Entity): Entity => foes.reduce((a, b) => (dist(b, w) < dist(a, w) ? b : a))
 
-export function flee(v: View, w: Entity, from: Vec): void {
+/** `turn` = cestu, po které jde, si nevybral jako útěk. */
+export function flee(v: View, w: Entity, from: Vec, turn = false): void {
   const end = w.path[w.path.length - 1]
-  if (end && w.target === null && dist(end, from) > TOGETHER) return // už utíká
+  if (!turn && end && w.target === null && dist(end, from) > TOGETHER) return // už utíká
   for (const r of RESOURCES) {
     const s = pickSource(v, w, r) // napadeným místům se vyhýbá
     if (!s || dist({ x: s.gx, y: s.gy }, from) < TOGETHER) continue

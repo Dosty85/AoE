@@ -75,6 +75,7 @@ export interface Gift {
   back: PlanStep[] // k čemu se vesničan vrátí, vojáci nic nemají
   to: Vec | null // kam je poslal
   since: number // tick, kdy je tam poslal
+  rest: number // tick, do kterého tam po napadení nikdo nejde, 0 = nikoho tam nenapadli
   over: boolean // už tam nic není nebo se tam nedá dojít, víc se tam nechodí
 }
 

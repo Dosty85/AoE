@@ -123,6 +123,23 @@ describe('počítač bere dary', () => {
     expect(trips()).toBe(0)
   })
 
+  it.each([['rytíři', 1, 'knight'], ['vlci', -1, 'wolf']] as const)('vesničan, který jde daleko, se před nepřáteli otočí hned: %s', (_, owner, foe) => {
+    const { s, men } = game()
+    gift(s, 'wreck', { x: 12, y: 50 })
+    play(s, 'hard', 2)
+    const man = men.find((m) => [...memoryOf(s, 0).gifts.values()][0].ids.includes(m.id))!
+    const met = man.y
+    for (const [x, y] of [[3, 1], [1, 3]]) spawn(s, owner, foe, Math.round(man.x) + x, Math.round(man.y) + y)
+    const { each, trips } = countTrips(s)
+    const sent = play(s, 'hard', 3)
+    expect(sent.some((c) => 'ids' in c && c.ids.includes(man.id))).toBe(true)
+    play(s, 'hard', 20, () => {
+      each()
+      expect(man.y).toBeLessThan(met + 4)
+    })
+    expect(trips()).toBe(0)
+  })
+
   it('kdo cestou uhýbá blesku, ten pak pro dar dojde', () => {
     const { s } = game()
     gift(s, 'pilgrims', NEAR)
@@ -280,6 +297,62 @@ describe('počítač, meteorit a velryba', () => {
     expect([...went]).toHaveLength(1)
     expect(troops.map((e) => e.id)).toContain([...went][0])
     expect(mined(s)).toBe(true)
+  })
+
+  /** Vesničan se jde podívat k neznámému meteoritu, vojáci žádní nejsou. */
+  function lookout() {
+    const { s } = rich()
+    s.entities = s.entities.filter((e) => e.kind !== 'soldier')
+    startFog(s, 'hidden')
+    gift(s, 'meteor', FAR)
+    const goer = (): Entity | undefined => [...memoryOf(s, 0).gifts.values()].flatMap((g) => g.ids).map((id) => entityById(s, id)!)[0]
+    const until = (seconds: number, done: () => boolean): boolean => {
+      for (let i = 0; i < seconds && !done(); i++) play(s, 'hard', 1)
+      return done()
+    }
+    const ambush = (n: number): Entity[] => {
+      const { x, y } = goer()!
+      return Array.from({ length: n }, (_, i) => spawn(s, -1, 'wolf', Math.round(x) + 2, Math.round(y) + i))
+    }
+    return { s, goer, until, ambush }
+  }
+
+  it('po napadení se k meteoritu chvíli nechodí, podruhé už vůbec', () => {
+    const { s, goer, until, ambush } = lookout()
+    const clear = (wolves: Entity[]): void => void (s.entities = s.entities.filter((e) => !wolves.includes(e)))
+    expect(until(40, () => !!goer())).toBe(true)
+    play(s, 'hard', 3)
+    const first = ambush(3)
+    expect(until(3, () => !goer())).toBe(true)
+    clear(first)
+    expect(until(50, () => !!goer())).toBe(false)
+    expect(until(30, () => !!goer())).toBe(true)
+    play(s, 'hard', 7) // ať je dost daleko od základny
+    const second = ambush(3)
+    expect(until(3, () => !goer())).toBe(true)
+    clear(second)
+    expect(until(150, () => !!goer())).toBe(false)
+  })
+
+  it('když vesničan cestou padne, hned za ním nikdo nejde', () => {
+    const { s, goer, until } = lookout()
+    expect(until(40, () => !!goer())).toBe(true)
+    goer()!.hp = 0
+    play(s, 'hard', 1)
+    expect(until(50, () => !!goer())).toBe(false)
+    expect(until(30, () => !!goer())).toBe(true)
+  })
+
+  it('kdo se cestou ubrání, ten jde dál', () => {
+    const { s, goer, until, ambush } = lookout()
+    expect(until(40, () => !!goer())).toBe(true)
+    play(s, 'hard', 3)
+    const man = goer()!
+    const [wolf] = ambush(1)
+    wolf.hp = 5
+    expect(until(15, () => wolf.hp <= 0)).toBe(true)
+    expect(goer()).toBe(man)
+    expect(until(20, () => Math.hypot(man.x - FAR.x, man.y - FAR.y) < 6)).toBe(true)
   })
 
   it.each(LEVELS)('%s: k velrybě dál od skladu postaví mlýn, lehčí jen u základny', (bot) => {

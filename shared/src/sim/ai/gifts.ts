@@ -27,6 +27,7 @@ const ORE = 4 // tak blízko sklad ložisku stačí
 const MINERS = 3
 const CREW = 12 // s tolika vesničany už jsou lidi i na důl uprostřed mapy nebo na lov
 const AROUND = 2 // dlaždic kolem místa, které musí vidět, než řekne, že tam nic není
+const PAUSE = 60 * SIM_HZ // jak dlouho po napadení pro tentýž dar nikdo nejde
 const RELIEF = 30 * SIM_HZ // za jak dlouho vyrazí nový zvěd, když ten první šel k meteoritu
 
 /** Smí si pro to počítač téhle obtížnosti dojít a vyplatí se to? */
@@ -122,6 +123,12 @@ function send(v: View, g: Gift, e: Entity, step: PlanStep): boolean {
   return true
 }
 
+/** Cestou je někdo napadl: chvíli tam nikdo nepůjde, a po druhém napadení už vůbec. */
+export function ambushed({ state }: View, g: Gift): void {
+  if (g.rest) g.over = true
+  g.rest = state.tick + PAUSE
+}
+
 /** Pustí ho zpátky k tomu, co dělal. Kdo zrovna uhýbá blesku, ten počká. */
 function release(v: View, g: Gift): void {
   g.ids = g.ids.filter((id) => {
@@ -141,14 +148,16 @@ export function fetchGifts(v: View, foes: readonly Entity[]): void {
     if (!e.at || !KINDS.has(e.kind)) continue
     const g = mem.gifts.get(e.id)
     if (g) g.at = e.at // meteorit mohl uhnout stavbě
-    else mem.gifts.set(e.id, { kind: e.kind, at: e.at, on: e.on, half: (e.on + e.until) / 2, until: e.until, ids: [], back: [], to: null, since: 0, over: false })
+    else mem.gifts.set(e.id, { kind: e.kind, at: e.at, on: e.on, half: (e.on + e.until) / 2, until: e.until, ids: [], back: [], to: null, since: 0, rest: 0, over: false })
   }
   for (const [id, g] of mem.gifts) {
     // ložisko z meteoritu leží, dokud ho crater neodškrtne
     const lasts = events.some((e) => e.id === id) || (g.kind === 'wreck' && state.tick < g.until + LATER) || (g.kind === 'meteor' && !g.over)
-    g.ids = g.ids.filter((i) => entityById(state, i)?.owner === v.me)
+    const alive = g.ids.filter((i) => entityById(state, i)?.owner === v.me)
+    if (alive.length < g.ids.length) ambushed(v, g)
+    g.ids = alive
     const busy = foes.length > 0 && !g.back.length
-    const job = lasts && !g.over && !busy && worthIt(v, g.at) ? jobAt(v, g) : null
+    const job = lasts && !g.over && state.tick >= g.rest && !busy && worthIt(v, g.at) ? jobAt(v, g) : null
     if (!job) {
       release(v, g)
       if (!lasts && !g.ids.length) mem.gifts.delete(id)
@@ -166,6 +175,10 @@ export function fetchGifts(v: View, foes: readonly Entity[]): void {
     const men = g.ids.filter((i) => !mem.dodging.has(i)).map((i) => entityById(state, i)!)
     // nedojde se tam, v dalším kole se vrátí
     if (!men.map((e) => send(v, g, e, step)).every(Boolean)) g.over = true
+    if (men.some((e) => e.target !== null)) {
+      g.to = null // až se ubrání, dostane rozkaz znovu
+      continue
+    }
     const to = step.type === 'move' ? { x: step.tx, y: step.ty } : null
     if (to && men.length && !(g.to && dist(g.to, to) < 1)) Object.assign(g, { to, since: state.tick })
   }
