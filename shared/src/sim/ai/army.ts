@@ -13,7 +13,7 @@ import { den, reachable, terrain, waveLand } from './ground'
 import { embark, explores } from './landing'
 import { AVOID, slay } from './legends'
 import { statsOf, usualArmy } from './recall'
-import { FIGHTERS, RESOURCES, WORKERS, isBreaker, isCenter, isFighter, isRam, isWall } from './roles'
+import { FIGHTERS, RESOURCES, WORKERS, isBreaker, isBrute, isCenter, isFighter, isRam, isWall } from './roles'
 import { lair, unchecked } from './scout'
 import { abroad } from './sea'
 import { stalled, supply } from './sources'
@@ -21,7 +21,7 @@ import { View, dist, dodges, isFree, middle, once, queued, seconds } from './vie
 
 const GUARD = 9 // jak daleko od budovy už nepřítel ohrožuje základnu
 const OUTING = 15 // dál od budov se na nájezdníky a vlky nechodí
-const HALL = 18 // a dál od Town Center taky ne, než přijde další rozhodnutí, popojdou ještě kousek
+const HALL = 18 // za saní a obrem ani dál od Town Center, než přijde další rozhodnutí, popojdou ještě kousek
 const STAGE = 14 // kolik dlaždic před cílem se vlna seřadí
 export const CLOSE = 10 // co je takhle blízko vlny, s tím bojuje
 export const PATIENCE = 20 // s, jak dlouho se čeká na opozdilce
@@ -89,8 +89,8 @@ const hall = (v: View, at: Vec): Vec => v.centers.reduce<Vec>((a, b) => (dist(b,
 /** Obrana základny. Vojáci jdou proti nepříteli, a když je silnější, počkají na něj u střílející budovy. */
 export function defend(v: View, foes: Entity[]): void {
   const home = guards(v)
-  // za nepřítelem bez hráče se nechodí daleko, ani když utíká
-  const far = (e: Vec): boolean => dist(e, hall(v, e)) > HALL
+  // za saní a obrem se nechodí daleko, ani když odcházejí
+  const far = (f: Entity): boolean => isBrute(f.kind) && dist(f, hall(v, f)) > HALL
   const strays = home.filter((e) => v.wild.some((f) => f.id === e.target && far(f)))
   if (strays.length) v.send({ type: 'move', ids: ids(strays), tx: Math.round(v.home.x), ty: Math.round(v.home.y) })
   const close = foes.filter((f) => f.owner >= 0 || (!far(f) && v.built.some((b) => footprintDist(b, f.x, f.y) < OUTING)))

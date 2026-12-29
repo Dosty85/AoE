@@ -370,6 +370,30 @@ describe('počítač a nepřátelé bez hráče', () => {
     expect(v.mem.waves.map((w) => w.foe)).toEqual([1])
   })
 
+  it.each(['beginner', 'easy', 'medium', 'hard'] as const)('%s: tábor daleko od Town Center před nájezdníky i vlky ubrání', (bot) => {
+    for (const kind of ['soldier', 'wolf'] as const) {
+      const s = game()
+      spawn(s, 0, 'lumberCamp', 3, 28)
+      const raiders = [0, 1, 2].map((i) => spawn(s, -1, kind, 5 + i, 30))
+      const at = { x: 6, y: 30 }
+      if (kind === 'wolf') startEvent(s, 'pack', 0, { at, radius: 4, path: [at, at], to: at })!.on = s.tick
+      troop(s, 12)
+      play(s, bot, 45)
+      expect([kind, raiders.filter((e) => e.hp > 0).length]).toEqual([kind, 0])
+    }
+  })
+
+  it('koho nájezdníci napadnou při pomoci spojenci, toho z boje nikdo neodvolá', () => {
+    const s = game()
+    const raider = spawn(s, -1, 'soldier', 30, 30)
+    const man = spawn(s, 0, 'soldier', 29, 30)
+    man.target = raider.id
+    const sent: Command[] = []
+    const v = look(s, 0, 'hard', (c) => sent.push(c), 'balanced', 'arabia', true)
+    defend(v, threats(v))
+    expect(sent).toEqual([])
+  })
+
   it('při velkém nájezdu se vesničané schovají stejně jako před cizím vojskem', () => {
     for (const owner of [-1, 1]) {
       const s = game()
@@ -464,6 +488,17 @@ describe('počítač a legendy', () => {
       expect(live(harsh.s, bot, 20, { food: 1000 })).toEqual([])
     })
 
+    it('nosiče, který už jde, hrozba odvolá zpátky do práce', () => {
+      const { s, site, men } = village()
+      live(s, 'hard', 3, { food: 1000 })
+      const man = men.find((m) => m.task === 'visit')!
+      expect(man).toBeDefined()
+      Object.assign(spawn(s, 1, 'soldier', 9, 3), { hp: 1e6, maxHp: 1e6, stance: 'passive' })
+      live(s, 'hard', 1.5, { food: 1000 })
+      expect(man.task).toBe('gather')
+      expect(site.tries).toEqual({})
+    })
+
     it('vybere, co zrovna pomůže', () => {
       const stock = { food: 1000, wood: 1000, gold: 1000 }
       const all: [string, (s: GameState) => void][] = [
@@ -505,22 +540,30 @@ describe('počítač a legendy', () => {
       }
     })
 
-    it('s hrozbou doma nevyrazí, a když přijde cestou, otočí se', () => {
+    it('s hrozbou doma nevyrazí, a když přijde cestou, otočí se a jde bránit', () => {
       const s = game()
       const site = legend(s, 'lair', { x: 34, y: 30 })
       const men = troop(s, 30)
-      const raid = Array.from({ length: 6 }, (_, i) => spawn(s, 1, 'champion', 3 + i, 12))
-      for (const e of raid) Object.assign(e, { hp: 1e5, maxHp: 1e5 })
-      play(s, 'hard', 3)
-      expect(look(s, 0, 'hard', () => {}).mem.waves).toEqual([])
+      const { mem } = look(s, 0, 'hard', () => {})
+      mem.nextWave = Infinity
+      const raid = Array.from({ length: 6 }, (_, i) => spawn(s, 1, 'soldier', 3 + i, 12))
       s.entities = s.entities.filter((e) => !raid.includes(e))
-      play(s, 'hard', 2)
-      expect(look(s, 0, 'hard', () => {}).mem.waves).toMatchObject([{ lair: site.id, phase: 'march' }])
+      const hold = (): void => raid.forEach((e, i) => Object.assign(e, { hp: 1e5, maxHp: 1e5, x: 3 + i, y: 12, stance: 'passive', target: null, path: [] }))
+      hold()
       s.entities.push(...raid)
-      play(s, 'hard', 2)
-      expect(look(s, 0, 'hard', () => {}).mem.waves).toEqual([])
+      play(s, 'hard', 3, hold)
+      expect(mem.waves).toEqual([])
+      s.entities = s.entities.filter((e) => !raid.includes(e))
+      play(s, 'hard', 6)
+      expect(mem.waves).toMatchObject([{ lair: site.id, phase: 'march' }])
+      const team = men.filter((e) => mem.waves[0].ids.includes(e.id))
+      expect(Math.min(...team.map((e) => gapTo(e, { x: 3, y: 3 })))).toBeGreaterThan(9)
+      // nájezd je daleko od vojska, takže ho neotočí nikdo jiný
+      s.entities.push(...raid)
+      play(s, 'hard', 12, hold)
+      expect(mem.waves).toEqual([])
       expect(entityById(s, site.unit!)!.neutral).toBe(true)
-      expect(men.length).toBe(30)
+      expect(Math.max(...team.map((e) => gapTo(e, { x: 5, y: 12 })))).toBeLessThan(8)
     })
 
     it('napřed se sejdou, pak útočí naráz, doma někdo zůstane a zlato pak sebere vesničan', () => {
@@ -588,6 +631,167 @@ describe('počítač a legendy', () => {
       }
       site.taken = true
       expect(unsafe(eyes(), beside)).toBe(false)
+    })
+
+    /** Mlýn a lidé u něj, jeskyně kousek vedle. */
+    function pasture(): { s: GameState; site: Site; men: Entity[] } {
+      const s = game()
+      spawn(s, 0, 'mill', 12, 18)
+      return { s, site: legend(s, 'lair'), men: [0, 1, 2, 3].map((i) => spawn(s, 0, 'villager', 10, 16 + i)) }
+    }
+
+    it('srnu, která by mohla utéct k ní, neloví, zabitou opodál sebere', () => {
+      const hunts = (x: number, alive: boolean): boolean => {
+        const { s } = pasture()
+        const deer = spawn(s, -1, 'deer', x, 18)
+        Object.assign(deer, { food: 140 }, !alive && { hp: 0 })
+        return play(s, 'hard', 2).some((c) => c.type === 'attack' && c.targetId === deer.id)
+      }
+      expect([hunts(14, true), hunts(14, false), hunts(10, true)]).toEqual([false, true, true])
+    })
+
+    it.each(LEVELS)('%s: koho práce zavede až k ní, toho odvolá', (bot) => {
+      const { s, site, men } = pasture()
+      const deer = Object.assign(spawn(s, -1, 'deer', AT.x - 2, AT.y), { food: 140, hp: 0 })
+      putResource(s.map, AT.x, AT.y - 2, 'wood', 900)
+      const san = entityById(s, site.unit!)!
+      applyCommand(s, { type: 'attack', ids: [men[0].id, men[1].id], targetId: deer.id })
+      applyCommand(s, { type: 'gather', ids: [men[2].id], gx: AT.x, gy: AT.y - 2 })
+      play(s, bot, 25, () => expect(san.neutral).toBe(true))
+      for (const m of men) expect(gapTo(m, site)).toBeGreaterThan(LAIR.near + 1)
+    })
+
+    it.each(LEVELS)('%s: vzbuzené se vesničané nebrání, ani když jim pomáhá vojsko, a utečou', (bot) => {
+      const { s, site, men } = pasture()
+      const san = entityById(s, site.unit!)!
+      const more = Array.from({ length: 12 }, (_, i) => spawn(s, 0, 'villager', 14 + (i % 3), 16 + Math.floor(i / 3)))
+      for (let i = 0; i < 20; i++) spawn(s, 0, 'knight', 16 + (i % 5), 21 + Math.floor(i / 5))
+      Object.assign(san, { neutral: false, hp: 300, stance: 'passive' })
+      const all = [...men, ...more]
+      const sent = play(s, bot, 6, () => (san.hp = 300))
+      expect(sent.filter((c) => c.type === 'attack' && c.targetId === san.id && c.ids.some((id) => all.some((m) => m.id === id)))).toEqual([])
+      expect(Math.min(...all.map((m) => gapTo(m, san)))).toBeGreaterThan(6)
+    })
+
+    it('před útokem na ni vesničany z okolí odvede', () => {
+      const { s, site, men } = pasture()
+      for (let y = 10; y < 14; y++) putResource(s.map, 17, y, 'wood', 900)
+      men.forEach((m, i) => {
+        Object.assign(m, { x: 16, y: 10 + i })
+        applyCommand(s, { type: 'gather', ids: [m.id], gx: 17, gy: 10 + i })
+      })
+      troop(s, 30)
+      let least = 0
+      play(s, 'hard', 60, () => {
+        const [w] = look(s, 0, 'hard', () => {}).mem.waves
+        if (!least && w?.phase === 'assault') least = Math.min(...men.map((m) => gapTo(m, site)))
+      })
+      expect(least).toBeGreaterThan(9)
+    })
+
+    it('když chodí obr nebo se blíží, na ni nejde, a kdo už šel, ten se vrátí', () => {
+      for (const seen of [true, false]) {
+        const s = game()
+        const site = legend(s, 'lair', { x: 30, y: 26 })
+        const men = troop(s, 30)
+        const { mem } = look(s, 0, 'hard', () => {})
+        mem.nextWave = Infinity
+        const about = (): void => void startEvent(s, 'giant', 1)
+        if (seen) about()
+        let set = 0
+        play(s, 'hard', 3, () => (set = Math.max(set, mem.waves.length)))
+        expect(set).toBe(seen ? 0 : 1)
+        if (!seen) about()
+        play(s, 'hard', 25)
+        expect(mem.waves).toEqual([])
+        expect(entityById(s, site.unit!)!.neutral).toBe(true)
+        expect(Math.max(...men.map((e) => gapTo(e, { x: 3, y: 3 })))).toBeLessThan(18)
+      }
+    })
+
+    it.each(LEVELS)('%s: nepřítele těsně vedle ní bije tak, aby ji nevzbudil', (bot) => {
+      const s = game()
+      const site = legend(s, 'lair', { x: 14, y: 14 })
+      const san = entityById(s, site.unit!)!
+      spawn(s, 0, 'house', 20, 18)
+      const foe = Object.assign(spawn(s, 1, 'soldier', 14, 16.3), { stance: 'passive' })
+      let hits = 0
+      const men = Array.from({ length: 8 }, (_, i) => spawn(s, 0, i % 2 ? 'soldier' : 'archer', 12 + (i % 4), 6 + (i >> 2)))
+      play(s, bot, 40, () => {
+        if (foe.hp < foe.maxHp) hits++
+        Object.assign(foe, { x: 14, y: 16.3, hp: foe.maxHp })
+        expect(san.neutral).toBe(true)
+      })
+      expect(hits).toBeGreaterThan(5)
+      expect(men.filter((e) => e.hp <= 0)).toEqual([])
+    })
+
+    it('vojsko neposílá přímo k ní', () => {
+      const s = game()
+      const site = legend(s, 'lair', { x: 14, y: 14 })
+      const sent: Command[] = []
+      const men = troop(s, 6)
+      const go = (tx: number, ty: number): void => tiptoe(look(s, 0, 'hard', (c) => sent.push(c)))({ type: 'attackMove', ids: men.map((e) => e.id), tx, ty })
+      go(14, 12)
+      go(14, 14)
+      for (const c of sent) expect(gapTo({ x: (c as { tx: number }).tx, y: (c as { ty: number }).ty }, site)).toBeGreaterThan(LAIR.near + 1)
+      expect(sent.length).toBe(2)
+    })
+
+    it('k cizí základně, pod cizí věž a za vzhůru saní nejde', () => {
+      const sets = (change: (s: GameState, site: Site) => void): boolean => {
+        const s = game()
+        const site = legend(s, 'lair', { x: 30, y: 26 })
+        change(s, site)
+        troop(s, 30)
+        look(s, 0, 'hard', () => {}).mem.nextWave = Infinity
+        play(s, 'hard', 3)
+        return look(s, 0, 'hard', () => {}).mem.waves.length > 0
+      }
+      expect(sets(() => {})).toBe(true)
+      expect(sets((s) => void spawn(s, 1, 'townCenter', 40, 20))).toBe(false)
+      expect(sets((s) => void spawn(s, 1, 'watchTower', 34, 26))).toBe(false)
+      expect(sets((s, site) => void (entityById(s, site.unit!)!.neutral = false))).toBe(false)
+    })
+
+    it('beranidla a kanony nechá doma a dokud je na lovu, nevyšle vlnu', () => {
+      const s = game()
+      legend(s, 'lair', { x: 34, y: 30 })
+      const heavy = [spawn(s, 0, 'batteringRam', 7, 13), spawn(s, 0, 'bombardCannon', 9, 13)]
+      troop(s, 30)
+      const { mem } = look(s, 0, 'hard', () => {})
+      mem.nextWave = Infinity
+      play(s, 'hard', 3)
+      expect(mem.waves).toHaveLength(1)
+      expect(heavy.filter((e) => mem.waves[0].ids.includes(e.id))).toEqual([])
+      troop(s, 40)
+      s.tick += 20 * 60 * SIM_HZ // na vlnu už je dávno čas
+      mem.waves[0].since = s.tick
+      mem.nextWave = 0
+      play(s, 'hard', 2)
+      expect(mem.waves.map((w) => w.foe)).toEqual([-1])
+    })
+
+    it('když se nesejdou nebo saň není doma, po dvou minutách to vzdají', () => {
+      for (const phase of ['march', 'assault'] as const) {
+        const s = game()
+        const site = legend(s, 'lair', { x: 34, y: 30 })
+        startFog(s, 'explored')
+        const { mem } = look(s, 0, 'hard', () => {})
+        mem.nextWave = Infinity
+        s.nature!.known[0] = [{ id: site.id, kind: 'lair', x: site.x, y: site.y, radius: 2, readyAt: 0 }]
+        s.entities = s.entities.filter((e) => e.kind !== 'san')
+        const men = troop(s, 10)
+        const wave = { ids: men.map((e) => e.id), foe: -1, phase, stage: { x: 27, y: 25 }, since: s.tick, lair: site.id }
+        mem.waves = [wave]
+        // nohama nepohnou
+        const at = men.map(({ x, y }) => ({ x, y }))
+        const hold = (): void => men.forEach((e, i) => Object.assign(e, at[i]))
+        play(s, 'hard', 110, hold)
+        expect([phase, mem.waves.length]).toEqual([phase, 1])
+        play(s, 'hard', 12, hold)
+        expect([phase, mem.waves.length]).toEqual([phase, 0])
+      }
     })
 
     it('vlna projde kolem ní tak, aby ji nevzbudila', () => {

@@ -14,6 +14,8 @@ export const total = (c: Cost): number => RESOURCES.reduce((n, k) => n + (c[k] ?
 
 /** Bojová jednotka, která dojde po souši, i s beranidly. */
 export const isFighter = (k: EntityKind): boolean => isUnit(k) && !isAnimal(k) && !UNITS[k].worker && !!UNITS[k].attack && UNITS[k].domain === 'land'
+/** Saň a obr: na ty se nechodí po jednom a vesničané před nimi utíkají. */
+export const isBrute = (k: EntityKind): boolean => k === 'san' || k === 'giant'
 /** Bije jen do budov. */
 export const isRam = (k: EntityKind): boolean => isUnit(k) && !!UNITS[k].siege
 const SMASH = 100 // bonus proti budovám, od kterého je jednotka hlavně na bourání

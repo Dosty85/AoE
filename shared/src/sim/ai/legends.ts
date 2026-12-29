@@ -1,5 +1,5 @@
 import { SIM_HZ } from '../../constants'
-import { ALTAR, Gift as Goods } from '../../data/nature'
+import { ALTAR, Gift as Goods, LAIR } from '../../data/nature'
 import { UNITS } from '../../data/units'
 import { blessing } from '../legends/altar'
 import type { SeenSite } from '../legends/sites'
@@ -10,10 +10,13 @@ import { visitBlock } from '../visit'
 import { CLOSE, LOSING, PATIENCE, assault, enter, guards, ids, musterPoint } from './army'
 import { forecast } from './forecast'
 import { Job, giftAt, manned, theirs } from './gifts'
-import { covered, den, reachable, terrain } from './ground'
+import { covered, den, reachable, stirs, terrain } from './ground'
+import { flight } from './hunting'
 import type { Gift, Wave } from './memory'
+import { heard } from './nature'
 import { isBreaker, isFighter } from './roles'
 import { View, dist, isFree, middle, workerCount } from './view'
+import { flee } from './villagers'
 
 // Legendární místa: komu a kdy obětovat a kdy jít na saň. Koně, meč a kameny nechává být.
 
@@ -28,6 +31,7 @@ const STAY = 5 // kolik vojáků zůstane doma
 const HOME = 14 // kdo je dál od domova, na toho se nečeká
 const STAGE = 8 // jak daleko od saně se vojsko sejde
 const GROUP = 4 // menší skupina projde kolem ní dřív, než se vzbudí
+const ASIDE = 4 // a tady už stát i bojovat může
 export const AVOID = 6 // takhle daleko ji vojsko obchází
 
 // ---- obětiště a zlato po sani ----
@@ -73,6 +77,42 @@ function sanAt(v: View, { x, y }: Vec): Entity {
   return v.seen.find((e) => e.kind === 'san') ?? Object.assign(createEntity(-1, -1, 'san', x, y), { hp, maxHp: hp })
 }
 
+/** Chodí obr, nebo se blíží? To o něm ví každý. Dokud se neztratí, saň nejde vzbudit ani zranit. */
+const giantAbout = (v: View): boolean => !!den(v)?.numb || heard(v).some((e) => e.kind === 'giant') || v.wild.some((e) => e.kind === 'giant')
+
+/** Odvede od jeskyně vesničany, které k ní zavedla práce, a než na saň půjde vojsko nebo když je vzhůru, i ty opodál. */
+export function clearDen(v: View): void {
+  const lair = den(v)
+  if (!lair) return
+  const fray = v.mem.waves.some((w) => w.lair !== undefined) || v.wild.some((e) => e.kind === 'san')
+  for (const w of v.workers) {
+    // kdo kolem spící jen jde, ten ji nevzbudí
+    if (w.task === 'garrison' || (!fray && w.task !== 'gather' && !isFree(w))) continue
+    const prey = w.task === 'gather' && w.gather?.animal !== undefined ? v.seen.find((e) => e.id === w.gather!.animal) : undefined
+    const at = prey ?? (w.task === 'gather' && w.gather ? { x: w.gather.gx, y: w.gather.gy } : w)
+    if (stirs(v, at, 0, prey && flight(prey))) flee(v, w, lair)
+  }
+}
+
+/** Nejbližší místo, odkud ji nikdo nevzbudí. */
+function aside(v: View, lair: Vec, at: Vec): Vec {
+  const from = dist(at, lair) > 0.1 ? at : v.home
+  const k = ASIDE / dist(from, lair)
+  return { x: Math.round(lair.x + (from.x - lair.x) * k), y: Math.round(lair.y + (from.y - lair.y) * k) }
+}
+
+/** Kdo se u spící saně bije nebo zastavil, ten od ní poodejde dřív, než se vzbudí. */
+export function stepAside(v: View): void {
+  const lair = den(v)
+  if (!lair || lair.numb || v.wild.some((e) => e.kind === 'san')) return
+  const hunters = v.mem.waves.flatMap((w) => (w.lair === undefined ? [] : w.ids))
+  for (const e of v.army) {
+    if (dist(e, lair) > LAIR.near + 0.5 || hunters.includes(e.id) || (e.target === null && e.path.length)) continue
+    const to = aside(v, lair, e)
+    v.send({ type: 'move', ids: [e.id], tx: to.x, ty: to.y })
+  }
+}
+
 /** Vyšle vojsko na spící saň, když je klid, dost lidí a vychází to. Když mezitím někdo napadne základnu, ještě ho cestou otočí. */
 export function seekLair(v: View, foes: readonly Entity[]): void {
   const { mem, profile, state } = v
@@ -83,7 +123,7 @@ export function seekLair(v: View, foes: readonly Entity[]): void {
     return
   }
   const lair = profile.dragon ? den(v) : undefined
-  if (!lair || foes.length || mem.waves.length || state.tick < mem.lairAt) return
+  if (!lair || foes.length || mem.waves.length || state.tick < mem.lairAt || giantAbout(v)) return
   const men = guards(v).filter((e) => !isBreaker(e.kind) && dist(e, v.home) < HOME && !mem.dodging.has(e.id))
   if (men.length < profile.dragon || v.wild.some((e) => e.kind === 'san')) return
   if (theirs(v, lair) || covered(state, v.foes, lair) || !reachable(v, { ...lair, radius: 0 })) return
@@ -106,6 +146,11 @@ export function slay(v: View, w: Wave, men: Entity[]): void {
   }
   mem.lairAt = state.tick + REST // platí, jen když se to nepovede
   if (!men.length) return
+  if (giantAbout(v)) {
+    mem.lairAt = state.tick + LATE
+    w.ids = []
+    return
+  }
   const waited = state.tick - w.since
   const at = middle(men)
   if (w.phase === 'retreat') {
@@ -130,6 +175,8 @@ export function slay(v: View, w: Wave, men: Entity[]): void {
       if (waited > PATIENCE * 6 * SIM_HZ) w.ids = []
       return
     }
+    // počká, až vesničané odejdou
+    if (waited < PATIENCE * 2 * SIM_HZ && v.workers.some((e) => stirs(v, e))) return
     enter(v, w, 'assault')
   } else if (!v.seen.includes(san) && waited > PATIENCE * 6 * SIM_HZ) {
     w.ids = [] // není doma
@@ -140,12 +187,17 @@ export function slay(v: View, w: Wave, men: Entity[]): void {
   if (idle.length) v.send({ type: 'attackMove', ids: ids(idle), tx: lair.x, ty: lair.y })
 }
 
-/** Skupinu, která by šla těsně kolem spící saně, pošle obloukem. */
+/** Skupinu, která by šla těsně kolem spící saně, pošle obloukem, a k ní samé nikoho. */
 export function tiptoe(v: View): (cmd: Command) => void {
   const { send, state } = v
   return (cmd) => {
     const lair = den(v)
-    if (!lair || (cmd.type !== 'move' && cmd.type !== 'attackMove') || cmd.queue || cmd.ids.length < GROUP) return send(cmd)
+    if (!lair || (cmd.type !== 'move' && cmd.type !== 'attackMove') || v.mem.waves.some((w) => w.lair !== undefined && w.ids.includes(cmd.ids[0]))) return send(cmd)
+    if (dist({ x: cmd.tx, y: cmd.ty }, lair) < ASIDE - 1) {
+      const to = aside(v, lair, { x: cmd.tx, y: cmd.ty })
+      return send({ ...cmd, tx: to.x, ty: to.y })
+    }
+    if (cmd.queue || cmd.ids.length < GROUP) return send(cmd)
     const men = cmd.ids.map((id) => entityById(state, id)).filter((e): e is Entity => !!e)
     const via = men.length ? detour(v, men, { x: cmd.tx, y: cmd.ty }, lair) : null
     if (!via) return send(cmd)

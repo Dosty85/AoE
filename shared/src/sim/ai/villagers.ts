@@ -5,10 +5,11 @@ import { afloat } from '../water'
 import { pickSource } from './economy'
 import { forecast } from './forecast'
 import { ambushed } from './gifts'
-import { RESOURCES } from './roles'
+import { RESOURCES, isBrute } from './roles'
 import { View, dist, dodges, middle } from './view'
 
 const ALERT = 5 // na jakou vzdálenost vesničan před vojákem uteče
+const AFRAID = 8 // před saní a obrem dřív
 const TOGETHER = 8 // odkud si vesničané přijdou na pomoc
 const REMEMBER = 15 * SIM_HZ // jak dlouho se napadenému místu vyhýbají
 const EASY_WIN = 0.55 // brání se, jen když jim to vychází s malými ztrátami
@@ -22,12 +23,15 @@ export function protectWorkers(v: View, foes: Entity[]): void {
   const workers = [...v.workers, ...away]
   // z cesty se mohl vrátit až po tom, co se hrozby počítaly
   const met = mem.gifts.size ? [...v.foes, ...v.wild].filter((f) => isUnit(f.kind) && !afloat(f.kind) && !foes.includes(f) && workers.some((w) => dist(w, f) < ALERT)) : []
-  const raiders = [...foes, ...met].filter((f) => !isWorker(f) || f.act === 'fight')
-  const scared = workers.filter((w) => w.task !== 'garrison' && raiders.some((f) => dist(w, f) < ALERT))
+  const outside = workers.filter((w) => w.task !== 'garrison')
+  // se saní a obrem se nepere nikdo
+  for (const f of v.wild.filter((e) => isBrute(e.kind))) escape(v, outside.filter((w) => dist(w, f) < AFRAID), f, away)
+  const raiders = [...foes, ...met].filter((f) => !isBrute(f.kind) && (!isWorker(f) || f.act === 'fight'))
+  const scared = outside.filter((w) => raiders.some((f) => dist(w, f) < ALERT))
   if (!scared.length) return
   const near = raiders.filter((f) => scared.some((w) => dist(w, f) < TOGETHER))
   const at = middle(near)
-  const crowd = workers.filter((w) => w.task !== 'garrison' && near.some((f) => dist(w, f) < TOGETHER))
+  const crowd = outside.filter((w) => near.some((f) => dist(w, f) < TOGETHER))
   const guns = v.built.filter((b) => footprintDist(b, at.x, at.y) <= (defFor(state, b).attack?.range ?? -1))
   const help = v.army.filter((e) => dist(e, at) < TOGETHER)
   if (forecast(state, [...crowd, ...help, ...guns], near) > EASY_WIN) {
@@ -37,7 +41,14 @@ export function protectWorkers(v: View, foes: Entity[]): void {
     }
     return
   }
-  if (!mem.danger.some((d) => dist(d, at) < 3)) mem.danger.push({ ...at, until: state.tick + REMEMBER })
+  escape(v, scared, at, away)
+}
+
+/** Všichni od toho místa utečou a chvíli se mu vyhýbají. */
+function escape(v: View, scared: readonly Entity[], at: Vec, away: readonly Entity[]): void {
+  if (!scared.length) return
+  const { mem, state } = v
+  if (!mem.danger.some((d) => dist(d, at) < 3)) mem.danger.push({ x: at.x, y: at.y, until: state.tick + REMEMBER })
   for (const g of mem.gifts.values()) {
     const ids = g.ids.filter((id) => !scared.some((w) => w.id === id))
     if (ids.length === g.ids.length) continue

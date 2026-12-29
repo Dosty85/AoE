@@ -1,9 +1,9 @@
 import { ANIMALS, AnimalKind } from '../../data/animals'
 import { Entity, Vec, footprintDist, isAnimal, isDropoff } from '../state'
-import { natureOf } from '../wildlife'
+import { RUN, natureOf } from '../wildlife'
 import { guards } from './army'
 import { beached, manned } from './gifts'
-import { findSite, unsafe } from './ground'
+import { findSite, stirs, unsafe } from './ground'
 import { campsFor } from './roles'
 import { View, dist, isFree, once } from './view'
 import { Wish, allowed, raise } from './wish'
@@ -20,6 +20,9 @@ const wild = (v: View, nature: string): Entity[] => v.seen.filter((e) => isAnima
 /** Co si vesničan u skladu sám zabije: ovce, a kdo umí lovit, ten i srnu. */
 export const isGame = (v: View, e: Entity): boolean =>
   near(v, e) && (e.hp <= 0 || (natureOf(e) === 'tame' && (e.owner === v.me || e.owner < 0)) || (v.profile.hunt && natureOf(e) === 'shy'))
+
+/** Jak daleko může zvíře odběhnout lovci. Ovce neutíká. */
+export const flight = (e: Entity): number => (e.hp > 0 && natureOf(e) !== 'tame' ? RUN : 0)
 
 /** Zapamatuje si nejbližší stádo srn, na které od skladů nedosáhne. */
 function noteHerd(v: View): Vec | null {
@@ -43,7 +46,7 @@ export function lodge(v: View): Wish | null {
 /** Kanec by vesničana zabil, tak ho u skladu složí vojáci, kteří zrovna stojí doma. */
 export function huntBoar(v: View): void {
   if (!v.profile.hunt || !v.army.length) return
-  const boar = wild(v, 'fierce').find((e) => near(v, e))
+  const boar = wild(v, 'fierce').find((e) => near(v, e) && !stirs(v, e, 0, flight(e)))
   if (!boar || v.army.some((e) => e.target === boar.id)) return
   const men = guards(v).filter(isFree)
   if (men.length < PARTY) return

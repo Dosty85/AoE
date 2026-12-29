@@ -126,17 +126,20 @@ export const legends = (v: View): SeenSite[] => once(v, 'legends', () => sitesFo
 /** Jeskyně, ve které je podle něj saň. */
 export const den = (v: View): SeenSite | undefined => legends(v).find((s) => s.kind === 'lair' && !s.taken)
 
-/** Vzbudil by ji ten, kdo tam pracuje? Kolem budovy se staví ze všech stran. Vzbuzená je nebezpečná všude, kam doletí její oheň. */
-function stirs(v: View, at: Vec, radius: number): boolean {
+const FRAY = 10 // tak blízko jeskyně nikdo nepracuje, když na saň jde vojsko
+
+/** Vzbudil by ji ten, kdo tam pracuje? Kolem budovy se staví ze všech stran a živá zvěř ještě kus uteče. Vzbuzená je nebezpečná všude, kam doletí její oheň. */
+export function stirs(v: View, at: Vec, radius = 0, run = 0): boolean {
   const lair = den(v)
   if (!lair) return false
-  const reach = v.wild.some((e) => e.kind === 'san') ? LAIR.leash + UNITS.san.attack!.range : LAIR.near + 0.5 + (radius + 1) * 1.5
-  return dist2(lair, at) < reach ** 2
+  const calm = LAIR.near + 0.5 + (radius + 1) * 1.5 + run
+  const reach = v.wild.some((e) => e.kind === 'san') ? LAIR.leash + UNITS.san.attack!.range : v.mem.waves.some((w) => w.lair !== undefined) ? FRAY : calm
+  return dist2(lair, at) < Math.max(calm, reach) ** 2
 }
 
-/** Místo, kde by na vesničany mohl někdo útočit. `radius` má budova, která by tam stála. */
-export const unsafe = (v: View, at: Vec, radius = 0): boolean =>
-  stirs(v, at, radius) || v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || covered(v.state, v.foes, at)
+/** Místo, kde by na vesničany mohl někdo útočit. `radius` má budova, která by tam stála, `run` je, kam až může utéct zvěř. */
+export const unsafe = (v: View, at: Vec, radius = 0, run = 0): boolean =>
+  stirs(v, at, radius, run) || v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || covered(v.state, v.foes, at)
 
 /** Dostřelí sem některá z budov? */
 export const covered = (state: GameState, foes: readonly Entity[], at: Vec): boolean =>

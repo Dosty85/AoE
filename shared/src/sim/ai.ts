@@ -12,7 +12,7 @@ import { wishes } from './ai/plan'
 import { barter, spend, tendBuildings } from './ai/production'
 import { comeBack, dodge, mend, shoo } from './ai/nature'
 import { fetchGifts } from './ai/gifts'
-import { seekLair, tiptoe } from './ai/legends'
+import { clearDen, seekLair, stepAside, tiptoe } from './ai/legends'
 import { fetchRelics } from './ai/relics'
 import { scout } from './ai/scout'
 import { shelter } from './ai/shelter'
@@ -42,6 +42,7 @@ export function runBots(state: GameState, settings: MatchSettings, send: (cmd: C
     const v = look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType, nature)
     if (settings.legends) v.send = tiptoe(v)
     comeBack(v)
+    stepAside(v)
     PARTS[part](v)
   })
 }
@@ -79,6 +80,7 @@ function build(v: View): void {
 }
 
 function work(v: View): void {
+  clearDen(v)
   assignWorkers(v, wishes(v))
   fish(v)
 }
