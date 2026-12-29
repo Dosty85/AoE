@@ -43,6 +43,11 @@ PORT=8080 STATIC_DIR=dist node dist-server/server.cjs
 
 ## Testy
 - **Vyvážení:** `npx tsx tools/boj.ts` (bitvy za stejnou cenu) a `npx tsx tools/zapasy.ts civs 2` (liga národů), viz [plan/14](plan/14-VYVAZENI.md).
+  Přírodu zapne `PRIRODA=high LEGENDY=1 RAZ=both npx tsx tools/zapasy.ts hard hard 20`. Vypíše i první škodlivou událost a její cíl, návštěvu obra, ztracené vesničany
+  a zápasy, které neskončily. Práci rozdělí `1/10` až `10/10` do víc procesů, `OUT=soubor` výsledky uloží a `souhrn soubor` je sečte, `SEED=` posune semínka
+  a `STEJNY=1` dá oběma stejný národ.
+- **Beze změny s vypnutými volbami:** `npx tsx tools/otisky.ts --over` zahraje 20 zápasů a porovná je s uloženými otisky.
+- **Legendární místa:** `npx tsx tools/mista.ts` ověří jejich rozmístění na všech mapách.
 - **Jednotkové:** `npm test` (vitest) — testy v `tests/` ověřují simulaci, server a vstup bez prohlížeče.
   Známé chyby jsou v `tests/known-bugs.test.ts` jako `it.fails`; po opravě se přepnou na `it`.
 - **CI:** každý pull request projde `npm test`, `npm run build:all` a nasazením nanečisto (`.github/workflows/ci.yml`).
@@ -60,6 +65,7 @@ PORT=8080 STATIC_DIR=dist node dist-server/server.cjs
   | `test_options` | volby před startem, osm hráčů, skóre všech a pauza ve dvou lidech (`node test_options.mjs <adresa>`) |
   | `test_formation` | formace a útok na zem proti počítači (`node test_formation.mjs <adresa>`) |
   | `test_sea` | převoz vojska po moři mezi dvěma hráči: přístav, loď, nalodění, vylodění (`node test_sea.mjs <adresa>`) |
+  | `test_nature` | příroda a legendy ve dvou lidech: volby v místnosti, trojský kůň, bouřka s výpadkem a návratem, oběť, krysař a výjev. Server si pouští sám (`npm run build && npx tsx test_nature.mjs`) |
   | `test_win` | vítězná podmínka |
   | `test_server` / `test_mp` | autoritativní server / multiplayer (2 klienti) |
   | `test_prod` / `test_remote` | produkční jeden‑proces / živý server |

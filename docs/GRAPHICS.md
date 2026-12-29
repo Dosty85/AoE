@@ -33,7 +33,8 @@ Zbytek sady zůstane, jak byl. Naráz běží dva prohlížeče, `ART_JOBS=6` ji
 | `life.js` | ptáci, ryby, motýli, listí a vločky, plameny a kouř |
 | `relic.js` | relikvie na zemi, atlas `relic` |
 | `gifts.js` | vrak na břehu, meteorit a kráter po něm, atlas `sites`, stahuje se jen se zapnutou Přírodou |
-| `units/` | jednotky, zvířata, lodě a střely, seznam je v `units/index.js` |
+| `altars.js`, `sites.js` | legendární místa: obětiště čtyř bohů (atlas `altar`), meč v kameni, Stonehenge a dračí jeskyně (`sword`, `henge`, `lair`) |
+| `units/` | jednotky, zvířata, lodě a střely, seznam je v `units/index.js`. Postavy bez hráče jsou ve `wild.js`, `giants.js`, `san.js` a `piper.js`, výjevy v `sights.js` |
 | `ground.js` | navazující povrchy každé krajiny: tráva, louka, les, hlína, písek |
 | `render.mjs` | spustí všechno a zapíše sadu |
 
@@ -137,7 +138,11 @@ leží sníh.
 - **Mlha, písečná bouře a liják** (`render/haze.ts`): jedna plocha se shaderem nad jednotkami a pod pruhy zdraví. Čte stejný výhled jako
   mlha války: kam hráč nevidí, je hustá, kolem jeho lidí řídká, a černá mapa zůstane černá. Podobu podle mapy určuje `fogLook`.
   Při omezených animacích stojí.
-
+- **Tornádo, obr, chobotnice a dary** (`game/{tornado,giant,kraken,gifts}.ts`): dráha, trychtýř a stopa tornáda, třesení země, prach po ráně a odpočet
+  nad chycenou lodí se kreslí ve hře, postavy a vrak mají atlasy. Časy a síla jsou v `render/{tornado,tremor,gifts}.ts` bez PixiJS a testují se zvlášť.
+- **Legendární místa** (`game/sites.ts`) se kreslí podle toho, co o nich hráč ví. Fotí se jako jednotky, takže se stáhnou, až když je někdo uvidí.
+- **Výjevy** (`game/sights.ts`, kreslí `sightLayer.ts`): Nessie, Ikaros, Don Quijote a Blaničtí rytíři. Hledají si místo v tom, na co se hráč dívá, a při boji zmizí.
+  Kdo má omezené animace nebo hraje bez Legend, nic nestahuje.
 - **Obrys zakrytých jednotek** (`game/outline.ts`, `render/cover.ts`, `render/outlineMesh.ts`): kde jednotku kryje strom nebo
   budova, nakreslí se kraj její postavy v barvě hráče. Pro každou takovou dvojici je jeden čtyřúhelník v jejich průniku a
   shader v něm čte oba obrázky, takže obrys je jen tam, kde je to vpředu opravdu neprůhledné. Zvířata bez majitele obrys nemají.
@@ -162,6 +167,8 @@ node tools/art/units/sheet.mjs --area --units knight    # odhad velikosti atlasu
 - Mnich: `heal`, `convert`, `relic` a `relicIdle`. Vesničan i vesničanka (`villagerWoman`) mají `carryWood` a další.
 - Rozlišení: jednotky a budovy 1,5 px na px hry, vozy, stroje a lodě 1 (`NATION_RES`, `UNIT_RES`, `HUGE_RES` v `main.js`).
   Ostřejší nejsou na retině při zoomu 1 k rozeznání a nevešly by se do paměti grafické karty.
+- Postavy bez hráče (`trojanHorse`, `merchant`, `kraken`, `san`, `piper`, obři `giantPerun`, `giantZeus`, `giantPoseidon`, `giantKukulkan`) barvu hráče nemají.
+  Velryba je zvíře jako každé jiné. Nájezdníci mají obyčejné modely v tmavě hnědé, kterou nemá žádný hráč.
 - Portréty do panelu jsou všechny v jednom atlasu `portraits`, panel kvůli nim nestahuje celou jednotku.
 - Střely (`PROJECTILES`) letí na snímku doprava, hra je natáčí. V atlasu jsou jako `shot_arrow_0`.
 

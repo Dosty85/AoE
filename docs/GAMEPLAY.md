@@ -145,6 +145,103 @@ Nastavuje je zakladatel v místnosti, tabulky jsou v `shared/src/match.ts`. Co s
 - **Doba:** Standard je temný věk s domem a kasárnami, Temný věk začíná bez nich. Feudální, Hradní a Imperiální začnou rovnou
   v tom věku, Post-Imperial má i všechno vyzkoumané.
 - **Všechny technologie:** každý má celý společný strom a žádný bonus národa. Zvláštní jednotky a technologie má dál jen jejich národ.
+- **Příroda, Legendy a Ráz:** viz [Příroda a Legendy](#příroda-a-legendy). První zápas s průvodcem je má vypnuté.
+
+## Příroda a Legendy
+Dvě na sobě nezávislé volby, obě jsou na začátku vypnuté a hra se pak chová, jako by nebyly. Hlavní pravidlo: **zabolí, ale
+nerozhodne.** Všechna čísla jsou v `shared/src/data/nature.ts`.
+
+| Volba | Hodnoty |
+|---|---|
+| **Příroda** | Vůbec, Málo (událost průměrně po 10 minutách), Středně (po 5), Hodně (po 2,5). Rozestup kolísá o 30 % |
+| **Legendy** | Ne, Ano: legendární místa, krysař a výjevy |
+| **Ráz** | platí pro obě: Obojí, Pozitivní, Drsné, Jen na efekt |
+
+| Ráz | Příroda | Legendy |
+|---|---|---|
+| Obojí | škodlivé a dobré události půl na půl | všechno, jak je popsané níž |
+| Pozitivní | jen dobré, bouřka a mlha jen na pohled | v koni je vždycky zlato, bůh se nerozzlobí, saň a krysař nejsou |
+| Drsné | jen škodlivé, odměna za poražené zůstává | v koni jsou vždycky vojáci, obětiště nežehná a obr přijde sám, Excalibur a Stonehenge nejsou |
+| Jen na efekt | bouřka, mlha a duha bez vlivu na hru | jen výjevy |
+
+### Co příroda nesmí
+- Na Town Center ani div příroda a příšery nesáhnou, nikdo kvůli nim neprohraje.
+- První dobrá událost přijde nejdřív ve 3. minutě, škodlivá v 5. Dvě minuty před vítězstvím divem už nic škodlivého nezačne.
+- Před škodou přijde varování: zpráva, zvuk a značka na minimapě. Místo zná jen cíl, jeho spojenci a kdo tam vidí, ostatní vědí
+  jen, že se něco děje. Dobré události a mlhu vidí všichni.
+- Bouřka, požár a tornádo vezmou jednomu hráči nejvýš 3 jednotky a 1 budovu, obr všem dohromady 8 a 2. Komu by zásah vzal víc, tomu zůstane 1 HP.
+- Škodlivá událost jde na toho, na koho jich zatím přišlo nejmíň. Pak má 4 minuty klid, na Hodně 3. Kdo má 5 a méně vesničanů, toho si nevybere.
+  Od pěti hráčů míří na dva naráz.
+- Co zničí příroda, to se do skóre nepočítá. Zlato z odměn taky ne, vytěžený meteorit a maso z velryby ano.
+- Kdo si o škodu řekne sám (rozbije koně, vzbudí saň, pošle loď k chobotnici), toho pravidla o čase, stropu a střídání nechrání.
+
+### Škodlivé události
+| Událost | Od | Varování | Co se stane | Co s tím |
+|---|---|---|---|---|
+| **Bouřka** | Málo | 15 s | 45 s, okruh 10 dlaždic, 4 blesky. Zásah 40 HP, do 1,5 dlaždice 10 HP a odhození. Budova ztratí 20 % a za 30 s požáru dalších 15 %, pod 10 % neklesne | kruh na zemi je vidět 3 s předem, uhnout z něj. Oprava oheň hned uhasí |
+| **Požár lesa** | z blesku | není | 3 až 6 stromů shoří za 40 s, dřevo je pryč a vznikne průchod. Kdo stojí vedle, ztrácí 2 HP/s | odejít. Do 12 dlaždic od Town Center a v prstenci Arény nehoří |
+| **Mlha** | Málo | 10 s | 60 s vidí všichni o 40 % míň, nejmíň 3 dlaždice, dostřel zůstává. Na Arábii a Pobřeží je to písečná bouře, na Yucatánu a Ostrovech liják | hodí se na přepadení |
+| **Smečka** | Málo | 15 s | 4 vlci, na Hodně 6, projdou kolem kraje základny a za 90 s se usadí jinde | vojáci, zvon |
+| **Nájezdníci** | Středně | 25 s | podle nejvyššího věku na mapě 3, 4, 6 nebo 8 mužů jde na vesničany a krajní budovy, po 90 s utečou | za každého zabitého 15 zlata, za celou bandu navíc 60 |
+| **Tornádo** | Hodně | 12 s | 40 s jde rychlostí vesničana po dráze, která je celá vidět předem. Jednotka ztratí 15 HP, odletí o 3 až 5 dlaždic a 2 s leží, budova ztratí 30 %, loď 25 % | uhnout z dráhy, k Town Center blíž než na 6 dlaždic nejde |
+
+**Chobotnice** není událost. Od úrovně Středně hlídá na Pobřeží a Ostrovech od 5. minuty jedno hluboké místo s rybami, od mapy 96 dvě, a bubliny ji prozradí.
+Loď, která je do 4 dlaždic od ní 8 sekund, chytí a za 20 s ji stáhne. Pustí ji, když chobotnici někdo ubere 100 z 300 HP.
+Za zabití je 200 zlata, nová přijde za 4 minuty. Transport s nákladem nechá být.
+
+Smečka, nájezdníci, tah zvěře, kupec, žoldák ani meteorit na Ostrovech nejsou.
+
+### Dobré události
+| Událost | Od | Co se stane |
+|---|---|---|
+| **Duha a vláha** | po bouřce | v polovině případů, 90 s nesou všechna pole o 25 % rychleji |
+| **Tah zvěře** | Málo | 8 srn přejde přes střed mapy |
+| **Poutníci** | Málo | 2 vesničani se přidají k tomu, kdo k nim první dojde, i nad strop populace. Na Ostrovech má každý svoje |
+| **Vrak** | Málo | 3 hromádky po 60 zlata na břehu, Pobřeží, Řeky a Ostrovy |
+| **Velryba** | Málo | 600 jídla na mělčině, pomalu se kazí, Pobřeží a Ostrovy |
+| **Kupec** | Středně | jde 3 minuty přes mapu. Čí voják je do 6 dlaždic, dostává 1 zlato za sekundu. Kdo ho okrade, má hned 150, ale příští nájezdníci jdou na něj |
+| **Žoldák** | Středně | silný voják u ohně, kdo první zaplatí 80 zlata, tomu patří |
+| **Meteorit** | Středně | 12 s předem je vidět, kam dopadne, vždycky daleko od základen. Zůstanou 3 dlaždice po 400 zlata |
+
+### Legendární místa
+Stojí na mapě od začátku a hráč je musí najít. Na velikosti 48 jsou dvě, na 72 tři, na 96 čtyři a na větších pět, pokud jich Ráz tolik dovolí. Na Ostrovech je jedno,
+na prostředním ostrově. Všem jsou podobně daleko, nejblíž 14 dlaždic od Town Center, a každé je na mapě jen jednou. Vojáci na nic z toho sami neútočí.
+
+- **Obětiště** patří bohovi podle krajiny: Zeus (Arábie), Poseidon (Pobřeží, Ostrovy), Kukulkan (Yucatán), jinde Perun. Oběť přinese vesničan nebo mnich
+  a platí se, až když dojde. Bůh pak 90 s žehná: za 200 jídla vesničané těží a staví o 15 % rychleji, za 200 dřeva se budovy samy opravují o 1 % za 2 s,
+  za 100 zlata se jednotky léčí o 1 HP za sekundu. Další oběť, od kohokoli, vezme až 2 minuty po poslední.
+- **Hněv a obr.** V nabídce je napsaná šance, že se bůh urazí: první oběť 10 %, každá další téhož hráče o 20 % víc. Na toho, kdo ho urazil, pošle obra.
+  Když do 14. minuty nikdo neobětuje, přijde obr sám. Dřív než v 8. minutě nepřijde nikdy, za zápas nejvýš jednou a bez obětiště vůbec.
+  Země se třese 30 s předem. Má 900 HP a ránu za 25 kolem sebe, odejde po 90 s nebo po stropu škod. 500 zlata si rozdělí ti, kdo ho skolili,
+  podle toho, kolik mu kdo ubral.
+- **Trojský kůň** (300 HP) nikomu nic neudělá, dokud ho někdo nerozbije. Je v něm 250 zlata, nebo 5 vojáků a pod nimi 100 zlata, půl na půl.
+  Vojáci uvnitř zhruba po 12 s zaťukají, slyší to jen ten, kdo má někoho do 4 dlaždic. Minuta ticha znamená zlato.
+- **Excalibur** zkusí pěší voják vytáhnout: 5 s, šance 8 %, každý jen jednou a hráč jednou za minutu. Komu se to povede, je hrdina se jménem, má o polovinu
+  víc zdraví a útoku a mnich ho nepřemluví. Když padne, meč je zpátky v kameni.
+- **Stonehenge:** kdo má u kamenů jednotku a žádný nepřítel tam není, vidí 15 dlaždic kolem. Spojenci se počítají dohromady.
+- **Saň** spí v jeskyni na zlatě. Vzbudí ji zásah, nebo když je někdo déle než 3 s do 2 dlaždic. Má 1200 HP, plive oheň na 4 dlaždice, honí nejdál 12 dlaždic od jeskyně
+  a po minutě klidu se vyléčí a usne. Zůstanou po ní 4 hromádky po 200 zlata a jiná už nepřijde.
+
+**Krysař** přijde jednou mezi 6. a 15. minutou k jednomu hráči. Obchází základnu a odvádí až 8 ovcí a krocanů, a když žádné nejsou, tak 3 nečinné vesničany.
+Stačí k němu poslat vojáka a uteče, jinak je po minutě pustí sám. Nikdo při tom neumře.
+
+**Výjevy** jsou jen na okrasu: Nessie, Ikaros, Don Quijote u mlýna a Blaničtí rytíři v mlze. Přicházejí od 3. minuty nejmíň po 4 minutách, každý nejvýš jednou.
+Vidí je jen ten, kdo se tam zrovna dívá, a kdo má v systému omezené animace, nevidí nic.
+
+### Počítačový soupeř
+Ví o přírodě jen to, co by na jeho místě věděl člověk. Rozdíly jsou v `shared/src/sim/ai/profile.ts`.
+
+| | Začátečník, lehký | Střední | Těžký |
+|---|---|---|---|
+| Uhne blesku a tornádu | ne | vesničané | všichni |
+| Hasí hořící budovu | ano | ano | ano |
+| Zažene krysaře | ne | ano | ano |
+| Poutníci, vrak, meteorit, velryba | jen u základny | po celé mapě | po celé mapě |
+| Žoldák, kupec | ne | najme žoldáka | najme žoldáka, hlídá kupce |
+| Obětiště | ne | ne | nejvýš dvakrát, jen z přebytku |
+| Saň | nechá být | nechá být | když má aspoň 25 vojáků, je klid a vychází mu to |
+
+Koně, Excalibur a Stonehenge nechává být každý. Proti vlkům, nájezdníkům a obrovi se brání jako proti jinému útoku.
 
 ## Populace
 5 základ + 5 za každý hotový dům, strop si volí místnost: 100, 200 (výchozí) nebo 300 (`state.maxPop`). Počítají se i jednotky ve frontě a schované.
@@ -283,6 +380,11 @@ Ceny, klávesy a jména berou texty z tabulek (`client/src/guide/goals.ts`). `te
 | Vypustit jednoho | klik na jeho obrázek v panelu budovy, se Shiftem všechny stejné |
 | Zvon | `Z` s vybraným Town Center, podruhé zpátky do práce |
 | Mnich | pravý klik na vlastního zraněného léčí, na cizí jednotku přemlouvá |
+| Legendární místo | levý klik ukáže, co to je. Pravý klik pěším vojákem na Excalibur ho zkusí vytáhnout, na Stonehenge se jednotky postaví mezi kameny |
+| Oběť | levý klik na obětiště, nebo pravý klik vesničanem či mnichem, otevře nabídku. Teprve v ní se vybere, co obětovat |
+| Trojský kůň, saň | pravý klik vojskem zaútočí |
+| Kupec | pravý klik vojákem ho doprovodí, Alt + pravý klik okrade |
+| Žoldák, krysař | pravý klik jednotkou žoldáka najme, pravý klik vojákem krysaře zažene |
 | Relikvie | pravý klik mnichem na relikvii ji zvedne, pravý klik na vlastní klášter ji uloží |
 | Tržiště | horní řada kupuje, prostřední prodává po stovce, se Shiftem pětkrát |
 | Věk | tlačítko nahoře ukazuje postup, klik vybere Town Center |
