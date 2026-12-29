@@ -2,6 +2,7 @@ import { DRAWN, DRAWN_ISLES, SITE, SITES, SiteKind } from '../../data/nature'
 import type { MapSize, MapType, Mood } from '../../match'
 import { MIDDLE_ISLE } from '../mapgen'
 import { pick } from '../nature/luck'
+import type { NatureState } from '../nature'
 import { tilesAround } from '../nature/places'
 import { waysFrom } from '../relicSpots'
 import { dist } from '../shots'
@@ -43,39 +44,66 @@ function draw(state: GameState): SiteKind[] {
   return out
 }
 
-/** Místa, kam to mají všichni podobně daleko: napřed ta s menším rozdílem, další skupina platí, jen když se do předchozí nevejde. */
-function evenSpots({ map, nature }: GameState, ways: readonly Float64Array[]): Vec[][] {
+/** Dlaždice a kolikrát dál to na ni má nejvzdálenější hráč než nejbližší, po zemi (Infinity = někdo nedojde) a vzdušnou čarou. */
+interface Spot extends Vec {
+  ratio: number
+  air: number
+}
+
+const spread = (far: readonly number[]): number => (Math.max(...far) < Infinity ? Math.max(...far) / Math.min(...far) : Infinity)
+
+/** Dlaždice dost daleko od všech Town Center. */
+function spotsOn({ map, nature }: GameState, ways: readonly Float64Array[]): Spot[] {
   const { size, starts } = map
   const isles = nature!.mapType === 'islands'
   const mid = (size - 1) / 2
-  const out: Vec[][] = SITE.fair.map(() => [])
+  const out: Spot[] = []
   for (let y = 2; y < size - 2; y++) {
     for (let x = 2; x < size - 2; x++) {
       if (isles && (x - mid) ** 2 + (y - mid) ** 2 > MIDDLE_ISLE) continue
-      const air = starts.map((s) => dist(s, { x, y }))
-      if (Math.min(...air) < SITE.hall) continue
+      const far = starts.map((s) => dist(s, { x, y }))
+      if (Math.min(...far) < SITE.hall) continue
+      const air = spread(far)
       // na Ostrovech se jede lodí, tam platí vzdušná čára
-      const far = isles ? air : ways.map((cost) => cost[y * size + x])
-      const group = Math.max(...far) < Infinity ? SITE.fair.findIndex((most) => Math.max(...far) <= Math.min(...far) * most) : -1
-      if (group >= 0) out[group].push({ x, y })
+      out.push({ x, y, air, ratio: isles ? air : spread(ways.map((cost) => cost[y * size + x])) })
     }
   }
   return out
 }
 
-/** Vejde se sem místo? Celé leží na volné souši a nic na něm nestojí. */
-function fits(state: GameState, at: Vec, radius: number): boolean {
+/** Leží místo celé na volné souši a není pod ním relikvie? */
+function isOpen(state: GameState, at: Vec, radius: number): boolean {
   const { size, tiles } = state.map
-  const open = ({ x, y }: Vec): boolean => {
+  const free = ({ x, y }: Vec): boolean => {
     const t = tiles[y * size + x]
     return !t.blocked && !t.resource && t.terrain !== 'shallow'
   }
-  return (
-    state.nature!.sites.every((s) => dist(s, at) >= SITE.apart) &&
-    tilesAround(state, at, radius).every(open) &&
-    state.relics.every((r) => dist(r, at) >= radius + 1.5) &&
-    !state.entities.some((e) => footprintDist(e, at.x, at.y) < radius + 1.5)
-  )
+  return tilesAround(state, at, radius).every(free) && state.relics.every((r) => dist(r, at) > radius)
+}
+
+/** Vejde se sem místo i s odstupem od ostatních míst, relikvií a zvířat? */
+const fits = (state: GameState, at: Vec, radius: number): boolean =>
+  state.nature!.sites.every((s) => dist(s, at) >= SITE.apart) &&
+  isOpen(state, at, radius) &&
+  state.relics.every((r) => dist(r, at) >= radius + 1.5) &&
+  !state.entities.some((e) => footprintDist(e, at.x, at.y) < radius + 1.5)
+
+/** Bez obětiště by v Rázu Drsné nepřišel obr a na Ostrovech je místo jen jedno. Ta být musí, i když to má někdo o hodně dál. */
+const isMust = ({ mood, mapType }: NatureState, kind: SiteKind): boolean => mapType === 'islands' || (mood === 'harsh' && kind === 'altar')
+
+/** Z čeho se vybírá: co projde nejpřísnějším pravidlem, podle kterého se místo vejde. Které být musí, dostane aspoň nejspravedlivější volnou dlaždici. */
+function roomFor(state: GameState, spots: readonly Spot[], kind: SiteKind): Spot[] {
+  const { radius } = SITES[kind]
+  for (const most of SITE.fair) {
+    const room = spots.filter((at) => at.ratio <= most && fits(state, at, radius))
+    if (room.length) return room
+  }
+  if (!isMust(state.nature!, kind)) return []
+  // těsná mapa: odstup od relikvií a zvířat neplatí, a když se nikam nedostanou všichni pěšky, rozhodne vzdušná čára
+  const open = spots.filter((at) => isOpen(state, at, radius))
+  const by = open.some((at) => at.ratio < Infinity) ? 'ratio' : 'air'
+  const best = open.reduce((min, at) => Math.min(min, at[by]), Infinity)
+  return open.filter((at) => at[by] === best)
 }
 
 /** Vylosuje legendární místa a rozloží je po mapě. Co se nevejde, vynechá. Losuje jen z náhody přírody, ze semínka mapy je klient nespočítá. */
@@ -83,16 +111,12 @@ export function placeSites(state: GameState, ways = waysFrom(state.map)): void {
   const { nature } = state
   if (!nature?.legends) return
   const kinds = draw(state)
-  const spots = kinds.length ? evenSpots(state, ways) : []
+  const spots = kinds.length ? spotsOn(state, ways) : []
   for (const kind of kinds) {
-    const { radius } = SITES[kind]
-    for (const group of spots) {
-      // vybírá se rovnou z míst, která vyhovují, takže stačí jeden pokus
-      const room = group.filter((at) => fits(state, at, radius))
-      if (!room.length) continue
-      nature.sites.push({ id: state.nextId++, kind, ...pick(state, room), radius, readyAt: 0, tries: {} })
-      break
-    }
+    const room = roomFor(state, spots, kind)
+    if (!room.length) continue
+    const { x, y } = pick(state, room)
+    nature.sites.push({ id: state.nextId++, kind, x, y, radius: SITES[kind].radius, readyAt: 0, tries: {} })
   }
 }
 

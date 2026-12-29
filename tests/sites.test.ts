@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { DRAWN, SITE } from '@shared/data/nature'
+import { DRAWN } from '@shared/data/nature'
 import { MAPS, MOODS, MapSize, MapType, MatchSettings, Mood, defaultSettings, minSize } from '@shared/match'
-import { MIDDLE_ISLE, rotate } from '@shared/sim/mapgen'
+import { MIDDLE_ISLE } from '@shared/sim/mapgen'
 import { Site, allowed, placeSites, siteById, sitesFor } from '@shared/sim/legends/sites'
 import { startNature } from '@shared/sim/nature'
-import { explore, groundOf } from '@shared/sim/pathfinding'
 import { roll } from '@shared/sim/rng'
 import { createMatch, matchMap } from '@shared/sim/setup'
 import { GameState, createState, spawn } from '@shared/sim/state'
 import { applyCommand, siteFree } from '@shared/sim/step'
 import { SnapMsg, SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
+import { faults, fieldOf, lay, wantedOn } from '../tools/mista'
 import { emptyGame, flood, foggyGame, run } from './helpers'
 
 const TYPES = Object.keys(MAPS) as MapType[]
@@ -27,16 +27,6 @@ function tilesOf({ x, y, radius }: Pick<Site, 'x' | 'y' | 'radius'>): { x: numbe
   const out = []
   for (let b = -radius; b <= radius; b++) for (let a = -radius; a <= radius; a++) if (a * a + b * b <= radius * radius) out.push({ x: x + a, y: y + b })
   return out
-}
-
-/** Jak daleko to má k místu každý hráč, počítáno od místa. */
-function waysTo({ map }: GameState, { x, y }: Site, type: MapType): number[] {
-  if (type === 'islands') return map.starts.map((s) => Math.hypot(s.x - x, s.y - y))
-  return map.starts.map((s, k) => {
-    const [dx, dy] = rotate([2, 0], s.turn)
-    const [tx, ty] = [s.x + dx, s.y + dy]
-    return explore(groundOf(map, k), x, y, (a, b) => a === tx && b === ty, (a, b) => Math.hypot(a - tx, b - ty)).cost[ty * map.size + tx]
-  })
 }
 
 describe('co se vylosuje', () => {
@@ -72,7 +62,8 @@ describe('co se vylosuje', () => {
   it('na Ostrovech jedno, na prostředním ostrově, nikdy lair', () => {
     for (const mood of Object.keys(MOODS) as Mood[]) expect(allowed(mood, 'islands')).not.toContain('lair')
     for (const size of SIZES) {
-      for (const players of [2, 4]) {
+      for (const players of [2, 4, 8]) {
+        if (size < minSize('islands', players)) continue
         for (let secret = 0; secret < 3; secret++) {
           const s = legends(players, { size, mapType: 'islands' }, secret)
           expect(sitesOf(s)).toHaveLength(1)
@@ -84,41 +75,32 @@ describe('co se vylosuje', () => {
 })
 
 describe('kam se položí', () => {
-  it('každé nejméně 14 dlaždic od Town Center, nejvzdálenější hráč to má nejvýš o 25 % dál, když to nejde, o 50 %', () => {
+  // celá sada velikostí, hráčů a semínek je v tools/mista.ts, tady jen krajní velikosti
+  it('nejméně 14 dlaždic od Town Center a co nejspravedlivěji: do 25 %, pak do 50 %, pak do 2,2násobku', () => {
     const wrong: string[] = []
-    for (const mapType of TYPES) {
-      for (const size of SIZES) {
-        for (const players of [2, 4, 8]) {
-          if (size < minSize(mapType, players)) continue
-          for (let seed = 1; seed <= 5; seed++) {
-            const s = legends(players, { seed, size, mapType }, seed)
-            for (const site of sitesOf(s)) {
-              const say = (why: string): number => wrong.push(`${mapType} ${size} pro ${players}, semínko ${seed}, ${site.kind}: ${why}`)
-              const far = waysTo(s, site, mapType)
-              if (!(Math.max(...far) <= Math.min(...far) * 1.5 + 1e-6)) say(`daleko ${far.map(Math.round)}`)
-              if (s.map.starts.some((t) => Math.hypot(t.x - site.x, t.y - site.y) < 14)) say('moc blízko Town Center')
-              for (const t of tilesOf(site)) {
-                const tile = s.map.tiles[t.y * size + t.x]
-                if (!tile || tile.blocked || tile.resource || tile.terrain === 'shallow') say('není volno')
-                if (s.relics.some((r) => r.x === t.x && r.y === t.y)) say('leží na relikvii')
-              }
-              if (sitesOf(s).some((o) => o !== site && Math.hypot(o.x - site.x, o.y - site.y) < SITE.apart)) say('dvě u sebe')
-            }
+    const placed = { some: 0, wanted: 0 } // jen s osmi hráči
+    for (const type of TYPES) {
+      for (const players of [2, 4, 8]) {
+        for (const size of [minSize(type, players), 144] as const) {
+          const field = fieldOf(type, size, players, 1)
+          for (const mood of ['both', 'harsh'] as const) {
+            const sites = lay(field, mood, players)
+            wrong.push(...faults(field, sites, mood))
+            if (mood === 'harsh' || players < 8) continue
+            placed.some += sites.length
+            placed.wanted += wantedOn(type, size)
           }
         }
       }
     }
     expect(wrong).toEqual([])
-  }, 90_000)
+    expect(placed.some / placed.wanted).toBeGreaterThan(0.5)
+  }, 60_000)
 
-  it('dokud to jde, je rozdíl do 25 %', () => {
-    for (let seed = 1; seed <= 5; seed++) {
-      const s = legends(2, { seed, size: 96 })
-      for (const site of sitesOf(s)) {
-        const far = waysTo(s, site, 'arabia')
-        expect(Math.max(...far) / Math.min(...far)).toBeLessThanOrEqual(1.25 + 1e-6)
-      }
-    }
+  it('obětiště v harsh nechybí ani na mapě, kde se všichni pěšky nikam nedostanou', () => {
+    const field = fieldOf('arena', 48, 4, 2)
+    expect(faults(field, lay(field, 'harsh', 1), 'harsh')).toEqual([])
+    expect(sitesOf(field.state)[0].kind).toBe('altar')
   })
 
   it('co se nevejde, vynechá se, nejvýš 600 pokusů na místo', () => {
