@@ -1,6 +1,6 @@
 import type { AnimalKind } from '../data/animals'
-import { HERDS, WOLVES } from '../data/maps'
-import type { MapType } from '../match'
+import { HERDS, WOLVES, sizeStep } from '../data/maps'
+import { MapType, isCrowded } from '../match'
 import { imagesOf, rotate } from './mapgen'
 import { groundOf, labelRegions } from './pathfinding'
 import { RNG } from './rng'
@@ -10,12 +10,13 @@ import { GameState, footprintDist, spawn } from './state'
 
 const TRIES = 400
 const CLUSTER = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]] as const
-const WOLF_GAP = 0.32 // jak daleko od základen smí být vlci, v dílech mapy
+/** Jak daleko od základen smí být vlci, v dílech mapy. V plné hře je volno jen kolem středu. */
+const wolfGap = (players: number): number => (isCrowded(players) ? 0.21 : 0.32)
 
 export function populate(state: GameState, seed: number, type: MapType): void {
   const { map } = state
   const { size, starts } = map
-  const step = size / 24 - 2
+  const step = sizeStep(size)
   const rng = new RNG(seed ^ 0x5eed)
   const labels = starts.map((_, k) => labelRegions(groundOf(map, k))) // vlastními branami se projde
   const used = new Set<number>()
@@ -61,7 +62,7 @@ export function populate(state: GameState, seed: number, type: MapType): void {
     const pack = CLUSTER.slice(0, Math.min(left, 3))
     const spots = images.flatMap((im) => pack.map(([a, b]) => im(cx + a, cy + b)))
     const apart = new Set(spots.map(([x, y]) => y * size + x)).size === spots.length
-    if (!apart || !spots.every(([x, y]) => free(x, y) && starts.every((_, k) => away(x, y, k) > size * WOLF_GAP))) continue
+    if (!apart || !spots.every(([x, y]) => free(x, y) && starts.every((_, k) => away(x, y, k) > size * wolfGap(starts.length)))) continue
     if (state.entities.some((e) => spots.some(([x, y]) => footprintDist(e, x, y) < 5))) continue
     for (const [x, y] of spots) put('wolf', x, y)
     left -= pack.length

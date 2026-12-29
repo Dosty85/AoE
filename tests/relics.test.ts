@@ -232,10 +232,10 @@ describe('relikvie na začátku', () => {
     const base = defaultSettings()
     return createMatch({ ...base, mapType, size, seed, players: Array.from({ length: players }, () => base.players[0]) })
   }
-  const cases = (Object.keys(MAPS) as MapType[]).flatMap((type) => ([48, 72, 96] as const).map((size) => [type, size] as const))
+  const cases = (Object.keys(MAPS) as MapType[]).flatMap((type) => ([48, 72, 96, 120, 144] as const).map((size) => [type, size] as const))
 
   it.each(cases)('%s %i: jsou daleko od měst, dojde se k nim a každý to má stejně daleko', (type, size) => {
-    for (const players of [2, 3, 4]) {
+    for (const players of [2, 3, 4, 5, 6, 8]) {
       if (size < minSize(type, players)) continue
       for (const seed of [3, 7922, 15841]) {
         const s = start(type, size, players, seed)
@@ -253,7 +253,8 @@ describe('relikvie na začátku', () => {
           continue
         }
         expect(s.relics.length, where).toBeGreaterThanOrEqual(players === 2 ? RELICS[size] - 1 : 1)
-        expect(s.relics.length, where).toBeLessThanOrEqual(Math.max(RELICS[size], 4))
+        expect(s.relics.length, where).toBeLessThanOrEqual(Math.max(RELICS[size], players > 4 ? players + 1 : 4))
+        if (players > 4) expect(s.relics.length, where).toBeGreaterThanOrEqual(players)
         // v malé Aréně pro čtyři může k cizí překážet ložisko uprostřed
         if (size > 48 || players === 2) expect(far.flat().every((d) => d < Infinity), where).toBe(true)
         const near = far.map((row) => Math.min(...row))

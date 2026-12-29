@@ -174,7 +174,7 @@ describe('N-12: změnový snapshot', () => {
 })
 
 describe('vztahy a skóre ve snapshotu', () => {
-  it('vztahy zná každý, nabídku jen ti dva a skóre jen já a spojenci', () => {
+  it('vztahy zná každý, nabídku jen ti dva rozpis skóre jen já a spojenci', () => {
     const s = freeGame(4)
     const all = [0, 1, 2, 3].map((p) => client(s, p))
     const sync = (): void => all.forEach((c) => c.sync())
@@ -190,7 +190,8 @@ describe('vztahy a skóre ve snapshotu', () => {
     }
     expect(all.map((c) => c.state.offers.length)).toEqual([1, 0, 1, 0])
     expect(all.map((c) => c.state.news.filter((n) => n.kind === 'offer' && n.player === 2).length)).toEqual([1, 0, 1, 0])
-    expect(all.map((c) => c.state.scores.map((x) => x.total))).toEqual([[100, 200, 0, 0], [100, 200, 0, 0], [0, 0, 300, 0], [0, 0, 0, 400]])
+    expect(all.map((c) => c.state.scores.map((x) => x.total))).toEqual(Array(4).fill([100, 200, 300, 400]))
+    expect(all.map((c) => c.state.scores.map((x) => x.economy))).toEqual([[100, 200, 0, 0], [100, 200, 0, 0], [0, 0, 300, 0], [0, 0, 0, 400]])
   })
 
   it('odmítnutí se dozví jen ten, kdo nabízel, a po ztrátě spojení má klient zase všechno', () => {
@@ -206,7 +207,7 @@ describe('vztahy a skóre ve snapshotu', () => {
     expect(from.state.pacts.map((p) => p.state)).toEqual(['ally', 'war', 'war'])
   })
 
-  it('soupeřovo skóre neprozradí ani ten, kdo už padl, až konec zápasu ukáže všechno', () => {
+  it('ze soupeřova skóre je vidět jen součet, z čeho se skládá, ukáže až konec zápasu', () => {
     const s = freeGame(3)
     const c = client(s, 0)
     c.sync()
@@ -216,7 +217,7 @@ describe('vztahy a skóre ve snapshotu', () => {
     const text = JSON.stringify(new SnapshotEncoder(0).encode(s))
     expect(text).not.toContain('5000')
     c.sync()
-    expect([c.state.scores[1].total, c.state.summary]).toEqual([0, null])
+    expect([c.state.scores[1].total, c.state.scores[1].economy, c.state.summary]).toEqual([s.scores[1].total, 0, null])
     applyCommand(s, { type: 'resign', player: 1 })
     run(s, 0.1)
     c.sync()

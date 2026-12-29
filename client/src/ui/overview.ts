@@ -1,5 +1,5 @@
 import './overview.css'
-import { CIVS } from '@shared/civs'
+import { CIVS, DEFAULT_CIV } from '@shared/civs'
 import { AGES, AGE_NAME } from '@shared/data/ages'
 import { Kind } from '@shared/data/effects'
 import { CivId } from '@shared/match'
@@ -16,6 +16,7 @@ import { spriteUrl } from '../render/spriteUrl'
 export interface OverviewOptions {
   civ: CivId // za koho hráč hraje
   color: number
+  note?: string // co v téhle hře platí jinak
   pick?(civ: CivId): void // chybí = jen ke čtení, hra už běží
 }
 
@@ -41,7 +42,8 @@ class Overview {
     parent: HTMLElement,
     private opt: OverviewOptions,
   ) {
-    this.mine = this.civ = opt.civ
+    this.mine = opt.civ
+    this.civ = Object.hasOwn(CIVS, opt.civ) ? opt.civ : DEFAULT_CIV // náhodný nemá co ukázat
     this.take = button('', 'btn primary', () => this.choose())
     this.versus.append(...options([['', 'nikým'], ...Object.entries(CIVS).map(([id, c]): [string, string] => [id, c.name])]))
     this.versus.onchange = () => this.render()
@@ -58,7 +60,7 @@ class Overview {
     this.body.addEventListener('click', (e) => this.select(this.itemAt(e)))
     this.body.addEventListener('keydown', (e) => this.move(e))
 
-    const head = h('header', 'cv-head', h('h2', '', 'Přehled národů'), compare, this.take, close)
+    const head = h('header', 'cv-head', h('h2', '', 'Přehled národů'), h('span', 'cv-note', opt.note ?? ''), compare, this.take, close)
     this.dialog = openDialog(parent, 'cv', 'Přehled národů', head, this.civList(), this.body, this.aside)
     this.dialog.addEventListener('close', dropSheets)
     this.open(this.civ)

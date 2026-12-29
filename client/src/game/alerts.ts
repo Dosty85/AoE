@@ -1,4 +1,3 @@
-import { MAX_POP } from '@shared/constants'
 import { TECHS, TechId } from '@shared/data/techs'
 import { hostile } from '@shared/sim/diplomacy'
 import { BuildingKind, Entity, EntityKind, GameState, News, defOf, isAnimal, isUnit, popCap, popUsed } from '@shared/sim/state'
@@ -40,7 +39,7 @@ export class Alerts {
     this.seen = seen
 
     const cap = popCap(state, this.me)
-    const full = cap < MAX_POP && popUsed(state, this.me) >= cap
+    const full = cap < state.maxPop && popUsed(state, this.me) >= cap
     if (full && this.full === false) out.push({ kind: 'popFull' })
     this.full = full
 

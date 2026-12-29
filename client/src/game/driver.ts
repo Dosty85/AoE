@@ -21,6 +21,8 @@ export interface SimDriver {
   readonly settings: MatchSettings
   readonly state: GameState // jen to, co hráč ví; mlhu už odfiltroval server nebo LocalDriver
   readonly me: number
+  readonly paused: string | null // kdo hru zastavil, prázdné = já ve hře na tomhle počítači, null = běží
+  pause(on: boolean): void
   command(c: Command): void
   tick(dt: number): void
 }
@@ -31,6 +33,7 @@ export class LocalDriver implements SimDriver {
   readonly world: GameState // celá pravda, rozhraní na ni nesahá
   readonly state: GameState
   readonly me = 0
+  paused: string | null = null
   private encoder = new SnapshotEncoder(this.me)
   private decoder = new SnapshotDecoder(this.me)
   private pending = 0 // čas, který simulace ještě neodehrála
@@ -43,6 +46,11 @@ export class LocalDriver implements SimDriver {
 
   private sync(): void {
     this.decoder.apply(this.state, this.encoder.encode(this.world))
+  }
+
+  /** Čas zastavuje ten, kdo volá tick. */
+  pause(on: boolean): void {
+    this.paused = on ? '' : null
   }
 
   command(c: Command): void {
@@ -76,6 +84,7 @@ export class NetDriver implements SimDriver {
   readonly settings: MatchSettings
   readonly state: GameState
   readonly me: number
+  paused: string | null = null // nastavuje zpráva ze serveru
   private snapshots: SnapshotDecoder
 
   constructor(
@@ -91,11 +100,16 @@ export class NetDriver implements SimDriver {
 
   /** Po návratu ze ztraceného spojení dožene, co se mezitím vytěžilo. Zbytek přinese první úplná zpráva. */
   resume(depleted: number[]): void {
+    this.paused = null // když pauza trvá, server to hned řekne
     clearDepleted(this.state.map, depleted)
   }
 
   snap(msg: SnapMsg): void {
     this.snapshots.apply(this.state, msg)
+  }
+
+  pause(on: boolean): void {
+    this.send({ t: 'pause', on })
   }
 
   command(cmd: Command): void {

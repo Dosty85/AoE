@@ -38,9 +38,9 @@ describe('Ostrovy', () => {
   })
 
   it('voda je jedno moře, z rohové louže by loď nevyplula', () => {
-    for (const size of [48, 72, 96])
-      for (const players of [2, 3, 4])
-        for (let seed = 1; seed <= 25; seed++) expect(new Set(labelRegions(groundOf(generateMap(seed, size, 'islands', players), -1, true)).filter(Boolean)).size).toBe(1)
+    for (const size of [48, 72, 96, 120, 144])
+      for (const players of size < 96 ? [2, 3, 4] : [2, 3, 4, 5, 8])
+        for (let seed = 1; seed <= (size < 120 ? 25 : 8); seed++) expect(new Set(labelRegions(groundOf(generateMap(seed, size, 'islands', players), -1, true)).filter(Boolean)).size).toBe(1)
   })
 
   it('zápas jde dohrát: přístav, transport, výsadek a zbořené Town Center', () => {

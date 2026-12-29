@@ -1,6 +1,6 @@
-import { afterMatch, applyAction, LobbyAction, LobbyState, matchSettings, newLobby, randomSeed, seat, startBlock } from '@shared/lobby'
-import { DEFAULT_CIV } from '@shared/civs'
-import { MAPS } from '@shared/match'
+import { afterMatch, applyAction, drawCivs, LobbyAction, LobbyState, matchSettings, newLobby, randomSeed, seat, startBlock } from '@shared/lobby'
+import { CIVS, DEFAULT_CIV } from '@shared/civs'
+import { MAPS, MAX_PLAYERS } from '@shared/match'
 import { ChatLine, ServerMsg } from '@shared/protocol'
 import { winningSide } from '@shared/sim/victory'
 import { LocalDriver, NetDriver, SimDriver } from './game/driver'
@@ -129,7 +129,7 @@ export class App {
     this.preloading = setTimeout(() => {
       if (!this.lobbyUi || !this.room) return
       const { mapType, slots } = this.room
-      const civs = slots.filter((s) => s.type === 'human' || s.type === 'bot').map((s) => s.civ)
+      const civs = slots.filter((s) => s.type === 'human' || s.type === 'bot').map((s) => s.civ).filter((id) => Object.hasOwn(CIVS, id)) // vylosovaný ještě není
       preload({ biome: MAPS[mapType].biome, civs }).catch(() => {})
     }, PRELOAD_MS)
   }
@@ -172,7 +172,7 @@ export class App {
     this.room = newLobby('', randomSeed())
     this.you = seat(this.room, this.profile)!
     applyAction(this.room, this.you, { t: 'slot', index: 1, type: 'bot' })
-    for (const index of [2, 3]) applyAction(this.room, this.you, { t: 'slot', index, type: 'closed' })
+    for (let index = 2; index < MAX_PLAYERS; index++) applyAction(this.room, this.you, { t: 'slot', index, type: 'closed' })
     this.showLobby()
   }
 
@@ -187,7 +187,7 @@ export class App {
   }
 
   private startLocal(): void {
-    if (!startBlock(this.room!)) this.startGame(new LocalDriver(matchSettings(this.room!)))
+    if (!startBlock(this.room!)) this.startGame(new LocalDriver(drawCivs(matchSettings(this.room!))))
   }
 
   // ---------- hra ----------
@@ -207,8 +207,10 @@ export class App {
       out: () => this.showOut(),
       leave: () => this.quit(),
       civs: (closed) => {
-        const { civ, color } = driver.settings.players[driver.me]
-        openOverview(this.ui, { civ, color }).addEventListener('close', closed)
+        const { players, allTechs } = driver.settings
+        const { civ, color } = players[driver.me]
+        const note = allTechs ? 'V téhle hře mají všichni celý strom a bonusy národů neplatí.' : ''
+        openOverview(this.ui, { civ, color, note }).addEventListener('close', closed)
       },
       news: (text) => chat.add({ from: null, text }),
     }))
@@ -289,7 +291,7 @@ export class App {
     }
     const { phase, slots } = this.room!
     const missing = phase === 'match' ? slots.filter((s) => s.type === 'human' && !s.online).map((s) => s.name) : []
-    this.banner.show(missing.length ? `${missing.join(', ')}: výpadek spojení, může se vrátit. Hra běží dál.` : null)
+    this.banner.show(missing.length ? `${missing.join(', ')}: výpadek spojení, může se vrátit. ${this.game?.driver.paused == null ? 'Hra běží dál' : 'Hra je pozastavená'}.` : null)
   }
 
   private receive(msg: ServerMsg): void {
@@ -331,7 +333,10 @@ export class App {
         if (this.game && !this.game.driver.state.over) (this.game.driver as NetDriver).resume(msg.depleted)
         else this.startGame(new NetDriver(msg, (m) => this.conn.send(m)))
         if (this.game) this.conn.expectTraffic(true)
-        return
+        return this.updateBanner()
+      case 'paused':
+        if (this.game) (this.game.driver as NetDriver).paused = msg.by
+        return this.updateBanner()
       case 'snap':
         if (this.game) (this.game.driver as NetDriver).snap(msg)
     }

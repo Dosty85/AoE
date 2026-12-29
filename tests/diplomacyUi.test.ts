@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { defaultSettings, MatchSettings } from '@shared/match'
 import { applyCommand } from '@shared/sim/step'
 import { channelsFor } from '../client/src/ui/chat'
-import { notices, playerRows } from '../client/src/ui/diplomacyModel'
+import { notices, playerRows, scoreLines } from '../client/src/ui/diplomacyModel'
 import { newsText } from '../client/src/ui/newsText'
 import { niceMax, summaryTabs, teamLine, verdict } from '../client/src/ui/summaryModel'
 import { befriend, freeGame, run } from './helpers'
@@ -14,7 +14,7 @@ const row = (s: ReturnType<typeof freeGame>, me: number, id: number) => playerRo
 describe('panel diplomacie', () => {
   it('nabízí jen to, co jde, a jinak říká proč ne', () => {
     const s = freeGame()
-    expect(row(s, 0, 1)).toMatchObject({ status: 'Válka', score: null, deals: [{ act: 'offer', why: '' }] })
+    expect(row(s, 0, 1)).toMatchObject({ status: 'Válka', score: 0, deals: [{ act: 'offer', why: '' }] })
     applyCommand(s, { type: 'diplomacy', player: 0, to: 1, act: 'offer' })
     expect(row(s, 0, 1).deals.map((d) => d.label)).toEqual(['Stáhnout nabídku (30 s)'])
     expect(row(s, 1, 0).deals.map((d) => d.act)).toEqual(['accept', 'decline'])
@@ -23,7 +23,18 @@ describe('panel diplomacie', () => {
     befriend(s, 0, 2)
     expect(row(s, 0, 2)).toMatchObject({ status: 'Spojenec', score: 0, deals: [{ act: 'cancel' }] })
     applyCommand(s, { type: 'diplomacy', player: 0, to: 2, act: 'cancel' })
-    expect(row(s, 0, 2)).toMatchObject({ status: 'Válka za 45 s', score: null })
+    expect(row(s, 0, 2)).toMatchObject({ status: 'Válka za 45 s', score: 0 })
+  })
+
+  it('skóre je srovnané od nejlepšího a tým se píše jen v zamčené hře', () => {
+    const s = freeGame()
+    s.scores[2].total = 300
+    s.scores[1].total = 100
+    s.players[1].out = true
+    const teams = { ...settings, teams: [1, 1, 2, null] }
+    expect(scoreLines(s, teams).map((l) => [l.name, l.total, l.out, l.team])).toEqual([['Jana', 300, false, ''], ['Petr', 100, true, ''], ['Eva', 0, false, ''], ['Ota', 0, false, '']])
+    s.diplomacy = 'locked'
+    expect(scoreLines(s, teams).map((l) => l.team)).toEqual(['tým 2', 'tým 1', 'tým 1', ''])
   })
 
   it('v zamčené hře nenabízí nic', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { afterMatch, applyAction, cleanText, LobbyState, matchSettings, newLobby, seat, sidesNote, startBlock, unseat } from '@shared/lobby'
+import { CIVS } from '@shared/civs'
+import { afterMatch, applyAction, cleanText, drawCivs, LobbyState, matchSettings, newLobby, seat, sidesNote, startBlock, unseat } from '@shared/lobby'
 
 const room = (...names: string[]): LobbyState => {
   const l = newLobby('ABCDE', 7)
@@ -16,7 +17,7 @@ describe('obsazení místnosti', () => {
   })
 
   it('do plné místnosti se nikdo další nevejde', () => {
-    expect(seat(room('a', 'b', 'c', 'd'), { name: 'e' })).toBe(null)
+    expect(seat(room(...'abcdefgh'), { name: 'i' })).toBe(null)
   })
 
   it('zavřené místo a počítač se nedají obsadit', () => {
@@ -158,7 +159,7 @@ describe('kdo s kým', () => {
     const l = four()
     applyAction(l, 0, { t: 'map', mode: 'duos' })
     expect(matchSettings(l).teams).toEqual([1, 1, 2, 2])
-    expect(l.slots.map((s) => s.ready)).toEqual([false, false, false, false])
+    expect(l.slots.some((s) => s.ready)).toBe(false)
     l.slots.forEach((s) => (s.ready = true))
     expect(startBlock(l)).toBe(null)
     applyAction(l, 1, { t: 'me', team: 2 })
@@ -205,15 +206,36 @@ describe('kdo s kým', () => {
     expect(matchSettings(l).wonders).toBe(false)
   })
 
-  it('volná diplomacie chce tři hráče a nese pravidlo vítězství', () => {
-    const l = room('Eva', 'Petr')
-    applyAction(l, 0, { t: 'map', mode: 'free', victory: 'single' })
-    l.slots[1].ready = true
-    expect(startBlock(l)).toBe('Volná diplomacie potřebuje aspoň tři hráče.')
-    seat(l, { name: 'Jana' })
-    l.slots.forEach((s) => (s.ready = true))
+  it('bez zámku se týmy mění za hry a nastavení nese pravidlo vítězství', () => {
+    const l = room('Eva', 'Petr', 'Jana')
+    applyAction(l, 0, { t: 'map', lock: false, victory: 'single' })
+    expect(matchSettings(l)).toMatchObject({ diplomacy: 'free', victory: 'single' })
+    applyAction(l, 0, { t: 'map', mode: 'teams' })
+    expect(matchSettings(l)).toMatchObject({ diplomacy: 'free', teams: [1, 1, 2] })
+    applyAction(l, 0, { t: 'map', lock: true })
+    expect(matchSettings(l)).not.toHaveProperty('diplomacy')
+  })
+
+  it('osm hráčů se rozdělí až do čtyř týmů a chce velkou mapu', () => {
+    const l = room('Eva')
+    for (let index = 1; index < 8; index++) applyAction(l, 0, { t: 'slot', index, type: 'bot' })
+    expect(new Set(l.slots.map((s) => s.color)).size).toBe(8)
+    applyAction(l, 0, { t: 'map', mode: 'teams' })
+    expect(matchSettings(l).teams).toEqual([1, 1, 1, 1, 2, 2, 2, 2])
+    for (let index = 1; index < 8; index++) applyAction(l, 0, { t: 'slot', index, type: 'bot', team: (index % 4) + 1 })
+    expect(matchSettings(l).teams).toEqual([1, 2, 3, 4, 1, 2, 3, 4])
+    expect(startBlock(l)).toContain('velká')
+    applyAction(l, 0, { t: 'map', size: 96 })
     expect(startBlock(l)).toBe(null)
-    expect(matchSettings(l)).toMatchObject({ diplomacy: 'free', victory: 'single', teams: [null, null, null] })
+  })
+
+  it('náhodný národ se losuje až z hotového nastavení', () => {
+    const l = room('Eva', 'Petr')
+    applyAction(l, 1, { t: 'me', civ: 'random' })
+    const s = matchSettings(l)
+    expect(drawCivs(s, () => 0).players.map((p) => p.civ)).toEqual([l.slots[0].civ, Object.keys(CIVS)[0]])
+    expect(drawCivs(s, () => 0.9999).players[1].civ).toBe(Object.keys(CIVS).at(-1))
+    expect(s.players[1].civ).toBe('random')
   })
 
   it('tým si mění každý sám, zakladatel ještě počítačům, režim jen zakladatel', () => {

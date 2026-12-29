@@ -155,7 +155,8 @@ export interface SnapMsg {
   players?: PlayerRow[]
   civs?: CivId[] // jen v první zprávě
   wonders?: true // hraje se i na div, jen v první zprávě
-  rules?: Pick<GameState, 'teams' | 'diplomacy' | 'victory'> // jen v první zprávě
+  rules?: Pick<GameState, 'teams' | 'diplomacy' | 'victory' | 'maxPop'> // jen v první zprávě
+  common?: true // hraje se bez rozdílů mezi národy, jen v první zprávě
   pacts?: PactRow[]
   offers?: OfferRow[]
   scores?: ScoreRow[]
@@ -240,7 +241,8 @@ export class SnapshotEncoder {
       msg.full = true
       if (state.wonders) msg.wonders = true
       msg.civs = state.players.map((p) => p.civ)
-      msg.rules = { teams: state.teams, diplomacy: state.diplomacy, victory: state.victory }
+      msg.rules = { teams: state.teams, diplomacy: state.diplomacy, victory: state.victory, maxPop: state.maxPop }
+      if (state.players.some((p) => p.common)) msg.common = true
       this.startFog(state, msg)
     }
     this.started = true
@@ -252,7 +254,7 @@ export class SnapshotEncoder {
     this.players = text
     this.changed(msg, 'pacts', state.pacts.map((p): PactRow => [RELATIONS.indexOf(p.state), p.until]))
     this.changed(msg, 'offers', state.offers.filter((o) => this.concerns(o)).map((o): OfferRow => [o.from, o.to, o.until, o.refused ? 1 : 0]))
-    this.changed(msg, 'scores', state.scores.flatMap((s, id): ScoreRow[] => (allied(state, this.me, id) ? [[id, s.combat, s.economy, s.activity, s.total]] : [])))
+    this.changed(msg, 'scores', state.scores.map((s, id): ScoreRow => (allied(state, this.me, id) ? [id, s.combat, s.economy, s.activity, s.total] : [id, 0, 0, 0, s.total])))
     const techs = state.players[this.me]?.techs ?? []
     if (techs.length !== this.techs) msg.techs = [...techs]
     this.techs = techs.length
@@ -406,7 +408,7 @@ export class SnapshotDecoder {
     state.truce = !!msg.over?.truce
     state.summary = msg.over?.summary ?? null
     if (msg.civs) {
-      state.players = msg.civs.map((civ, id) => ({ id, wood: 0, food: 0, gold: 0, stone: 0, out: false, civ, age: 'dark', techs: [] }))
+      state.players = msg.civs.map((civ, id) => ({ id, wood: 0, food: 0, gold: 0, stone: 0, out: false, civ, age: 'dark', techs: [], ...(msg.common && { common: true }) }))
       state.pacts = msg.civs.flatMap((_, b) => Array.from({ length: b }, (_, a): Pact => ({ a, b, state: 'war', until: 0, broke: -1 })))
     }
     if (msg.fog) state.fog = blankFog(state, msg.fog)

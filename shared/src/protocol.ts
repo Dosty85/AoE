@@ -38,6 +38,7 @@ export type ServerMsg =
   | { t: 'replaced' } // stejný hráč se připojil z jiné záložky
   | { t: 'error'; text: string }
   | { t: 'init'; settings: MatchSettings; you: number; depleted: number[] }
+  | { t: 'paused'; by: string | null } // kdo hru zastavil, null = běží. V pauze chodí pořád, jinak by ticho vypadalo jako výpadek
   | SnapMsg
 
 export type ClientMsg =
@@ -48,5 +49,6 @@ export type ClientMsg =
   | { t: 'leave' }
   | { t: 'start' }
   | { t: 'chat'; text: string; channel?: Channel }
+  | { t: 'pause'; on: boolean }
   | LobbyAction
   | { t: 'cmd'; cmd: Command }

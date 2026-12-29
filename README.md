@@ -1,7 +1,7 @@
 # AoE RTS
 
 Zjednodušená **izometrická real‑time strategie** v duchu Age of Empires II — běží v prohlížeči,
-s **multiplayerem pro 2 až 4 hráče** přes autoritativní server.
+s **multiplayerem pro 2 až 8 hráčů** přes autoritativní server.
 
 **Stack:** TypeScript · Vite · PixiJS v8 (render) · Node + `ws` (server).
 **Grafika:** vlastní 3D modely vyrenderované do spritů (`npm run art`), terén kreslí shader.

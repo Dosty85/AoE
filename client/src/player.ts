@@ -1,4 +1,4 @@
-import { CIVS } from '@shared/civs'
+import { isCivChoice } from '@shared/civs'
 import { cleanText, Newcomer } from '@shared/lobby'
 import { MAX_NAME, PLAYER_COLORS } from '@shared/match'
 
@@ -34,7 +34,7 @@ export function loadProfile(): Newcomer {
   const p = read(() => localStorage, PROFILE)
   return {
     name: typeof p.name === 'string' ? cleanText(p.name, MAX_NAME) : '',
-    civ: typeof p.civ === 'string' && Object.hasOwn(CIVS, p.civ) ? p.civ : undefined,
+    civ: typeof p.civ === 'string' && isCivChoice(p.civ) ? p.civ : undefined,
     color: typeof p.color === 'number' && p.color in PLAYER_COLORS ? p.color : undefined,
   }
 }

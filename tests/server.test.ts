@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { brotliDecompressSync } from 'node:zlib'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { CIVS } from '@shared/civs'
 import { MAX_SEED } from '@shared/lobby'
 import { ClientMsg, PROTOCOL, ServerMsg } from '@shared/protocol'
 import { matchMap } from '@shared/sim/setup'
@@ -150,7 +151,7 @@ describe('místnosti', () => {
     host('Jan').say({ t: 'map', listed: false })
     running()
     const p = player().say({ t: 'rooms' })
-    expect(p.last('rooms').rooms).toMatchObject([{ code: h.room.code, host: 'Eva', players: 1, max: 4 }])
+    expect(p.last('rooms').rooms).toMatchObject([{ code: h.room.code, host: 'Eva', players: 1, max: 8 }])
   })
 
   it('do neznámé, plné ani rozehrané místnosti se nepřijde', () => {
@@ -158,7 +159,7 @@ describe('místnosti', () => {
     expect(player().say({ t: 'join', code: 'XXXXX', name: 'a' }).last('error').text).toContain('není')
     expect(guest(h).last('error').text).toContain('hraje')
     const full = host()
-    for (const name of ['b', 'c', 'd']) guest(full, name)
+    for (const name of 'bcdefgh') guest(full, name)
     expect(guest(full).last('error').text).toContain('plná')
   })
 
@@ -355,8 +356,8 @@ describe('výpadek a návrat', () => {
 
 describe('spojenci a rozhovor', () => {
   /** Zápas čtyř hráčů v daném režimu. */
-  const four = (mode: 'duos' | 'free' | 'ffa'): Player[] => {
-    const h = host('Eva').say({ t: 'map', seed: 1, size: 72, mode })
+  const four = (mode: 'duos' | 'ffa', lock = true): Player[] => {
+    const h = host('Eva').say({ t: 'map', seed: 1, size: 72, mode, lock })
     const rest = ['Petr', 'Jana', 'Ota'].map((n) => guest(h, n))
     rest.forEach((p) => p.say({ t: 'me', ready: true }))
     h.say({ t: 'start' })
@@ -385,7 +386,7 @@ describe('spojenci a rozhovor', () => {
   })
 
   it('vypovězený ani padlý spojenec už kanál nečte', () => {
-    const all = four('free')
+    const all = four('ffa', false)
     const deal = (from: number, to: number, act: 'offer' | 'accept' | 'cancel') => {
       all[from].say({ t: 'cmd', cmd: { type: 'diplomacy', player: 0, to, act } })
       seconds(0.1)
@@ -421,7 +422,7 @@ describe('spojenci a rozhovor', () => {
   })
 
   it('za jiného se jednat nedá a spojencův dům nejde napadnout ani rozkazem', () => {
-    const all = four('free')
+    const all = four('ffa', false)
     all[2].say({ t: 'cmd', cmd: { type: 'diplomacy', player: 0, to: 1, act: 'offer' } })
     seconds(0.1)
     expect(stateOf(all[0]).offers.map((o) => [o.from, o.to])).toEqual([[2, 1]])
@@ -627,13 +628,13 @@ describe('vadné zprávy', () => {
     '{"t":"map","size":50}',
     '{"t":"map","size":"48"}',
     `{"t":"map","seed":${MAX_SEED + 1}}`,
-    '{"t":"slot","index":4,"type":"bot"}',
+    '{"t":"slot","index":8,"type":"bot"}',
     '{"t":"slot","index":1,"type":"human"}',
     '{"t":"slot","index":1,"type":"bot","level":"god"}',
     '{"t":"chat","text":["a"]}',
     '{"t":"chat","text":"a","channel":"spies"}',
     '{"t":"map","mode":"chaos"}',
-    '{"t":"me","team":3}',
+    '{"t":"me","team":5}',
   ])('text %s nevyhodí výjimku', (text) => {
     expect(parseMessage(text)).toBe(null)
   })
@@ -698,5 +699,108 @@ describe('soubory', () => {
     expect((await get('/%')).status).toBe(400)
     expect((await get('/a%00.js')).status).toBe(400)
     expect((await get('/..%2f..%2fetc/passwd')).status).toBe(403)
+  })
+})
+
+describe('pauza ve více lidech', () => {
+  const two = (): [Player, Player] => {
+    const h = host('Eva')
+    const g = guest(h, 'Petr').say({ t: 'me', ready: true })
+    h.say({ t: 'start' })
+    seconds(0.2)
+    return [h, g]
+  }
+
+  it('zastaví ji kdokoli, všichni vidí kdo, a pustit ji může i ten druhý', () => {
+    const [h, g] = two()
+    const { tick } = stateOf(h)
+    g.say({ t: 'pause', on: true })
+    expect([h.last('paused').by, g.last('paused').by]).toEqual(['Petr', 'Petr'])
+    expect(h.texts.at(-1)).toBe('Petr hru pozastavuje.')
+    seconds(3)
+    expect(stateOf(h).tick).toBe(tick)
+    h.say({ t: 'pause', on: false })
+    expect(g.last('paused').by).toBe(null)
+    seconds(1)
+    expect(stateOf(h).tick).toBe(tick + 20)
+  })
+
+  it('v pauze chodí připomínka, ať klient nemá spojení za ztracené, a jde psát', () => {
+    const [h, g] = two()
+    h.say({ t: 'pause', on: true })
+    const before = g.sent.length
+    seconds(4)
+    expect(g.sent.length - before).toBe(4)
+    g.say({ t: 'chat', text: 'kafe?' })
+    expect(h.texts.at(-1)).toBe('kafe?')
+  })
+
+  it('příkaz zadaný v pauze se provede až po ní', () => {
+    const [h] = two()
+    h.say({ t: 'pause', on: true })
+    h.say({ t: 'cmd', cmd: { type: 'resign', player: 0 } })
+    seconds(2)
+    expect(stateOf(h).players[0].out).toBeFalsy()
+    h.say({ t: 'pause', on: false })
+    seconds(0.1)
+    expect(h.view.over).toBe(true)
+  })
+
+  it('kdo se vrátí do pozastavené hry, vidí mapu i kdo ji zastavil', () => {
+    const [h, g] = two()
+    h.say({ t: 'pause', on: true })
+    const { token } = g.last('joined')
+    g.close()
+    seconds(200) // na vypadlého se čeká, dokud pauza trvá
+    const back = new Player(gate, '10.9.0.1').hello(token)
+    expect(back.last('paused').by).toBe('Eva')
+    expect(back.view.entities.some((e) => e.owner === 1 && e.kind === 'townCenter')).toBe(true)
+    back.say({ t: 'pause', on: false })
+    seconds(0.2)
+    expect(back.last('paused').by).toBe(null)
+  })
+
+  it('padlý pauzu nedá a po odchodu posledního hrajícího se hra rozběhne', () => {
+    const all = ['Petr', 'Jana'].reduce((l, n) => [...l, guest(l[0], n)], [host('Eva')])
+    all.slice(1).forEach((p) => p.say({ t: 'me', ready: true }))
+    all[0].say({ t: 'map', size: 72 })
+    all.slice(1).forEach((p) => p.say({ t: 'me', ready: true }))
+    all[0].say({ t: 'start' })
+    seconds(0.1)
+    all[2].say({ t: 'cmd', cmd: { type: 'resign', player: 2 } })
+    seconds(0.1)
+    all[2].say({ t: 'pause', on: true })
+    expect(all[0].all('paused')).toEqual([])
+    all[0].say({ t: 'pause', on: true })
+    all[0].close()
+    all[1].close()
+    seconds(0.1)
+    expect(all[2].last('paused').by).toBe(null)
+  })
+
+  it('zastavovat dokola nejde', () => {
+    const [h] = two()
+    for (let i = 0; i < 6; i++) h.say({ t: 'pause', on: true }).say({ t: 'pause', on: false })
+    expect(h.last('error').text).toContain('Moc pauz')
+    expect(h.last('paused').by).toBe(null)
+  })
+})
+
+describe('volby před startem', () => {
+  it('náhodný národ se vylosuje až při startu a místnost ho neprozradí', () => {
+    const h = host('Eva').say({ t: 'me', civ: 'random' })
+    h.say({ t: 'slot', index: 1, type: 'bot', civ: 'random' }).say({ t: 'start' })
+    expect(h.room.slots.slice(0, 2).map((s) => s.civ)).toEqual(['random', 'random'])
+    for (const p of h.last('init').settings.players) expect(Object.keys(CIVS)).toContain(p.civ)
+  })
+
+  it('osm hráčů s volbami rozehraje, nesmysl neprojde', () => {
+    const h = host('Eva').say({ t: 'map', size: 96, pop: 300, stock: 'high', era: 'castle', allTechs: true, lock: false })
+    for (let index = 1; index < 8; index++) h.say({ t: 'slot', index, type: 'bot' })
+    h.say({ t: 'start' })
+    seconds(0.1)
+    expect(h.last('init').settings).toMatchObject({ pop: 300, stock: 'high', era: 'castle', allTechs: true, diplomacy: 'free' })
+    expect(h.view.players).toHaveLength(8)
+    for (const bad of [{ pop: 250 }, { stock: 'zlato' }, { era: 'toString' }, { lock: 1 }]) expect(parseMessage(JSON.stringify({ t: 'map', ...bad }))).toBe(null)
   })
 })

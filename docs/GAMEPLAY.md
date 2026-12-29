@@ -108,15 +108,23 @@ Mají ho všichni, kdo umějí bojovat, i lodě a stroje. Vesničanů, mnichů a
 - Kdo mezitím dostane vlastní rozkaz, toho se druhé zazvonění už netýká.
 
 ## Relikvie
-- Leží na mapě od začátku: na velikosti 48 tři, na 72 čtyři a na 96 pět, pro tři a čtyři hráče nejmíň tolik, kolik má mapa souměrných rohů.
+- Leží na mapě od začátku: na velikosti 48 tři, na 72 čtyři a na 96 pět, na větších víc (`shared/src/data/maps.ts`), pro tři a čtyři hráče nejmíň tolik, kolik má mapa souměrných rohů.
   Všichni to k nim mají podobně daleko, nejblíž 12 dlaždic od Town Center. Na Ostrovech má každý hráč svoje na vlastním ostrově.
 - Zvedne je jen mnich. S relikvií jde o čtvrtinu pomaleji (`RELIC_SLOW`), neléčí, nepřemlouvá a do ničeho jiného než lodi se neschová. Když padne, zůstane ležet.
 - V klášteře vydělává každá 0,5 zlata za sekundu (`RELIC_GOLD`), asi jako 40 % vesničana u zlata. Zbořený klášter své relikvie pustí na zem.
 - Uložení a ztrátu se dozví všichni. V mlze zůstane relikvie tam, kde ji hráč viděl naposledy, i kdyby ji už někdo odnesl.
 - Do skóre jde zlato z nich a 25 bodů aktivity za každou, nejvíc kolik jich hráč měl naráz. Vyhrát se jimi nedá.
 
+## Volby před startem
+Nastavuje je zakladatel v místnosti, tabulky jsou v `shared/src/match.ts`. Co se nenastaví, platí jako dřív.
+- **Národ** může být náhodný, i u počítače. Losuje se až při startu.
+- **Suroviny** (jídlo, dřevo, zlato, kámen): Standard 200, 200, 100, 200; Nízké 100, 100, 50, 100; Střední 500, 500, 300, 300; Vysoké 1000, 1000, 700, 700.
+- **Doba:** Standard je temný věk s domem a kasárnami, Temný věk začíná bez nich. Feudální, Hradní a Imperiální začnou rovnou
+  v tom věku, Post-Imperial má i všechno vyzkoumané.
+- **Všechny technologie:** každý má celý společný strom a žádný bonus národa. Zvláštní jednotky a technologie má dál jen jejich národ.
+
 ## Populace
-5 základ + 5 za každý hotový dům, strop `MAX_POP = 200`. Počítají se i jednotky ve frontě a schované.
+5 základ + 5 za každý hotový dům, strop si volí místnost: 100, 200 (výchozí) nebo 300 (`state.maxPop`). Počítají se i jednotky ve frontě a schované.
 Zrušení výcviku vrátí celou cenu.
 
 ## Boj
@@ -155,8 +163,8 @@ Když jsou všichni živí navzájem spojenci, vyhráli společně. V pevném t�
 Když má zápas zapnuté `wonders`, vyhraje i ten, kdo postaví div a 5 minut ho ubrání.
 
 ## Spojenci
-Režim se volí v místnosti: každý sám, 2 na 2, lidé proti počítačům, vlastní týmy, volná diplomacie. Vztahy se za hry mění jen
-ve volné diplomacii (panel F4).
+Režim se volí v místnosti: každý sám, 2 na 2, lidé proti počítačům, vlastní týmy (až čtyři). Když zakladatel
+vypne „Zamčené týmy“, vztahy se za hry mění v panelu F4, a to v každém režimu (dál „volná diplomacie“).
 
 - Spojenectví vzniká souhlasem obou, nabídka platí 30 s, po odmítnutí jde zopakovat za minutu.
 - Zrušení dá 45 s výpovědi: ještě se neútočí a brány jsou průchozí, ale už si nepomáhají. Po začátku války jde nová dohoda za 2 minuty.
@@ -165,7 +173,8 @@ ve volné diplomacii (panel F4).
 - Dohoda, po které nezbude nepřítel, končí smírem. S volbou „jen jeden hráč“ poslední spojenci dostanou výpověď.
 
 ## Skóre
-Ceny jsou prosté součty surovin. O vítězi skóre nerozhoduje, soupeřovo je vidět až po zápase.
+Ceny jsou prosté součty surovin. O vítězi skóre nerozhoduje, součet všech ukáže tlačítko Skóre nad minimapou. Z čeho se
+skládá soupeřovo, je vidět až po zápase.
 
 - **Boj**: 0,2 × cena zničených nebo přetažených nepřátel, počítá se poslední zásah.
 - **Ekonomika**: 0,1 × suroviny donesené do skladu.
@@ -199,7 +208,8 @@ rozkopaný štatl, turisté, náplava, apoštolové každých 10 minut, vyhazov�
   a je silnější i než ten, komu nabízí. Témuž hráči jednou za šest minut a nejvýš třikrát za zápas.
 
 ## Mapy
-Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čtyři hráči. Recepty jsou v `shared/src/data/maps.ts`.
+Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72, 96, 120 a 144, dva až osm hráčů. Pátý a další hráč má základnu
+uprostřed strany mapy, proto je pro víc než čtyři nejmenší velikost 96, v Temném lese 120 (`minSize`). Recepty jsou v `shared/src/data/maps.ts`.
 
 - Každá základna má kolem sebe totéž, jen pootočené: dva lesy, keře, zlato, kámen a pár osamocených stromů do 10 dlaždic.
 - Zlato, kámen a keře mimo základny leží souměrně, část přímo uprostřed.
@@ -226,7 +236,7 @@ Ceny, klávesy a jména berou texty z tabulek (`client/src/guide/goals.ts`). `te
 | Výběr | levý klik na jednotku nebo budovu / tažení rámečkem (jen vlastní jednotky), Shift přidá nebo ubere. Dvojklik nebo Ctrl + klik vezme všechny stejné na obrazovce, rámeček dá přednost vojsku |
 | Prohlížení | levý klik na cizí jednotku, budovu, zvíře, strom nebo ložisko ukáže, co o nich víš. Rozkazy nedostávají, u soupeře jsou čísla bez jeho vylepšení |
 | Skupiny | Ctrl nebo Alt + 1–9 uloží, Shift + číslo přidá, číslo vybere, dvakrát rychle přesune kameru |
-| Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V` pole panelu, `Delete` rozpustit nebo zbořit, mezerník poslední událost, `P` pauza (jen proti počítači), `F2` přehled národů, `F4` diplomacie, `F10` nabídka, `Esc` zrušit |
+| Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V` pole panelu, `Delete` rozpustit nebo zbořit, mezerník poslední událost, `P` pauza (zapne i zruší ji kdokoli, kdo ještě hraje), `F2` přehled národů, `F4` diplomacie, `F10` nabídka, `Esc` zrušit |
 | Pohyb | pravý klik na zem |
 | Těžba | pravý klik vesničanem na zdroj nebo vlastní pole |
 | Lov, porážka ovce | pravý klik vesničanem na zvíře |

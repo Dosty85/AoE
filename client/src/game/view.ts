@@ -73,7 +73,6 @@ export class GameView {
 
   private me: number
   private time = 0
-  private paused = false
   private reading = false // otevřený přehled národů, hra proti počítači zatím stojí
   private centered = false
   private hudAge = Infinity
@@ -152,9 +151,8 @@ export class GameView {
         else this.commander.select([at])
       },
       cancelTrain: (buildingId, index) => driver.command({ type: 'cancelTrain', buildingId, index }),
-      canPause: driver instanceof LocalDriver,
       civs: () => this.showCivs(),
-      isPaused: () => this.paused,
+      paused: () => driver.paused,
       pause: () => this.togglePause(),
       resign: () => driver.command({ type: 'resign', player: me }),
       leave: () => on.leave(),
@@ -172,7 +170,7 @@ export class GameView {
       confirm: (text, yes, onYes) => this.hud.menu.confirm(text, yes, onYes),
       refuse: (why) => this.refuse(why),
     })
-    this.minimap.root.prepend(this.diplomacy.bar)
+    this.minimap.root.prepend(this.diplomacy.scores, this.diplomacy.bar)
     this.hud.root.append(this.minimap.root)
     this.hud.menu.root.before(this.diplomacy.root)
     if (driver instanceof LocalDriver) {
@@ -227,7 +225,9 @@ export class GameView {
   }
 
   private togglePause(): void {
-    if (this.driver instanceof LocalDriver) this.paused = !this.paused
+    const { driver, state, me } = this
+    if (!(driver instanceof LocalDriver) && state.players[me]?.out) return this.refuse('Pozastavit hru může jen ten, kdo ještě hraje')
+    driver.pause(driver.paused === null)
   }
 
   private showCivs(): void {
@@ -236,7 +236,7 @@ export class GameView {
   }
 
   private update(frame: number): void {
-    const stopped = this.paused || ((this.reading || this.hud.menu.open) && this.driver instanceof LocalDriver)
+    const stopped = this.driver.paused !== null || ((this.reading || this.hud.menu.open) && this.driver instanceof LocalDriver)
     const rate = rateOf(this.driver.settings)
     const simDt = stopped ? 0 : frame * rate // animace a dojezdy mezi kroky plynou s hrou
     if (!stopped) this.driver.tick(frame)
@@ -341,7 +341,7 @@ export class GameView {
     const active = commander.aim ?? (commander.placement.kind && `build:${commander.placement.kind}`)
     // stisk musí být vidět hned, zbytek stačí desetkrát za sekundu
     const { viewed } = commander
-    const key = `${[...commander.selected]}|${JSON.stringify(viewed)}|${active}|${this.paused}`
+    const key = `${[...commander.selected]}|${JSON.stringify(viewed)}|${active}|${this.driver.paused}`
     this.hudAge += dt
     if (key === this.hudKey && this.hudAge < HUD_STEP) return
     this.hudKey = key

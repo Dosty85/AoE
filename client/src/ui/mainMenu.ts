@@ -48,7 +48,7 @@ export class Menu {
       button('Hrát proti počítači', newcomer ? 'btn wide' : 'btn primary wide', on.single),
       h('p', 'note', 'Bez připojení. Mapu i soupeře si vybereš.'),
       create,
-      h('p', 'note', 'Pro 2 až 4 hráče, ostatním pošleš odkaz.'),
+      h('p', 'note', 'Pro 2 až 8 hráčů, ostatním pošleš odkaz.'),
     )
 
     const code = h('input', 'field code')

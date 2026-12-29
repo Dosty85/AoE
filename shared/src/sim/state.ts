@@ -1,11 +1,12 @@
 import { GameMap, ResourceKind, tileAt } from '../types'
-import { BASE_POP, MAX_POP, START } from '../constants'
+import { BASE_POP } from '../constants'
 import type { Age } from '../data/ages'
 import { BUILDINGS, BuildingKind } from '../data/buildings'
 import { Cost, EntityDef, ShotKind } from '../data/defs'
 import type { TechId } from '../data/techs'
 import { ANIMALS, AnimalKind } from '../data/animals'
 import { UNITS, UnitKind } from '../data/units'
+import { STOCKS } from '../match'
 import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
 import type { Duty } from './bell'
@@ -140,6 +141,7 @@ export interface Player {
   civ: CivId // prázdný = bez bonusů
   age: Age
   techs: TechId[] // jen přibývají; o soupeři je klient nezná
+  common?: true // hraje se bez rozdílů mezi národy: celý strom, žádné bonusy
 }
 
 /** S čím se obchoduje. */
@@ -204,6 +206,7 @@ export interface GameState {
   relics: Vec[] // na zemi, uprostřed dlaždic; klient zná jen ty, o kterých hráč ví
   news: News[] // posledních pár sekund
   wonders: boolean // dá se vyhrát divem
+  maxPop: number // strop populace, nad který domy nepomůžou
   wonder: { id: number; player: number; until: number } | null // stojící div a tick, kdy vyhraje
   ringing: boolean // zvoní mi zvon; zná jen klient ze snapshotu, viz bell.ts
   prices: Record<Goods, number> // zlato za stovku na tržišti
@@ -230,15 +233,16 @@ export interface GameState {
 export function createState(map: GameMap, seed = 1): GameState {
   const prices = { wood: 100, food: 100, stone: 130 }
   return {
-    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed,
+    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, maxPop: 200, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed,
     teams: [], diplomacy: 'locked', victory: 'shared', pacts: [], offers: [], fog: null,
     tallies: [], scores: [], timeline: [], marks: [],
     over: false, winners: [], truce: false, summary: null,
   }
 }
 
-export function addPlayer(state: GameState, civ: CivId = ''): Player {
-  const p: Player = { id: state.players.length, ...START, out: false, civ, age: 'dark', techs: [] }
+/** `common` = hraje se bez rozdílů mezi národy. */
+export function addPlayer(state: GameState, civ: CivId = '', stock: Record<ResourceKind, number> = STOCKS.standard.goods, common = false): Player {
+  const p: Player = { id: state.players.length, ...stock, out: false, civ, age: 'dark', techs: [], ...(common && { common: true as const }) }
   p.food += economyOf(p).food
   for (let a = 0; a < p.id; a++) state.pacts.push({ a, b: p.id, state: 'war', until: 0, broke: -1 })
   state.players.push(p)
@@ -269,7 +273,7 @@ export function popCap(state: GameState, owner: number): number {
   for (const e of state.entities) {
     if (e.owner === owner && !isUnit(e.kind) && e.buildLeft <= 0) cap += buildingDef(state.players[owner], e.kind).pop
   }
-  return Math.min(cap, MAX_POP)
+  return Math.min(cap, state.maxPop)
 }
 
 /** Hotová část stavby 0–1. */

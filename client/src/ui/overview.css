@@ -21,6 +21,7 @@ dialog.cv[open] { display: grid; }
 #ui .cv-head h2 { margin-right: auto; font-size: 24px; }
 .cv-versus { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .cv-versus .field { width: 150px; }
+.cv-note { color: var(--gold); }
 .cv-head .btn[aria-disabled='true'] { opacity: 0.6; cursor: default; }
 
 .cv-list { display: flex; flex-direction: column; gap: 4px; overflow: auto; padding: 3px; }

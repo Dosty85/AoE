@@ -7,7 +7,9 @@ import { isUnit } from '@shared/sim/state'
 import { GameMap, ResourceKind, StartSpot, tileAt } from '@shared/types'
 
 const TYPES = Object.keys(MAPS) as MapType[]
-const SIZES: MapSize[] = [48, 72, 96]
+const SIZES: MapSize[] = [48, 72, 96, 120, 144]
+/** S kolika hráči se na téhle velikosti hraje. */
+const crowds = (size: MapSize): number[] => (size < 96 ? [2, 3, 4] : [2, 3, 4, 5, 6, 8])
 const cases = TYPES.flatMap((type) => SIZES.map((size) => [type, size] as const))
 const SEEDS = [3, 7922, 15841, 23760]
 
@@ -22,7 +24,7 @@ function around(map: GameMap, s: StartSpot): string[] {
 }
 
 describe.each(cases)('mapa %s o velikosti %i', (type, size) => {
-  const maps = [2, 3, 4].flatMap((players) => SEEDS.map((seed) => ({ players, map: generateMap(seed, size, type, players) })))
+  const maps = crowds(size).flatMap((players) => SEEDS.map((seed) => ({ players, map: generateMap(seed, size, type, players) })))
   const each = (fn: (map: GameMap, players: number) => void): void => maps.forEach(({ map, players }) => fn(map, players))
 
   it('dá každé základně stejné suroviny ve stejné vzdálenosti', () => {
@@ -118,7 +120,7 @@ describe('typy map', () => {
 
 it('začátek zápasu nic nepoloží přes sebe na žádné mapě', () => {
   for (const [mapType, size] of cases) {
-    for (const count of [2, 3, 4]) {
+    for (const count of crowds(size)) {
       const base = defaultSettings()
       const players = Array.from({ length: count }, () => base.players[0])
       const s = createMatch({ ...base, mapType, size, players, seed: 99 })
@@ -140,4 +142,5 @@ it('začátek zápasu nic nepoloží přes sebe na žádné mapě', () => {
 
 it('temný les pro víc než dva chce aspoň střední mapu', () => {
   expect([minSize('blackForest', 2), minSize('blackForest', 3), minSize('arabia', 4)]).toEqual([48, 72, 48])
+  for (const type of TYPES) expect([minSize(type, 5), minSize(type, 8)]).toEqual(type === 'blackForest' ? [120, 120] : [96, 96])
 })

@@ -2,7 +2,7 @@ import { AGE_NAME } from '@shared/data/ages'
 import { SIM_HZ } from '@shared/constants'
 import { CIVS } from '@shared/civs'
 import { MatchSettings } from '@shared/match'
-import { allied, offerBlock, offerFrom, pactOf, wouldEnd } from '@shared/sim/diplomacy'
+import { offerBlock, offerFrom, pactOf, wouldEnd } from '@shared/sim/diplomacy'
 import { GameState, Offer } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 import { playerName } from './players'
@@ -22,7 +22,7 @@ export interface PlayerRow {
   relation: Relation
   status: string
   about: string // národ a věk
-  score: number | null // jen moje a spojenců
+  score: number
   deals: Deal[]
   ends: boolean // přijetím nabídky by zápas skončil smírem
 }
@@ -82,10 +82,28 @@ export const playerRows = (state: GameState, settings: MatchSettings, me: number
     relation: relationOf(state, me, p.id),
     status: statusOf(state, me, p.id),
     about: `${CIVS[settings.players[p.id].civ].name}, ${AGE_NAME[p.age].toLowerCase()}`,
-    score: allied(state, me, p.id) ? state.scores[p.id].total : null,
+    score: state.scores[p.id].total,
     deals: dealsWith(state, me, p.id),
     ends: openOffer(state, p.id, me) !== null && wouldEnd(state, me, p.id),
   }))
+
+export interface ScoreLine {
+  id: number
+  name: string
+  team: string // prázdné = sám za sebe
+  total: number
+  out: boolean
+}
+
+/** Pořadí všech hráčů podle skóre, od nejlepšího. */
+export const scoreLines = (state: GameState, settings: MatchSettings): ScoreLine[] =>
+  state.players
+    .map((p) => {
+      // kde se spojenci mění za hry, by číslo týmu z místnosti klamalo
+      const team = state.diplomacy === 'locked' ? (settings.teams?.[p.id] ?? null) : null
+      return { id: p.id, name: playerName(settings, p.id), team: team === null ? '' : `tým ${team}`, total: state.scores[p.id].total, out: p.out }
+    })
+    .sort((a, b) => b.total - a.total || a.id - b.id)
 
 export interface Notice {
   from: number

@@ -1,5 +1,8 @@
 # Diplomacie, skóre, přehled národů, nastavení, chat, soupeř a vyvážení
 
+> **Změna 29. 12. 2026:** hra je až pro 8 hráčů a 4 týmy, součet skóre soupeřů je vidět i během hry a „Volnou diplomacii“ nahradilo
+> vypnutí „Zamčených týmů“. Platí [volby startu](../superpowers/specs/2026-12-29-volby-startu-design.md).
+
 Rešerše Age of Empires II (hlavně Definitive Edition) a z ní odvozené zadání pro naši hru. Stav k 28. 12. 2026.
 Navazuje na [08](08-ZADANI.md), [09](09-NARODY-A-JEDNOTKY.md) a [10](10-BUDOVY-MAPY-PRIRODA.md), kapitola 7 (místnost).
 
