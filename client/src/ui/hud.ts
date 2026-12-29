@@ -139,7 +139,7 @@ export class Hud {
     for (const k of RESOURCES) {
       setText(this.values[k], String(Math.floor(m.player[k])))
       setText(this.crews[k], String(m.crew[k]))
-      this.crews[k].classList.toggle('none', !m.crew[k])
+      this.crews[k].classList.toggle('nobody', !m.crew[k])
     }
     setText(this.pop, `${m.pop}/${m.cap}`)
     this.popBox.classList.toggle('full', m.pop >= m.cap)
