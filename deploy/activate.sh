@@ -12,7 +12,6 @@ NEW="$ROOT/releases/$RELEASE"
 PORT="$(sed -n 's/^Environment=PORT=//p' "$NEW/aoe.service")"
 
 command -v node >/dev/null || { echo "!! Chybí Node.js, nainstaluj verzi 18 nebo novější."; exit 1; }
-command -v curl >/dev/null || { echo "!! Chybí curl."; exit 1; }
 echo "Node: $(node -v)"
 id aoe >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin aoe
 chown -R aoe:aoe "$NEW"
@@ -24,11 +23,23 @@ point_to() {
   node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$ROOT/current.new" "$ROOT/current"
 }
 
+# Vypíše stránku z portu. Node.js tu být musí, curl na serveru být nemusí.
+fetch() { # <port>
+  node -e '
+    const req = require("http").get({ host: "127.0.0.1", port: process.argv[1], path: "/", timeout: 3000 }, (res) => {
+      if (res.statusCode !== 200) process.exit(1)
+      res.pipe(process.stdout)
+    })
+    req.on("timeout", () => req.destroy(new Error("timeout")))
+    req.on("error", () => process.exit(1))
+  ' "$1"
+}
+
 # Do 15 s musí na portu odpovídat přesně index.html dané verze.
 answers() { # <port> <verze>
   local got
   for _ in $(seq 30); do
-    if got="$(curl -fsS --max-time 3 "http://127.0.0.1:$1/" 2>/dev/null)" && [ "$got" = "$(cat "$ROOT/releases/$2/dist/index.html")" ]; then
+    if got="$(fetch "$1")" && [ "$got" = "$(cat "$ROOT/releases/$2/dist/index.html")" ]; then
       return 0
     fi
     sleep 0.5
