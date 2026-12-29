@@ -149,6 +149,19 @@ export const HORSE = {
   troop: { dark: 'soldier', feudal: 'manAtArms', castle: 'longSwordsman', imperial: 'twoHandedSwordsman' }, // podle věku toho, kdo ho rozbil
 } as const satisfies { troop: Record<Age, UnitKind> } & Record<string, unknown>
 
+/** Excalibur: kdo ho vytáhne z kamene, je hrdina. */
+export const SWORD = {
+  chance: 0.08, // že se pokus povede
+  takes: 5, // s, jak dlouho se táhne
+  every: 60, // s mezi pokusy jednoho hráče, od konce posledního
+  reach: 1.2, // odkud se na meč dosáhne
+  boost: 1.5, // kolikrát víc zdraví a útoku má hrdina
+  names: ['Artuš', 'Lancelot', 'Galahad', 'Parsifal', 'Gawain', 'Tristan', 'Bivoj', 'Bruncvík', 'Horymír', 'Čestmír', 'Dalibor', 'Jaromír'],
+} as const
+
+/** Stonehenge: kdo je u kamenů sám nebo jen se spojenci, vidí ze středu na `sight` dlaždic. */
+export const HENGE = { sight: 15 } as const
+
 /** Saň v jeskyni. */
 export const LAIR = {
   face: 2, // jak leží, když spí, aby byla vidět z boku

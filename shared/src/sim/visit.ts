@@ -1,5 +1,6 @@
-import { Gift, MERCENARY, VISITOR } from '../data/nature'
+import { Gift, MERCENARY, SWORD, VISITOR } from '../data/nature'
 import { Site, SeenSite, siteById, sitesFor } from './legends/sites'
+import { drawSword, isFootman, pullOn, pulling } from './legends/sword'
 import { hire } from './nature/mercenary'
 import { isSoldier, rob } from './nature/merchant'
 import { dist } from './shots'
@@ -11,7 +12,7 @@ import { afloat } from './water'
 // Návštěva: jednotka dojde k pocestnému nebo k legendárnímu místu a tam jedná. Co se stane, ví obsluha ve VISITS.
 
 export type VisitKind = 'mercenary' | 'merchant' | 'altar' | 'sword'
-export type VisitBlock = 'gone' | 'poor' | 'wrongUnit' | 'waiting'
+export type VisitBlock = 'gone' | 'poor' | 'wrongUnit' | 'waiting' | 'tried'
 type Visit<T> = (state: GameState, visitor: Entity, target: T, gift?: Gift) => void
 
 /** Co se stane na místě. Volá se, až když visitBlock nic nenamítá, a jednotka už má volno. Na co tu obsluha není, to se navštívit nedá. */
@@ -19,6 +20,7 @@ export const VISITS: { mercenary: Visit<Entity>; merchant: Visit<Entity>; altar?
   // obsluhy se volají až za hry, soubory se načítají v kruhu a tady by ještě nemusely být
   mercenary: (state, visitor, merc) => hire(state, visitor, merc),
   merchant: (state, visitor, man) => rob(state, visitor, man),
+  sword: (state, visitor, site) => drawSword(state, visitor, site),
 }
 
 const RETRY = 0.5 // s mezi hledáními cesty
@@ -35,17 +37,29 @@ export function visitTarget(state: GameState, player: number, id: number): { kin
   return at && kind && VISITS[kind] ? { kind, at } : null
 }
 
-/** Kdo smí na návštěvu. Kupce okrade jen voják. */
+/** Kdo smí na návštěvu. Kupce okrade jen voják, o meč se pokusí jen pěší. */
 const suits = (e: Entity, kind: VisitKind): boolean =>
-  kind === 'merchant' ? isSoldier(e) : isUnit(e.kind) && !isAnimal(e.kind) && !afloat(e.kind)
+  kind === 'merchant' ? isSoldier(e) : kind === 'sword' ? isFootman(e) : isUnit(e.kind) && !isAnimal(e.kind) && !afloat(e.kind)
+
+/** Je to on, kdo táhne meč? Klient to neví, ten se ptá jen na nové rozkazy. */
+function pullsIt(state: GameState, id: number, e: Entity | undefined): boolean {
+  const site = siteById(state, id)
+  return !!e && !!site && pulling(state, site)?.by === e.id
+}
 
 /** Proč to nejde, null = jde. Čte jen to, co hráč smí vědět, ptá se i klient. S `visitor` i jestli smí zrovna on. */
 export function visitBlock(state: GameState, player: number, targetId: number, _gift?: Gift, visitor?: Entity): VisitBlock | null {
   const seen = visitTarget(state, player, targetId)
   if (!seen) return 'gone'
   if (seen.kind === 'merchant' && !(seen.at as Entity).carry) return 'gone' // už ho někdo okradl
+  if (seen.kind === 'sword' && (seen.at as SeenSite).taken) return 'gone'
   if (visitor && !suits(visitor, seen.kind)) return 'wrongUnit'
   if (seen.kind === 'mercenary' && state.players[player].gold < MERCENARY.price) return 'poor'
+  if (seen.kind === 'sword') {
+    if (visitor?.tried) return 'tried'
+    const { readyAt, busy = 0 } = seen.at as SeenSite
+    if (readyAt > state.tick || (busy > state.tick && !pullsIt(state, targetId, visitor))) return 'waiting'
+  }
   return null
 }
 
@@ -72,13 +86,21 @@ function approach(state: GameState, e: Entity): void {
   const id = e.site!
   const seen = visitTarget(state, e.owner, id)
   // vidí, že ho mezitím získal nebo okradl jiný; chudý jde dál, zlato může přijít cestou
-  if (knownById(state, e.owner, id) && visitBlock(state, e.owner, id, e.gift, e) === 'gone') return clearOrders(e)
+  if ((seen || knownById(state, e.owner, id)) && visitBlock(state, e.owner, id, e.gift, e) === 'gone') return clearOrders(e)
   if (seen) e.dest = { x: seen.at.x, y: seen.at.y }
   // koho ztratil z očí, toho jde hledat tam, kde byl naposledy
-  const goal = { ...e.dest!, radius: seen?.at.radius ?? 0 }
-  if (footprintDist(goal, e.x, e.y) <= VISITOR.reach) return seen ? arrive(state, e, seen.kind, id) : clearOrders(e)
+  // k meči se musí až ke kameni, jinam stačí na kraj kruhu
+  const sword = seen?.kind === 'sword'
+  const [radius, reach] = sword ? [0, SWORD.reach] : [seen?.at.radius ?? 0, VISITOR.reach]
+  const goal = { ...e.dest!, radius }
+  if (footprintDist(goal, e.x, e.y) <= reach) {
+    e.path = []
+    if (!seen) return clearOrders(e)
+    if (sword && !visitBlock(state, e.owner, id, e.gift, e) && !pullOn(state, e, siteById(state, id)!)) return
+    return arrive(state, e, seen.kind, id)
+  }
   if (e.pathCd > 0 || (e.path.length && e.aim && dist(e.aim, goal) <= STRAY)) return
-  const path = spotFinder(state, e)(goal, VISITOR.reach)
+  const path = spotFinder(state, e)(goal, reach)
   if (path?.length) Object.assign(e, { path, aim: e.dest, pathCd: RETRY })
   else if (seen && 'path' in seen.at && seen.at.path.length) e.pathCd = RETRY // kolem jdoucího je plno, zkusí to za chvíli
   else clearOrders(e)

@@ -251,6 +251,7 @@ export class Commander {
     if (order.kind === 'none' && (hide || this.aim === 'garrison')) this.ui.refuse('Tam se schovat nejde')
     if (order.kind === 'none' && this.aim === 'guard') this.ui.refuse('Doprovodit jde jen vlastní nebo spojenecká jednotka či budova')
     if (order.kind === 'none' && this.aim === 'attackGround') this.ui.refuse('Tak blízko stroj nedostřelí, zamiř dál nebo s ním popojeď')
+    if (order.kind === 'none' && order.note) this.ui.refuse(order.note)
     if (queue) this.aimed = true
     else this.aim = null
     return order

@@ -133,7 +133,7 @@ export class SelectionPanel {
   private showSite(site: { legend: SiteKind; taken?: true; awake: boolean }): void {
     const kind = site.legend
     const { name } = SITE_TEXT[kind]
-    const model = kind === 'horse' ? 'trojanHorse' : kind === 'lair' ? kind : null // u ostatních přibude s modelem
+    const model = kind === 'horse' ? 'trojanHorse' : kind === 'altar' ? null : kind // obětiště přibude s modelem
     this.portrait.show(model ? this.icons.src(model, -1) : '', name)
     setText(this.name, name)
     setText(this.owner, playerName(this.settings, -1))

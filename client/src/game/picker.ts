@@ -1,4 +1,5 @@
 import { hostile } from '@shared/sim/diplomacy'
+import type { SeenSite } from '@shared/sim/legends/sites'
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
 import { Viewed, viewPick } from '../input/inspect'
 import { Hover, isAlly } from '../input/orders'
@@ -8,6 +9,7 @@ import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
 import { DecorLayer } from './decor'
 import { EntityLayer } from './entities'
+import { SiteLayer } from './sites'
 
 /** O kolik px obrazovky smí klik minout jednotku. */
 const CLICK_SLACK = 10
@@ -21,6 +23,7 @@ export class Picker {
     private me: number,
     private entities: EntityLayer,
     private decor: DecorLayer,
+    private sites: SiteLayer,
   ) {}
 
   toWorld(p: Point): Point {
@@ -60,7 +63,7 @@ export class Picker {
     const w = this.toWorld(p)
     const own = this.targets((e) => e.owner === this.me)
     const foreign = this.targets((e) => e.owner !== this.me)
-    return viewPick(own, foreign, this.resourceTargets(), w.x, w.y, CLICK_SLACK / this.scene.world.scale.x, this.state.seenSites.map(groundTarget))
+    return viewPick(own, foreign, this.resourceTargets(), w.x, w.y, CLICK_SLACK / this.scene.world.scale.x, this.siteTargets())
   }
 
   hoverAt(p: Point): Hover {
@@ -70,8 +73,20 @@ export class Picker {
       ally: this.entityAt(p, (e) => isAlly(this.state, this.me, e)),
       resource: this.resourceAt(p),
       relic: this.relicAt(p),
+      site: this.siteAt(p),
       ground: this.tileAt(p),
     }
+  }
+
+  /** Legendární místo, do jehož kruhu nebo obrázku míří. */
+  private siteAt(p: Point): SeenSite | null {
+    const w = this.toWorld(p)
+    const id = pickTarget(this.siteTargets(), w.x, w.y, 0)
+    return this.state.seenSites.find((s) => s.id === id) ?? null
+  }
+
+  private siteTargets(): PickTarget[] {
+    return this.state.seenSites.map((s) => ({ ...groundTarget(s), mask: this.art.mask(this.sites.frame(s)) }))
   }
 
   /** Relikvie pod kurzorem, i když míří na její vršek nad dlaždicí. */

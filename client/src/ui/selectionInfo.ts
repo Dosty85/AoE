@@ -68,6 +68,7 @@ function doing(state: GameState, e: Entity): string {
   if (e.act === 'chop') return 'Kácí strom'
   if (e.act === 'mine') return e.carryKind === 'stone' ? 'Těží kámen' : 'Těží zlato'
   if (e.act === 'forage') return 'Sklízí jídlo'
+  if (e.act === 'pull') return 'Tahá meč z kamene'
   if (e.act === 'walk') return 'Jde'
   return e.task === 'gather' ? 'Čeká na práci' : isWorker(e) ? 'Nemá co dělat' : 'Stojí'
 }
@@ -109,12 +110,12 @@ function notesOf(state: GameState, e: Entity, me: number): string[] {
 export function unitInfo(state: GameState, e: Entity, me = e.owner): UnitInfo {
   const amount = Math.floor(e.carry)
   return {
-    name: KIND_TEXT[e.kind].name,
+    name: e.heroName ? `${e.heroName}, hrdina` : KIND_TEXT[e.kind].name,
     hp: Math.ceil(e.hp),
     maxHp: e.maxHp,
     stats: statsOf(state, e),
     load: e.owner === me && amount > 0 && e.carryKind ? { kind: e.carryKind, amount, max: economyOf(state.players[e.owner]).carry } : null,
-    notes: notesOf(state, e, me),
+    notes: e.heroName ? [`${KIND_TEXT[e.kind].name} s Excaliburem`, ...notesOf(state, e, me)] : notesOf(state, e, me),
   }
 }
 

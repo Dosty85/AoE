@@ -10,6 +10,7 @@ import { letOut } from './garrison'
 import { guards } from './guard'
 import { weaponFor } from './hunt'
 import { openHorse } from './legends/horse'
+import { returnSword } from './legends/sword'
 import { leaveHoard, shrugsOff } from './legends/lair'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { BY_NATURE, isSacred } from './nature/harm'
@@ -350,6 +351,7 @@ export function removeDead(state: GameState): void {
   state.entities = state.entities.filter((e) => !fallen(e))
   for (const e of dead) {
     dropRelics(state, e)
+    for (const man of afloat(e.kind) ? [e, ...e.garrison] : [e]) if (man.hero) returnSword(state, man)
     if (afloat(e.kind)) for (const g of e.garrison) countFall(state, g, e.hurtBy) // kdo byl na potopené lodi, utopí se s ní
     else if (e.garrison.length) letOut(state, e)
     payBounty(state, e)

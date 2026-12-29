@@ -72,12 +72,21 @@ const LEGEND_TEXT: Partial<Record<SiteKind, Partial<Record<'prize' | 'lost', { m
   lair: {
     prize: { mine: ['Saň je mrtvá.', 'Pošli do jeskyně vesničany pro zlato.'], theirs: 'saň je mrtvá, v jeskyni zůstalo zlato.' },
   },
+  sword: {
+    prize: { mine: ['Excalibur je tvůj!', 'Z vojáka je hrdina s větším zdravím i útokem.'], theirs: 'voják vytáhl Excalibur a je z něj hrdina.' },
+    lost: { mine: ['Tvůj hrdina je mrtvý.', 'Excalibur je zpátky v kameni.'], theirs: 'hrdina je mrtvý, Excalibur je zpátky v kameni.' },
+  },
 }
 
 /** Před čím které místo varuje. */
 const LEGEND_OMEN: Partial<Record<SiteKind, [string, string]>> = {
   lair: ['Saň se vzbudila!', `Plive oheň, ale dál než ${LAIR.leash} dlaždic od jeskyně nejde.`],
 }
+
+/** Meč pro ty, kdo na něj nevidí, a nezdar pro toho, kdo to zkusil. Nic z toho není zlé. */
+const SWORD_OUT = line('Excalibur je venku!', 'Někdo ho vytáhl z kamene a je z něj hrdina.')
+const SWORD_BACK = line('Excalibur je zpátky v kameni.', 'Zase ho jde vytáhnout.')
+const SWORD_STUCK = line('Meč se ani nehnul.', 'Tenhle voják už to znovu nezkusí, jiného pošli za minutu.')
 
 /** Nadpis a text na jednom řádku. */
 export const newsLine = ({ title, text }: Pick<Told, 'title' | 'text'>): string =>
@@ -160,11 +169,13 @@ export function newsText({ kind, player, other: second, to, goods, amount, total
     case 'wonderLost':
       return mine ? line('Tvůj div padl.', 'Odpočet se ruší.', true) : line(`${who}: div padl, hraje se dál.`)
     case 'omen': {
+      if (legend === 'sword') return SWORD_OUT
       if (legend) return line(...(LEGEND_OMEN[legend] ?? [`Pozor: ${SITE_TEXT[legend].name}.`, '']), true)
       const { here, far, hint } = natureText(nature!, settings)
       return x === undefined ? line(far) : line(here, hint, mine && NATURE[nature!].harm)
     }
     case 'harmless': {
+      if (legend) return mine ? SWORD_STUCK : SWORD_BACK
       const { here, far } = natureText(nature!, settings)
       return line(x === undefined ? far : here, 'Jen na pohled, nic neudělá.')
     }

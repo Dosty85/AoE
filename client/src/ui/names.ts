@@ -3,7 +3,7 @@ import { ANIMAL_KINDS, AnimalKind } from '@shared/data/animals'
 import { BUILDING_KINDS, BuildingKind } from '@shared/data/buildings'
 import { baseOf } from '@shared/data/effects'
 import type { ClassTag } from '@shared/data/defs'
-import type { SiteKind } from '@shared/data/nature'
+import { HENGE, SWORD, SiteKind } from '@shared/data/nature'
 import { TECHS, TECH_IDS, TechId } from '@shared/data/techs'
 import { UNITS, UNIT_KINDS, UnitKind } from '@shared/data/units'
 import { WILD_KINDS, WildKind } from '@shared/data/wild'
@@ -172,13 +172,16 @@ const WILD_HINT: Record<WildKind, string> = {
 export const SITE_TEXT: Record<SiteKind, Text> = {
   altar: { name: 'Obětiště', hint: 'Starý oltář, u kterého prý bohové pořád naslouchají.' },
   horse: { name: 'Trojský kůň', hint: WILD_HINT.trojanHorse },
-  sword: { name: 'Excalibur', hint: 'Meč zaražený v kameni. Zatím ho nikdo nevytáhl.' },
-  henge: { name: 'Stonehenge', hint: 'Kruh prastarých kamenů, ze kterého je prý vidět daleko.' },
+  sword: { name: 'Excalibur', hint: `Meč zaražený v kameni. Pěší voják ho zkusí vytáhnout pravým klikem: ${SWORD.takes} s, šance ${Math.round(SWORD.chance * 100)} %, každý jen jednou a ty jednou za minutu. Komu se to povede, je hrdina.` },
+  henge: { name: 'Stonehenge', hint: `Kruh prastarých kamenů. Komu u nich stojí jednotka a žádná nepřátelská, ten vidí na ${HENGE.sight} dlaždic kolem.` },
   lair: { name: 'Dračí jeskyně', hint: 'Z hloubky se ozývá chrápání. Radši potichu.' },
 }
 /** A co se o něm řekne, když je tam zrovna živo, a když už je po všem. */
 const AWAKE_HINT: Partial<Record<SiteKind, string>> = { lair: 'Saň je vzhůru a plive oheň. Až bude mít klid, zase usne.' }
-const TAKEN_HINT: Partial<Record<SiteKind, string>> = { lair: 'Saň je mrtvá a jiná už nepřijde.' }
+const TAKEN_HINT: Partial<Record<SiteKind, string>> = {
+  lair: 'Saň je mrtvá a jiná už nepřijde.',
+  sword: 'Kámen je prázdný, Excalibur má hrdina. Až padne, meč se sem vrátí.',
+}
 export const siteHint = (kind: SiteKind, { taken, awake }: { taken?: boolean; awake?: boolean } = {}): string =>
   (taken && TAKEN_HINT[kind]) || (awake && AWAKE_HINT[kind]) || SITE_TEXT[kind].hint
 

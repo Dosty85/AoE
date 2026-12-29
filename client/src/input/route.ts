@@ -11,7 +11,8 @@ export interface Routes {
 function placeOf(state: GameState, step: PlanStep): Vec | null {
   if ('tx' in step) return { x: step.tx, y: step.ty }
   if ('gx' in step) return { x: step.gx, y: step.gy }
-  const e = entityById(state, 'targetId' in step ? step.targetId : step.buildingId)
+  const id = 'targetId' in step ? step.targetId : step.buildingId
+  const e = entityById(state, id) ?? (step.type === 'visit' ? state.seenSites.find((s) => s.id === id) : undefined)
   return e ? { x: e.x, y: e.y } : null
 }
 

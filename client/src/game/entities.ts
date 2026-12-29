@@ -136,7 +136,9 @@ export class EntityLayer {
     const w = tileToWorld(e.x, e.y)
     v.motion.to(w.x, w.y)
     const at = v.motion.advance(dt)
-    v.sprite.position.set(at.x, at.y)
+    // kdo tahá meč, opírá se do něj
+    const strain = e.act === 'pull' && !this.still ? Math.sin(this.time * 9) * 2.5 : 0
+    v.sprite.position.set(at.x + strain, at.y)
     v.sprite.zIndex = depth(e.x, e.y) * 100 + 10
     v.since += dt
     const act = e.hp <= 0 ? 'die' : e.act // zabité zvíře zůstává ležet

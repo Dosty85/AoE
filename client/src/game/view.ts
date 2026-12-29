@@ -89,6 +89,7 @@ export class GameView {
   private hudAge = Infinity
   private hudKey = ''
   private cursor = ''
+  private note = '' // co by udělal klik na místo pod kurzorem
 
   constructor(
     private scene: Scene,
@@ -120,7 +121,7 @@ export class GameView {
     if (this.levels.on) this.decor.shade(this.levels)
     this.outline = new OutlineLayer(scene, art, this.entities, this.decor, me)
     this.overlays = new Overlays(scene, art, this.entities, me, playerColor(match, me))
-    this.picker = new Picker(scene, art, state, me, this.entities, this.decor)
+    this.picker = new Picker(scene, art, state, me, this.entities, this.decor, this.sites)
     this.ghost = new Ghost(art, scene.objects, me, this.entities.around)
     this.alerts = new Alerts(me)
 
@@ -294,6 +295,7 @@ export class GameView {
     const site = this.viewedSite()
     if (site) this.overlays.drawSite(site)
     this.overlays.drawCarriers(this.state)
+    this.overlays.drawSword(this.state, this.time)
     const pointed = this.coach?.target
     if (pointed) this.overlays.drawPointer(pointed, this.time, this.viewRect())
     this.drawItems()
@@ -417,6 +419,7 @@ export class GameView {
     if (aim === 'guard') return 'Klikni na jednotku nebo budovu, kterou mají doprovázet. Pravý klik nebo Esc zruší.'
     if (aim === 'attackGround') return 'Klikni na místo, na které mají střílet. Pravý klik nebo Esc zruší.'
     if (aim === 'garrison') return 'Klikni na budovu, beranidlo nebo šalinu, kam se mají schovat. Pravý klik nebo Esc zruší.'
+    if (this.note) return this.note
     if (placement.kind && isLine(placement.kind)) return this.wallHint(KIND_TEXT[placement.kind].name)
     if (placement.kind) return `${KIND_TEXT[placement.kind].name}: klik postaví, se Shiftem další. Pravý klik nebo Esc zruší.`
     return ''
@@ -463,11 +466,14 @@ export class GameView {
   /** Kurzor bere příkaz ze stejné funkce jako klik, takže vždy ukazuje, co se stane. */
   private updateCursor(): void {
     const p = this.controls.overMap
+    this.note = ''
     if (!p) return
     const { kind } = this.commander.placement
     const placing = kind && (this.site?.count ? 'ok' : 'blocked')
     const canOrder = !placing && this.commander.selection().some((e) => isUnit(e.kind))
-    const order = placing || !this.commander.selected.size ? 'none' : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide).kind
+    const found = placing || !this.commander.selected.size ? null : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide)
+    this.note = found?.note ?? ''
+    const order = found?.kind ?? 'none'
     const css = cursorCss(
       cursorFor({
         placing,

@@ -131,6 +131,9 @@ export interface Entity {
   ejectAt: number // tick, od kdy smí znovu někoho vyhodit z budovy
   garrison: Entity[] // schovaní uvnitř, v `entities` nejsou
   burnUntil: number // tick, do kdy hoří po zásahu bleskem, 0 = nehoří
+  hero: boolean // vytáhl Excalibur, viz legends/sword.ts
+  heroName?: string
+  tried?: true // o Excalibur už se pokusil; u cizího to klient neví
   spoiled: number // kolik HP zatím vzaly události přírody, vlci ne; podle toho majitel pozná škodu od útoku
 }
 
@@ -385,6 +388,7 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     garrison: [],
     burnUntil: 0,
     spoiled: 0,
+    hero: false,
   }
 }
 

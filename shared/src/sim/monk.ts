@@ -28,7 +28,7 @@ const wounded = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].healable
 /** Dá se cizí jednotka přetáhnout? Budovy, stroje, zvířata, příšery, neutrálové, jiní mniši a loď s nákladem ne. Golem se jen zastaví. */
 export function convertible(e: Entity): boolean {
   const { classes } = defOf(e.kind)
-  return isUnit(e.kind) && !isAnimal(e.kind) && !isWild(e.kind) && !e.neutral && !(classes.includes('ship') && e.garrison.length) && !classes.includes('siege') && !classes.includes('heavySiege') && !classes.includes('monk')
+  return isUnit(e.kind) && !isAnimal(e.kind) && !isWild(e.kind) && !e.neutral && !e.hero && !(classes.includes('ship') && e.garrison.length) && !classes.includes('siege') && !classes.includes('heavySiege') && !classes.includes('monk')
 }
 
 /** Komu mnich na rozkaz pomůže nebo ublíží. Léčí i spojence. S relikvií v rukou nic z toho neumí. */

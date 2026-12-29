@@ -1,4 +1,6 @@
 import { Graphics } from 'pixi.js'
+import { SIM_HZ } from '@shared/constants'
+import { SWORD } from '@shared/data/nature'
 import { hostile } from '@shared/sim/diplomacy'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { canSee } from '@shared/sim/sight'
@@ -29,6 +31,7 @@ const MARK_COLOR: Record<OrderKind, number> = {
 }
 
 const GUIDE = 0x6ff0ff // jinou barvu nic na mapě nemá
+const GLOW = 0xffe48a // Excalibur
 const NEUTRAL = 0xffd24a // příroda, stejná jako značka těžby
 
 /** Obrys půdorysu budovy. */
@@ -75,6 +78,28 @@ export class Overlays {
       if (!s) continue
       const y = s.y - 92
       this.flags.poly([s.x, y - 9, s.x + 8, y, s.x, y + 9, s.x - 8, y]).fill(0xffd84a).stroke({ width: 2, color: 0x1d1209 })
+    }
+  }
+
+  /** Hrdina s Excaliburem jemně září a má nad hlavou meč. Nad kamenem je vidět, jak dlouho se o meč ještě bude tahat. */
+  drawSword(state: GameState, time: number): void {
+    for (const e of state.entities) {
+      const s = e.hero ? this.entities.spriteOf(e.id) : undefined
+      if (!s) continue
+      const beat = 1 + 0.06 * Math.sin(time * 2.5)
+      for (const r of [54, 44, 34, 24]) this.ground.ellipse(s.x, s.y, r * beat, (r / 2) * beat).fill({ color: GLOW, alpha: 0.24 })
+      for (const r of [34, 27, 20]) this.flags.ellipse(s.x, s.y - 38, r * beat, r * 1.5 * beat).fill({ color: GLOW, alpha: 0.09 })
+      // malý meč nad hlavou, ať je v chumlu poznat i zdálky
+      const y = s.y - 96
+      this.flags.poly([s.x, y - 22, s.x + 3, y - 18, s.x + 3, y, s.x + 9, y, s.x + 9, y + 4, s.x + 2, y + 4, s.x + 2, y + 11, s.x - 2, y + 11, s.x - 2, y + 4, s.x - 9, y + 4, s.x - 9, y, s.x - 3, y, s.x - 3, y - 18])
+      this.flags.fill(GLOW).stroke({ width: 2, color: 0x1d1209, join: 'round' })
+    }
+    for (const { x, y, busy = 0 } of state.seenSites) {
+      if (busy <= state.tick) continue
+      const w = tileToWorld(x, y)
+      const [left, top, width] = [w.x - 32, w.y - 128, 64]
+      this.flags.rect(left - 1, top - 1, width + 2, 8).fill({ color: 0x000000, alpha: 0.6 })
+      this.flags.rect(left, top, width * (1 - (busy - state.tick) / (SWORD.takes * SIM_HZ)), 6).fill(GLOW)
     }
   }
 

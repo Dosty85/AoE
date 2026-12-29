@@ -43,6 +43,8 @@ function picture(kind: SiteKind, radius: number): Graphics {
 const MODELS: Partial<Record<SiteKind, { unit: string; face: number }>> = {
   horse: { unit: 'trojanHorse', face: HORSE.face },
   lair: { unit: 'lair', face: 0 },
+  sword: { unit: 'sword', face: 0 },
+  henge: { unit: 'henge', face: 0 },
 }
 
 /** Legendární místa, o kterých hráč ví. V mlze jsou ztlumená. Kůň je postava, tady se kreslí, jen když na něj není vidět. */
@@ -55,11 +57,11 @@ export class SiteLayer {
     private fog: FogLevels,
   ) {}
 
-  /** Jméno obrázku místa, které už svůj model má. */
-  private frame({ kind, taken }: SeenSite): string {
-    const { unit, face } = MODELS[kind]!
+  /** Jméno obrázku místa. Bez modelu je to jen stín na zemi. */
+  frame({ kind, taken }: SeenSite): string {
+    const { unit, face } = MODELS[kind] ?? { unit: kind, face: 0 }
     const ready = drawnAs(this.art, unit)
-    return ready ? unitFrame(ready, -1, kind === 'lair' && taken ? 'empty' : 'idle', face, 0) : SHADOW
+    return ready ? unitFrame(ready, -1, taken ? 'empty' : 'idle', face, 0) : SHADOW
   }
 
   update(sites: readonly SeenSite[], entities: readonly Entity[]): void {

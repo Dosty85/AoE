@@ -65,6 +65,12 @@ const RELIC =
   '<path d="M3 3l9 2-7 7z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>' +
   '<path d="M9 17l10-6 10 6v11H9z" fill="#f4bd2c" stroke="#222" stroke-width="1.5"/><path d="M9 17h20M19 4v7M16 6.5h6" fill="none" stroke="#222" stroke-width="1.5"/><circle cx="19" cy="22" r="2.5" fill="#c8301a"/>'
 
+// legendární místo: meč v kameni
+const STONE =
+  '<path d="M3 3l9 2-7 7z" fill="#9fe0f5" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M18.5 8h3v14h-3z" fill="#e8edf2" stroke="#222" stroke-width="1.5"/><path d="M15 11h10M20 5v5" stroke="#222" stroke-width="5"/><path d="M15 11h10M20 5v5" stroke="#ffd24a" stroke-width="2.5"/>' +
+  '<path d="M10 29l2-8 6-3 7 1 4 10z" fill="#a9b0b8" stroke="#222" stroke-width="1.5"/>'
+
 const CSS: Record<CursorName, string> = {
   default: 'default',
   select: 'pointer',
@@ -81,6 +87,7 @@ const CSS: Record<CursorName, string> = {
   heal: svg(CROSS, 'help'),
   convert: svg(STAFF, 'help'),
   relic: svg(RELIC, 'grab'),
+  visit: svg(STONE, 'pointer'),
   build: 'copy',
   forbidden: 'not-allowed',
 }
