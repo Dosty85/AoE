@@ -4,6 +4,7 @@ import { baseOf } from '@shared/data/effects'
 import { TECHS, TechId } from '@shared/data/techs'
 import { Block, buildBlock, offeredBuildings, offeredTechs, offeredUnits, researchBlock, trainBlock } from '@shared/sim/availability'
 import { LOT, quote, tradeBlock } from '@shared/sim/market'
+import { STANCES, Stance, hasStance } from '@shared/sim/stance'
 import { BuildingKind, Entity, GOODS, GameState, Goods, UnitKind, isUnit, isWorker } from '@shared/sim/state'
 import { buildingDef, techDef, unitDef } from '@shared/sim/stats'
 import { ResourceKind } from '@shared/types'
@@ -23,7 +24,8 @@ export type CardAction =
   | { type: 'research'; buildingId: number; tech: TechId }
   | { type: 'trade'; goods: Goods; buy: boolean }
   | { type: 'page'; page: number }
-  | { type: 'attackMove' | 'patrol' | 'stop' | 'garrison' | 'ungarrison' | 'demolish' }
+  | { type: 'stance'; stance: Stance }
+  | { type: 'attackMove' | 'patrol' | 'guard' | 'stop' | 'garrison' | 'ungarrison' | 'demolish' }
 
 export interface CardItem {
   id: string
@@ -37,13 +39,14 @@ export interface CardItem {
   facts: readonly string[] // čísla do popisku
   badge: string // krátký text přímo na tlačítku
   blocked: string | null // proč to teď nejde
+  held?: 'all' | 'some' // co už platí: pro všechny vybrané, nebo jen pro některé
   action: CardAction
 }
 
 const COST: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 const NOTHING = { cost: null, lack: [], time: null, facts: [], badge: '', blocked: null }
 
-const order = (type: 'attackMove' | 'patrol' | 'stop' | 'garrison' | 'ungarrison' | 'demolish', label: string, hint: string): CardItem => ({
+const order = (type: 'attackMove' | 'patrol' | 'guard' | 'stop' | 'garrison' | 'ungarrison' | 'demolish', label: string, hint: string): CardItem => ({
   ...NOTHING,
   id: type,
   icon: type,
@@ -55,11 +58,33 @@ const order = (type: 'attackMove' | 'patrol' | 'stop' | 'garrison' | 'ungarrison
 
 const ATTACK_MOVE = order('attackMove', 'Útok za pochodu', 'Pak klikni na cíl. Cestou napadnou každého nepřítele. Se Shiftem jde přidat další body.')
 const PATROL = order('patrol', 'Hlídka', 'Pak klikni na cíl. Budou chodit tam a zpátky a napadnou každého nepřítele. Se Shiftem jde přidat další rozkazy.')
+const GUARD = order('guard', 'Doprovod', 'Pak klikni na svou nebo spojencovu jednotku či budovu. Budou se jí držet a pustí se do každého, kdo na ni zaútočí.')
 const STOP = order('stop', 'Stop', 'Přestanou s tím, co dělají.')
 const HIDE = order('garrison', 'Schovat se', 'Pak klikni na vlastní budovu, beranidlo nebo šalinu. Rychleji: Alt a pravý klik.')
 const LET_OUT = order('ungarrison', 'Vypustit ven', 'Všichni schovaní vyjdou ven.')
 const DISBAND = order('demolish', 'Rozpustit', 'Vybrané jednotky zmizí. Cena se nevrací.')
 const DEMOLISH = order('demolish', 'Zbořit', 'Budova zmizí. Cena se nevrací, u nedostavěné se vrátí za to, co ještě nestojí.')
+
+const STANCE_TEXT: Record<Stance, { label: string; hint: string }> = {
+  aggressive: { label: 'Útočný postoj', hint: 'Vyběhnou za každým nepřítelem v dohledu a pronásledují ho.' },
+  defensive: { label: 'Obranný postoj', hint: 'Napadnou, kdo přijde blízko, daleko za ním nejdou a pak se vrátí na své místo.' },
+  stand: { label: 'Stát na místě', hint: 'Samy se nepohnou. Bijí jen toho, na koho dosáhnou.' },
+  passive: { label: 'Neútočit', hint: 'Samy nezaútočí, ani když je někdo bije.' },
+}
+
+function stanceItem(able: Entity[], stance: Stance): CardItem {
+  const n = able.filter((e) => e.stance === stance).length
+  return {
+    ...NOTHING,
+    id: `stance:${stance}`,
+    icon: `stance:${stance}`,
+    ...STANCE_TEXT[stance],
+    short: STANCE_TEXT[stance].label,
+    facts: [n === able.length ? 'Teď platí.' : n ? `Teď ho má ${n} z ${able.length} vybraných.` : 'Tvůj rozkaz k útoku platí v každém postoji.'],
+    ...(n && { held: n === able.length ? 'all' : 'some' }),
+    action: { type: 'stance', stance },
+  }
+}
 
 const why = (b: Block | null): string | null => b && describeBlock(b)
 
@@ -176,8 +201,8 @@ export function trainPlan(selection: Entity[], unit: UnitKind, n: number): numbe
 
 type Card = (CardItem | null)[]
 
-/** Rozkazy mají ve spodní řadě pevná místa, ať je vybraný kdokoli. Hlídka má místo listování stavbami, to potřebují jen vesničané. */
-const AT = { attackMove: OFFER, stop: OFFER + 1, hide: OFFER + 2, page: OFFER + 3, patrol: OFFER + 3, demolish: OFFER + 4 }
+/** Rozkazy mají ve spodní řadě pevná místa, ať je vybraný kdokoli. Postoje a doprovod mají vojáci v horní, tam jiní stavby nebo výcvik. Hlídka má místo listování stavbami, to potřebují jen vesničané. */
+const AT = { stance: 0, guard: 4, attackMove: OFFER, stop: OFFER + 1, hide: OFFER + 2, page: OFFER + 3, patrol: OFFER + 3, demolish: OFFER + 4 }
 
 function unitCard(state: GameState, me: number, selection: Entity[], page: number): Card {
   const card: Card = Array(CARD_SIZE).fill(null)
@@ -202,7 +227,13 @@ function unitCard(state: GameState, me: number, selection: Entity[], page: numbe
   }
   if (selection.some((e) => isFighter(e.kind))) {
     card[AT.attackMove] = ATTACK_MOVE
-    if (!builds) card[AT.patrol] = PATROL
+    // horní řady patří stavbám, když je ve výběru i vesničan
+    if (!builds) {
+      card[AT.patrol] = PATROL
+      const able = selection.filter((e) => hasStance(e.kind))
+      STANCES.forEach((stance, i) => (card[AT.stance + i] = stanceItem(able, stance)))
+      card[AT.guard] = GUARD
+    }
   }
   card[AT.stop] = STOP
   if (selection.some((e) => e.garrison.length)) card[AT.hide] = LET_OUT

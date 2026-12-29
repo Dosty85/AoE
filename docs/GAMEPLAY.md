@@ -83,6 +83,23 @@ Zblízka se na budovu dosáhne na 1.3 dlaždice. Kde se čísla liší od dokume
 - Zeď se dostaví celá, teprve pak se jde na další rozkaz. Kdo se schová, pokračuje ve frontě, až vyjde ven.
 - **Hlídka** chodí mezi místem, kde stála, a cílem. Cestou bojuje jako útok za pochodu a pak se vrátí na trasu. S dalším rozkazem ve frontě skončí na nejbližším konci trasy.
 
+## Postoje a doprovod
+Postoj říká, do čeho se voják pustí sám. Rozkaz hráče k útoku platí vždycky a pronásleduje se při něm v každém postoji.
+Mají ho všichni, kdo umějí bojovat, i lodě a stroje. Vesničanů, mnichů a budov se netýká, mnich sám nikdy nepřemlouvá.
+
+| Postoj | Klávesa | Co dělá |
+|---|---|---|
+| Útočný | `Q` | výchozí, vyběhne za každým v dohledu, nejvýš 12 dlaždic |
+| Obranný | `W` | napadne, kdo přijde do 5 dlaždic (střelec na dostřel), jde za ním nejvýš 6 a pak se vrátí na své místo |
+| Stát na místě | `E` | nepohne se, bije jen toho, na koho dosáhne, střelec ani katapult neustupuje |
+| Neútočit | `R` | sám nezaútočí ani se nebrání |
+
+- Postoj platí i cestou na útoku za pochodu a na hlídce, při obraně a při pomoci ostatním. Nová i přemluvená jednotka začíná útočným.
+- Změna postoje přeruší jen boj, který si jednotka vybrala sama. Soupeř ani spojenec ho nevidí.
+- **Doprovod** (`T`): jednotka se drží do 2 dlaždic od vlastní nebo spojenecké jednotky či budovy a pustí se do toho, kdo na ni zaútočí. Pak se vrátí.
+  Skončí, když chráněný padne nebo se schová, nebo když na jednotku čeká další rozkaz a došla k němu.
+- Skupina nedrží tvar, každý jde svou rychlostí.
+
 ## Populace
 5 základ + 5 za každý hotový dům, strop `MAX_POP = 200`. Počítají se i jednotky ve frontě a schované.
 Zrušení výcviku vrátí celou cenu.
@@ -191,6 +208,7 @@ Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čty�
 | Minimapa | klik nebo tažení = přesun kamery, pravý klik = rozkaz |
 | Útok za pochodu, stop | `Z` a klik na cíl, `X` |
 | Hlídka | `V` s vybraným vojskem a klik na druhý konec trasy |
+| Postoje, doprovod | s vybraným vojskem `Q` útočný, `W` obranný, `E` stát na místě, `R` neútočit, `T` a klik na chráněného. Platný postoj je v panelu zelený, u smíšeného výběru čárkovaně |
 | Rozkazy za sebou | Shift + pravý klik, u útoku za pochodu a hlídky Shift + levý klik, i na minimapě |
 | Shromaždiště | pravý klik s vybranou budovou, která cvičí. Na surovině, vlastní ovci, srně nebo zabitém zvířeti se vesničani rovnou pustí do práce, k živému kanci jen dojdou |
 | Pomoc se stavbou, oprava | pravý klik vesničanem na vlastní rozestavěnou nebo poškozenou budovu nebo na Golema |

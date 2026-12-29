@@ -19,7 +19,20 @@ const NOTE =
   outlined('M18 35V11l20-4v24', '#fbeecb', 4) +
   '<ellipse cx="13" cy="36" rx="6" ry="5" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/><ellipse cx="33" cy="32" rx="6" ry="5" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/>'
 
+const SHIELD = '<path d="M24 5l16 5v12c0 11-7 17-16 21C15 39 8 33 8 22V10z" fill="#4c86c6" stroke="#1d1209" stroke-width="2"/>'
+const BLADE = '<path d="M41 5l-4 11-15 15-6-6L31 10z" fill="#e8edf2" stroke="#1d1209" stroke-width="2"/>' + outlined('M13 22l13 13M18 31l-6 6', '#c9803b', 4)
+
 const DRAWN: Record<string, string> = {
+  'stance:aggressive': svg(
+    '<path d="M7 5l4 11 15 15 6-6L17 10z" fill="#e8edf2" stroke="#1d1209" stroke-width="2"/>' + outlined('M35 22L22 35M30 31l6 6', '#d2452f', 4) + BLADE.replace('#c9803b', '#d2452f'),
+  ),
+  'stance:defensive': svg(SHIELD + outlined('M24 13v21M15 21h18', '#fbeecb', 4)),
+  'stance:stand': svg(SHIELD + outlined('M24 11v15M17 20l7 7 7-7M14 33h20', '#ffd24a', 4)),
+  'stance:passive': svg(BLADE + outlined('M8 8l32 32', '#ff7a5c', 5)),
+  guard: svg(
+    '<circle cx="15" cy="14" r="7" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/><path d="M4 41c0-11 4-17 11-17s11 6 11 17z" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/>' +
+      '<path d="M33 16l11 4v8c0 8-5 12-11 15-6-3-11-7-11-15v-8z" fill="#8fe0c0" stroke="#1d1209" stroke-width="2"/>',
+  ),
   attackMove: svg(
     outlined('M6 34h9M4 26h7M10 42h9', '#ffb347', 3) +
       '<path d="M41 5l-4 11-15 15-6-6L31 10z" fill="#e8edf2" stroke="#1d1209" stroke-width="2"/>' +

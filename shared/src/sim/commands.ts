@@ -16,6 +16,7 @@ import { groupMove, halt, rerouteAround } from './movement'
 import { append, isFree, mayOrder } from './plan'
 import { settle } from './purse'
 import { canSee, isExplored, knownById, secretlyCleared } from './sight'
+import { hasStance, setStance } from './stance'
 import { forgetSurvey, roomNear } from './spots'
 import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
@@ -190,6 +191,7 @@ export function applyCommand(state: GameState, cmd: Command): void {
   forgetSurvey(state)
   if (!('ids' in cmd) || cmd.type === 'build' || cmd.type === 'buildLine') return execute(state, cmd)
   const crew = units(state, cmd.ids)
+  if (cmd.type === 'stance') return crew.forEach((e) => setStance(e, cmd.stance))
   if (cmd.type === 'stop' || !cmd.queue) {
     for (const e of crew) e.plan = []
     return execute(state, cmd)
@@ -236,6 +238,14 @@ function execute(state: GameState, cmd: Command): void {
       for (const e of movers) Object.assign(e, { task: 'patrol', post: { x: e.x, y: e.y } })
       break
     }
+    case 'guard':
+      for (const e of units(state, cmd.ids)) {
+        if (e.id === cmd.targetId || !hasStance(e.kind)) continue
+        clearOrders(e)
+        halt(state, e)
+        Object.assign(e, { task: 'guard', site: cmd.targetId })
+      }
+      break
     case 'attack':
       attack(state, cmd.ids, cmd.targetId)
       break

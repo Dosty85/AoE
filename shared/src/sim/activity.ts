@@ -1,7 +1,7 @@
 import { BUILD_RANGE, GATHER_RANGE } from '../constants'
 import { ResourceKind } from '../types'
-import { inReach } from './combat'
 import { FARM_RANGE, farmOf, loadOf } from './farm'
+import { inReach } from './stance'
 import { Entity, GameState, entityById, footprintDist, isUnit } from './state'
 
 /** Co jednotka právě dělá, podle toho se vybírá animace. */

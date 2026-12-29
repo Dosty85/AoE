@@ -356,6 +356,7 @@ export class GameView {
     const { aim, placement } = this.commander
     if (aim === 'attackMove') return 'Klikni, kam mají jít bojovat. Pravý klik nebo Esc zruší.'
     if (aim === 'patrol') return 'Klikni, kam až mají hlídat. Pravý klik nebo Esc zruší.'
+    if (aim === 'guard') return 'Klikni na jednotku nebo budovu, kterou mají doprovázet. Pravý klik nebo Esc zruší.'
     if (aim === 'garrison') return 'Klikni na budovu, beranidlo nebo šalinu, kam se mají schovat. Pravý klik nebo Esc zruší.'
     if (placement.kind && isLine(placement.kind)) return this.wallHint(KIND_TEXT[placement.kind].name)
     if (placement.kind) return `${KIND_TEXT[placement.kind].name}: klik postaví, se Shiftem další. Pravý klik nebo Esc zruší.`

@@ -19,6 +19,7 @@ const MARK_COLOR: Record<OrderKind, number> = {
   attack: 0xff4433,
   attackMove: 0xff9a2e,
   patrol: 0x8fe0c0,
+  guard: 0x8fe0c0,
   assist: 0x7fd0ff,
   rally: 0x7fd0ff,
   none: 0xffffff,
