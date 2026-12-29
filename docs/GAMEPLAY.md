@@ -168,7 +168,8 @@ nerozhodne.** Všechna čísla jsou v `shared/src/data/nature.ts`.
 - Na Town Center ani div příroda a příšery nesáhnou, nikdo kvůli nim neprohraje.
 - První dobrá událost přijde nejdřív ve 3. minutě, škodlivá v 5. Dvě minuty před vítězstvím divem už nic škodlivého nezačne.
 - Před škodou přijde varování: zpráva, zvuk a značka na minimapě. Místo zná jen cíl, jeho spojenci a kdo tam vidí, ostatní vědí
-  jen, že se něco děje. Dobré události a mlhu vidí všichni.
+  jen, že se něco děje. O dobrých událostech a mlze vědí všichni. Jen na Ostrovech patří poutníci, vrak i velryba vždycky jednomu hráči
+  a ostatní se o nich nedozvědí, dokud je sami neuvidí.
 - Bouřka, požár a tornádo vezmou jednomu hráči nejvýš 3 jednotky a 1 budovu, obr všem dohromady 8 a 2. Komu by zásah vzal víc, tomu zůstane 1 HP.
 - Škodlivá událost jde na toho, na koho jich zatím přišlo nejmíň. Pak má 4 minuty klid, na Hodně 3. Kdo má 5 a méně vesničanů, toho si nevybere.
   Od pěti hráčů míří na dva naráz.
@@ -188,6 +189,7 @@ nerozhodne.** Všechna čísla jsou v `shared/src/data/nature.ts`.
 **Chobotnice** není událost. Od úrovně Středně hlídá na Pobřeží a Ostrovech od 5. minuty jedno hluboké místo s rybami, od mapy 96 dvě, a bubliny ji prozradí.
 Loď, která je do 4 dlaždic od ní 8 sekund, chytí a za 20 s ji stáhne. Pustí ji, když chobotnici někdo ubere 100 z 300 HP.
 Za zabití je 200 zlata, nová přijde za 4 minuty. Transport s nákladem nechá být.
+V Rázu Pozitivní a Jen na efekt není.
 
 Smečka, nájezdníci, tah zvěře, kupec, žoldák ani meteorit na Ostrovech nejsou.
 
@@ -196,7 +198,7 @@ Smečka, nájezdníci, tah zvěře, kupec, žoldák ani meteorit na Ostrovech ne
 |---|---|---|
 | **Duha a vláha** | po bouřce | v polovině případů, 90 s nesou všechna pole o 25 % rychleji |
 | **Tah zvěře** | Málo | 8 srn přejde přes střed mapy |
-| **Poutníci** | Málo | 2 vesničani se přidají k tomu, kdo k nim první dojde, i nad strop populace. Na Ostrovech má každý svoje |
+| **Poutníci** | Málo | 2 vesničani se přidají k tomu, kdo k nim první dojde, i nad strop populace. Na Ostrovech čekají u každého zvlášť |
 | **Vrak** | Málo | 3 hromádky po 60 zlata na břehu, Pobřeží, Řeky a Ostrovy |
 | **Velryba** | Málo | 600 jídla na mělčině, pomalu se kazí, Pobřeží a Ostrovy |
 | **Kupec** | Středně | jde 3 minuty přes mapu. Čí voják je do 6 dlaždic, dostává 1 zlato za sekundu. Kdo ho okrade, má hned 150, ale příští nájezdníci jdou na něj |
@@ -241,7 +243,7 @@ Ví o přírodě jen to, co by na jeho místě věděl člověk. Rozdíly jsou v
 | Obětiště | ne | ne | nejvýš dvakrát, jen z přebytku |
 | Saň | nechá být | nechá být | když má aspoň 25 vojáků, je klid a vychází mu to |
 
-Koně, Excalibur a Stonehenge nechává být každý. Proti vlkům, nájezdníkům a obrovi se brání jako proti jinému útoku.
+Na Ostrovech neobětuje nikdo, k obětišti se tam dá jen lodí. Koně, Excalibur a Stonehenge nechává být každý. Proti vlkům, nájezdníkům a obrovi se brání jako proti jinému útoku.
 
 ## Populace
 5 základ + 5 za každý hotový dům, strop si volí místnost: 100, 200 (výchozí) nebo 300 (`state.maxPop`). Počítají se i jednotky ve frontě a schované.
