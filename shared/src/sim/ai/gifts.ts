@@ -2,12 +2,12 @@ import { SIM_HZ } from '../../constants'
 import { MERCENARY, NatureKind } from '../../data/nature'
 import { PlanStep, goalOf } from '../plan'
 import { isExplored, seesTile } from '../sight'
-import { Entity, Vec, entityById, footprintDist, isDropoff } from '../state'
+import { Entity, Vec, entityById, footprintDist, isDropoff, isWorker } from '../state'
 import { isMerchant } from '../wild'
 import { guards } from './army'
 import { findSite, reachable, terrain, unsafe } from './ground'
 import type { Gift } from './memory'
-import { heard, resume, returnOf } from './nature'
+import { heard, resume, returnOf, stormy } from './nature'
 import { campsFor, isCenter, isRam } from './roles'
 import { View, dist, dodges, isFree, workerCount } from './view'
 import { Wish, allowed, raise } from './wish'
@@ -80,11 +80,22 @@ function jobAt(v: View, g: Gift): Job | null {
   }
   if (kind === 'meteor') return unexplored(v, g) ? { men: 1, who: 'scout', step: move(at) } : null
   if (kind !== 'merchant' || profile.trade !== 'all') return null
-  const man = v.seen.find(isMerchant)
+  const man = merchantOf(v, g)
   if (man && !man.carry) g.over = true // okradený už nic neplatí
   // kdo přijde pozdě, ten ho uprostřed nepotká
   if (g.over || (!man && state.tick > half)) return null
   return { men: ESCORT, who: 'soldier', step: man ? { type: 'guard', targetId: man.id } : move(at) }
+}
+
+/** Kupec, který k události patří. Kterého si vybral, u toho zůstane, a okradeného bere, jen když jiný jít nemůže. */
+function merchantOf(v: View, g: Gift): Entity | undefined {
+  const others = [...v.mem.gifts.values()].filter((o) => o !== g && o.kind === 'merchant' && !o.over)
+  const men = v.seen.filter((e) => isMerchant(e) && !others.some((o) => o.man === e.id))
+  const known = men.find((e) => e.id === g.man)
+  const paying = men.filter((e) => e.carry).sort((a, b) => dist(a, g.at) - dist(b, g.at) || a.id - b.id)[0]
+  const man = known ?? (g.man === undefined ? (paying ?? (others.length ? undefined : men[0])) : undefined)
+  g.man ??= man?.id
+  return man
 }
 
 /** Stojí meteorit za důl, jen neví, jak to tam vypadá? */
@@ -115,7 +126,7 @@ function send(v: View, g: Gift, e: Entity, step: PlanStep): boolean {
   }
   const to = { x: step.tx, y: step.ty }
   if (dist(e, to) <= ARRIVED) return true
-  if (g.to && dist(g.to, to) < 1) {
+  if (g.to && dist(g.to, to) < 1 && !g.again.includes(e.id)) {
     if (!isFree(e) || v.state.tick - g.since < SETTLE) return true
     if (dist(e, to) > CROWDED) return false
   }
@@ -129,15 +140,19 @@ export function ambushed({ state }: View, g: Gift): void {
   g.rest = state.tick + PAUSE
 }
 
-/** Pustí ho zpátky k tomu, co dělal. Kdo zrovna uhýbá blesku, ten počká. */
+/** Pustí ho zpátky k tomu, co dělal, a základna se o něj zase stará. Kdo zrovna uhýbá blesku, ten počká. */
 function release(v: View, g: Gift): void {
   g.ids = g.ids.filter((id) => {
     if (v.mem.dodging.has(id)) return true
+    const e = entityById(v.state, id)!
+    if (isWorker(e)) v.workers.push(e)
     if (g.back.length) resume(v, id, g.back)
     else v.send({ type: 'stop', ids: [id] })
     return false
   })
   g.to = null
+  g.again = []
+  g.spots.clear()
 }
 
 /** Rozešle lidi pro dary a dohlédne na ty, kdo už jdou. Při nebezpečí doma se vojáci vrátí a nikdo nový nevyrazí. */
@@ -148,13 +163,14 @@ export function fetchGifts(v: View, foes: readonly Entity[]): void {
     if (!e.at || !KINDS.has(e.kind)) continue
     const g = mem.gifts.get(e.id)
     if (g) g.at = e.at // meteorit mohl uhnout stavbě
-    else mem.gifts.set(e.id, { kind: e.kind, at: e.at, on: e.on, half: (e.on + e.until) / 2, until: e.until, ids: [], back: [], to: null, since: 0, rest: 0, over: false })
+    else mem.gifts.set(e.id, { kind: e.kind, at: e.at, on: e.on, half: (e.on + e.until) / 2, until: e.until, ids: [], back: [], to: null, since: 0, spots: new Map(), again: [], rest: 0, over: false })
   }
   for (const [id, g] of mem.gifts) {
     // ložisko z meteoritu leží, dokud ho crater neodškrtne
     const lasts = events.some((e) => e.id === id) || (g.kind === 'wreck' && state.tick < g.until + LATER) || (g.kind === 'meteor' && !g.over)
     const alive = g.ids.filter((i) => entityById(state, i)?.owner === v.me)
-    if (alive.length < g.ids.length) ambushed(v, g)
+    // koho zabil blesk nebo tornádo, toho nikdo nepřepadl
+    if (g.ids.some((i) => !alive.includes(i) && !stormy(v, g.spots.get(i)))) ambushed(v, g)
     g.ids = alive
     const busy = foes.length > 0 && !g.back.length
     const job = lasts && !g.over && state.tick >= g.rest && !busy && worthIt(v, g.at) ? jobAt(v, g) : null
@@ -172,15 +188,16 @@ export function fetchGifts(v: View, foes: readonly Entity[]): void {
       v.workers = v.workers.filter((w) => !men.includes(w))
     }
     const { step } = job
+    for (const i of g.ids) {
+      const { x, y } = entityById(state, i)!
+      g.spots.set(i, { x, y })
+    }
     const men = g.ids.filter((i) => !mem.dodging.has(i)).map((i) => entityById(state, i)!)
     // nedojde se tam, v dalším kole se vrátí
     if (!men.map((e) => send(v, g, e, step)).every(Boolean)) g.over = true
-    if (men.some((e) => e.target !== null)) {
-      g.to = null // až se ubrání, dostane rozkaz znovu
-      continue
-    }
     const to = step.type === 'move' ? { x: step.tx, y: step.ty } : null
-    if (to && men.length && !(g.to && dist(g.to, to) < 1)) Object.assign(g, { to, since: state.tick })
+    if (to && men.length && !(g.to && !g.again.length && dist(g.to, to) < 1)) Object.assign(g, { to, since: state.tick })
+    g.again = men.filter((e) => e.target !== null).map((e) => e.id) // až se ubrání, dostane rozkaz znovu
   }
 }
 
@@ -198,7 +215,7 @@ export function crater(v: View): Wish | null {
       g.over = true
       continue
     }
-    if (!kind || !manned(v) || v.sites.some((b) => b.kind === kind) || !worthIt(v, g.at)) continue
+    if (!kind || state.tick < g.rest || !manned(v) || v.sites.some((b) => b.kind === kind) || !worthIt(v, g.at)) continue
     return raise(v, kind, MINERS, () => findSite(v, kind, g.at, ORE, true), { calm: true })
   }
   return null

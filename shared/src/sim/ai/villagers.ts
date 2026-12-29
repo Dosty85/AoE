@@ -20,7 +20,8 @@ export function protectWorkers(v: View, foes: Entity[]): void {
   // kdo jde pro dar přírody, o toho se základna nestará, ale utéct umí taky
   const away = [...mem.gifts.values()].flatMap((g) => g.ids).map((id) => entityById(state, id)!).filter((e) => isWorker(e) && !dodges(v, e))
   const workers = [...v.workers, ...away]
-  const met = away.length ? [...v.foes, ...v.wild].filter((f) => isUnit(f.kind) && !afloat(f.kind) && !foes.includes(f) && away.some((w) => dist(w, f) < ALERT)) : []
+  // z cesty se mohl vrátit až po tom, co se hrozby počítaly
+  const met = mem.gifts.size ? [...v.foes, ...v.wild].filter((f) => isUnit(f.kind) && !afloat(f.kind) && !foes.includes(f) && workers.some((w) => dist(w, f) < ALERT)) : []
   const raiders = [...foes, ...met].filter((f) => !isWorker(f) || f.act === 'fight')
   const scared = workers.filter((w) => w.task !== 'garrison' && raiders.some((f) => dist(w, f) < ALERT))
   if (!scared.length) return

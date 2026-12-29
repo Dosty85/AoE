@@ -2,7 +2,7 @@ import { SIM_HZ } from '../../constants'
 import { STORM, TORNADO } from '../../data/nature'
 import type { SeenEvent } from '../nature'
 import { eventsFor } from '../nature/events'
-import { closest, wayAhead } from '../nature/tornado'
+import { closest, funnelAt, wayAhead } from '../nature/tornado'
 import { explore } from '../pathfinding'
 import { PlanStep, goalOf } from '../plan'
 import { Entity, Vec, entityById, isAnimal, isUnit, isWorker } from '../state'
@@ -16,6 +16,8 @@ import { crew } from './wish'
 const SAFE = STORM.reach + 0.5 // jak daleko od blesku a dráhy tornáda si stoupne, ať ho ostatní nezatlačí zpátky; dosah mají stejný
 const AHEAD = 6 // s, tak dlouho předem uhýbá tornádu, i pomalý stroj to stihne
 const PASSED = 1 // s, za jak dlouho po přechodu je zase volno
+const JUST = 2 // s, tak dlouho po ráně se ještě pozná, co jednotku zabilo
+const NEARBY = STORM.reach + JUST * TORNADO.speed // o kolik mohla od posledního pohledu popojít
 const FIREMEN = 2 // víc vesničanů k jedné hořící budově nejde
 
 /** O kterých událostech ví. */
@@ -52,6 +54,17 @@ function dangers(v: View): Danger[] {
   const marks = events.flatMap((e) => (e.kind === 'storm' ? (e.marks ?? []).filter((m) => m.at > tick) : []))
   const funnels = events.flatMap(({ kind, path, on }) => (kind === 'tornado' && path ? [funnel({ path, on }, tick)] : []))
   return [...strikes(marks), ...funnels]
+}
+
+/** Prošlo tudy před chvílí tornádo, nebo tu uhodil blesk? */
+export function stormy(v: View, at: Vec | undefined): boolean {
+  const { tick } = v.state
+  const since = tick - JUST * SIM_HZ
+  return !!at && heard(v).some(({ show, kind, marks, path, on }) => {
+    if (show) return false
+    if (kind === 'storm') return !!marks?.some((m) => m.at <= tick && m.at >= since && dist(m, at) < NEARBY)
+    return kind === 'tornado' && !!path && tick >= on && dist(funnelAt({ path, on }, tick), at) < NEARBY
+  })
 }
 
 /** Kdo podle obtížnosti uhýbá. Rozložený trebuchet by se složit nestihl. */

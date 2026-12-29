@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { SIM_DT, SIM_HZ } from '@shared/constants'
-import { MERCENARY, METEOR, WRECK } from '@shared/data/nature'
+import { MERCENARY, METEOR, NATURE, WRECK } from '@shared/data/nature'
+import { guards, threats } from '@shared/sim/ai/army'
+import { crater, fetchGifts } from '@shared/sim/ai/gifts'
 import { memoryOf } from '@shared/sim/ai/memory'
+import { look } from '@shared/sim/ai/view'
+import { protectWorkers } from '@shared/sim/ai/villagers'
 import { Difficulty, defaultSettings } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
 import { NatureEvent, startEvent, startNature } from '@shared/sim/nature'
@@ -42,6 +46,7 @@ function play(s: GameState, bot: Difficulty, seconds: number, each?: () => void)
   return sent
 }
 const gift = (s: GameState, kind: 'pilgrims' | 'mercenary' | 'wreck' | 'whale' | 'meteor', at: Vec): NatureEvent => startEvent(s, kind, undefined, { at, radius: 2 })!
+const METEOR_FALLS = NATURE.meteor.warn + 1 // s
 const NEAR = { x: 17, y: 12 }
 const FAR = { x: 30, y: 28 }
 /** Kolikrát se pro dar někdo vydal. */
@@ -245,6 +250,43 @@ describe('počítač a kupec', () => {
     expect(trips()).toBe(1)
   })
 
+  it('okradený kupec nezavře cestu k druhému, který jde zároveň', () => {
+    const { s } = game()
+    const at = { x: 20, y: 28 }
+    const other = startEvent(s, 'merchant', undefined, { at, radius: 4, path: [{ x: 20, y: 3 }, at, { x: 20, y: 56 }] })!
+    entityById(s, other.ids![0])!.carry = 0
+    const man = trade(s)
+    play(s, 'hard', 40)
+    expect(guarding(s, man)).toBe(2)
+  })
+
+  it('když jeden ze strážců bojuje, druhý nedostává pořád stejný rozkaz', () => {
+    const { s } = game()
+    const man = trade(s)
+    startFog(s, 'explored')
+    play(s, 'hard', 1.1)
+    const ids = [...memoryOf(s, 0).gifts.values()].flatMap((g) => g.ids)
+    expect(ids).toHaveLength(2)
+    const [a, b] = ids.map((id) => entityById(s, id)!)
+    const foe = spawn(s, 1, 'house', Math.round(a.x) + 3, Math.round(a.y) + 3)
+    const moves: Command[] = []
+    for (let i = 0; i < 5; i++) {
+      a.target = foe.id
+      moves.push(...play(s, 'hard', 1).filter((c) => c.type === 'move' && c.ids.includes(b.id)))
+    }
+    expect(man.carry).toBe(150)
+    expect(moves).toEqual([])
+  })
+
+  it('kdo jde ke kupci, ten nepatří mezi obránce', () => {
+    const { s } = game()
+    trade(s)
+    play(s, 'hard', 3)
+    const ids = [...memoryOf(s, 0).gifts.values()].flatMap((g) => g.ids)
+    expect(ids).toHaveLength(2)
+    expect(guards(look(s, 0, 'hard', () => {})).filter((e) => ids.includes(e.id))).toEqual([])
+  })
+
   it('po něm se vojáci vrátí domů', () => {
     const { s, troops } = game()
     const man = trade(s)
@@ -341,6 +383,66 @@ describe('počítač, meteorit a velryba', () => {
     play(s, 'hard', 1)
     expect(until(50, () => !!goer())).toBe(false)
     expect(until(30, () => !!goer())).toBe(true)
+  })
+
+  it('voják, který padne v mlze, se nenahrazuje bez konce', () => {
+    const { s, until } = lookout()
+    for (let i = 0; i < 6; i++) spawn(s, 0, 'soldier', 13 + i, 9)
+    const goer = (): Entity | undefined => [...memoryOf(s, 0).gifts.values()].flatMap((g) => g.ids).map((id) => entityById(s, id)!)[0]
+    let fallen = 0
+    while (fallen < 6 && until(80, () => !!goer())) {
+      goer()!.hp = 0
+      fallen++
+      play(s, 'hard', 1)
+    }
+    expect(fallen).toBe(2)
+  })
+
+  it.each(['blesk', 'tornádo'] as const)('koho cestou zabije %s, toho hned vystřídá další', (what) => {
+    const { s, goer, until } = lookout()
+    expect(until(40, () => !!goer())).toBe(true)
+    play(s, 'hard', 2)
+    const { id, x, y } = goer()!
+    if (what === 'blesk') {
+      const ev = startEvent(s, 'storm', 0)!
+      Object.assign(ev, { on: s.tick - 1, until: s.tick + 45 * SIM_HZ, marks: [{ x, y, at: s.tick }] })
+    } else {
+      const ev = startEvent(s, 'tornado', 0, { at: { x, y }, radius: 1.5, path: [{ x, y }, { x: 58, y }] })!
+      Object.assign(ev, { on: s.tick - 1, until: s.tick + 20 * SIM_HZ })
+    }
+    goer()!.hp = 0
+    play(s, 'hard', 1)
+    expect(goer()?.id).not.toBe(id)
+    expect(until(15, () => !!goer())).toBe(true)
+  })
+
+  it('po napadení se u meteoritu chvíli ani nestaví', () => {
+    const { s } = rich()
+    s.players[0].wood = 0 // ať zatím nestaví
+    gift(s, 'meteor', FAR)
+    play(s, 'hard', METEOR_FALLS)
+    const [g] = memoryOf(s, 0).gifts.values()
+    for (const [rest, builds] of [[s.tick + 60 * SIM_HZ, false], [s.tick, true]] as const) {
+      g.rest = rest
+      expect(!!crater(look(s, 0, 'hard', () => {}))).toBe(builds)
+    }
+  })
+
+  it('koho z cesty odvolá, toho hned zase hlídá před vlky', () => {
+    const { s, goer, until, ambush } = lookout()
+    expect(until(40, () => !!goer())).toBe(true)
+    play(s, 'hard', 7)
+    const { id } = goer()!
+    for (const g of memoryOf(s, 0).gifts.values()) g.over = true
+    for (const w of ambush(3)) w.act = 'fight'
+    const sent: Command[] = []
+    const v = look(s, 0, 'hard', (c) => sent.push(c), 'balanced', 'arabia', true)
+    const foes = threats(v)
+    fetchGifts(v, foes)
+    expect(goer()).toBeUndefined()
+    const before = sent.length
+    protectWorkers(v, foes)
+    expect(sent.slice(before).some((c) => 'ids' in c && c.ids.includes(id))).toBe(true)
   })
 
   it('kdo se cestou ubrání, ten jde dál', () => {
