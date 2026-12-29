@@ -11,6 +11,7 @@ import { unsafe } from './ground'
 import { armyAt, workerGoal } from './plan'
 import { usualArmy } from './recall'
 import { RAMS, RESOURCES, WORKERS, isFighter } from './roles'
+import { sources } from './sources'
 import { View, queued, workerCount } from './view'
 import { Wish, crew } from './wish'
 
@@ -121,12 +122,16 @@ export function tendBuildings(v: View): void {
 
 const PLENTY = 500 // z tolika kusů se dá prodávat
 const SHORT = 100
+const GONE = 300 // co se už nedá těžit, toho drží víc: loď i přístav něco stojí
 
 /** Na tržišti vymění, čeho má moc, za to, co chybí. */
 export function barter(v: View): void {
   const { player, state, me } = v
   const extra = GOODS.filter((g) => player[g] >= PLENTY + LOT).sort((a, b) => player[b] - player[a])[0]
-  if (player.gold < SHORT && extra && !tradeBlock(state, me, extra, false)) return v.send({ type: 'trade', player: me, goods: extra, buy: false })
-  const lacking = GOODS.find((g) => g !== 'stone' && player[g] < SHORT)
-  if (lacking && player.gold >= PLENTY + quote(state, lacking, true) && !tradeBlock(state, me, lacking, true)) v.send({ type: 'trade', player: me, goods: lacking, buy: true })
+  // dřevo, které už nikde neroste, se kupuje za cokoli, bez něj není loď ani pole
+  const treeless = player.wood < GONE && !sources(v, 'wood').length
+  const lacking = treeless ? 'wood' : GOODS.find((g) => g !== 'stone' && player[g] < SHORT)
+  const price = lacking ? quote(state, lacking, true) + (treeless ? 0 : PLENTY) : 0
+  if (extra && player.gold < (treeless ? price : SHORT) && !tradeBlock(state, me, extra, false)) return v.send({ type: 'trade', player: me, goods: extra, buy: false })
+  if (lacking && player.gold >= price && !tradeBlock(state, me, lacking, true)) v.send({ type: 'trade', player: me, goods: lacking, buy: true })
 }

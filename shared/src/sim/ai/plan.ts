@@ -11,7 +11,7 @@ import { fishing, landed, warfleet } from './harbor'
 import { FAR, findSite, homeField, terrain, unsafe } from './ground'
 import { advance, improve } from './progress'
 import { CENTERS, FIGHTERS, HOUSES, RAMS, RESOURCES, WORKERS, campsFor, isCenter, total } from './roles'
-import { haul, reachOf, scarce, share, sources, yieldAt } from './sources'
+import { haul, reachOf, scarce, share, sources, supply, yieldAt } from './sources'
 import { clergy, tower } from './support'
 import { View, dist, once, workerCount } from './view'
 import { Wish, allowed, raise } from './wish'
@@ -22,6 +22,7 @@ const FEW = 10 // tolik jich chce vždycky
 const PAYBACK = 150 // s, za jak dlouho se musí nový sklad vrátit
 const NEAR = 4 // blíž než tolik dlaždic ke skladu se další nestaví
 const RICH = 3 // poloměr, ve kterém se sčítá bohatství ložiska
+const TIMBER = 2500 // dřeva na ostrově, při kterém je čas na tržiště: až dojde, nebude z čeho ho postavit
 const SPARE = 600 // zlata, které už je nazbyt
 const TROOP = 8 // s tolika vojáky už má smysl kovárna a obléhací dílna
 
@@ -133,6 +134,13 @@ function single(v: View, kind: BuildingKind): Wish | null {
 /** Na ostrově není kam pro další jídlo a dřevo, přebytek zlata za ně promění tržiště. */
 const spareGold = (v: View): Wish | null => (v.apart && v.profile.kinds > 1 && v.player.gold > SPARE ? single(v, 'market') : null)
 
+/** Na ostrov dřevo odjinud nepřijde, tržiště musí stát dřív, než dojde. */
+function timber(v: View): Wish | null {
+  const kind = 'market'
+  if (!v.apart || supply(v, 'wood') > TIMBER || !allowed(v, kind) || count(v, (b) => b.kind === kind)) return null
+  return raise(v, kind, 3, near(v, kind))
+}
+
 /** Kovárna k vylepšením, dílna na beranidla, tržiště, než dojde zlato nebo dřevo, a hrad kvůli zvláštní jednotce. */
 function extras(v: View): (Wish | null)[] {
   if (v.army.length < TROOP) return [spareGold(v)]
@@ -168,6 +176,7 @@ export const wishes = (v: View): Wish[] =>
       camp(v, 'wood'),
       camp(v, 'gold'),
       producer(v),
+      timber(v),
       warfleet(v),
       ...advance(v, workerGoal(v), (k) => neededSite(v, k)),
       improve(v),

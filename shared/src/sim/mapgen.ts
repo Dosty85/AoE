@@ -405,8 +405,15 @@ class Painter {
     })
   }
 
-  /** Na větších ostrovech je dál od základny ještě jedna sada. */
+  /** Roh mapy za základnou zaroste lesem. Na větších ostrovech je dál od základny ještě jedna sada. */
   private islandExtras(): void {
+    this.each((x, y) => {
+      const behind = this.map.starts.some((s) => {
+        const [dx, dy] = rotate([x - s.x, y - s.y], (4 - s.turn) % 4)
+        return dx < 0 && dy < 0 && dx * dx + dy * dy > (BASE_CLEAR + 1) ** 2
+      })
+      if (behind) this.tree(x, y)
+    })
     if (this.size === 48) return
     const reach = Math.round(this.size * 0.4)
     for (const [kind, count] of [['wood', 24], ['food', 10], ['gold', 7], ['stone', 5]] as [ResourceKind, number][]) {

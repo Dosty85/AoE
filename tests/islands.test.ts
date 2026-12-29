@@ -15,24 +15,24 @@ const start = (size: 48 | 72 | 96, players: number, seed = 5): GameState => {
 }
 
 describe('Ostrovy', () => {
-  it('každý ostrov má dost na celý zápas', () => {
+  it('každý ostrov má dost na celý zápas a k ničemu není cesta zarostlá', () => {
+    const enough = { wood: { 48: 9500, 72: 17000, 96: 25000 }, food: { 48: 1900, 72: 3000, 96: 3000 }, gold: { 48: 3600, 72: 6000, 96: 6000 }, stone: { 48: 1700, 72: 2900, 96: 2900 } }
     for (const size of [48, 72, 96] as const)
       for (const players of [2, 4])
         for (const seed of [1, 5, 99]) {
-          const { map } = start(size, players, seed)
+          const map = generateMap(seed, size, 'islands', players) // ještě bez budov, pod Town Center by nebylo kam dojít
           const label = labelRegions(map)
-          for (const { x, y } of map.starts) {
-            const home = label[y * size + x]
-            const have = { wood: 0, food: 0, gold: 0, stone: 0 }
-            map.tiles.forEach((t, i) => {
-              if (!t.resource || t.terrain === 'water') return
-              const [tx, ty] = [i % size, Math.floor(i / size)]
-              for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (tileAt(map, tx + a, ty + b) && label[(ty + b) * size + tx + a] === home) return void (have[t.resource] += t.amount)
-            })
-            expect(have.wood).toBeGreaterThanOrEqual(6000)
-            expect(have.food).toBeGreaterThanOrEqual(1900)
-            expect(have.gold).toBeGreaterThanOrEqual(3600)
-            expect(have.stone).toBeGreaterThanOrEqual(1700)
+          for (const kind of ['wood', 'food', 'gold', 'stone'] as const) {
+            const all = map.tiles.flatMap((t, i) => (t.resource === kind && t.terrain !== 'water' ? [{ x: i % size, y: Math.floor(i / size), amount: t.amount }] : []))
+            expect(all.reduce((n, t) => n + t.amount, 0) / players).toBeGreaterThanOrEqual(enough[kind][size])
+            for (const { x, y } of map.starts) {
+              const mine = all.filter((t) => map.starts.every((s) => (s.x - t.x) ** 2 + (s.y - t.y) ** 2 >= (x - t.x) ** 2 + (y - t.y) ** 2))
+              const near = mine.filter((t) => {
+                for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (tileAt(map, t.x + a, t.y + b) && label[(t.y + b) * size + t.x + a] === label[y * size + x]) return true
+                return false
+              })
+              expect(near.length / mine.length).toBeGreaterThan(0.4) // střed hlubokého lesa se odkryje, až se k němu prokácí
+            }
           }
         }
   })
