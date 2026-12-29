@@ -16,7 +16,7 @@ import { FIGHTERS, RESOURCES, WORKERS, isCenter, isFighter, isRam, isWall } from
 import { lair, unchecked } from './scout'
 import { abroad } from './sea'
 import { supply } from './sources'
-import { View, dist, isFree, middle, once, seconds } from './view'
+import { View, dist, isFree, middle, once, queued, seconds } from './view'
 
 const GUARD = 9 // jak daleko od budovy už nepřítel ohrožuje základnu
 const STAGE = 14 // kolik dlaždic před cílem se vlna seřadí
@@ -114,6 +114,9 @@ function canRaise(v: View, n: number): boolean {
   })
 }
 
+/** Nikdo netěží a nic se necvičí, takže odhad zásob nesedí a nic už nepřibude. */
+const idling = (v: View): boolean => v.workers.every(isFree) && !queued(v, () => true)
+
 /** Vojáci, které opatrný soupeř ještě neviděl, ale počítá s nimi. */
 function unseen(v: View, foe: number, met: number): Entity[] {
   if (!v.profile.careful) return []
@@ -158,7 +161,7 @@ export function mainTarget(v: View, foe: number, from: Vec = v.home, land?: Uint
 export function launch(v: View): void {
   const { mem, profile, state } = v
   if (seconds(state) < profile.firstAttack || state.tick < mem.nextWave) return
-  if (canRaise(v, 1)) mem.dry = null
+  if (canRaise(v, 1) && !idling(v)) mem.dry = null
   else mem.dry ??= state.tick
   if (v.apart) return embark(v)
   if (mem.dry !== null) return lastWave(v, mem.dry)

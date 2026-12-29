@@ -127,10 +127,10 @@ const GONE = 300 // co se už nedá těžit, toho drží víc: loď i přístav 
 /** Na tržišti vymění, čeho má moc, za to, co chybí. */
 export function barter(v: View): void {
   const { player, state, me } = v
-  const extra = GOODS.filter((g) => player[g] >= PLENTY + LOT).sort((a, b) => player[b] - player[a])[0]
   // dřevo, které už nikde neroste, se kupuje za cokoli, bez něj není loď ani pole
   const treeless = player.wood < GONE && !sources(v, 'wood').length
   const lacking = treeless ? 'wood' : GOODS.find((g) => g !== 'stone' && player[g] < SHORT)
+  const extra = GOODS.filter((g) => g !== lacking && player[g] >= (treeless ? GONE : PLENTY) + LOT).sort((a, b) => player[b] - player[a])[0]
   const price = lacking ? quote(state, lacking, true) + (treeless ? 0 : PLENTY) : 0
   if (extra && player.gold < (treeless ? price : SHORT) && !tradeBlock(state, me, extra, false)) return v.send({ type: 'trade', player: me, goods: extra, buy: false })
   if (lacking && player.gold >= price && !tradeBlock(state, me, lacking, true)) v.send({ type: 'trade', player: me, goods: lacking, buy: true })
