@@ -91,6 +91,11 @@ const BOWL =
   '<path d="M3 3l9 2-7 7z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>' +
   '<path d="M20 6c5 5 6 8 5 13h-10c-2-4 1-6 1-9 2 1 3 2 3 3 1-2 2-4 1-7z" fill="#ff8a2a" stroke="#222" stroke-width="1.5"/><path d="M20 13c2 2 3 4 2 6h-4c-1-2 1-3 2-6z" fill="#ffe27a"/>' +
   '<path d="M10 19h20c-1 5-4 7-7 7v3h-6v-3c-3 0-6-2-7-7z" fill="#c3cad2" stroke="#222" stroke-width="1.5"/>'
+// zahnat krysaře: přeškrtnutá píšťala
+const FLUTE =
+  '<path d="M3 3l9 2-7 7z" fill="#8fe0c0" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M10 27L26 11" stroke="#222" stroke-width="7"/><path d="M10 27L26 11" stroke="#d9a860" stroke-width="4"/><path d="M14 23h0M18 19h0M22 15h0" stroke="#222" stroke-width="2.5"/>' +
+  '<path d="M11 12l14 15" stroke="#222" stroke-width="5"/><path d="M11 12l14 15" stroke="#ff4433" stroke-width="2.5"/>'
 
 const CSS: Record<CursorName, string> = {
   default: 'default',
@@ -113,6 +118,7 @@ const CSS: Record<CursorName, string> = {
   pull: svg(STONE, 'pointer'),
   watch: svg(STONES, 'pointer'),
   offer: svg(BOWL, 'pointer'),
+  shoo: svg(FLUTE, 'crosshair'),
   build: 'copy',
   forbidden: 'not-allowed',
 }

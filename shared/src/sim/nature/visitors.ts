@@ -11,7 +11,8 @@ import { findSpot, release } from './places'
 
 // Pocestní: neutrální postavy, které někde čekají nebo jdou kolem. Co kdo z nich umí, má každý ve svém souboru.
 
-const baseOf = (state: GameState, player: number): Vec => state.entities.find((e) => e.owner === player && e.kind === 'townCenter') ?? state.map.starts[player]
+/** Kde hráč bydlí: Town Center, když o něj přišel, tak kde začínal. */
+export const baseOf = (state: GameState, player: number): Vec => state.entities.find((e) => e.owner === player && e.kind === 'townCenter') ?? state.map.starts[player]
 
 /** Kde kdo z žijících hráčů bydlí a dlaždice, na kterých se dá čekat, podle oblasti. Brány se berou jako otevřené, svou si každý otevře. */
 export function lodgings(state: GameState): { owners: number[]; bases: Vec[]; homes: number[]; fits(at: Vec, home: number): boolean } {

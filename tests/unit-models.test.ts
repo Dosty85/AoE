@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PROJECTILES, UNITS, UnitModel } from '../tools/art/units/index.js'
+import { PROJECTILES, SIGHTS, UNITS, UnitModel } from '../tools/art/units/index.js'
 
 interface Data { speed: number; attackType: string }
 const data: Record<string, Data> = {}
@@ -11,7 +11,7 @@ for (const doc of ['09-NARODY-A-JEDNOTKY', '11-BRNANE', '12-PRAZACI']) {
 }
 const KEY = 0xaa00aa // klíčová barva hráče ze studio.js
 const PX = 64 * Math.SQRT2
-const all: [string, UnitModel][] = [...Object.entries(UNITS), ...Object.entries(PROJECTILES)]
+const all: [string, UnitModel][] = [...Object.entries(UNITS), ...Object.entries(SIGHTS), ...Object.entries(PROJECTILES)]
 
 /** Snímky, které stojí za kontrolu: kraje, půlka a okamžik úderu. */
 const moments = ({ frames, once, hit = 0.5 }: UnitModel['anims'][string]) =>

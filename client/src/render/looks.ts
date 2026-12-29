@@ -1,7 +1,6 @@
 import { buildProgress, Entity, isUnit } from '@shared/sim/state'
 import type { God } from '@shared/data/nature'
 import { UNITS } from '@shared/data/units'
-import type { WildKind } from '@shared/data/wild'
 import { GameMap, tileAt } from '@shared/types'
 import { wallPieces } from '../../../tools/art/buildings/pieces.js'
 import { Anim, Manifest } from './frames'
@@ -32,11 +31,7 @@ const ALIAS: Record<string, string> = {
   tower: 'watchTower',
 }
 
-/** Kdo zastupuje postavy bez hráče, než dostanou vlastní model. S modelem řádek zmizí. */
-export const WILD_STANDIN: Partial<Record<WildKind, string>> = {
-  piper: 'villager',
-}
-const artName = (kind: string): string => ALIAS[kind] ?? WILD_STANDIN[kind as WildKind] ?? kind
+const artName = (kind: string): string => ALIAS[kind] ?? kind
 
 /** Řady vylepšení. Kdo nemá vlastní obrázky, vypadá jako soused v řadě. */
 const LINES = [
@@ -137,6 +132,7 @@ export function animOf(e: Pick<Entity, 'act' | 'task' | 'carry' | 'carryKind'> &
   const loaded = act === 'walk' && e.carry >= 1 && e.carryKind
   if (e.relics) return act === 'walk' ? 'relic' : 'relicIdle'
   if (e.neutral && act === 'idle' && 'sleep' in anims) return 'sleep' // saň, dokud ji nikdo nevzbudí
+  if (e.neutral && act === 'walk' && !e.carry && 'run' in anims) return 'run' // krysař, když už nepíská
   const want = loaded ? LOAD[e.carryKind!] : act === 'chop' && e.task === 'build' ? 'build' : act
   if (want in anims) return want
   if (loaded && 'walk' in anims) return 'walk'

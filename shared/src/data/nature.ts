@@ -33,7 +33,7 @@ export const NATURE: Record<NatureKind, { harm: boolean; from: NatureLevel | nul
 }
 
 /** Škodlivé, které míří na jednoho hráče. Ostatní platí pro všechny, nebo je na někoho pošle ten, kdo je spouští. */
-export const AIMED: ReadonlySet<NatureKind> = new Set<NatureKind>(['storm', 'pack', 'raid', 'tornado'])
+export const AIMED: ReadonlySet<NatureKind> = new Set<NatureKind>(['storm', 'pack', 'raid', 'tornado', 'piper'])
 
 /** Místo znají všichni: dobré události a mlha. U ostatních jen cíl, jeho spojenci a kdo tam vidí. */
 export const OPEN: ReadonlySet<NatureKind> = new Set<NatureKind>(['fog', 'rainbow', 'meteor', 'herd', 'pilgrims', 'merchant', 'mercenary', 'wreck', 'whale'])
@@ -252,6 +252,33 @@ export const GODS: Record<MapType, God> = {
   islands: 'poseidon',
   yucatan: 'kukulkan',
 }
+
+/**
+ * Krysař: od které a do které sekundy přijde, po kolika to zkusí znovu a kolik nejdéle stráví cestou. Vzdálenosti jsou v dlaždicích.
+ * Jak dlouho drží ty, co odvedl, říká `lasts` v NATURE.
+ */
+export const PIPER = {
+  from: 6 * 60,
+  to: 15 * 60,
+  retry: 30,
+  stays: 180,
+  leaves: 60, // nejdéle trvá, než zmizí z mapy
+  back: 60, // s, nejdéle tak dlouho je chráněný, kdo se od něj vrací
+  ring: [10, 12, CLEAR], // tak daleko od Town Center ho obchází, dál jen když se blíž nedostane nebo ho tam nikdo neuslyší
+  legs: [8, 40], // a jak daleko od té cesty přichází
+  unseen: 8,
+  band: 5, // pruh u kraje mapy
+  radius: 2,
+  reach: 12, // odkud ho je slyšet
+  animals: 8,
+  villagers: 3,
+  scared: 2, // tak blízko ho voják zažene
+  pace: 1.2, // ovce jde 1,75, ať ho dožene
+  gap: 0.9, // rozestup v řadě za ním
+} as const
+
+/** Výjevy jen na pohled: v kolikáté sekundě zápasu nejdřív a kolik sekund je mezi dvěma. */
+export const SIGHTS = { first: 3 * 60, gap: 4 * 60 } as const
 
 /** Trojský kůň: uvnitř je zlato, nebo vojáci a pod nimi `under` zlata. */
 export const HORSE = {

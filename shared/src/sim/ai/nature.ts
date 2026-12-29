@@ -1,5 +1,5 @@
 import { SIM_HZ } from '../../constants'
-import { STORM, TORNADO } from '../../data/nature'
+import { PIPER, STORM, TORNADO } from '../../data/nature'
 import type { SeenEvent } from '../nature'
 import { eventsFor } from '../nature/events'
 import { closest, funnelAt, wayAhead } from '../nature/tornado'
@@ -7,8 +7,9 @@ import { explore } from '../pathfinding'
 import { PlanStep, goalOf } from '../plan'
 import { Entity, Vec, entityById, isAnimal, isUnit, isWorker } from '../state'
 import { groundFor } from '../water'
-import { unsafe } from './ground'
-import { View, dist, once } from './view'
+import { guards } from './army'
+import { reachable, unsafe } from './ground'
+import { View, dist, dodges, once } from './view'
 import { crew } from './wish'
 
 // Jak počítač reaguje na přírodu. O událostech ví totéž co klient hráče, viz eventsFor.
@@ -18,6 +19,7 @@ const AHEAD = 6 // s, tak dlouho předem uhýbá tornádu, i pomalý stroj to st
 const PASSED = 1 // s, za jak dlouho po přechodu je zase volno
 const JUST = 2 // s, tak dlouho po ráně se ještě pozná, co jednotku zabilo
 const NEARBY = STORM.reach + JUST * TORNADO.speed // o kolik mohla od posledního pohledu popojít
+const YARD = 20 // tak blízko základny ho krysař zajímá, k soupeři ho nahánět nejde
 const FIREMEN = 2 // víc vesničanů k jedné hořící budově nejde
 
 /** O kterých událostech ví. */
@@ -140,4 +142,19 @@ export function mend(v: View): void {
       for (const step of back) v.send({ ...step, ids: [w.id], queue: true })
     }
   }
+}
+
+/** Ke krysaři u svojí nebo spojencovy základny pošle nejbližšího vojáka, který nikde nebojuje. Kde je, ví ze zprávy, za tím, koho vidí, jde až k němu. */
+export function shoo(v: View): void {
+  if (v.profile.dodge === 'none') return
+  const at = eventsFor(v.state, v.me).find((e) => e.kind === 'piper')?.at
+  if (!at || ![...v.built, ...v.friends].some((b) => dist(b, at) <= YARD) || !reachable(v, { ...at, radius: 0 })) return
+  const man = v.seen.find((e) => e.kind === 'piper')
+  if (man && !man.carry) return // už utíká
+  const able = guards(v).filter((e) => e.target === null && !dodges(v, e)).sort((a, b) => dist(a, at) - dist(b, at) || a.id - b.id)
+  const sent = able.find((e) => e.task === 'visit' && e.site === man?.id)
+  if (!able.length || sent) return
+  if (man) return v.send({ type: 'visit', ids: [able[0].id], targetId: man.id })
+  const end = able[0].path[able[0].path.length - 1]
+  if (!end || dist(end, at) > PIPER.scared) v.send({ type: 'move', ids: [able[0].id], tx: at.x, ty: at.y })
 }

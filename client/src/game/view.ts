@@ -52,6 +52,7 @@ import { Picker } from './picker'
 import { RelicLayer } from './relics'
 import type { SessionEvents } from './session'
 import { ShotLayer } from './shots'
+import { SightLayer } from './sightLayer'
 import { SiteLayer } from './sites'
 import { TornadoLayer } from './tornado'
 
@@ -76,6 +77,7 @@ export class GameView {
   private piles: RelicLayer
   private gifts: GiftLayer
   private sites: SiteLayer
+  private sights: SightLayer
   private outline: OutlineLayer
   private overlays: Overlays
   private picker: Picker
@@ -128,6 +130,7 @@ export class GameView {
     this.sites = new SiteLayer(art, scene.objects, this.levels, godOf(match.mapType))
     this.shots = new ShotLayer(art, this.entities)
     scene.overlay.addChild(this.shots.view, this.life.high)
+    this.sights = new SightLayer(art, scene.objects, scene.overlay, this.levels, fogLook(match.mapType), !!match.legends)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
     if (this.levels.on) this.decor.shade(this.levels)
     this.outline = new OutlineLayer(scene, art, this.entities, this.decor, me)
@@ -297,6 +300,7 @@ export class GameView {
     this.tornado.update(this.state, animDt)
     this.gifts.update(this.state)
     this.giant.update(this.state, simDt, view)
+    this.sights.update(this.state, animDt, view)
     this.showAlerts()
 
     const selection = this.commander.selection()
@@ -516,6 +520,7 @@ export class GameView {
     this.tornado.destroy()
     this.giant.destroy()
     this.gifts.destroy()
+    this.sights.destroy()
     this.ground.mesh.destroy()
     this.fog.destroy()
     delete (window as { __aoe?: unknown }).__aoe

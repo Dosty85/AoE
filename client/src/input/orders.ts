@@ -5,6 +5,7 @@ import { allied, hostile } from '@shared/sim/diplomacy'
 import { gatherAt } from '@shared/sim/farm'
 import { canHide } from '@shared/sim/garrison'
 import { isMonk, monkTarget } from '@shared/sim/monk'
+import { isSoldier } from '@shared/sim/nature/merchant'
 import { brings } from '@shared/sim/relics'
 import { canBombard, tooNear } from '@shared/sim/bombard'
 import { hasStance } from '@shared/sim/stance'
@@ -42,11 +43,11 @@ export interface Hover {
 /** Druhy značek na zemi. */
 export type OrderKind = 'move' | 'gather' | 'attack' | 'attackMove' | 'patrol' | 'guard' | 'assist' | 'rally' | 'none'
 /** Druhy rozkazů. Jemnější než značky, každý má svůj kurzor. */
-export type Deed = OrderKind | 'garrison' | 'heal' | 'convert' | 'relic' | 'attackGround' | 'visit' | 'rob' | 'pull' | 'watch' | 'offer'
+export type Deed = OrderKind | 'garrison' | 'heal' | 'convert' | 'relic' | 'attackGround' | 'visit' | 'rob' | 'pull' | 'watch' | 'offer' | 'shoo'
 
 const MARK: Partial<Record<Deed, OrderKind>> = {
   garrison: 'rally', heal: 'assist', convert: 'attack', relic: 'gather', attackGround: 'attack',
-  visit: 'rally', rob: 'attack', pull: 'gather', watch: 'move', offer: 'gather',
+  visit: 'rally', rob: 'attack', pull: 'gather', watch: 'move', offer: 'gather', shoo: 'move',
 }
 
 /** Jakou značkou se rozkaz potvrdí na zemi. */
@@ -99,8 +100,9 @@ function altOrder(state: GameState, units: Entity[], hover: Hover): Order {
 
 /** Pocestný: kupec se doprovází, s ostatními se jedná. Kde není co, tam se jen dojde. Ke kupci dojde i ten, kdo ho hlídat nemůže. */
 function strangerOrder(state: GameState, units: Entity[], who: Entity): Order {
-  const deal = isMerchant(who) ? escortOrder(units, who) : visitOrder(state, units, who.id)
   const walk = moveOrder(state, units, { gx: Math.round(who.x), gy: Math.round(who.y) })
+  if (who.kind === 'piper') return shooOrder(units, walk, who)
+  const deal = isMerchant(who) ? escortOrder(units, who) : visitOrder(state, units, who.id)
   if (!deal) return walk
   return isMerchant(who) && deal.kind === 'none' ? { ...walk, note: deal.note } : deal
 }
@@ -108,6 +110,13 @@ function strangerOrder(state: GameState, units: Entity[], who: Entity): Order {
 /** Schování do vlastní budovy nebo vozu, na jakýkoli jiný cíl nic. */
 export function resolveHide(state: GameState, selection: Entity[], { own }: Hover): Order {
   return (own && hideOrder(state, selection.filter((e) => isUnit(e.kind)), own)) ?? NONE
+}
+
+/** Krysaře stačí zahnat, dojde k němu jen voják. Za utíkajícím se už nechodí. */
+function shooOrder(units: Entity[], walk: Order, piper: Entity): Order {
+  if (!piper.carry) return walk
+  const able = units.filter(isSoldier)
+  return able.length ? { kind: 'shoo', commands: [{ type: 'visit', ids: idsOf(able), targetId: piper.id }] } : NONE
 }
 
 function foeOrder(state: GameState, units: Entity[], foe: Entity): Order {
@@ -170,6 +179,7 @@ export function resolveAttackMove(state: GameState, selection: Entity[], hover: 
   const units = selection.filter((e) => isUnit(e.kind))
   const { gx, gy } = hover.ground
   if (!units.length) return NONE
+  if (hover.stranger?.kind === 'piper') return strangerOrder(state, units, hover.stranger)
   if (hover.enemy) return foeOrder(state, units, hover.enemy)
   if (!tileAt(state.map, gx, gy)) return NONE
   return { kind: 'attackMove', commands: [{ type: 'attackMove', ids: idsOf(units), tx: gx, ty: gy }] }

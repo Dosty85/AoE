@@ -22,3 +22,5 @@ export interface UnitModel {
 }
 export const UNITS: Record<string, UnitModel>
 export const PROJECTILES: Record<string, UnitModel>
+/** Výjevy jen na pohled, portrét nemají. */
+export const SIGHTS: Record<string, UnitModel>

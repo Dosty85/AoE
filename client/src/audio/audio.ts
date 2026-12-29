@@ -151,7 +151,7 @@ class GameAudio {
     // zvuky boje a krajiny se stáhnou na pozadí, na začátku zápasu ještě nejsou potřeba
     void this.library.load('krajina').then(() => this.begin(), () => {})
     for (const tape of ['boj', 'zver', 'rozkazy'] as const) void this.library.load(tape).catch(() => {})
-    if ((driver.settings.nature ?? 'off') !== 'off') void this.library.load('priroda').catch(() => {})
+    if ((driver.settings.nature ?? 'off') !== 'off' || driver.settings.legends) void this.library.load('priroda').catch(() => {})
     this.begin()
 
     const detach = (): void => {

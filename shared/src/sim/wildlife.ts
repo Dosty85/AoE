@@ -7,6 +7,7 @@ import { dist } from './shots'
 import { canSee } from './sight'
 import { Entity, GameState, clearOrders, entityById, isAnimal, isUnit } from './state'
 import { groundFor } from './water'
+import { beastSpares } from './wild'
 
 // Příroda: ovce se přidá k tomu, kdo ji najde, srna utíká, kanec se brání a vlci loví ve smečce.
 
@@ -101,6 +102,7 @@ function travel(state: GameState, e: Entity): boolean {
 }
 
 function herd(state: GameState, e: Entity): void {
+  if (e.led) return // jde za krysařem nebo od něj zpátky
   const near = nearest(state, e, FIND, (o) => canSee(state, o.owner, e))
   if (near && near.owner !== e.owner) {
     // cizí ovci si odvede jen ten, kdo u ní majitele nepotká
@@ -148,7 +150,7 @@ export function wildlifeSystem(state: GameState, dt: number): void {
         break
       }
       case 'hunter': {
-        const prey = e.target === null && e.pathCd <= 0 ? nearest(state, e, PROWL) : null
+        const prey = e.target === null && e.pathCd <= 0 ? nearest(state, e, PROWL, (o) => !beastSpares(e, o)) : null
         if (prey) rally(state, e, prey)
       }
     }

@@ -1,5 +1,5 @@
 // Příroda: hrom, déšť a výstrahy před událostmi. Pás se stahuje, jen když se hraje s přírodou.
-import { Rng, Wave, between, brown, burst, env, filter, horn, map, midi, mix, noise, thump } from '../synth'
+import { Rng, Wave, between, brown, burst, env, filter, flute, horn, map, midi, mix, noise, thump } from '../synth'
 import { Layer, Recipes, bell, choir, growl, one, open } from '../parts'
 import { howl } from './animals'
 
@@ -19,6 +19,13 @@ export const OMENS: Recipes = {
   omen: one((r) => open(mix(2.9, [0, 0.9, bell(2.6, 98, r, 0.8)], [0, 0.7, horn(1, midi(45), r, 0.8)], [0.9, 0.8, horn(1.6, midi(51), r, 1)], [0.9, 0.5, horn(1.6, midi(44), r, 0.6)], [0.2, 0.4, choir(2.3, [45, 51], r, 0.2)]), 131, 0.5, 0.9)),
   // smečka: jeden začne, další se přidají
   howl: one((r) => open(mix(3, [0, 1, howl(r, 330)], [0.35, 0.8, howl(r, 415)], [0.9, 0.7, howl(r, 370)], [1.2, 0.5, howl(r, 550)]), 132, 0.6, 1)),
+  // krysař: krátká melodie na píšťalu, která zve za sebou
+  pipe: one((r) => {
+    const tune = [[76, 0.17], [79, 0.17], [83, 0.34], [81, 0.17], [79, 0.17], [81, 0.17], [76, 0.34], [79, 0.15], [83, 0.5]]
+    let at = 0
+    const notes = tune.map(([note, len]): Layer => [(at += len) - len, 0.8, flute(len + 0.06, midi(note), r)])
+    return open(mix(2.3, ...notes), 133, 0.3, 0.3)
+  }),
   // spící saň: chraplavý nádech a dlouhé syčivé vydechnutí
   snore: one((r) => {
     const out = map(filter(brown(1.2, r), 'band', (t) => 420 - 180 * t, 0.8), (v, t) => v * Math.sin((Math.PI * t) / 1.2) ** 0.8)

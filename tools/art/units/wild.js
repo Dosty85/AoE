@@ -5,6 +5,7 @@ import { ball, box, cone, cylY, finish, joint, kit, loft, max, mix, PI, put, rin
 import { rng } from '../studio.js'
 import { go, horse, rest } from './beasts.js'
 import { wheel, wreck } from './machines.js'
+import { PIPER } from './piper.js'
 import { SAN } from './san.js'
 import { crop, cycle } from './unit.js'
 
@@ -177,7 +178,7 @@ function arm(parent, at, turn, { len, thick, lift, bend, curl, seed = 1 }) {
 }
 
 /** Bílá pěna kolem místa, kde něco leze z vody. */
-function froth(parent, x, z, radius, t, seed, n = 16) {
+export function froth(parent, x, z, radius, t, seed, n = 16) {
   const r = rng(seed)
   for (let i = 0; i < n; i++) {
     const a = (i / n) * 2 * PI + r.around(0.2)
@@ -315,6 +316,7 @@ export const WILD = {
     },
   },
   san: SAN,
+  piper: PIPER,
   trojanHorse: {
     anims: { idle: { frames: 1, time: 1 }, die: { frames: 5, time: 0.7, once: true } },
     box: crop(200, 330, 280, 150),

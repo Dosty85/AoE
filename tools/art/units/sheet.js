@@ -1,7 +1,7 @@
 import { shoot, trim } from '../studio.js'
-import { PROJECTILES, UNITS } from './index.js'
+import { PROJECTILES, SIGHTS, UNITS } from './index.js'
 
-const ALL = { ...UNITS, ...PROJECTILES }
+const ALL = { ...UNITS, ...SIGHTS, ...PROJECTILES }
 
 // Kontrolní archy: vybrané jednotky, animace, směry a snímky vedle sebe na trávě.
 

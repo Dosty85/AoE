@@ -48,7 +48,7 @@ const NEWS: Record<string, { name: SoundName; who: Who }> = {
 }
 
 /** Škodlivé události, které se ohlásí vlastním hlasem. */
-const OMENS: Partial<Record<NatureKind, SoundName>> = { pack: 'howl', raid: 'war' }
+const OMENS: Partial<Record<NatureKind, SoundName>> = { pack: 'howl', raid: 'war', piper: 'pipe' }
 
 /** Čím se zpráva ozve hráči `me`, null = nijak. Nový věk se pozná ze stavu hráčů, ne odsud. */
 export function newsSound(n: Told, me: number): SoundName | null {

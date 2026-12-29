@@ -7,8 +7,8 @@ import { GODS } from '@shared/data/nature'
 import { WILD_KINDS } from '@shared/data/wild'
 import { createEntity, Entity, spawn } from '@shared/sim/state'
 import { coreAtlases, Manifest, teamFrame, unitAtlases } from '../client/src/render/frames'
-import { animOf, Around, atlasFor, buildingLook, Catalog, dockTurn, drawnAs, farmStage, gateAxis, lookOf, portraitOf, rubbleOf, Site, spin, wallTiles, WILD_STANDIN } from '../client/src/render/looks'
-import { UNITS } from '../tools/art/units/index.js'
+import { animOf, Around, atlasFor, buildingLook, Catalog, dockTurn, drawnAs, farmStage, gateAxis, lookOf, portraitOf, rubbleOf, Site, spin, wallTiles } from '../client/src/render/looks'
+import { SIGHTS, UNITS } from '../tools/art/units/index.js'
 import { emptyGame } from './helpers'
 
 const manifest: Manifest = JSON.parse(readFileSync(resolve(__dirname, '../client/public/sprites/manifest.json'), 'utf8'))
@@ -129,11 +129,10 @@ describe('podoba jednotky', () => {
     expect(portraitOf(cat, 'zeppelin')).toBe(null)
   })
 
-  it('postavu bez hráče zastoupí jiná jednotka, dokud nemá vlastní model', () => {
+  it('každá postava bez hráče má vlastní model', () => {
     for (const kind of WILD_KINDS.filter((k) => k !== 'giant')) {
-      const art = WILD_STANDIN[kind] ?? kind
-      expect(atlasFor(cat, kind), kind).toBe(art)
-      expect(portraitOf(cat, kind), kind).toBe(`portrait_${art}`)
+      expect(atlasFor(cat, kind), kind).toBe(kind)
+      expect(portraitOf(cat, kind), kind).toBe(`portrait_${kind}`)
     }
   })
 
@@ -178,7 +177,7 @@ describe('podoba jednotky', () => {
   it('každá vyrenderovaná jednotka umí všechno, co dnes simulace hlásí', () => {
     const state = emptyGame()
     const e = spawn(state, 0, 'villager', 5, 5)
-    for (const [kind, anims] of Object.entries(manifest.units).filter(([k]) => !UNITS[k].looks)) // obětiště nic nedělá, jen patří různým bohům
+    for (const [kind, anims] of Object.entries(manifest.units).filter(([k]) => !UNITS[k]?.looks && !(k in SIGHTS))) // obětiště nic nedělá, jen patří různým bohům
       for (const act of ['idle', 'walk', 'chop', 'mine', 'forage', 'fight'] as const) expect(anims, `${kind} ${act}`).toHaveProperty(animOf({ ...e, act }, anims))
   })
 })

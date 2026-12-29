@@ -76,8 +76,8 @@ describe('zprávy ze hry', () => {
     expect([0, 1].map((me) => hear(me, { kind: 'bounty' }))).toEqual(['bounty', null])
   })
 
-  it('před škodou zazní výstraha, před smečkou vytí, před nájezdníky bubny a rohy, dobrá událost se ohlásí klidněji', () => {
-    const special: Partial<Record<NatureKind, string>> = { pack: 'howl', raid: 'war' }
+  it('před škodou zazní výstraha, před smečkou vytí, před nájezdníky bubny a rohy, před krysařem píšťala, dobrá událost se ohlásí klidněji', () => {
+    const special: Partial<Record<NatureKind, string>> = { pack: 'howl', raid: 'war', piper: 'pipe' }
     const own = (nature: NatureKind): string => special[nature] ?? (NATURE[nature].harm ? 'omen' : 'marble')
     for (const nature of Object.keys(NATURE) as NatureKind[]) expect(hear(0, { kind: 'omen', nature }), nature).toBe(own(nature))
     expect(hear(0, { kind: 'harmless', nature: 'storm' })).toBe('marble')

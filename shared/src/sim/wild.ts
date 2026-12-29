@@ -31,6 +31,12 @@ export const isSpared = (state: GameState, e: Entity): boolean => e.neutral && (
 /** Kupec na cestě: neútočí se na něj, ale jde doprovázet a rozkaz k útoku ho okrade. */
 export const isMerchant = (e: Entity): boolean => e.neutral && e.kind === 'merchant'
 
+/** Jde za krysařem: neposlouchá, nedá se přetáhnout a do ničeho se nepustí. */
+export const isLured = (e: Entity): boolean => e.task === 'lured'
+
+/** Koho odvedl krysař, toho zvířata nechají být, i cestou zpátky. */
+export const beastSpares = (beast: Entity, o: Entity): boolean => !!o.led && isAnimal(beast.kind)
+
 /** Postava, která drží své místo: stojící neutrál, kdo vůbec nechodí, obr, nebo loď v chapadlech. Nikdo ji neodstrčí. */
 export const staysPut = (e: Entity): boolean =>
   e.heldBy !== null || (e.owner < 0 && isUnit(e.kind) && (UNITS[e.kind].speed === 0 || e.kind === 'giant' || (e.neutral && !e.path.length)))

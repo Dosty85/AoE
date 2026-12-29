@@ -4,6 +4,8 @@ import { MapType, MatchSettings, Mood, NATURES, NatureLevel } from '../match'
 import { altarSystem } from './legends/altar'
 import { horseSystem } from './legends/horse'
 import { lairSystem } from './legends/lair'
+import { homingSystem } from './legends/led'
+import { Piping, piperSystem } from './legends/piper'
 import type { SeenSite, Site } from './legends/sites'
 import type { Band } from './nature/band'
 import './nature/all'
@@ -38,6 +40,7 @@ export interface NatureEvent {
   marks?: { x: number; y: number; at: number }[]
   ids?: number[]
   to?: Vec // kam dojde, klient to neví
+  piper?: Piping // krysařova cesta a kdo za ním jde, klient to neví
   toll: Record<number, { units: number; buildings: number }> // co komu zničila, viz CAPS
 }
 
@@ -75,6 +78,7 @@ export interface NatureState {
   giant: Giant | null // jednou za zápas, zpátky na null se nevrací
   damage: Record<number, Record<number, number>> // id příšery → hráč → kolik HP jí ubral
   bands: Band[] // nájezdníci na mapě, na útěku jsou i po své události
+  piperAt: number | null // krok, kdy přijde krysař, viz legends/piper.ts
 }
 
 /** Kde událost je a co se o ní ví předem. Každé místo v `others` je hned další událost téhož druhu, třeba pro každý ostrov jedna. */
@@ -94,7 +98,7 @@ export function startNature(state: GameState, s: MatchSettings, secret: number):
   const { nature: level = 'off', legends = false, mood = 'both', mapType } = s
   if (level === 'off' && !legends) return
   const hits = s.players.map(() => ({ count: 0, calmUntil: 0 }))
-  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], dens: densFor(s), bubbles: [], wanted: null, wrath: null, giant: null, damage: {}, bands: [] }
+  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], dens: densFor(s), bubbles: [], wanted: null, wrath: null, giant: null, damage: {}, bands: [], piperAt: null }
   plan(state)
 }
 
@@ -160,6 +164,10 @@ export function natureSystem(state: GameState, dt: number): void {
     giantSystem(state)
   }
   if (nature.dens.length) krakenSystem(state)
+  if (nature.legends) {
+    homingSystem(state)
+    piperSystem(state)
+  }
   for (const ev of [...nature.events]) {
     if (ev.start === state.tick) continue // spustil ji někdo v tomhle kroku, běží až od příštího
     const rule = RULES[ev.kind]

@@ -10,6 +10,7 @@ import { STOCKS } from '../match'
 import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
 import type { Duty } from './bell'
+import type { Led } from './legends/led'
 import type { Gift, NatureTopic, SiteKind } from '../data/nature'
 import type { SeenSite } from './legends/sites'
 import type { NatureState, SeenEvent } from './nature'
@@ -42,6 +43,7 @@ export interface Vec {
  * Obyčejný přesun je 'idle' s cestou.
  */
 export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow' | 'guard' | 'relic' | 'bombard' | 'visit'
+  | 'lured' // jde za krysařem a neposlouchá, viz legends/piper.ts
 
 /** Trebuchet jezdí jen složený a střílí jen rozložený. */
 export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
@@ -83,10 +85,11 @@ export interface Entity {
   pace: number // tempo skupiny, se kterou jde, 0 = jde sama; v boji neplatí
   route?: Vec[] // zvíře z události nebo kupec: kudy ještě jde, viz wildlife.ts a merchant.ts
   shun?: Vec // od tohohle místa se cestou drží dál, viz wayTo
+  led?: Led // odkud ho vzal krysař, dokud se tam nevrátí, viz legends/led.ts
   // --- jednotky ---
   task: UnitTask
   gather: GatherTarget | null
-  carry: number // u kupce zlato, o které ho jde okrást
+  carry: number // u kupce zlato, o které ho jde okrást, u krysaře 1, dokud píská
   carryKind: ResourceKind | null
   site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, za kým jde ovce, koho doprovází, nebo koho jde navštívit
   gift?: Gift // co nese na obětiště, viz visit.ts
@@ -435,5 +438,6 @@ export function entityById(state: GameState, id: number): Entity | undefined {
 
 /** Zruší, co jednotka dělá. Náklad v ruce a další rozkazy ve frontě zůstanou. */
 export function clearOrders(e: Entity): void {
+  if (e.led) delete e.led
   Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, post: null, target: null, home: null, aim: null, path: [], pathCd: 0, pace: 0, front: null, spot: null, regroup: false })
 }

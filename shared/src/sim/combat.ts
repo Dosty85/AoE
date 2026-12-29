@@ -13,6 +13,7 @@ import { weaponFor } from './hunt'
 import { openHorse } from './legends/horse'
 import { returnSword } from './legends/sword'
 import { leaveHoard, shrugsOff } from './legends/lair'
+import { sendHome } from './legends/led'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { payRaider } from './nature/band'
 import { countDamage, payShares, pound } from './nature/giant'
@@ -28,7 +29,7 @@ import { REACH_SLACK, goBack, inReach, leashOf, placeOf, returning, takes } from
 import { defFor } from './stats'
 import { bombard } from './bombard'
 import { afloat, groundFor } from './water'
-import { isNumb, isSpared, leaveAlone } from './wild'
+import { beastSpares, isNumb, isSpared, leaveAlone } from './wild'
 import { isCarcass, layDown, provoke } from './wildlife'
 
 export { damageTo } from './shots'
@@ -130,9 +131,14 @@ const hurt: Hurt = (state, target, damage, owner, by) => {
   target.hp -= damage
   target.hurtAt = state.tick
   target.hurtBy = wild ? BY_NATURE : owner
-  if (!by || !hostile(state, by.owner, target.owner)) return
-  if (isAnimal(target.kind)) provoke(state, target, by)
-  else if (!target.neutral && target.kind !== 'kraken' && target.kind !== 'giant') alarm(state, target, by)
+  // kdo šel za krysařem, ten se zásahem probere
+  const led = target.hp > 0 ? target.led : undefined
+  if (led) clearOrders(target)
+  if (by && hostile(state, by.owner, target.owner)) {
+    if (isAnimal(target.kind)) provoke(state, target, by)
+    else if (!target.neutral && target.kind !== 'kraken' && target.kind !== 'giant') alarm(state, target, by)
+  }
+  if (led && target.target === null) sendHome(state, target, led) // nebrání se, jde domů
 }
 
 function strike(state: GameState, e: Entity, target: Entity, attack: Attack): void {
@@ -228,7 +234,7 @@ function ready(e: Entity, def: UnitDef): boolean {
 /** Platí ještě cíl? Kdo si ho vybral sám, nechá být i toho, z koho se mezitím stal neutrál, a chobotnici, která loď pustila. */
 function stillFoe(state: GameState, e: Entity, foe: Entity): boolean {
   if (foe.hp <= 0 || (foe.neutral && (e.home !== null || isSpared(state, foe)))) return false
-  if (e.home !== null && sparesKraken(state, e, foe)) return false
+  if (beastSpares(e, foe) || (e.home !== null && sparesKraken(state, e, foe))) return false
   return hostile(state, e.owner, foe.owner) || (foe.owner === e.owner && isAnimal(foe.kind))
 }
 

@@ -5,6 +5,7 @@ import { ENTER_RANGE, letOut, roomIn, startHiding } from './garrison'
 import { PlanStep, goalOf } from './plan'
 import { spotFinder } from './spots'
 import { Entity, GameState, GatherTarget, Vec, clearOrders, defOf, entityById, footprintDist, isUnit, isWorker } from './state'
+import { isLured } from './wild'
 
 // Zvon v Town Center: vesničané se schovají a po druhém zazvonění pokračují tam, kde přestali.
 
@@ -54,7 +55,7 @@ function flee(state: GameState, e: Entity, near: Entity[], room: Map<Entity, num
 function alarm(state: GameState, player: number): void {
   const shelters = state.entities.filter((b) => b.owner === player && isShelter(b))
   const hall = shelters.find((b) => b.kind === 'townCenter')
-  const crew = state.entities.filter((e) => e.owner === player && isWorker(e) && !e.duty)
+  const crew = state.entities.filter((e) => e.owner === player && isWorker(e) && !e.duty && !isLured(e))
   if (!hall || !crew.length) return
   const room = new Map(shelters.map((b) => [b, roomIn(state, b)]))
   // nejblíž první, ať místo nedostane někdo přes půl mapy

@@ -167,14 +167,15 @@ export const TAPES = {
     },
   },
   priroda: {
-    file: 'priroda-9ee9c1c7.mp3',
+    file: 'priroda-9b3e8a8d.mp3',
     clips: {
       omen: [[0.2, 3.3268]],
       howl: [[3.587, 3.4054]],
-      snore: [[7.052, 2.2384]],
-      thunder: [[9.35, 2.7885], [12.199, 2.8076]],
-      rumble: [[15.067, 2.9588]],
-      rain: [[18.186, 6]],
+      pipe: [[7.052, 2.3603]],
+      snore: [[9.472, 2.2384]],
+      thunder: [[11.77, 2.7885], [14.619, 2.8076]],
+      rumble: [[17.487, 2.9588]],
+      rain: [[20.606, 6]],
     },
   },
   vzacne: {
