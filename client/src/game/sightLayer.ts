@@ -68,6 +68,11 @@ export class SightLayer {
     this.shade.zIndex = order(f.y)
   }
 
+  /** Co je zrovna nakreslené, pro ladění a testy. */
+  drawn(): string[] {
+    return (this.sights?.figures ?? []).filter((_, i) => this.sprites[i]?.parent && this.sprites[i].alpha > 0.5).map((f) => f.kind)
+  }
+
   destroy(): void {
     this.shadow.destroy()
   }

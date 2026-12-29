@@ -77,6 +77,7 @@ window.__aoe.state          // GameState (entities, players, map, …)
 window.__aoe.me             // index mého hráče
 window.__aoe.player()       // můj Player (suroviny)
 window.__aoe.selectedCount()
+window.__aoe.sights()       // které výjevy z legend jsou zrovna nakreslené
 window.__aoe.cmd(cmd)       // poslat příkaz (move/gather/train/build/attack)
 ```
 Hodí se pro rychlé pokusy v konzoli i pro Playwright testy.

@@ -97,11 +97,15 @@ describe('výkon', () => {
 
   it('příroda a legendy s osmi hráči', () => {
     const [p] = defaultSettings().players
-    const s = createMatch(defaultSettings({ mapType: 'coast', size: 144, seed: 3, legends: true, nature: 'high', players: Array.from({ length: 8 }, () => ({ ...p })) }), 3)
-    for (const { x, y } of s.map.starts) for (let i = 0; i < 50; i++) spawn(s, i % 8, 'soldier', x, y)
-    s.tick = 6 * 60 * SIM_HZ
-    startEvent(s, 'storm', 1)
     const ms = best(3, () => {
+      const s = createMatch(defaultSettings({ mapType: 'coast', size: 144, seed: 3, legends: true, nature: 'high', players: Array.from({ length: 8 }, () => ({ ...p })) }), 3)
+      for (const { x, y } of s.map.starts) for (let i = 0; i < 50; i++) spawn(s, i % 8, 'soldier', x, y)
+      s.tick = 6 * 60 * SIM_HZ
+      startEvent(s, 'storm', 1)
+      natureSystem(s, 0.05)
+      const krakens = s.entities.filter((e) => e.kind === 'kraken')
+      expect(krakens).toHaveLength(2)
+      for (const { x, y } of krakens) for (let i = 0; i < 40; i++) spawn(s, i % 8, 'galley', x + (i % 8) - 4, y)
       const t = performance.now()
       for (let i = 0; i < 200; i++, s.tick++) {
         natureSystem(s, 0.05)
@@ -110,7 +114,8 @@ describe('výkon', () => {
       }
       return (performance.now() - t) / 200
     })
-    expect(ms).toBeLessThan(0.5) // naměřeno 0,1 ms, celý krok s osmi hráči stojí kolem 2 ms
+    // hrubá pojistka, ne měření: přírody je v kroku pár setin až desetin ms, celý krok s osmi hráči stojí kolem 2 ms
+    expect(ms).toBeLessThan(0.5)
   })
 
   it('krok bitvy se střelami, stroji a mnichy', () => {

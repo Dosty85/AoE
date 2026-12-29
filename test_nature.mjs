@@ -33,7 +33,8 @@ new WebSocketServer({ server }).on('connection', (ws) => {
   ws.on('message', (data) => gateway.receive(ws, data.toString()))
   ws.on('close', () => gateway.disconnect(ws))
 })
-for (const [speed, { rate }] of Object.entries(SPEEDS)) setInterval(() => gateway.tick(speed), 1000 / SIM_HZ / rate)
+let around = (step) => step() // co se děje kolem každého kroku serveru
+for (const [speed, { rate }] of Object.entries(SPEEDS)) setInterval(() => around(() => gateway.tick(speed)), 1000 / SIM_HZ / rate)
 await new Promise((done) => server.listen(0, '127.0.0.1', done))
 const URL_ = `http://127.0.0.1:${server.address().port}/`
 
@@ -131,7 +132,23 @@ await Promise.all([look(eva, horse), look(petr, horse)])
 ok('koně vidí oba', (await Promise.all([eva, petr].map((p) => comes(p, () => __aoe.state.entities.some((e) => e.kind === 'trojanHorse'))))).every(Boolean))
 ok('kdo stojí blízko, slyší ťukání', await see(eva, 'Z trojského koně se ozývá ťukání.'))
 ok('kdo je dál, neslyší nic', !(await petr.getByText('ozývá ťukání').count()))
-ok('co je uvnitř, se klient nedozví', !(await eva.evaluate(() => JSON.stringify(__aoe.state.seenSites))).includes('inside'))
+/** Je někde v celém stavu na stránce taková hodnota nebo jméno pole? */
+const holds = (p, what) =>
+  p.evaluate((what) => {
+    const been = new Set()
+    const todo = [__aoe.state]
+    while (todo.length) {
+      const o = todo.pop()
+      if (o === what) return true
+      if (typeof o !== 'object' || o === null || been.has(o) || ArrayBuffer.isView(o)) continue
+      been.add(o)
+      if (o instanceof Map) todo.push(...o.keys(), ...o.values())
+      else if (o instanceof Set) todo.push(...o)
+      else for (const [k, v] of Object.entries(o)) todo.push(...(Array.isArray(o) ? [v] : [k, v]))
+    }
+    return false
+  }, what)
+ok('co je uvnitř, se klient nedozví', (await holds(eva, 'trojanHorse')) && !(await holds(eva, 'inside')) && !(await holds(eva, 'soldiers')) && !(await holds(eva, 'knockAt')))
 await drag(eva)
 ok('rámeček vybral vojáky', (await eva.evaluate(() => __aoe.selectedCount())) === 6)
 await shot(eva, 'kun')
@@ -147,6 +164,14 @@ const home = hall(PETR)
 const at = { x: Math.round(home.x), y: Math.round(home.y) }
 while (chance({ nature: { luck: { rng: nature.luck.rng } } }) >= 0.5) nature.luck.rng++ // první blesk míří na něco, co v kruhu stojí
 startEvent(state, 'storm', PETR, { at, radius: 10 })
+// zdraví kolem místa těsně před prvním bleskem a hned po něm
+let strike = null
+around = (step) => {
+  const mark = !strike && nature.events.find((e) => e.kind === 'storm')?.marks?.find((m) => m.at === state.tick + 1)
+  const near = mark ? state.entities.filter((e) => e.owner === PETR && Math.hypot(e.x - mark.x, e.y - mark.y) <= 1.5 + e.radius).map((e) => ({ e, hp: e.hp })) : []
+  step()
+  if (mark && state.tick === mark.at) strike = near.map(({ e, hp }) => ({ id: e.id, before: hp, after: e.hp }))
+}
 ok('oba vědí, že jde bouřka', (await see(petr, 'Stahuje se bouřka.')) && (await see(eva, 'Někde se stahuje bouřka.')))
 const storm = (p) => p.evaluate(() => __aoe.state.seenEvents.find((e) => e.kind === 'storm'))
 ok('místo zná jen ten, na koho jde', !!(await storm(petr))?.at && !(await storm(eva))?.at)
@@ -156,7 +181,9 @@ ok('kdo tam přijde, uvidí ho taky', await comes(eva, () => !!__aoe.state.seenE
 await Promise.all([look(eva, at), look(petr, at)])
 const struck = () => __aoe.state.seenEvents.some((e) => e.kind === 'storm' && e.marks?.some((m) => m.at < __aoe.state.tick))
 ok('blesk udeřil u obou', (await Promise.all([eva, petr].map((p) => comes(p, struck, null, 25000)))).every(Boolean))
-ok('a zasáhl', await petr.evaluate(() => __aoe.state.entities.some((e) => e.owner === __aoe.me && (e.hp < e.maxHp || e.burnUntil > 0))))
+const hurt = (strike ?? []).filter((h) => h.after < h.before)
+ok('a ubral zdraví tomu, kdo stál u značky', hurt.length > 0)
+ok('oběť to vidí', await comes(petr, (all) => all.every(({ id, before }) => (__aoe.state.entities.find((e) => e.id === id)?.hp ?? 0) < before), hurt))
 await shot(eva, 'bourka-eva')
 await shot(petr, 'bourka-petr')
 
@@ -236,11 +263,9 @@ ok('na mapě je volné místo pro mlýn', !!free)
 if (free) {
   spawn(state, EVA, 'mill', free.x, free.y)
   put(EVA, 'scoutCavalry', free.x + 7, free.y + 5) // ať je tam dobře vidět
-  const picture = eva.waitForResponse((r) => r.url().includes('quixote') && r.ok(), { timeout: 20000 }).then(() => true, () => false)
   await eva.evaluate(() => (Math.random = () => 0.1))
   await look(eva, free)
-  ok('u mlýna se ukáže Don Quijote', await picture)
-  await eva.waitForTimeout(3000)
+  ok('u mlýna se ukáže Don Quijote', await comes(eva, () => __aoe.sights().includes('quixote'), null, 25000))
   await shot(eva, 'vyjev')
 }
 

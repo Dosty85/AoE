@@ -240,6 +240,8 @@ export class GameView {
       player: () => this.state.players[this.me],
       cmd: (c: Parameters<SimDriver['command']>[0]) => this.driver.command(c),
       centerOn: (gx: number, gy: number) => this.scene.centerOn(gx, gy),
+      /** Které výjevy z legend jsou zrovna vidět. */
+      sights: () => this.sights.drawn(),
       /** Přetočí místní hru dopředu. */
       skip: (seconds: number) => {
         if (this.driver instanceof LocalDriver) for (let t = 0; t < seconds; t += 0.25) this.driver.tick(0.25)
