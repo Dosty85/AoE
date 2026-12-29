@@ -28,8 +28,9 @@ import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
 import { startUnloading } from './transport'
 import { drop } from './victory'
+import { startVisit } from './visit'
 import { afloat, onShore, shoreFree } from './water'
-import { isSpared, staysPut } from './wild'
+import { isMerchant, isSpared, staysPut } from './wild'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
 const AUTO_CREW = 3
@@ -236,6 +237,10 @@ function attack(state: GameState, ids: number[], targetId: number): void {
   for (const e of units(state, ids)) {
     const foe = knownById(state, e.owner, targetId)
     if (!foe) continue
+    if (isMerchant(foe)) {
+      startVisit(state, [e], foe.id) // nebojuje se s ním, okrade se
+      continue
+    }
     const foreign = hostile(state, e.owner, foe.owner)
     if (isAnimal(foe.kind) && isWorker(e) && (foreign || foe.owner === e.owner)) {
       clearOrders(e)
@@ -469,6 +474,9 @@ function execute(state: GameState, cmd: Command): void {
     }
     case 'relic':
       startFetching(state, units(state, cmd.ids), cmd.gx, cmd.gy)
+      break
+    case 'visit':
+      startVisit(state, units(state, cmd.ids), cmd.targetId, cmd.gift)
       break
     case 'ungarrison': {
       const host = entityById(state, cmd.id)

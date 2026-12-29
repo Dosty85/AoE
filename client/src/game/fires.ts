@@ -45,11 +45,11 @@ export class FireLayer {
     const name = this.entities.baseOf(e)
     const fires = firesOn(this.art.spots(name, 'fires'), e, struck)
     const size = 0.75 + (1 - e.hp / e.maxHp) * 0.75 + e.radius * 0.15
-    fires.forEach((spot, i) => {
+    for (let i = 0; i < fires.length; i++) {
       const seed = e.id * 5 + i
-      if (!this.still) for (const p of puffs(this.time, seed, true)) this.put(p, at, spot)
-      this.put(flame(this.still ? 0 : this.time, seed, size), at, spot)
-    })
+      if (!this.still) for (const p of puffs(this.time, seed, true)) this.put(p, at, fires[i])
+      this.put(flame(this.still ? 0 : this.time, seed, size), at, fires[i])
+    }
     // z každého druhého domu, ať nad městem není mlha
     if (fires.length || this.still || (e.kind === 'house' && e.id % 2)) return
     for (const spot of this.art.spots(name, 'smoke')) for (const p of puffs(this.time, e.id, false)) this.put(p, at, spot)

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SIM_DT, SIM_HZ } from '@shared/constants'
+import { BLAZE } from '@shared/data/nature'
 import { defaultSettings } from '@shared/match'
 import { NatureEvent, natureSystem, startEvent, startNature } from '@shared/sim/nature'
 import { canSee, startFog } from '@shared/sim/sight'
@@ -132,6 +133,25 @@ describe('upozornění a příroda', () => {
     expect(seen()).toMatchObject({ burnUntil: theirs.burnUntil, spoiled: 0 })
     expect([look, ...rest].flatMap((l) => l.alerts)).toEqual([])
     expect([look, ...rest].some((l) => l.horn)).toBe(false)
+  })
+
+  it('kdo cizí budovu spatří až po požáru, nepozná, že do ní uhodilo', () => {
+    const theirs = spawn(s, 1, 'house', 45, 30)
+    const scout = spawn(s, 0, 'scoutCavalry', 20, 30)
+    startFog(s, 'hidden')
+    strike(45, 30)
+    const c = client(s)
+    burn(c, 1)
+    const until = theirs.burnUntil
+    expect(until).toBeGreaterThan(s.tick)
+    burn(c, BLAZE.lasts)
+    expect(theirs.burnUntil).toBe(0)
+    scout.x = 42
+    run(s, 0.3)
+    const { msg } = c.look()
+    expect(canSee(s, 0, theirs)).toBe(true)
+    expect(c.view.entities.find((e) => e.id === theirs.id)!.burnUntil).toBe(0)
+    expect(JSON.stringify(msg)).not.toContain(String(until))
   })
 
   it('že hoří budova v mlze nebo zapamatovaná, se klient nedozví', () => {

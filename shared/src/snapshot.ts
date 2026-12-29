@@ -1,6 +1,7 @@
 import { AmountsEncoder, applyAmounts } from './amounts'
 import { BUILDING_KINDS } from './data/buildings'
 import { ANIMAL_KINDS } from './data/animals'
+import { OFFERINGS } from './data/nature'
 import { ShotKind } from './data/defs'
 import { AGES } from './data/ages'
 import { TechId } from './data/techs'
@@ -89,10 +90,11 @@ const FIELDS: readonly Field[] = [
   ),
 ]
 
-const STEPS: readonly PlanStep['type'][] = ['move', 'attackMove', 'patrol', 'unload', 'gather', 'attack', 'garrison', 'assist', 'guard', 'relic', 'attackGround']
+const STEPS: readonly PlanStep['type'][] = ['move', 'attackMove', 'patrol', 'unload', 'gather', 'attack', 'garrison', 'assist', 'guard', 'relic', 'attackGround', 'visit']
 
-/** Rozkaz jako trojice: druh a dlaždice, nebo druh, id cíle a nula. */
+/** Rozkaz jako trojice: druh a dlaždice, nebo druh, id cíle a nula, u návštěvy pořadí daru od jedničky. */
 function packStep(s: PlanStep): number[] {
+  if (s.type === 'visit') return [STEPS.indexOf(s.type), s.targetId, s.gift ? OFFERINGS.indexOf(s.gift) + 1 : 0]
   const [a, b] = 'tx' in s ? [s.tx, s.ty] : 'gx' in s ? [s.gx, s.gy] : ['targetId' in s ? s.targetId : s.buildingId, 0]
   return [STEPS.indexOf(s.type), round(a, 10), round(b, 10)]
 }
@@ -107,6 +109,7 @@ function unpackSteps(v: readonly number[]): PlanStep[] {
     const [type, a, b] = [STEPS[v[i]], v[i + 1], v[i + 2]]
     if (type === 'gather' || type === 'relic') out.push({ type, gx: a, gy: b })
     else if (type === 'assist') out.push({ type, buildingId: a })
+    else if (type === 'visit') out.push({ type, targetId: a, ...(b && { gift: OFFERINGS[b - 1] }) })
     else if (type === 'attack' || type === 'garrison' || type === 'guard') out.push({ type, targetId: a })
     else out.push({ type, tx: a, ty: b })
   }

@@ -20,11 +20,13 @@ export function burning(hp: number, maxHp: number, places: number, lit = false):
 
 type Spot = readonly [number, number]
 const FOOT: readonly Spot[] = [[0, 0]]
+const NONE: readonly Spot[] = [] // ptá se každá budova v každém snímku
 
 /** Kde na budově hoří. Hradba a staveniště místa pro oheň nemají, od blesku (`lit`) chytnou u paty. */
 export function firesOn(spots: readonly Spot[], { hp, maxHp, buildLeft }: Pick<Entity, 'hp' | 'maxHp' | 'buildLeft'>, lit: boolean): readonly Spot[] {
-  if (buildLeft > 0 || !spots.length) return lit && hp > 0 ? FOOT : []
-  return spots.slice(0, burning(hp, maxHp, spots.length, lit))
+  if (buildLeft > 0 || !spots.length) return lit && hp > 0 ? FOOT : NONE
+  const n = burning(hp, maxHp, spots.length, lit)
+  return n ? spots.slice(0, n) : NONE
 }
 
 const FLAMES = 8

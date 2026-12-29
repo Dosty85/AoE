@@ -71,6 +71,20 @@ export const PACK = { wolves: 4, high: 6, edge: 20, legs: [10, 35], apart: 14, u
 /** Tah zvěře: kolik srn, jak rychle táhnou (vesničan jde 2,6), jak vyplašená nedbá na cestu a jak široký je pruh u kraje mapy. */
 export const HERD = { deer: 8, pace: 1.5, startle: 2, band: 5, radius: 4 }
 
+/** Pocestní: jak daleko od každého musí na začátku být, ať se nikomu neobjeví pod nohama, a z jaké dálky je jednotka navštíví. */
+export const VISITOR = { apart: 8, reach: 1.5 }
+/** Poutníci: kolik jich je, na kolik dlaždic se k někomu přidají a jak daleko od základny čekají na Ostrovech, kde má každý svoje. */
+export const PILGRIMS = { count: 2, joins: 2, radius: 2, isle: [8, 14] } as const
+/** Kupec: kolik zlata u sebe má, na kolik dlaždic ho voják hlídá, kolik za sekundu za to platí a jak široký je pruh u kraje mapy, kde přichází a odchází. */
+export const MERCHANT = { gold: 150, guard: 6, pays: 1, band: 5, radius: 4 }
+/** Žoldák: kolik stojí, jak vypadá, než ho někdo najme, a kým pak je podle věku toho, kdo zaplatil. Pozdější vylepšení ho nesmí zhoršit, proto nejvýš druhý stupeň řady. */
+export const MERCENARY = {
+  price: 80,
+  radius: 2,
+  looks: 'manAtArms', // POZOR: podle něj se žoldák pozná (visit.ts), jiný neutrál tohohle druhu by šel najmout
+  troop: { dark: 'manAtArms', feudal: 'berserk', castle: 'eliteBerserk', imperial: 'eliteBerserk' },
+} as const satisfies { troop: Record<Age, UnitKind>; looks: UnitKind } & Record<string, unknown>
+
 /** Bouřka: blesky jsou rozložené rovnoměrně po celé její době. Zdraví v HP, vzdálenosti v dlaždicích. */
 export const STORM = {
   radius: 10,
@@ -99,6 +113,10 @@ export const WRECK = { piles: 3, each: 60 }
 export const WHALE = { face: 2 }
 /** Mlha: jaký díl výhledu zbude a kolik dlaždic nejmíň. */
 export const FOG = { sight: 0.6, least: 3 }
+
+/** Co se dá přinést na obětiště. */
+export const OFFERINGS = ['food', 'wood', 'gold'] as const
+export type Gift = (typeof OFFERINGS)[number]
 
 // Legendární místa: stojí na mapě od začátku, co dělají, je v sim/legends/.
 export type SiteKind = 'altar' | 'horse' | 'sword' | 'henge' | 'lair'

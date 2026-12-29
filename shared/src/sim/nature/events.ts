@@ -17,7 +17,7 @@ export const isShow = (mood: Mood, kind: NatureKind): boolean => mood === 'show'
 /**
  * Spustí událost, začíná varováním. Bez `target` si škodlivá najde oběť podle pravidel férovosti, null = nemíří na nikoho.
  * Do střídání a klidu se počítá jen oběť, kterou si našla sama. Vrátí null, když se nenašlo místo nebo oběť.
- * `here` = místo už zná ten, kdo ji spouští.
+ * `here` = místo už zná ten, kdo ji spouští. Když je míst víc, spustí se všechna a vrátí se první.
  */
 export function startEvent(state: GameState, kind: NatureKind, target?: number | null, here?: Place): NatureEvent | null {
   const { nature } = state
@@ -29,9 +29,10 @@ export function startEvent(state: GameState, kind: NatureKind, target?: number |
   if (seeks && who === null) return null
   const spot = here ?? rule.place(state, who)
   if (!spot) return null
+  const { others = [], ...first } = spot
   const { warn, lasts } = NATURE[kind]
   const on = state.tick + warn * SIM_HZ
-  const ev: NatureEvent = { id: state.nextId++, kind, start: state.tick, on, until: on + lasts * SIM_HZ, targets: who === null ? [] : [who], show, toll: {}, ...spot }
+  const ev: NatureEvent = { id: state.nextId++, kind, start: state.tick, on, until: on + lasts * SIM_HZ, targets: who === null ? [] : [who], show, toll: {}, ...first }
   nature.events.push(ev)
   announce(state, ev)
   if (seeks) {
@@ -40,6 +41,7 @@ export function startEvent(state: GameState, kind: NatureKind, target?: number |
     hit.calmUntil = Math.max(hit.calmUntil, ev.until + calmOf(nature.level) * SIM_HZ)
   }
   if (ev.on <= state.tick) rule.begin?.(state, ev)
+  for (const o of others) startEvent(state, kind, null, o)
   return ev
 }
 
@@ -66,17 +68,18 @@ function seesEvent(state: GameState, { at, radius, path }: NatureEvent, me: numb
 
 /** Smí hráč právě teď znát, kde to je? */
 const knowsPlace = (state: GameState, ev: NatureEvent, me: number): boolean =>
-  OPEN.has(ev.kind) || ev.targets.some((t) => allied(state, me, t)) || seesEvent(state, ev, me)
+  (ev.owner === undefined ? OPEN.has(ev.kind) || ev.targets.some((t) => allied(state, me, t)) : allied(state, me, ev.owner)) || seesEvent(state, ev, me)
 
 /** Kde to je pro tohoto hráče. */
 const placeFor = ({ at, each }: NatureEvent, me: number): Vec => each?.[me] ?? at
 
-/** Kdo smí znát místo, dostane zprávu s ním, ostatní jen že se něco děje. Že to jde na něj, ví jen cíl. */
+/** Kdo smí znát místo, dostane zprávu s ním, ostatní jen že se něco děje. Že to jde na něj, ví jen cíl. O události, která někomu patří, se dozví jen on. */
 function announce(state: GameState, ev: NatureEvent): void {
   const news = ev.show ? 'harmless' : 'omen'
   const send = (to: number[], at?: Vec, player = -1): void => {
     if (to.length) tell(state, news, player, at, { nature: ev.kind, to })
   }
+  if (ev.owner !== undefined) return send([ev.owner], ev.at)
   const knows: number[] = []
   const rest: number[] = []
   for (const { id } of state.players) if (!ev.targets.includes(id)) (knowsPlace(state, ev, id) ? knows : rest).push(id)
@@ -87,13 +90,13 @@ function announce(state: GameState, ev: NatureEvent): void {
   for (const t of ev.targets) send([t], ev.at, t)
 }
 
-/** Běžící události očima hráče. Vždy kopie, do stavu serveru klient nesahá. */
+/** Běžící události očima hráče. Cizí, která někomu patří, tu bez místa není vůbec, i její konec by něco prozradil. Vždy kopie, do stavu serveru klient nesahá. */
 export function eventsFor(state: GameState, me: number): SeenEvent[] {
-  return (state.nature?.events ?? []).map((ev) => {
+  return (state.nature?.events ?? []).flatMap((ev) => {
     const { id, kind, start, on, until, show, radius, path, marks } = ev
     const at = placeFor(ev, me)
     const seen: SeenEvent = { id, kind, start, on, until, show }
-    if (!knowsPlace(state, ev, me)) return seen
+    if (!knowsPlace(state, ev, me)) return ev.owner === undefined ? seen : []
     Object.assign(seen, { at: { x: at.x, y: at.y }, radius })
     if (path) seen.path = path.map(({ x, y }) => ({ x, y }))
     if (marks) seen.marks = marks.filter((m) => m.at - state.tick <= MARK_AHEAD * SIM_HZ).map(({ x, y, at }) => ({ x, y, at }))

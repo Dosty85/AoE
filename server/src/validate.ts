@@ -1,4 +1,5 @@
 import { BUILDING_KINDS } from '@shared/data/buildings'
+import { OFFERINGS } from '@shared/data/nature'
 import { TECH_IDS } from '@shared/data/techs'
 import { UNIT_KINDS } from '@shared/data/units'
 import { GIFTS } from '@shared/sim/market'
@@ -52,6 +53,9 @@ function parse(c: Raw): Command | null {
         : null
     case 'garrison':
       return isIds(c.ids) && isId(c.targetId) ? { type: 'garrison', ids: c.ids, targetId: c.targetId } : null
+    case 'visit':
+      if (!isIds(c.ids) || !isId(c.targetId) || (c.gift !== undefined && !oneOf(OFFERINGS, c.gift))) return null
+      return { type: 'visit', ids: c.ids, targetId: c.targetId, ...(c.gift && { gift: c.gift }) }
     case 'ungarrison':
       if (!isId(c.id) || (c.who !== undefined && !isIds(c.who))) return null
       return { type: 'ungarrison', id: c.id, ...(c.who && { who: c.who }) }

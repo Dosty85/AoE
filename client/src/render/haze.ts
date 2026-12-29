@@ -41,16 +41,18 @@ vec4 sand(vec2 p, vec2 g, float seen) {
   float wide = smoothstep(.46, .68, noise(w / vec2(3000., 330.) + uTime * vec2(-.36, .01)));
   float thin = smoothstep(.54, .74, noise(w / vec2(2300., 150.) + uTime * vec2(-.72, 0.)));
 
-  // za krajem dohledu stojí stěna písku a vítr ji žene dovnitř
+  // za krajem dohledu stojí stěna písku a vítr ji žene přes kraj, ale nikdy na dlaždice, které hráč vidí
   vec4 l = smoothLevels(g + vec2(-1.6, 1.6));
   float upwind = smoothstep(.12, .88, mix(l.x, l.z, uMix));
-  float wall = 1. - min(seen, mix(1., upwind, smoothstep(.35, .62, dust)));
-  wall = smoothstep(.0, 1., wall + (dust - .5) * 1.5 * wall * (1. - wall) * 2.);
+  float clear = smoothstep(.3, .6, seen);
+  float push = smoothstep(.35, .62, dust) * (1. - clear);
+  float wall = 1. - min(seen, mix(1., upwind, push));
+  wall = smoothstep(.0, 1., wall + (dust - .5) * 1.5 * wall * (1. - wall) * 2. * (1. - clear));
 
   float near = uNear * (.14 + gust * (.25 * dust + .4 * wide) + (.35 + .65 * gust) * thin);
   float far = uFar * (.7 + .22 * dust + .14 * wide * gust + .1 * thin);
   float light = mix(.95 + .13 * thin, .58 + .7 * dust + .08 * wide * gust + .08 * thin, wall);
-  return vec4(vec3(light), min(.95, mix(near, far, wall)));
+  return vec4(vec3(light), min(mix(.95, .45, clear), mix(near, far, wall)));
 }
 
 void main() {
@@ -68,33 +70,40 @@ void main() {
   finalColor = vec4(uHaze * look.rgb * a, a);
 }`
 
-const NOISE = 256
+const NOISE = 128
 const OCTAVES = [[4, 0.5], [8, 0.26], [16, 0.15], [32, 0.09]] as const // kolik políček a jak silně
 
-/** Šum, který na sebe na krajích navazuje. */
-function noise(): Uint8Array {
-  const out = new Uint8Array(NOISE * NOISE)
-  const ease = (t: number): number => t * t * (3 - 2 * t)
-  for (let y = 0; y < NOISE; y++) {
-    for (let x = 0; x < NOISE; x++) {
-      let v = 0
-      for (const [cells, weight] of OCTAVES) {
-        const [u, w] = [(x / NOISE) * cells, (y / NOISE) * cells]
-        const [i, j] = [Math.floor(u), Math.floor(w)]
-        const [fx, fy] = [ease(u - i), ease(w - j)]
-        const at = (a: number, b: number): number => hash((i + a) % cells, (j + b) % cells, 90 + cells)
-        v += weight * ((at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy) + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy)
+const ease = (t: number): number => t * t * (3 - 2 * t)
+
+/** Šum, který na sebe na krajích navazuje. Vzniká ve snímku s první mlhou, proto jen pole a smyčky. */
+export function noise(): Uint8Array {
+  const sum = new Float64Array(NOISE * NOISE)
+  for (const [cells, weight] of OCTAVES) {
+    const step = NOISE / cells
+    const grid = new Float64Array(cells * cells)
+    for (let k = 0; k < grid.length; k++) grid[k] = hash(k % cells, Math.floor(k / cells), 90 + cells)
+    const curve = new Float64Array(step)
+    for (let k = 0; k < step; k++) curve[k] = ease(k / step)
+    for (let y = 0; y < NOISE; y++) {
+      const row = Math.floor(y / step)
+      const [up, down, fy] = [row * cells, ((row + 1) % cells) * cells, curve[y % step]]
+      for (let x = 0; x < NOISE; x++) {
+        const i = Math.floor(x / step)
+        const j = (i + 1) % cells
+        const fx = curve[x % step]
+        sum[y * NOISE + x] += weight * ((grid[up + i] * (1 - fx) + grid[up + j] * fx) * (1 - fy) + (grid[down + i] * (1 - fx) + grid[down + j] * fx) * fy)
       }
-      out[y * NOISE + x] = Math.round(v * 255)
     }
   }
+  const out = new Uint8Array(sum.length)
+  for (let i = 0; i < out.length; i++) out[i] = Math.round(sum[i] * 255)
   return out
 }
 
 /** Jedna plocha se shaderem, výhled čte ze stejné textury jako mlha války. */
 export class Haze {
   readonly mesh: Mesh<MeshGeometry, Shader>
-  private noise = new BufferImageSource({ resource: noise(), width: NOISE, height: NOISE, format: 'r8unorm', scaleMode: 'linear', addressMode: 'repeat' })
+  private clouds = new BufferImageSource({ resource: noise(), width: NOISE, height: NOISE, format: 'r8unorm', scaleMode: 'linear', addressMode: 'repeat' })
   private uniforms: UniformGroup
 
   constructor(
@@ -116,7 +125,7 @@ export class Haze {
       geometry: overMap(size),
       shader: new Shader({
         glProgram: GlProgram.from({ vertex: WORLD_VERT, fragment: FRAG, name: 'haze' }),
-        resources: { haze: this.uniforms, uLevels: fog.texture, uNoise: this.noise },
+        resources: { haze: this.uniforms, uLevels: fog.texture, uNoise: this.clouds },
       }),
     })
   }
@@ -124,11 +133,14 @@ export class Haze {
   /** `power` 0–1, `time` v sekundách. */
   update(power: number, time: number): void {
     this.mesh.visible = power > 0
-    Object.assign(this.uniforms.uniforms, { uPower: power, uTime: time, uMix: this.fog.levels.mix })
+    const { uniforms } = this.uniforms
+    uniforms.uPower = power
+    uniforms.uTime = time
+    uniforms.uMix = this.fog.levels.mix
   }
 
   destroy(): void {
     this.mesh.destroy()
-    this.noise.destroy()
+    this.clouds.destroy()
   }
 }

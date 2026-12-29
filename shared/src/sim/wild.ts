@@ -15,5 +15,8 @@ export const mayStrike = (e: Entity): boolean => e.neutral && (e.kind === 'troja
 /** Neutrál, na kterého neplatí ani rozkaz. */
 export const isSpared = (e: Entity): boolean => e.neutral && !mayStrike(e)
 
+/** Kupec na cestě: neútočí se na něj, ale jde doprovázet a rozkaz k útoku ho okrade. */
+export const isMerchant = (e: Entity): boolean => e.neutral && e.kind === 'merchant'
+
 /** Postava, která drží své místo: stojící neutrál, nebo kdo vůbec nechodí. Nikdo ji neodstrčí a stavět se na ní nedá. */
 export const staysPut = (e: Entity): boolean => e.owner < 0 && isUnit(e.kind) && (UNITS[e.kind].speed === 0 || (e.neutral && !e.path.length))

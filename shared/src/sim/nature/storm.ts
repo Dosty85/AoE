@@ -84,7 +84,11 @@ export function smoulder(state: GameState, dt: number): void {
   const nature = state.nature!
   nature.burning = nature.burning.filter(({ id, ev }) => {
     const b = entityById(state, id)
-    if (!b || b.burnUntil < state.tick) return false
+    if (!b) return false
+    if (b.burnUntil < state.tick) {
+      b.burnUntil = 0 // ať z dohořelé budovy nejde poznat, že do ní kdy uhodilo
+      return false
+    }
     harm(state, ev, b, ((BLAZE.burn * b.maxHp) / BLAZE.lasts) * dt, BLAZE.floor)
     return true
   })
