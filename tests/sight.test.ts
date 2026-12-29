@@ -249,13 +249,15 @@ describe('výkon', () => {
       return (performance.now() - t) / 100
     }
     time(structuredClone(s)) // rozehřátí
-    const [without, fog] = [time(plain), time(s)]
+    // nejlepší ze tří kol, ať výsledek nezkazí jiná práce počítače
+    const best = (g: typeof s): number => Math.min(...[1, 2, 3].map(() => time(g)))
+    const [without, fog] = [best(plain), best(s)]
     expect(s.players.some((p) => p.out)).toBe(false)
     s.tick = 0
     const t = performance.now()
     for (let i = 0; i < 100; i++) sightSystem(s)
     console.log(`jeden přepočet výhledu ${((performance.now() - t) / 100).toFixed(2)} ms, běží každý pátý krok`)
     console.log(`krok bez mlhy ${without.toFixed(2)} ms, s mlhou ${fog.toFixed(2)} ms`)
-    expect(fog).toBeLessThan(without + 3)
+    expect(fog).toBeLessThan(without * 3.5) // poměr, ne ms: stroje jsou různě rychlé (na GitHubu vychází 2,2)
   })
 })
