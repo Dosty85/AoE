@@ -25,6 +25,7 @@ export interface HudCallbacks extends SelectionCallbacks, MenuCallbacks {
 export interface HudModel {
   state: GameState
   player: Player
+  crew: Record<(typeof RESOURCES)[number], number> // kolik lidí co těží
   time: number // s od začátku zápasu
   age: AgeState
   wonder: string | null // odpočet do výhry divem
@@ -49,6 +50,7 @@ export class Hud {
   readonly root = el('div', 'hud')
   readonly menu: Menu
   private values = Object.fromEntries(RESOURCES.map((k) => [k, el('span')])) as Record<(typeof RESOURCES)[number], HTMLElement>
+  private crews = Object.fromEntries(RESOURCES.map((k) => [k, el('small', 'crew')])) as Record<(typeof RESOURCES)[number], HTMLElement>
   private pop = el('span')
   private popBox: HTMLElement
   private idle = el('span')
@@ -98,7 +100,11 @@ export class Hud {
     ]
 
     const top = el('div', 'top wood')
-    top.append(...RESOURCES.map((k) => counter(icons.resource(k), this.values[k], RESOURCE_TEXT[k])))
+    top.append(...RESOURCES.map((k) => {
+      const box = counter(icons.resource(k), this.values[k], `${RESOURCE_TEXT[k]}, malé číslo říká, kolik lidí ji těží`)
+      box.append(this.crews[k])
+      return box
+    }))
     top.append(this.popBox, this.idleButton, el('div', 'gap'), this.ageButton, this.clock, el('div', 'gap'), ...this.mutes.map((m) => m.button), pause, menu)
     this.bottom.append(this.selection.root, this.card.root)
     this.root.append(top, this.bottom, this.hint, this.paused, this.wonder, this.big, this.news, this.menu.root)
@@ -130,7 +136,11 @@ export class Hud {
 
   update(m: HudModel): void {
     this.showMutes()
-    for (const k of RESOURCES) setText(this.values[k], String(Math.floor(m.player[k])))
+    for (const k of RESOURCES) {
+      setText(this.values[k], String(Math.floor(m.player[k])))
+      setText(this.crews[k], String(m.crew[k]))
+      this.crews[k].classList.toggle('none', !m.crew[k])
+    }
     setText(this.pop, `${m.pop}/${m.cap}`)
     this.popBox.classList.toggle('full', m.pop >= m.cap)
     setText(this.idle, String(m.idle))

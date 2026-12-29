@@ -32,6 +32,7 @@ export const controlsHelp = (wasd: boolean): ControlsGroup[] => [
     rows: [
       [['pravý klik'], 'jít, těžit, stavět, opravit nebo zaútočit, podle toho, na co klikneš'],
       [['pravý klik'], 'u vybrané budovy určí, kam půjdou noví'],
+      [['Shift', 'pravý klik'], 'přidá rozkaz za ty předchozí'],
       [['Alt', 'pravý klik'], 'schovat se do budovy'],
       [['Shift', 'klik'], 'staví další kus, u výcviku pět najednou'],
       [['Delete'], 'rozpustí jednotku nebo zboří budovu'],

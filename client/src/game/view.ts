@@ -6,7 +6,7 @@ import { audio } from '../audio/audio'
 import { Hover, Order, hoverOnTile, markOf } from '../input/orders'
 import { Point } from '../input/picking'
 import { SitePlan, isLine } from '../input/placement'
-import { clickSelection, idleIds } from '../input/selection'
+import { clickSelection, crewOf, idleIds } from '../input/selection'
 import { Rect } from '../render/fauna'
 import { FogLayer } from '../render/fog'
 import { FogLevels } from '../render/fogLevels'
@@ -325,6 +325,7 @@ export class GameView {
     this.hud.update({
       state,
       player,
+      crew: crewOf(state, me),
       time: Math.floor(state.tick / SIM_HZ),
       age: ageState(state, me),
       wonder: wonderText(state, me, this.driver.settings),

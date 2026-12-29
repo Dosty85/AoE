@@ -30,6 +30,8 @@ button.plate:active { filter: brightness(0.9); }
 /* horní lišta */
 .top { display: flex; align-items: center; gap: 0.4em; height: 3em; padding: 0 0.8em; border-bottom: 2px solid #1d1209; font-weight: 600; }
 .counter { display: flex; align-items: center; gap: 0.4em; min-width: 5.4em; font-size: 1.15em; }
+.counter .crew { min-width: 1.5em; padding: 0.05em 0.3em; border-radius: 0.8em; background: rgba(0, 0, 0, 0.4); text-align: center; font-size: 0.72em; color: #ffd24a; }
+.counter .crew.none { opacity: 0.4; }
 .counter img { width: 1.9em; height: 1.9em; }
 .top .clock { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; color: #e8cf8a; }
 .counter.full { color: #ffb08a; }
