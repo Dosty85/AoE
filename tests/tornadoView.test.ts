@@ -1,14 +1,19 @@
+import { BufferImageSource, DOMAdapter } from 'pixi.js'
 import { describe, expect, it } from 'vitest'
 import { SIM_DT, SIM_HZ } from '@shared/constants'
 import type { SeenEvent } from '@shared/sim/nature'
 import { spawn } from '@shared/sim/state'
 import { capture, soundEvents } from '../client/src/audio/events'
-import { Motion } from '../client/src/render/motion'
+import type { FogLayer } from '../client/src/render/fog'
+import { Funnel } from '../client/src/render/funnel'
+import { Haze } from '../client/src/render/haze'
+import { Motion, isFlung } from '../client/src/render/motion'
 import { Twister, galeAt, scars } from '../client/src/render/tornado'
 import { clear, skyEvents, weatherOf } from '../client/src/render/weather'
 import { unitInfo } from '../client/src/ui/selectionInfo'
 import { emptyGame } from './helpers'
 
+const HAZE = { color: [1, 1, 1], far: 0.5, near: 0.2, sand: false } as const
 const ON = 12 * SIM_HZ
 /** Tornádo po řádku 20 zleva doprava. */
 const TWISTER: Twister = { id: 1, kind: 'tornado', start: 0, on: ON, until: ON + 40 * SIM_HZ, show: false, at: { x: 50, y: 20 }, radius: 1.5, path: [{ x: 0, y: 20 }, { x: 104, y: 20 }] }
@@ -90,11 +95,48 @@ describe('odhozená jednotka', () => {
     expect(m.advance(SIM_DT)).toEqual({ x: 210, y: 100 }) // zase chodí normálně
   })
 
+  it('řadí se podle místa na zemi, nad kterým právě letí', () => {
+    const m = new Motion(0, 0)
+    m.fly(200, 100)
+    const half = m.advance(m.flying / 2)
+    expect(m.ground).toEqual({ x: expect.closeTo(100), y: expect.closeTo(50) })
+    expect(half.y).toBeLessThan(m.ground.y)
+    m.advance(10)
+    expect(m.ground).toEqual({ x: 200, y: 100 })
+  })
+
+  it('letí i golem, který pak stojí jako socha, omráčený na místě ne', () => {
+    const s = emptyGame()
+    const [man, golem] = [spawn(s, 0, 'knight', 5, 5), spawn(s, 0, 'golem', 8, 8)]
+    expect([man, golem].map((e) => isFlung(e, { x: e.x - 4, y: e.y }))).toEqual([false, false])
+    man.stun = golem.stun = 2
+    expect([man, golem].map((e) => isFlung(e, { x: e.x - 4, y: e.y }))).toEqual([true, true])
+    expect(isFlung(golem, golem)).toBe(false)
+  })
+
   it('panel řekne, že leží, golem zůstane sochou', () => {
     const s = emptyGame()
     const [man, golem] = [spawn(s, 0, 'knight', 5, 5), spawn(s, 0, 'golem', 8, 8)]
     man.stun = golem.stun = 1.5
     expect(unitInfo(s, man).notes[0]).toBe('Leží, vstane za 2 s')
     expect(unitInfo(s, golem).notes[0]).toBe('Stojí jako socha: 2 s')
+  })
+})
+
+describe('úklid po tornádu', () => {
+  it('trychtýř i mlha po sobě v grafice nic nenechají', () => {
+    // PixiJS si před prvním shaderem na zkušebním plátně zjistí přesnost čísel
+    const gl = { getShaderPrecisionFormat: () => ({ precision: 23 }) }
+    DOMAdapter.set({ ...DOMAdapter.get(), createCanvas: () => ({ getContext: () => gl }) as never })
+    const fog = { levels: { size: 8 }, texture: new BufferImageSource({ resource: new Uint8Array(256), width: 8, height: 8 }) } as unknown as FogLayer
+    for (const thing of [new Funnel(), new Haze(fog, HAZE)]) {
+      const { geometry, shader } = thing.mesh
+      const gone: string[] = []
+      geometry.once('destroy', () => gone.push('geometry'))
+      shader!.once('destroy', () => gone.push('shader'))
+      thing.destroy()
+      expect(gone).toEqual(['geometry', 'shader'])
+    }
+    expect(fog.texture.destroyed).toBe(false) // výhled patří mlze války
   })
 })

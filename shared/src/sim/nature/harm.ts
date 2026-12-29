@@ -2,6 +2,7 @@ import { CAPS } from '../../data/nature'
 import type { NatureEvent } from '../nature'
 import { findPath } from '../pathfinding'
 import { Entity, GameState, Vec, isAnimal, isUnit } from '../state'
+import { hasStance, placeOf, returning } from '../stance'
 import { afloat, groundFor } from '../water'
 import { staysPut } from '../wild'
 import { pick } from './luck'
@@ -56,8 +57,23 @@ export function toss(state: GameState, e: Entity, from: Vec, tiles: number): voi
   if (spot) land(state, e, spot)
 }
 
-/** Odnese jednotku na volnou dlaždici v mezikruží kolem ní, zase jen tam, odkud se dostane zpátky. Když žádná není, zůstane. */
+/** Kam se vrátí, kdo bez rozkazu drží místo: ve formaci, v obranném postoji, při stání na místě, a kdo jako vesničan postoj nemá. Null = zůstane, kde dopadne. */
+function keeps(e: Entity): Vec | null {
+  if (e.owner < 0 || e.task !== 'idle' || e.plan.length) return null
+  // cesta je rozkaz, pokud se zrovna nevrací; do boje se musel pustit sám
+  if (e.target === null ? e.path.length && !returning(e) : !e.home) return null
+  if (e.formation !== 'none' && e.spot) return e.spot
+  const holds = e.post || e.stance === 'defensive' || e.stance === 'stand' || !hasStance(e.kind)
+  if (!holds) return null
+  const { x, y } = placeOf(e)
+  return { x, y }
+}
+
+/** Odnese jednotku na volnou dlaždici v mezikruží kolem ní, zase jen tam, odkud se dostane zpátky. Když žádná není, zůstane. Kdo drží místo, na ně pak dojde. */
 export function fling(state: GameState, e: Entity, range: readonly [number, number]): void {
   const spots = mayFly(e) ? openAround(state, e, range) : []
-  if (spots.length) land(state, e, pick(state, spots))
+  if (!spots.length) return
+  const home = keeps(e)
+  land(state, e, pick(state, spots))
+  if (home) Object.assign(e, { path: [], spot: home, regroup: true }) // cestu mu najde regroupSystem
 }

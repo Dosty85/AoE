@@ -6,15 +6,14 @@ import { GameMap } from '@shared/types'
 import { frameAt, unitFrame } from '../render/frames'
 import { FogLevels, tintOf } from '../render/fogLevels'
 import { Ground } from '../render/ground'
-import { depth, tileToWorld } from '../render/iso'
+import { depth, tileToWorld, worldToGrid } from '../render/iso'
 import { calm } from '../render/life'
 import { animOf, Around, drawnAs, Look, lookOf, rubbleOf, SHADOW, Site, spin, wallTiles } from '../render/looks'
-import { Motion } from '../render/motion'
+import { Motion, isFlung } from '../render/motion'
 import { Sprites } from '../render/sprites'
 import { Undergrowth } from '../render/undergrowth'
 import { makeSprite, showSprite } from './spriteKit'
 
-const FLUNG = 2 // dlaždic, o tolik naráz posune jen tornádo
 const GATE_REACH = 1.6 // dlaždic od středu, kdy se brána otevře svým
 
 /** Kdo po odhození leží. Loď a stroj zůstanou, jak jsou, jejich pád je vrak. */
@@ -148,13 +147,14 @@ export class EntityLayer {
     v.last = e
     if (!isUnit(e.kind)) return this.syncBuilding(e, v)
     const w = tileToWorld(e.x, e.y)
-    if (isDown(e) && !this.still && Math.hypot(e.x - v.x, e.y - v.y) >= FLUNG) v.motion.fly(w.x, w.y)
+    if (!this.still && isFlung(e, v)) v.motion.fly(w.x, w.y)
     else v.motion.to(w.x, w.y)
     v.x = e.x
     v.y = e.y
     const at = v.motion.advance(dt)
     v.sprite.position.set(at.x, at.y)
-    v.sprite.zIndex = depth(e.x, e.y) * 100 + 10
+    const over = v.motion.flying ? worldToGrid(v.motion.ground.x, v.motion.ground.y) : { gx: e.x, gy: e.y }
+    v.sprite.zIndex = depth(over.gx, over.gy) * 100 + 10
     v.since += dt
     v.down = falls(e) ? v.down + dt : 0
     v.hurt = e.hp < v.hp ? 0 : v.hurt + dt

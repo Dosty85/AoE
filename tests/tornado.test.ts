@@ -9,7 +9,7 @@ import { startFog } from '@shared/sim/sight'
 import { regionsFor } from '@shared/sim/spots'
 import { Entity, GameState, Vec, spawn } from '@shared/sim/state'
 import { applyCommand } from '@shared/sim/step'
-import { flood, freeGame, putResource, run } from './helpers'
+import { befriend, flood, freeGame, putResource, run } from './helpers'
 
 const MINUTE = 60 * SIM_HZ
 
@@ -68,14 +68,28 @@ describe('dráha tornáda', () => {
     expect([theirs.kind, theirs.path, theirs.at]).toEqual(['tornado', undefined, undefined])
   })
 
-  it('kdo na kus dráhy vidí, ten ji zná taky', () => {
+  it('kdo na kus dráhy vidí, zná ji taky, ale kde má cíl základnu, nepozná ze zprávy ani z události', () => {
     const s = game()
+    s.map.starts = halls(s).map(({ x, y }) => ({ x, y, turn: 0 }))
+    startFog(s, 'revealed') // cizí vidí všechno, i místo u základny
+    const ev = startEvent(s, 'tornado', 1)!
+    const [mine, theirs] = [1, 0].map((p) => ({ event: eventsFor(s, p)[0], news: s.news.find((n) => n.nature === 'tornado' && n.to!.includes(p))! }))
+    expect(theirs.event).toMatchObject({ path: ev.path, at: ev.path![0], radius: 1.5 })
+    expect(theirs.news).toMatchObject({ kind: 'omen', ...ev.path![0], player: -1 })
+    // cíl skočí k sobě domů
+    expect(dist(ev.at, halls(s)[1])).toBeLessThanOrEqual(14)
+    expect(mine.event.at).toEqual(ev.at)
+    expect(mine.news).toMatchObject(ev.at)
+  })
+
+  it('spojenec cíle ví, kde se k němu tornádo přiblíží', () => {
+    const s = game()
+    befriend(s, 0, 1)
     s.map.starts = halls(s).map(({ x, y }) => ({ x, y, turn: 0 }))
     startFog(s, 'hidden')
     const ev = startEvent(s, 'tornado', 1)!
-    const { x, y } = ev.path![2]
-    s.fog!.seen[Math.round(y) * 60 + Math.round(x)] |= 1
-    expect(eventsFor(s, 0)[0].path).toEqual(ev.path)
+    expect(eventsFor(s, 0)[0].at).toEqual(ev.at)
+    expect(s.news.find((n) => n.nature === 'tornado' && n.to!.includes(0))).toMatchObject(ev.at)
   })
 
   it.each([48, 72, 96, 144] as const)('mapa %i: od kraje, 8 až 14 dlaždic od Town Center cíle a od žádného ne blíž než 6', (size: MapSize) => {
@@ -83,7 +97,7 @@ describe('dráha tornáda', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const [player] = defaultSettings().players
       const players = Array.from({ length: size === 48 ? 2 : size === 72 ? 4 : 8 }, () => player)
-      const s = createMatch(defaultSettings({ nature: 'high', size, seed, players }), seed)
+      const s = createMatch(defaultSettings({ nature: 'high', size, seed, players }), seed * 7919 + 1)
       const target = seed % players.length
       const ev = startEvent(s, 'tornado', target)
       if (!ev) continue
@@ -342,5 +356,49 @@ describe('odhození', () => {
     expect(men.map((e) => back.get(e))).toEqual(['chop', 'forage', 'chop'])
     expect([lost(guard), guard.task, guard.path.length > 0]).toEqual([15, 'patrol', true])
     expect(farm.hp).toBeCloseTo(farm.maxHp * 0.7)
+  })
+
+  it('kdo drží místo nebo jen čeká, se po odhození vrátí, útočný voják zůstane, kde dopadl', () => {
+    const s = game()
+    const kinds = [['knight', 'stand'], ['knight', 'defensive'], ['villager', 'aggressive'], ['monk', 'aggressive'], ['knight', 'aggressive']] as const
+    const men = kinds.map(([kind, stance], i) => Object.assign(spawn(s, 1, kind, 14 + 8 * i, 30), { stance }))
+    twister(s)
+    const far = men.map(() => 0)
+    for (let i = 0; i < 25 * SIM_HZ; i++) {
+      run(s, SIM_DT)
+      men.forEach((e, k) => (far[k] = Math.max(far[k], dist(e, { x: 14 + 8 * k, y: 30 }))))
+    }
+    expect(men.map(lost)).toEqual(expect.arrayContaining([15]))
+    expect(Math.min(...far)).toBeGreaterThan(2.9)
+    const away = men.map((e, k) => dist(e, { x: 14 + 8 * k, y: 30 }))
+    expect(Math.max(...away.slice(0, 4))).toBeLessThan(0.76)
+    expect(away[4]).toBeGreaterThan(2.9)
+    expect(men.every((e) => !e.path.length && !e.regroup)).toBe(true)
+  })
+
+  it('formace se po tornádu zase srovná', () => {
+    const s = game()
+    const men = Array.from({ length: 8 }, (_, i) => spawn(s, 1, 'spearman', 20 + (i % 4), 40 + (i >> 2)))
+    const ids = men.map((e) => e.id)
+    applyCommand(s, { type: 'formation', ids, formation: 'line' })
+    applyCommand(s, { type: 'move', ids, tx: 24, ty: 30 })
+    run(s, 15)
+    const before = men.map(({ x, y }) => ({ x, y }))
+    twister(s)
+    run(s, 30)
+    expect(men.some((e) => lost(e) > 0)).toBe(true)
+    men.forEach((e, i) => expect(dist(e, before[i])).toBeLessThan(1.5))
+  })
+
+  it('kdo má rozkaz jít jinam, jde tam, ne zpátky', () => {
+    const s = game()
+    const man = Object.assign(spawn(s, 1, 'knight', 12, 30), { stance: 'stand' })
+    applyCommand(s, { type: 'move', ids: [man.id], tx: 12, ty: 40 })
+    man.x = 12
+    man.stun = 0.3
+    twister(s)
+    run(s, 25)
+    expect(lost(man)).toBe(15)
+    expect(dist(man, { x: 12, y: 40 })).toBeLessThan(1)
   })
 })

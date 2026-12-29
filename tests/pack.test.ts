@@ -10,7 +10,7 @@ import { rerouteAround } from '@shared/sim/movement'
 import { dist } from '@shared/sim/shots'
 import { forgetSurvey } from '@shared/sim/spots'
 import { Entity, GameState, spawn } from '@shared/sim/state'
-import { flood, freeGame, run } from './helpers'
+import { befriend, flood, freeGame, run } from './helpers'
 
 const MINUTE = 60 * SIM_HZ
 
@@ -118,6 +118,39 @@ describe('smečka', () => {
       expect(w.route).toBeUndefined()
       expect(nearestHall(s, w)).toBeGreaterThanOrEqual(14)
     }
+  })
+})
+
+describe('co o smečce ví cizí', () => {
+  /** Smečka jde na hráče 1 po řádku 30 k jeho základně, hráč 0 vidí jen `tiles`. */
+  function sighted(tiles: [number, number][], friends = false) {
+    const s = game()
+    if (friends) befriend(s, 0, 1)
+    startFog(s, 'hidden')
+    s.fog!.seen.fill(0)
+    for (const [x, y] of tiles) s.fog!.seen[y * s.map.size + x] |= 1
+    startEvent(s, 'pack', 1, { at: { x: 45, y: 30 }, radius: 4, path: [{ x: 10, y: 30 }, { x: 45, y: 30 }], to: { x: 20, y: 50 } })
+    const of = (p: number) => ({ event: eventsFor(s, p)[0], news: s.news.find((n) => n.nature === 'pack' && n.to!.includes(p))! })
+    return { cizi: of(0), cil: of(1) }
+  }
+
+  it('z jedné dlaždice u cesty pozná jen to místo, ne kam vede', () => {
+    const { cizi, cil } = sighted([[20, 32]])
+    expect(cizi.event).toMatchObject({ at: { x: 20, y: 30 }, path: [{ x: 20, y: 30 }, { x: 20, y: 30 }] })
+    expect(cizi.news).toMatchObject({ x: 20, y: 30, player: -1 })
+    expect(cil.event).toMatchObject({ at: { x: 45, y: 30 }, path: [{ x: 10, y: 30 }, { x: 45, y: 30 }] })
+    expect(cil.news).toMatchObject({ x: 45, y: 30, player: 1 })
+  })
+
+  it('kdo vidí kus cesty, dostane ten kus a tím i směr', () => {
+    const { cizi } = sighted([[15, 30], [22, 33]])
+    expect(cizi.event).toMatchObject({ at: { x: 22, y: 30 }, path: [{ x: 15, y: 30 }, { x: 22, y: 30 }] })
+  })
+
+  it('kdo nevidí nic, místo nezná, spojenec cíle zná celou cestu', () => {
+    const { cizi } = sighted([[20, 36]])
+    expect([cizi.event.at, cizi.event.path, cizi.news.x]).toEqual([undefined, undefined, undefined])
+    expect(sighted([], true).cizi.event).toMatchObject({ at: { x: 45, y: 30 }, path: [{ x: 10, y: 30 }, { x: 45, y: 30 }] })
   })
 })
 

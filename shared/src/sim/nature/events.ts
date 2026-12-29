@@ -1,5 +1,5 @@
 import { SIM_HZ } from '../../constants'
-import { AIMED, MARK_AHEAD, NATURE, NatureKind, OPEN, calmOf } from '../../data/nature'
+import { ACROSS, AIMED, MARK_AHEAD, NATURE, NatureKind, OPEN, calmOf } from '../../data/nature'
 import type { Mood } from '../../match'
 import { tell } from '../customs'
 import { allied } from '../diplomacy'
@@ -45,8 +45,8 @@ export function startEvent(state: GameState, kind: NatureKind, target?: number |
   return ev
 }
 
-/** Vidí hráč aspoň dlaždici do `r` od úsečky ab? U první skončí. */
-function seesNear(state: GameState, me: number, a: Vec, b: Vec, r: number): boolean {
+/** Projde dlaždice do `r` od úsečky ab, které hráč vidí. `hit` dostane, jak daleko na úsečce leží (0–1), a true = to stačí. */
+function scan(state: GameState, me: number, a: Vec, b: Vec, r: number, hit: (t: number) => boolean): boolean {
   const last = state.map.size - 1
   const [dx, dy] = [b.x - a.x, b.y - a.y]
   const long = dx * dx + dy * dy
@@ -54,21 +54,57 @@ function seesNear(state: GameState, me: number, a: Vec, b: Vec, r: number): bool
     for (let x = Math.max(0, Math.ceil(Math.min(a.x, b.x) - r)); x <= Math.min(last, Math.max(a.x, b.x) + r); x++) {
       if (!seesTile(state, me, x, y)) continue
       const t = long ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / long)) : 0
-      if (Math.hypot(x - a.x - t * dx, y - a.y - t * dy) <= r) return true
+      if (Math.hypot(x - a.x - t * dx, y - a.y - t * dy) <= r && hit(t)) return true
     }
   }
   return false
 }
 
+/** Vidí hráč aspoň dlaždici do `r` od úsečky ab? U první skončí. */
+const seesNear = (state: GameState, me: number, a: Vec, b: Vec, r: number): boolean => scan(state, me, a, b, r, () => true)
+
+const wide = (radius: number): number => Math.max(radius, Math.SQRT1_2) // i bod mezi dlaždicemi někam patří
+
 /** Vidí právě teď kus kruhu události nebo pruhu kolem její dráhy? */
 function seesEvent(state: GameState, { at, radius, path }: NatureEvent, me: number): boolean {
-  const r = Math.max(radius, Math.SQRT1_2) // i bod mezi dlaždicemi někam patří
+  const r = wide(radius)
   return seesNear(state, me, at, at, r) || !!path?.some((p, i) => seesNear(state, me, path[Math.max(0, i - 1)], p, r))
 }
 
 /** Smí hráč právě teď znát, kde to je? */
 const knowsPlace = (state: GameState, ev: NatureEvent, me: number): boolean =>
   (ev.owner === undefined ? OPEN.has(ev.kind) || ev.targets.some((t) => allied(state, me, t)) : allied(state, me, ev.owner)) || seesEvent(state, ev, me)
+
+/** Kus dráhy od prvního do posledního místa, na které hráč vidí. */
+function seenPart(state: GameState, path: readonly Vec[], radius: number, me: number): Vec[] {
+  let first: Vec | null = null
+  let between: Vec[] = []
+  let part: Vec[] = []
+  for (let i = 1; i < path.length; i++) {
+    const [a, b] = [path[i - 1], path[i]]
+    let [from, to] = [Infinity, -Infinity]
+    scan(state, me, a, b, wide(radius), (t) => {
+      from = Math.min(from, t)
+      to = Math.max(to, t)
+      return false
+    })
+    if (to >= from) {
+      const at = (t: number): Vec => ({ x: Math.round(a.x + (b.x - a.x) * t), y: Math.round(a.y + (b.y - a.y) * t) })
+      first ??= at(from)
+      part = [first, ...between, at(to)]
+    }
+    if (first) between = [...between, b]
+  }
+  return part
+}
+
+/** Místo a dráha očima hráče, který místo znát smí. Kdo není oběť ani její spojenec, z nich nesmí poznat, kde má oběť základnu. */
+function placeFor(state: GameState, { kind, at, radius, path, targets }: NatureEvent, me: number): Pick<NatureEvent, 'at' | 'path'> {
+  if (!path || !targets.length || targets.some((t) => allied(state, me, t))) return { at, path }
+  if (ACROSS.has(kind)) return { at: path[0], path }
+  const part = seenPart(state, path, radius, me)
+  return { at: part[part.length - 1] ?? path[0], path: part }
+}
 
 /** Kdo smí znát místo, dostane zprávu s ním, ostatní jen že se něco děje. Že to jde na něj, ví jen cíl. O události, která někomu patří, se dozví jen on. */
 function announce(state: GameState, ev: NatureEvent): void {
@@ -82,16 +118,19 @@ function announce(state: GameState, ev: NatureEvent): void {
   for (const { id } of state.players) if (!ev.targets.includes(id)) (knowsPlace(state, ev, id) ? knows : rest).push(id)
   // cizí napřed, ať ani z čísla zprávy nepoznají, komu dalšímu šla
   send(rest)
-  send(knows, ev.at)
+  const strange = knows.filter((id) => placeFor(state, ev, id).at !== ev.at)
+  for (const id of strange) send([id], placeFor(state, ev, id).at)
+  send(knows.filter((id) => !strange.includes(id)), ev.at)
   for (const t of ev.targets) send([t], ev.at, t)
 }
 
 /** Běžící události očima hráče. Cizí, která někomu patří, tu bez místa není vůbec, i její konec by něco prozradil. Vždy kopie, do stavu serveru klient nesahá. */
 export function eventsFor(state: GameState, me: number): SeenEvent[] {
   return (state.nature?.events ?? []).flatMap((ev) => {
-    const { id, kind, start, on, until, show, at, radius, path, marks } = ev
+    const { id, kind, start, on, until, show, radius, marks } = ev
     const seen: SeenEvent = { id, kind, start, on, until, show }
     if (!knowsPlace(state, ev, me)) return ev.owner === undefined ? seen : []
+    const { at, path } = placeFor(state, ev, me)
     Object.assign(seen, { at: { x: at.x, y: at.y }, radius })
     if (path) seen.path = path.map(({ x, y }) => ({ x, y }))
     if (marks) seen.marks = marks.filter((m) => m.at - state.tick <= MARK_AHEAD * SIM_HZ).map(({ x, y, at }) => ({ x, y, at }))

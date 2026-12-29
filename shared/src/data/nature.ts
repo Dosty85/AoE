@@ -36,6 +36,8 @@ export const AIMED: ReadonlySet<NatureKind> = new Set<NatureKind>(['storm', 'pac
 
 /** Místo znají všichni: dobré události a mlha. U ostatních jen cíl, jeho spojenci a kdo tam vidí. */
 export const OPEN: ReadonlySet<NatureKind> = new Set<NatureKind>(['fog', 'rainbow', 'meteor', 'herd', 'pilgrims', 'merchant', 'mercenary', 'wreck', 'whale'])
+/** Dráha neprozradí, kde má oběť základnu: škodí po celé délce a jen jde kolem. Z cesty ostatních mířených událostí cizí pozná jen kus, který vidí. */
+export const ACROSS: ReadonlySet<NatureKind> = new Set<NatureKind>(['tornado'])
 /** Po celé mapě, na místě nezáleží. */
 export const EVERYWHERE: ReadonlySet<NatureKind> = new Set<NatureKind>(['fog', 'rainbow'])
 export const MARK_AHEAD = 3 // tak dlouho předem klient pozná, kam udeří blesk

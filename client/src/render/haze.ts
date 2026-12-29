@@ -140,7 +140,10 @@ export class Haze {
   }
 
   destroy(): void {
+    const { geometry, shader } = this.mesh // Mesh po sobě tyhle dva nechává
     this.mesh.destroy()
+    geometry.destroy(true)
+    shader?.destroy()
     this.clouds.destroy()
   }
 }

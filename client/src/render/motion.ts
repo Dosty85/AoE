@@ -1,7 +1,13 @@
 import { SIM_DT } from '@shared/constants'
+import type { Entity, Vec } from '@shared/sim/state'
 
 export const FLIGHT = 0.8 // s, jak dlouho letí, koho odhodí tornádo
 const ARC = 150 // px, jak vysoko
+
+const FLUNG = 2 // dlaždic, o tolik naráz posune jen tornádo
+
+/** Odhodilo ji právě tornádo? `was` = kde byla v minulém snímku, v dlaždicích. */
+export const isFlung = (e: Entity, was: Vec): boolean => e.stun > 0 && Math.hypot(e.x - was.x, e.y - was.y) >= FLUNG
 
 /** Dokresluje pohyb mezi kroky simulace (20 Hz) stejnou rychlostí při jakémkoli FPS. */
 export class Motion {
@@ -50,9 +56,15 @@ export class Motion {
     return this.at()
   }
 
-  private at(): { x: number; y: number } {
+  /** Místo na zemi, nad kterým právě je. */
+  get ground(): { x: number; y: number } {
     const t = Math.min(1, this.age / this.span)
-    const high = this.flying ? ARC * 4 * t * (1 - t) : 0
-    return { x: this.fromX + (this.x - this.fromX) * t, y: this.fromY + (this.y - this.fromY) * t - high }
+    return { x: this.fromX + (this.x - this.fromX) * t, y: this.fromY + (this.y - this.fromY) * t }
+  }
+
+  private at(): { x: number; y: number } {
+    const { x, y } = this.ground
+    const t = this.age / this.span
+    return { x, y: this.flying ? y - ARC * 4 * t * (1 - t) : y }
   }
 }
