@@ -1,4 +1,5 @@
 import { MatchSettings } from '../match'
+import { proposeTreaty } from './botDiplomacy'
 import { applyCommand } from './commands'
 import { GameState } from './state'
 import type { Command } from './step'
@@ -31,7 +32,9 @@ export function runBots(state: GameState, settings: MatchSettings, send: (cmd: C
     const { think } = PROFILES[bot]
     const at = (state.tick + me * 3) % think
     const part = PARTS.findIndex((_, i) => at === Math.floor((i * think) / PARTS.length))
-    if (part >= 0) PARTS[part](look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType))
+    if (part < 0) return
+    if (part === 0 && PROFILES[bot].help) proposeTreaty(state, settings, me, (c) => send(c, me))
+    PARTS[part](look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType))
   })
 }
 
