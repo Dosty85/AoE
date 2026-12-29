@@ -146,7 +146,15 @@ export function placeSites(state: GameState, ways = waysFrom(state.map)): void {
 export const siteById = (state: GameState, id: number): Site | undefined => state.nature?.sites.find((s) => s.id === id)
 
 /** Vidí hráč právě teď aspoň kus místa? */
-export const sees = (state: GameState, me: number, s: Pick<Site, 'x' | 'y' | 'radius'>): boolean => tilesAround(state, s, s.radius).some((t) => seesTile(state, me, t.x, t.y))
+export function sees(state: GameState, me: number, s: Pick<Site, 'x' | 'y' | 'radius'>): boolean {
+  const { size } = state.map
+  const { x: cx, y: cy, radius } = s
+  // ptá se každý krok za každého hráče, proto bez seznamu dlaždic
+  for (let y = Math.max(0, Math.ceil(cy - radius)); y <= Math.min(size - 1, cy + radius); y++) {
+    for (let x = Math.max(0, Math.ceil(cx - radius)); x <= Math.min(size - 1, cx + radius); x++) if (Math.hypot(x - cx, y - cy) <= radius && seesTile(state, me, x, y)) return true
+  }
+  return false
+}
 
 /** Co navíc smí hráč vědět o obětišti. Čím bůh žehná soupeři, se nedozví. */
 function altarFor(state: GameState, me: number, { blest }: Site): SeenAltar {
@@ -158,14 +166,13 @@ function altarFor(state: GameState, me: number, { blest }: Site): SeenAltar {
 export function sitesFor(state: GameState, me: number): SeenSite[] {
   const { nature } = state
   if (!nature?.legends) return [] // i bez jediného místa si hráč může pamatovat to, které už není
-  const now = nature.sites
-    .filter((s) => sees(state, me, s))
-    .map((s): SeenSite => {
-      const { id, kind, x, y, radius, readyAt, taken, rest } = s
-      const pull = pulling(state, s)
-      return { id, kind, x, y, radius, readyAt: rest?.[me] ?? readyAt, ...(taken && { taken }), ...(pull && { busy: pull.since + SWORD.takes * SIM_HZ }), ...(kind === 'lair' && !taken && giantAbout(state) && { numb: true as const }), ...(kind === 'altar' && altarFor(state, me, s)) }
-    })
-  const before = (nature.known[me] ?? []).filter((s) => !sees(state, me, s))
+  const seen = nature.sites.filter((s) => sees(state, me, s))
+  const now = seen.map((s): SeenSite => {
+    const { id, kind, x, y, radius, readyAt, taken, rest } = s
+    const pull = pulling(state, s)
+    return { id, kind, x, y, radius, readyAt: rest?.[me] ?? readyAt, ...(taken && { taken }), ...(pull && { busy: pull.since + SWORD.takes * SIM_HZ }), ...(kind === 'lair' && !taken && giantAbout(state) && { numb: true as const }), ...(kind === 'altar' && altarFor(state, me, s)) }
+  })
+  const before = (nature.known[me] ?? []).filter((s) => !seen.some((o) => o.id === s.id) && !sees(state, me, s))
   return [...now, ...before].sort((a, b) => a.id - b.id)
 }
 

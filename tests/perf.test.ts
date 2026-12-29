@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { SIM_HZ } from '@shared/constants'
 import { defaultSettings } from '@shared/match'
 import { generateMap } from '@shared/sim/mapgen'
-import { startEvent } from '@shared/sim/nature'
+import { natureSystem, startEvent } from '@shared/sim/nature'
+import { rememberBubbles } from '@shared/sim/nature/kraken'
+import { rememberSites } from '@shared/sim/legends/sites'
 import { createMatch, initMatch } from '@shared/sim/setup'
 import { GameState, UnitKind, createState, spawn } from '@shared/sim/state'
 import { nearestWalkable } from '@shared/sim/pathfinding'
@@ -91,6 +93,24 @@ describe('výkon', () => {
       return performance.now() - t
     })
     expect(ms).toBeLessThan(50)
+  })
+
+  it('příroda a legendy s osmi hráči', () => {
+    const [p] = defaultSettings().players
+    const s = createMatch(defaultSettings({ mapType: 'coast', size: 144, seed: 3, legends: true, nature: 'high', players: Array.from({ length: 8 }, () => ({ ...p })) }), 3)
+    for (const { x, y } of s.map.starts) for (let i = 0; i < 50; i++) spawn(s, i % 8, 'soldier', x, y)
+    s.tick = 6 * 60 * SIM_HZ
+    startEvent(s, 'storm', 1)
+    const ms = best(3, () => {
+      const t = performance.now()
+      for (let i = 0; i < 200; i++, s.tick++) {
+        natureSystem(s, 0.05)
+        rememberSites(s)
+        rememberBubbles(s)
+      }
+      return (performance.now() - t) / 200
+    })
+    expect(ms).toBeLessThan(0.5) // naměřeno 0,1 ms, celý krok s osmi hráči stojí kolem 2 ms
   })
 
   it('krok bitvy se střelami, stroji a mnichy', () => {
