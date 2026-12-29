@@ -28,7 +28,7 @@ import { REACH_SLACK, goBack, inReach, leashOf, placeOf, returning, takes } from
 import { defFor } from './stats'
 import { bombard } from './bombard'
 import { afloat, groundFor } from './water'
-import { leaveAlone, mayStrike } from './wild'
+import { isNumb, isSpared, leaveAlone } from './wild'
 import { isCarcass, layDown, provoke } from './wildlife'
 
 export { damageTo } from './shots'
@@ -125,7 +125,7 @@ function alarm(state: GameState, victim: Entity, foe: Entity): void {
 const hurt: Hurt = (state, target, damage, owner, by) => {
   const wild = owner < 0 && state.nature !== null // bez přírody škodí zvířata jako vždycky
   if (wild && isSacred(target)) return
-  if (by && shrugsOff(state, target, by)) return
+  if (isNumb(state, target) || (by && shrugsOff(state, target, by))) return
   if (target.kind === 'giant') countDamage(state, target, owner, damage)
   target.hp -= damage
   target.hurtAt = state.tick
@@ -227,7 +227,7 @@ function ready(e: Entity, def: UnitDef): boolean {
 
 /** Platí ještě cíl? Kdo si ho vybral sám, nechá být i toho, z koho se mezitím stal neutrál, a chobotnici, která loď pustila. */
 function stillFoe(state: GameState, e: Entity, foe: Entity): boolean {
-  if (foe.hp <= 0 || (foe.neutral && (e.home !== null || !mayStrike(foe)))) return false
+  if (foe.hp <= 0 || (foe.neutral && (e.home !== null || isSpared(state, foe)))) return false
   if (e.home !== null && sparesKraken(state, e, foe)) return false
   return hostile(state, e.owner, foe.owner) || (foe.owner === e.owner && isAnimal(foe.kind))
 }

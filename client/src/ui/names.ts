@@ -185,12 +185,14 @@ export const GOD_TEXT: Record<God, { name: string; of: string }> = {
 }
 /** A co se o něm řekne, když je tam zrovna živo, a když už je po všem. */
 const AWAKE_HINT: Partial<Record<SiteKind, string>> = { lair: 'Saň je vzhůru a plive oheň. Až bude mít klid, zase usne.' }
+/** Proč teď na saň nejde zaútočit a nikdo ji nevzbudí. */
+export const NUMB_SAN = 'Saň teď spí jako zabitá, chodí tu obr'
 const TAKEN_HINT: Partial<Record<SiteKind, string>> = {
   lair: 'Saň je mrtvá a jiná už nepřijde.',
   sword: 'Kámen je prázdný, Excalibur má hrdina. Až padne, meč se sem vrátí.',
 }
-export const siteHint = (kind: SiteKind, { taken, awake }: { taken?: boolean; awake?: boolean } = {}): string =>
-  (taken && TAKEN_HINT[kind]) || (awake && AWAKE_HINT[kind]) || SITE_TEXT[kind].hint
+export const siteHint = (kind: SiteKind, { taken, awake, numb }: { taken?: boolean; awake?: boolean; numb?: boolean } = {}): string =>
+  (taken && TAKEN_HINT[kind]) || (awake && AWAKE_HINT[kind]) || (numb && `${NUMB_SAN}.`) || SITE_TEXT[kind].hint
 
 const kindText = (k: EntityKind): Text => {
   const { name } = defOf(k)

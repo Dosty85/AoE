@@ -9,7 +9,7 @@ import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, 
 import { startEvent } from './events'
 import { countHit, isStrong, mayHarm, victim } from './fair'
 import { BY_NATURE, isFull, isSacred, remains } from './harm'
-import { Zone, nearestTo, stride, zonesOf } from './stride'
+import { Zone, isOutside, nearestTo, stride, zonesOf } from './stride'
 
 // Obr: rozzlobený bůh ho pošle jednou za zápas na jednoho hráče. Cestu nehledá, jde rovně přes všechno, kudy, je v stride.ts.
 
@@ -72,19 +72,30 @@ function begin(state: GameState, ev: NatureEvent): void {
   state.nature!.giant = { unit: id, of: ev.targets[0], leaves: false }
 }
 
+/** Saň měla od varování tvrdě spát. Kdyby byla přece vzhůru, příchod se odkládá, dokud neusne. */
+function warn(state: GameState, ev: NatureEvent): void {
+  if (state.tick < ev.on - 1 || !isSanAwake(state)) return
+  ev.on++
+  ev.until++
+}
+
 // ---- co dělá ----
+/** Zdí, bran a stavenišť si nevšímá, nezraní je a do stropu se nepočítají. */
+const isBeneath = (o: Entity): boolean => o.buildLeft > 0 || defOf(o.kind).classes.includes('wall')
+
 /** Do koho se smí pustit: lidé a budovy oběti a kdo na něj zrovna útočí. Koho by strop zabít nedovolil, toho nechá být. */
 function isPrey(e: Entity, o: Entity, of: number): boolean {
-  if (o.owner < 0 || o.hp <= 1 || isAnimal(o.kind) || isSacred(o) || defOf(o.kind).classes.includes('wall')) return false
+  if (o.owner < 0 || o.hp <= 1 || isAnimal(o.kind) || isSacred(o) || isBeneath(o)) return false
   return o.owner === of || (o.target === e.id && footprintDist(o, e.x, e.y) <= UNITS.giant.sight)
 }
 
 /** Ke komu od kraje jít první a kudy: k nejbližšímu, ke kterému se dá dojít. */
 function choose(state: GameState, e: Entity, zones: readonly Zone[], of: number): { prey: Entity; path: Vec[] } | null {
   const pull = (o: Entity): number => footprintDist(o, e.x, e.y) + (isUnit(o.kind) ? 0 : HOUSE) - (o.id === e.target ? KEEN : 0)
+  const outside = isOutside(zones, e)
   const open = state.entities.filter((o) => isPrey(e, o, of)).map((o) => ({ o, d: pull(o) })).sort((a, b) => a.d - b.d)
   for (const { o } of open) {
-    if (inReach(state, e, o)) return { prey: o, path: [] }
+    if (outside && inReach(state, e, o)) return { prey: o, path: [] }
     const spot = nearestTo(state, zones, o)
     const path = spot && footprintDist(o, spot.x, spot.y) <= range ? stride(state, zones, e, spot) : null
     if (path) return { prey: o, path }
@@ -92,9 +103,12 @@ function choose(state: GameState, e: Entity, zones: readonly Zone[], of: number)
   return null
 }
 
+/** Smí odsud někoho bít? Z kruhu kolem Town Center, které vedle něj někdo postavil, napřed odejde. */
+const strikes = (state: GameState, e: Entity, prey: Entity): boolean => prey.hp > 0 && inReach(state, e, prey) && isOutside(zonesOf(state), e)
+
 function hunt(state: GameState, e: Entity, of: number): void {
   const now = e.target === null ? undefined : entityById(state, e.target)
-  const near = !!now && now.hp > 0 && inReach(state, e, now)
+  const near = !!now && strikes(state, e, now)
   if (near && e.path.length) {
     e.path = []
     e.atkCd = Math.max(e.atkCd, reload / 2) // došel a rozmachuje se
@@ -141,12 +155,12 @@ export function pound(state: GameState, e: Entity, alarm: (state: GameState, vic
   const { nature } = state
   const ev = nature?.events.find((o) => o.kind === 'giant')
   const prey = e.target === null ? undefined : entityById(state, e.target)
-  if (!ev || nature!.giant?.unit !== e.id || nature!.giant.leaves || e.atkCd > 0 || !prey || prey.hp <= 0 || !inReach(state, e, prey)) return
+  if (!ev || nature!.giant?.unit !== e.id || nature!.giant.leaves || e.atkCd > 0 || !prey || !strikes(state, e, prey)) return
   e.atkCd = reload
   const onto = (from: number, mid: number): number => Math.max(mid - prey.radius, Math.min(mid + prey.radius, from))
   const at = { x: onto(e.x, prey.x), y: onto(e.y, prey.y) }
   for (const o of state.entities) {
-    if (o.owner < 0 || o.hp <= 0 || isSacred(o) || footprintDist(o, at.x, at.y) > blast!) continue
+    if (o.owner < 0 || o.hp <= 0 || isSacred(o) || isBeneath(o) || footprintDist(o, at.x, at.y) > blast!) continue
     // na rozdíl od bouřky je to útok, takže se do `spoiled` nepočítá a klient ho ohlásí
     Object.assign(o, { hp: remains(ev, o, damage), hurtAt: state.tick, hurtBy: BY_NATURE })
     alarm(state, o, e)
@@ -168,7 +182,7 @@ function end(state: GameState): void {
   if (e) clearOrders(e)
 }
 
-export const giant: Rule = { place, begin, tick, end }
+export const giant: Rule = { place, warn, begin, tick, end }
 
 // ---- odměna ----
 /** Zapíše, kolik HP hráč obrovi ubral. Volá se před zásahem, víc než zbývá se nepočítá. */

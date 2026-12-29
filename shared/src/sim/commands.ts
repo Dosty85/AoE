@@ -51,8 +51,9 @@ export function canPlace(map: GameMap, cx: number, cy: number, radius: number, s
   return true
 }
 
+/** Překáží jednotka stavbě? Obr stavby překračuje. */
 const standsOn = (e: Entity, gx: number, gy: number, radius: number): boolean =>
-  isUnit(e.kind) && Math.max(Math.abs(Math.round(e.x) - gx), Math.abs(Math.round(e.y) - gy)) <= radius
+  isUnit(e.kind) && e.kind !== 'giant' && Math.max(Math.abs(Math.round(e.x) - gx), Math.abs(Math.round(e.y) - gy)) <= radius
 
 /** Vlastní dílek zdi, který může nahradit brána. */
 const ownWall = (state: GameState, player: number, gx: number, gy: number): Entity | undefined =>
@@ -67,7 +68,7 @@ export function siteKnown(state: GameState, player: number, kind: BuildingKind, 
   return true
 }
 
-/** Volné místo pro budovu i s ohledem na jednotky: cizí překáží, vlastní uhnou a cizí, o kterých hráč neví, taky. Postava, která drží místo, a legendární místo překáží vždycky. */
+/** Volné místo pro budovu i s ohledem na jednotky: cizí překáží, vlastní uhnou a cizí, o kterých hráč neví, taky. Postava, která drží místo, a legendární místo překáží vždycky, obr nikdy. */
 export function siteFree(state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean {
   const radius = BUILDING_RADIUS[kind]
   if (BUILDINGS[kind].gate && ownWall(state, player, gx, gy)) return true
@@ -248,7 +249,7 @@ function attack(state: GameState, ids: number[], targetId: number): void {
       startHunting(state, e, foe)
       continue
     }
-    if (e.id === foe.id || foe.hp <= 0 || !foreign || isSpared(foe)) continue
+    if (e.id === foe.id || foe.hp <= 0 || !foreign || isSpared(state, foe)) continue
     if (isMonk(e) ? !monkTarget(state, e, foe) : !defOf(e.kind).attack) continue
     clearOrders(e)
     if (canSee(state, e.owner, foe)) Object.assign(e, { target: foe.id, seenAt: state.tick })

@@ -24,6 +24,9 @@ function away(p: Vec, a: Vec, b: Vec): number {
 const SLACK = 1e-6
 const clear = (zones: readonly Zone[], a: Vec, b: Vec): boolean => zones.every((z) => away(z, a, b) >= z.r - SLACK)
 
+/** Stojí mimo všechny kruhy? */
+export const isOutside = (zones: readonly Zone[], p: Vec): boolean => clear(zones, p, p)
+
 /** Bod na kraji kruhu, kterým se z něj vyjde nejkratší cestou. */
 function outOf(zone: Zone, p: Vec): Vec {
   const d = dist(zone, p)
@@ -36,7 +39,7 @@ export function nearestTo(state: GameState, zones: readonly Zone[], p: Vec): Vec
   const inside = zones.find((z) => dist(z, p) < z.r)
   if (!inside) return { x: p.x, y: p.y }
   const spot = outOf(inside, p)
-  return clear(zones, spot, spot) && onMap(state, spot) ? spot : null
+  return isOutside(zones, spot) && onMap(state, spot) ? spot : null
 }
 
 const onMap = ({ map: { size } }: GameState, { x, y }: Vec): boolean => x >= 0 && y >= 0 && x <= size - 1 && y <= size - 1

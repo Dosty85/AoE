@@ -3,14 +3,15 @@ import { SIM_HZ } from '@shared/constants'
 import { GIANT, NATURE } from '@shared/data/nature'
 import { UNITS } from '@shared/data/units'
 import { MatchSettings, defaultSettings } from '@shared/match'
-import type { Site } from '@shared/sim/legends/sites'
+import { placeLair } from '@shared/sim/legends/lair'
+import { Site, sitesFor } from '@shared/sim/legends/sites'
 import { NatureEvent, eventsFor, startEvent, startNature } from '@shared/sim/nature'
 import { payShares } from '@shared/sim/nature/giant'
 import { BY_NATURE, toss } from '@shared/sim/nature/harm'
 import { summarize } from '@shared/sim/score'
 import { startFog } from '@shared/sim/sight'
 import { Entity, EntityKind, GameState, entityById, footprintDist, spawn } from '@shared/sim/state'
-import { applyCommand } from '@shared/sim/step'
+import { applyCommand, siteFree } from '@shared/sim/step'
 import { befriend, flood, freeGame, putResource, run } from './helpers'
 
 const MINUTE = 60 * SIM_HZ
@@ -362,6 +363,154 @@ describe('co na něj neplatí', () => {
     run(s, 4)
     expect(giant.hp).toBeLessThan(900)
     expect(s.nature!.damage[giant.id][1]).toBeCloseTo(900 - giant.hp)
+  })
+})
+
+describe('obr a saň', () => {
+  /** Saň spí daleko od základen. */
+  const withSan = (s: GameState): Entity => {
+    const site = { id: s.nextId++, kind: 'lair', x: 60, y: 30, radius: 2, readyAt: 0, tries: {} } as Site
+    s.nature!.sites.push(site)
+    placeLair(s)
+    return entityById(s, site.unit!)!
+  }
+  const lair = (s: GameState, me = 1) => sitesFor(s, me).find((x) => x.kind === 'lair')
+
+  it('od varování, dokud neodejde, ji nic nevzbudí ani nezraní, potom zase ano', () => {
+    const s = game()
+    const san = withSan(s)
+    s.tick = 10 * MINUTE
+    startEvent(s, 'giant', 0)
+    const near = tough(spawn(s, 1, 'villager', 60, 32))
+    const archer = tough(spawn(s, 1, 'archer', 60, 35))
+    const shoot = (): void => applyCommand(s, { type: 'attack', ids: [archer.id], targetId: san.id })
+    shoot()
+    run(s, 10)
+    expect(archer.target).toBeNull()
+    expect(san).toMatchObject({ neutral: true, hp: 1200 })
+    run(s, 25)
+    const giant = giantOf(s)!
+    expect(lair(s)).toMatchObject({ numb: true })
+    put(giant, 40, 40)
+    coming(s)!.until = s.tick
+    run(s, 1)
+    expect(s.nature!.giant!.leaves).toBe(true)
+    shoot()
+    run(s, 5)
+    expect(san).toMatchObject({ neutral: true, hp: 1200 })
+    giant.hp = 0
+    run(s, 1)
+    expect(san.neutral).toBe(true) // čeká se od začátku
+    expect(lair(s)).not.toHaveProperty('numb')
+    run(s, 3)
+    expect(san.neutral).toBe(false)
+    expect(near.hp).toBeGreaterThan(0)
+  })
+
+  it('střela ani rozkaz z doby před varováním jí neublíží', () => {
+    const s = game()
+    const san = withSan(s)
+    s.tick = 10 * MINUTE
+    const archer = spawn(s, 1, 'archer', 60, 34)
+    applyCommand(s, { type: 'attack', ids: [archer.id], targetId: san.id })
+    while (!s.shots.length) run(s, 0.05)
+    expect(san.neutral).toBe(true)
+    startEvent(s, 'giant', 0)
+    run(s, 5)
+    expect(san).toMatchObject({ neutral: true, hp: 1200 })
+    expect(archer.target).toBeNull()
+  })
+
+  it('kdo se na jeskyni nedívá, nic si o obrovi z paměti nevyvodí', () => {
+    const s = game()
+    withSan(s)
+    startFog(s, 'hidden')
+    const scout = spawn(s, 1, 'villager', 60, 33)
+    s.tick = 10 * MINUTE
+    startEvent(s, 'giant', 0)
+    run(s, 1)
+    expect(lair(s)).toMatchObject({ numb: true })
+    scout.x = 40
+    run(s, 1)
+    expect(lair(s)).toBeDefined()
+    expect(lair(s)).not.toHaveProperty('numb')
+  })
+
+  it('kdyby byla přece jen vzhůru, obr počká, až usne', () => {
+    const s = game()
+    const san = withSan(s)
+    s.tick = 10 * MINUTE
+    san.neutral = false
+    const ev = startEvent(s, 'giant', 0)!
+    run(s, WARN + 5)
+    expect(giantOf(s)).toBeUndefined()
+    expect(coming(s)).toBe(ev)
+    for (let i = 0; i < 120 && !san.neutral; i++) run(s, 1)
+    expect(san.neutral).toBe(true)
+    run(s, 1)
+    expect(giantOf(s)).toBeDefined()
+    expect(ev.until - ev.on).toBe(NATURE.giant.lasts * SIM_HZ)
+  })
+})
+
+describe('stavby kolem něj', () => {
+  it('z kruhu nového Town Center napřed odejde a do té doby nikoho nezraní', () => {
+    const s = game()
+    const { giant } = loose(s)
+    s.entities = s.entities.filter((e) => e.kind !== 'villager')
+    const house = tough(spawn(s, 0, 'house', 40, 40))
+    put(giant, 38, 40)
+    run(s, 4)
+    expect(house.hp).toBeLessThan(1e5)
+    const center = spawn(s, 1, 'townCenter', 36, 43)
+    const { hp } = house
+    const gap = (): number => footprintDist(center, giant.x, giant.y)
+    while (gap() < GIANT.hall) {
+      run(s, 0.05)
+      if (gap() < GIANT.hall) expect(house.hp).toBe(hp)
+      expect(s.tick).toBeLessThan(20 * MINUTE)
+    }
+    run(s, 10)
+    expect(gap()).toBeGreaterThanOrEqual(GIANT.hall - 0.01)
+  })
+
+  it('zdí, bran a stavenišť si nevšímá a do dvou budov se nepočítají', () => {
+    const s = game()
+    const { giant, ev } = loose(s)
+    s.entities = s.entities.filter((e) => e.kind !== 'villager')
+    const wall = spawn(s, 0, 'palisadeWall', 41, 39)
+    const gate = spawn(s, 0, 'palisadeGate', 41, 41)
+    const site = spawn(s, 0, 'house', 42, 42, 20)
+    const all = [wall, gate, site]
+    const before = all.map((e) => e.hp)
+    const man = tough(Object.assign(spawn(s, 0, 'villager', 41, 40), { stance: 'passive' as const, stun: 1e6 }))
+    put(giant, 39.8, 40)
+    run(s, 8)
+    expect(man.hp).toBeLessThan(1e5)
+    expect(all.map((e) => e.hp)).toEqual(before)
+    expect(ev.toll).toEqual({})
+    man.hp = 0
+    run(s, 2)
+    expect(all.map((e) => e.id)).not.toContain(giant.target)
+  })
+
+  it('stavbě nepřekáží, ať ho hráč vidí, nebo ne, a jde dál', () => {
+    for (const fog of [false, true]) {
+      const s = game()
+      if (fog) startFog(s, 'explored')
+      s.players[1].wood = 1000
+      const { giant } = loose(s)
+      put(giant, 30, 40)
+      const man = spawn(s, 1, 'villager', 30, 60)
+      expect(siteFree(s, 1, 'house', 30, 40)).toBe(true)
+      applyCommand(s, { type: 'build', player: 1, ids: [man.id], kind: 'house', gx: 30, gy: 40 })
+      const site = s.entities.find((e) => e.owner === 1 && e.kind === 'house')!
+      expect(site).toMatchObject({ x: 30, y: 40 })
+      run(s, 5)
+      expect(Math.hypot(giant.x - 30, giant.y - 40)).toBeGreaterThan(8)
+      run(s, 60)
+      expect(site.buildLeft).toBe(0)
+    }
   })
 })
 

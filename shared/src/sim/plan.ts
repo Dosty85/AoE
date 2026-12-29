@@ -41,7 +41,7 @@ export function mayOrder(state: GameState, player: number, step: PlanStep): bool
       const foe = known(step.targetId)
       if (foe && isMerchant(foe)) return visitBlock(state, player, foe.id) === null
       // vlastní zvíře se smí porazit
-      return !!foe && !isSpared(foe) && (hostile(state, player, foe.owner) || (own(foe.id) && isAnimal(foe.kind)))
+      return !!foe && !isSpared(state, foe) && (hostile(state, player, foe.owner) || (own(foe.id) && isAnimal(foe.kind)))
     }
     case 'garrison':
       return own(step.targetId)

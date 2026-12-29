@@ -11,6 +11,8 @@ import { hasStance } from '@shared/sim/stance'
 import { Entity, GameState, footprintDist, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 import type { SeenSite } from '@shared/sim/legends/sites'
+import { isNumb } from '@shared/sim/wild'
+import { NUMB_SAN } from '../ui/names'
 import { hasRoom, isShelter } from './hiding'
 import { natureOrder } from './natureOrders'
 import { altarOrder } from './offering'
@@ -88,6 +90,7 @@ export function resolveHide(state: GameState, selection: Entity[], { own }: Hove
 }
 
 function foeOrder(state: GameState, units: Entity[], foe: Entity): Order {
+  if (isNumb(state, foe)) return { ...NONE, note: NUMB_SAN }
   const able = units.filter((e) => (isMonk(e) ? monkTarget(state, e, foe) : isWorker(e) || isFighter(e.kind)))
   if (!able.length) return NONE
   return { kind: able.every(isMonk) ? 'convert' : 'attack', commands: [{ type: 'attack', ids: idsOf(able), targetId: foe.id }] }

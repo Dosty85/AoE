@@ -418,7 +418,7 @@ export class GameView {
     if (!site) return this.commander.viewedEntity()
     const awake = site.kind === 'lair' && this.state.entities.some((e) => e.kind === 'san' && !e.neutral)
     const notes = site.kind === 'altar' ? altarNotes(this.state, this.me, site, onTheWay(this.state, this.me, site)) : undefined
-    return { legend: site.kind, taken: site.taken, awake, notes }
+    return { legend: site.kind, taken: site.taken, awake, numb: site.numb, notes }
   }
 
   private viewedSite(): SeenSite | undefined {
