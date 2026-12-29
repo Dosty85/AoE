@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { UnitKind } from '@shared/data/units'
+import { SIM_HZ } from '@shared/constants'
+import { UNITS, UnitKind } from '@shared/data/units'
 import { applyCommand } from '@shared/sim/step'
 import { Entity, GameState, spawn } from '@shared/sim/state'
 import { series } from './battle'
@@ -19,6 +20,25 @@ describe('protijednotky za stejnou cenu', () => {
       const beaten = lines.filter((b) => b !== a && series(a, b, { age: 'castle', budget: 700 }, 2, 50).wins > 0.5)
       expect(beaten.length, `${a} poráží ${beaten.join(', ')}`).toBeLessThan(lines.length - 1)
     }
+  })
+})
+
+describe('obléhací stroje', () => {
+  /** Za kolik sekund skupina za 960 surovin zbourá Town Center. */
+  function siege(kind: UnitKind, n: number): number {
+    const s = emptyGame(40)
+    const target = spawn(s, 1, 'townCenter', 20, 20)
+    const men = Array.from({ length: n }, (_, i) => spawn(s, 0, kind, 10 + (i % 4), 14 + (i >> 2) * 2))
+    applyCommand(s, { type: 'attack', ids: men.map((e) => e.id), targetId: target.id })
+    while (target.hp > 0 && s.tick < 180 * SIM_HZ) run(s, 1)
+    return target.hp > 0 ? Infinity : s.tick / SIM_HZ
+  }
+
+  it('beranidla zbourají Town Center rychleji než stejně drazí pěšáci', () => {
+    const cost = (k: UnitKind): number => Object.values(UNITS[k].cost).reduce((a, b) => a + b, 0)
+    const time = (k: UnitKind): number => siege(k, Math.round(960 / cost(k)))
+    expect(time('batteringRam')).toBeLessThan(time('longSwordsman') * 0.8)
+    expect(time('batteringRam')).toBeLessThan(time('crossbowman') / 3)
   })
 })
 
