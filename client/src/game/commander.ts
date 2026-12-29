@@ -23,7 +23,7 @@ export interface CommanderUi {
 }
 
 /** Rozkaz jednotkám do fronty, ostatní příkazy beze změny. */
-const queued = (c: Command): Command => ('ids' in c && c.type !== 'stop' ? { ...c, queue: true } : c)
+const queued = (c: Command): Command => ('ids' in c && c.type !== 'stop' && c.type !== 'stance' ? { ...c, queue: true } : c)
 
 /** Výběr hráče a příkazy, které z něj vzniknou. Neví nic o myši ani o kreslení. */
 export class Commander {

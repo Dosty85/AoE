@@ -11,7 +11,7 @@ export const MAX_PLAN = 20
 export type PlanStep =
   | { type: 'move' | 'attackMove' | 'patrol' | 'unload'; tx: number; ty: number }
   | { type: 'gather'; gx: number; gy: number }
-  | { type: 'attack' | 'garrison'; targetId: number }
+  | { type: 'attack' | 'garrison' | 'guard'; targetId: number }
   | { type: 'assist'; buildingId: number }
 
 /** Může jednotka hned začít něco dalšího? Ovce, která za někým jde, žádný rozkaz neplní. */
@@ -39,6 +39,10 @@ export function mayOrder(state: GameState, player: number, step: PlanStep): bool
     }
     case 'garrison':
       return own(step.targetId)
+    case 'guard': {
+      const ward = known(step.targetId)
+      return !!ward && !isAnimal(ward.kind) && allied(state, player, ward.owner)
+    }
     case 'assist': {
       const b = known(step.buildingId)
       return !!b && allied(state, player, b.owner)
@@ -60,7 +64,8 @@ export function goalOf(e: Entity): PlanStep | null {
     case 'build':
       return { type: 'assist', buildingId: e.site! }
     case 'garrison':
-      return { type: 'garrison', targetId: e.site! }
+    case 'guard':
+      return { type: e.task, targetId: e.site! }
     case 'gather':
       return e.gather && { type: 'gather', gx: e.gather.gx, gy: e.gather.gy }
     case 'idle': {

@@ -3,6 +3,7 @@ import { TECH_IDS } from '@shared/data/techs'
 import { UNIT_KINDS } from '@shared/data/units'
 import { GIFTS } from '@shared/sim/market'
 import { GOODS } from '@shared/sim/state'
+import { STANCES } from '@shared/sim/stance'
 import type { Command } from '@shared/sim/step'
 
 // Vše od klienta je nedůvěryhodné: typy v TypeScriptu tady nic nezaručují.
@@ -24,7 +25,7 @@ export function parseCommand(c: unknown): Command | null {
   const cmd = isRaw(c) ? parse(c) : null
   if (!cmd || (c as Raw).queue === undefined) return cmd
   // zařadit do fronty jde jen rozkaz jednotkám
-  return (c as Raw).queue === true && 'ids' in cmd && cmd.type !== 'stop' ? { ...cmd, queue: true } : null
+  return (c as Raw).queue === true && 'ids' in cmd && cmd.type !== 'stop' && cmd.type !== 'stance' ? { ...cmd, queue: true } : null
 }
 
 function parse(c: Raw): Command | null {
@@ -58,6 +59,10 @@ function parse(c: Raw): Command | null {
       return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'attackMove', ids: c.ids, tx: c.tx, ty: c.ty } : null
     case 'patrol':
       return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'patrol', ids: c.ids, tx: c.tx, ty: c.ty } : null
+    case 'guard':
+      return isIds(c.ids) && isId(c.targetId) ? { type: 'guard', ids: c.ids, targetId: c.targetId } : null
+    case 'stance':
+      return isIds(c.ids) && oneOf(STANCES, c.stance) ? { type: 'stance', ids: c.ids, stance: c.stance } : null
     case 'stop':
       return isIds(c.ids) ? { type: 'stop', ids: c.ids } : null
     case 'assist':

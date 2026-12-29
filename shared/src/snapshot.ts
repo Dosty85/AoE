@@ -11,6 +11,7 @@ import { allied, openGates } from './sim/diplomacy'
 import { NEWS_KEPT } from './sim/customs'
 import { PlanStep, goalOf } from './sim/plan'
 import { Summary, noScore } from './sim/score'
+import { STANCES } from './sim/stance'
 import { blankFog, canSee, knownCleared, knownTo, seesTile } from './sim/sight'
 import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, entityById, isAnimal, setBuildingBlocked } from './sim/state'
 
@@ -67,9 +68,10 @@ const FIELDS: readonly Field[] = [
   // rozkazy ve frontě a ten, který se právě plní, opět jen pro majitele
   field<number[]>((e, mine) => (mine ? e.plan.flatMap(packStep) : []), (e, v) => (e.plan = unpackSteps(v))),
   field<number[]>((e, mine) => packGoal(mine ? goalOf(e) : null), (e, v) => (e.goal = unpackSteps(v)[0] ?? null)),
+  field<number>((e, mine) => (mine ? STANCES.indexOf(e.stance) : 0), (e, v) => (e.stance = STANCES[v])),
 ]
 
-const STEPS: readonly PlanStep['type'][] = ['move', 'attackMove', 'patrol', 'unload', 'gather', 'attack', 'garrison', 'assist']
+const STEPS: readonly PlanStep['type'][] = ['move', 'attackMove', 'patrol', 'unload', 'gather', 'attack', 'garrison', 'assist', 'guard']
 
 /** Rozkaz jako trojice: druh a dlaždice, nebo druh, id cíle a nula. */
 function packStep(s: PlanStep): number[] {
@@ -87,7 +89,7 @@ function unpackSteps(v: readonly number[]): PlanStep[] {
     const [type, a, b] = [STEPS[v[i]], v[i + 1], v[i + 2]]
     if (type === 'gather') out.push({ type, gx: a, gy: b })
     else if (type === 'assist') out.push({ type, buildingId: a })
-    else if (type === 'attack' || type === 'garrison') out.push({ type, targetId: a })
+    else if (type === 'attack' || type === 'garrison' || type === 'guard') out.push({ type, targetId: a })
     else out.push({ type, tx: a, ty: b })
   }
   return out
