@@ -306,7 +306,7 @@ describe('pravý klik na pocestného', () => {
 
   it('jen s vesničany se ke kupci jde a okrást ho nejde', () => {
     const { s, vil, merchant, hover } = road()
-    expect(resolveOrder(s, [vil], hover({ stranger: merchant }))).toEqual({ kind: 'move', commands: [{ type: 'move', ids: [vil.id], tx: 13, ty: 14 }] })
+    expect(resolveOrder(s, [vil], hover({ stranger: merchant }))).toEqual({ kind: 'move', commands: [{ type: 'move', ids: [vil.id], tx: 13, ty: 14 }], note: 'Doprovodit ho může jen voják.' })
     expect(resolveOrder(s, [vil], hover({ stranger: merchant }), true)).toEqual({ kind: 'none', commands: [], note: 'Okrást ho může jen voják.' })
   })
 
@@ -315,7 +315,7 @@ describe('pravý klik na pocestného', () => {
     merchant.carry = 0
     expect(resolveOrder(s, [sol], hover({ stranger: merchant })).kind).toBe('move')
     expect(resolveOrder(s, [sol], hover({ stranger: merchant }), true)).toMatchObject({ kind: 'none', note: 'Už ho někdo okradl.' })
-    expect(resolveGuard([sol], hover({ stranger: merchant })).kind).toBe('none')
+    expect(resolveGuard([sol], hover({ stranger: merchant }))).toEqual({ kind: 'none', commands: [], note: 'Už ho někdo okradl.' })
   })
 
   it('k poutníkům se prostě jde a útok za pochodu na nikoho z nich nemíří', () => {

@@ -81,10 +81,12 @@ function altOrder(state: GameState, units: Entity[], hover: Hover): Order {
   return inside.kind === 'none' && stranger && isMerchant(stranger) ? (visitOrder(state, units, stranger.id) ?? NONE) : inside
 }
 
-/** Pocestný: kupec se doprovází, s ostatními se jedná. Kde není co, tam se jen dojde. */
+/** Pocestný: kupec se doprovází, s ostatními se jedná. Kde není co, tam se jen dojde. Ke kupci dojde i ten, kdo ho hlídat nemůže. */
 function strangerOrder(state: GameState, units: Entity[], who: Entity): Order {
   const deal = isMerchant(who) ? escortOrder(units, who) : visitOrder(state, units, who.id)
-  return deal ?? moveOrder(state, units, { gx: Math.round(who.x), gy: Math.round(who.y) })
+  const walk = moveOrder(state, units, { gx: Math.round(who.x), gy: Math.round(who.y) })
+  if (!deal) return walk
+  return isMerchant(who) && deal.kind === 'none' ? { ...walk, note: deal.note } : deal
 }
 
 /** Schování do vlastní budovy nebo vozu, na jakýkoli jiný cíl nic. */

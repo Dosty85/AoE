@@ -7,11 +7,12 @@ import type { Order } from './orders'
 
 const idsOf = (all: Entity[]): number[] => all.map((e) => e.id)
 
-/** Doprovod kupce. Jen vojáci a jen dokud má u sebe zlato, jinak null. */
+/** Doprovod kupce. Jen vojáci a jen dokud má u sebe zlato, jinak poznámka řekne, proč to nejde. Null = není to kupec. */
 export function escortOrder(units: Entity[], who: Entity): Order | null {
+  if (!isMerchant(who)) return null
   const guards = units.filter(isSoldier)
-  if (!isMerchant(who) || !who.carry || !guards.length) return null
-  return { kind: 'guard', commands: [{ type: 'guard', ids: idsOf(guards), targetId: who.id }], note: ESCORT_NOTE }
+  if (!who.carry || !guards.length) return { kind: 'none', commands: [], note: ESCORT_NOTE.no[who.carry ? 'wrongUnit' : 'gone'] }
+  return { kind: 'guard', commands: [{ type: 'guard', ids: idsOf(guards), targetId: who.id }], note: ESCORT_NOTE.does }
 }
 
 /** Jednání na místě: jde ten, kdo smí. Když nesmí nikdo, poznámka řekne proč. Null = tady se nejedná, jen se tam dojde. */

@@ -75,7 +75,7 @@ export interface Gift {
   back: PlanStep[] // k čemu se vesničan vrátí, vojáci nic nemají
   to: Vec | null // kam je poslal
   since: number // tick, kdy je tam poslal
-  lost: boolean // nedá se tam dojít
+  over: boolean // už tam nic není nebo se tam nedá dojít, víc se tam nechodí
 }
 
 export interface BotMemory {

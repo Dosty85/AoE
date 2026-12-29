@@ -1,8 +1,8 @@
 import { SIM_HZ } from '../../constants'
 import { MERCENARY, NatureKind } from '../../data/nature'
 import { PlanStep, goalOf } from '../plan'
-import { seesTile } from '../sight'
-import { Entity, Vec, entityById, footprintDist, isDropoff, isWorker } from '../state'
+import { isExplored, seesTile } from '../sight'
+import { Entity, Vec, entityById, footprintDist, isDropoff } from '../state'
 import { isMerchant } from '../wild'
 import { guards } from './army'
 import { findSite, reachable, terrain, unsafe } from './ground'
@@ -25,7 +25,9 @@ const CROWDED = 3 // když je na místě plno, stačí stát takhle blízko
 const SETTLE = SIM_HZ // kroků, než se pozná, že dál nedojde
 const ORE = 4 // tak blízko sklad ložisku stačí
 const MINERS = 3
-const CREW = 12 // s tolika vesničany už jsou lidi i na důl uprostřed mapy
+const CREW = 12 // s tolika vesničany už jsou lidi i na důl uprostřed mapy nebo na lov
+const AROUND = 2 // dlaždic kolem místa, které musí vidět, než řekne, že tam nic není
+const RELIEF = 30 * SIM_HZ // za jak dlouho vyrazí nový zvěd, když ten první šel k meteoritu
 
 /** Smí si pro to počítač téhle obtížnosti dojít a vyplatí se to? */
 export function worthIt(v: View, at: Vec): boolean {
@@ -36,54 +38,82 @@ export function worthIt(v: View, at: Vec): boolean {
   return !unsafe(v, at) && reachable(v, { ...at, radius: 0 })
 }
 
+/** Má dost lidí, aby se někdo mohl vzdálit od základny? Malé vesnici stačí většina toho, co chce mít. */
+export const manned = (v: View): boolean => workerCount(v) >= Math.min(CREW, Math.round(v.profile.workers * 0.8))
+
+/** Platí to pro všechny dlaždice kolem místa? */
+function around({ state: { map } }: View, at: Vec, test: (x: number, y: number) => boolean): boolean {
+  const [cx, cy] = [Math.round(at.x), Math.round(at.y)]
+  for (let y = Math.max(0, cy - AROUND); y <= Math.min(map.size - 1, cy + AROUND); y++) {
+    for (let x = Math.max(0, cx - AROUND); x <= Math.min(map.size - 1, cx + AROUND); x++) if (dist({ x, y }, { x: cx, y: cy }) <= AROUND && !test(x, y)) return false
+  }
+  return true
+}
+
 const move = ({ x, y }: Vec): PlanStep => ({ type: 'move', tx: Math.round(x), ty: Math.round(y) })
 
 interface Job {
   men: number
-  who: 'worker' | 'soldier' | 'any'
+  who: 'worker' | 'soldier' | 'any' | 'scout'
   step: PlanStep
 }
 
-/** Co se s darem dá zrovna dělat. Null = nic, nebo už nic. */
-function jobAt(v: View, { kind, at, half }: Gift): Job | null {
+/** Co se s darem dá zrovna dělat. Null = nic. Co viděl prázdné, to si zapamatuje, ať se tam z mlhy nevrací. */
+function jobAt(v: View, g: Gift): Job | null {
   const { state, me, player, profile } = v
-  const sees = seesTile(state, me, Math.round(at.x), Math.round(at.y))
+  const { kind, at, half } = g
   if (kind === 'pilgrims') return { men: 1, who: 'any', step: move(at) }
   if (kind === 'wreck') {
     const piles = state.items.filter((i) => i.kind === 'gold' && dist(i, at) < PILE && seesTile(state, me, Math.round(i.x), Math.round(i.y)))
-    if (!piles.length && sees) return null
+    if (!piles.length && around(v, at, (x, y) => seesTile(state, me, x, y))) g.over = true
+    if (g.over) return null
     return { men: 1, who: 'worker', step: move(piles[0] ?? at) }
   }
   if (kind === 'mercenary') {
-    if (profile.trade === 'none' || player.gold < MERCENARY.price) return null
+    // kdo už jde, ten jde dál, zlato může přijít cestou
+    if (profile.trade === 'none' || (player.gold < MERCENARY.price && !g.ids.length)) return null
     const merc = v.seen.find((e) => e.neutral && e.kind === MERCENARY.looks && dist(e, at) < PILE)
-    if (!merc && sees) return null
-    return { men: 1, who: 'any', step: merc ? { type: 'visit', targetId: merc.id } : move(at) }
+    if (!merc && seesTile(state, me, Math.round(at.x), Math.round(at.y))) return null
+    const pays = player.gold >= MERCENARY.price || g.ids.some((id) => entityById(state, id)!.task === 'visit')
+    return { men: 1, who: 'any', step: merc && pays ? { type: 'visit', targetId: merc.id } : move(at) }
   }
+  if (kind === 'meteor') return unexplored(v, g) ? { men: 1, who: 'scout', step: move(at) } : null
   if (kind !== 'merchant' || profile.trade !== 'all') return null
   const man = v.seen.find(isMerchant)
-  // okradený už nic neplatí a kdo přijde pozdě, ten ho uprostřed nepotká
-  if (man ? !man.carry : state.tick > half) return null
+  if (man && !man.carry) g.over = true // okradený už nic neplatí
+  // kdo přijde pozdě, ten ho uprostřed nepotká
+  if (g.over || (!man && state.tick > half)) return null
   return { men: ESCORT, who: 'soldier', step: man ? { type: 'guard', targetId: man.id } : move(at) }
 }
 
-/** Nejbližší volní vojáci, a kde stačí kdokoli, tak jinak vesničan od práce. */
+/** Stojí meteorit za důl, jen neví, jak to tam vypadá? */
+const unexplored = (v: View, g: Gift): boolean =>
+  v.state.tick >= g.on && (g.ids.length > 0 || manned(v)) && mineFor(v) !== undefined && !around(v, g.at, (x, y) => isExplored(v.state, v.me, x, y))
+
+/** Nejbližší volní vojáci, a kde stačí kdokoli, tak jinak vesničan od práce. Podívat se jde před ním ještě zvěd. */
 function pick(v: View, { men, who }: Job, at: Vec): Entity[] {
   const nearest = (all: Entity[]): Entity[] => all.filter((e) => !dodges(v, e)).sort((a, b) => dist(a, at) - dist(b, at) || a.id - b.id).slice(0, men)
   const troops = who === 'worker' ? [] : nearest(guards(v).filter((e) => isFree(e) && !isRam(e.kind)))
   if (troops.length === men) return troops
+  const spy = who === 'scout' && v.mem.scout ? entityById(v.state, v.mem.scout.id) : undefined
+  if (spy?.owner === v.me && !dodges(v, spy)) {
+    v.mem.scout = null
+    v.mem.scoutAt = v.state.tick + RELIEF
+    return [spy]
+  }
   return who === 'soldier' ? [] : nearest(v.workers.filter((w) => w.task !== 'build' && w.task !== 'garrison' && w.target === null))
 }
 
 /** Dá rozkaz tomu, kdo ho ještě neplní. False = dál se nedostane. */
 function send(v: View, g: Gift, e: Entity, step: PlanStep): boolean {
+  if (e.target !== null) return true // zrovna se brání
   if (step.type !== 'move') {
     const now = goalOf(e)
     if (now?.type !== step.type || e.site !== (step as { targetId: number }).targetId) v.send({ ...step, ids: [e.id] })
     return true
   }
   const to = { x: step.tx, y: step.ty }
-  if (dist(e, to) <= ARRIVED || e.target !== null) return true
+  if (dist(e, to) <= ARRIVED) return true
   if (g.to && dist(g.to, to) < 1) {
     if (!isFree(e) || v.state.tick - g.since < SETTLE) return true
     if (dist(e, to) > CROWDED) return false
@@ -111,14 +141,14 @@ export function fetchGifts(v: View, foes: readonly Entity[]): void {
     if (!e.at || !KINDS.has(e.kind)) continue
     const g = mem.gifts.get(e.id)
     if (g) g.at = e.at // meteorit mohl uhnout stavbě
-    else mem.gifts.set(e.id, { kind: e.kind, at: e.at, on: e.on, half: (e.on + e.until) / 2, until: e.until, ids: [], back: [], to: null, since: 0, lost: false })
+    else mem.gifts.set(e.id, { kind: e.kind, at: e.at, on: e.on, half: (e.on + e.until) / 2, until: e.until, ids: [], back: [], to: null, since: 0, over: false })
   }
   for (const [id, g] of mem.gifts) {
-    if (g.kind === 'meteor') continue // o ten se stará crater
-    const lasts = events.some((e) => e.id === id) || (g.kind === 'wreck' && state.tick < g.until + LATER)
+    // ložisko z meteoritu leží, dokud ho crater neodškrtne
+    const lasts = events.some((e) => e.id === id) || (g.kind === 'wreck' && state.tick < g.until + LATER) || (g.kind === 'meteor' && !g.over)
     g.ids = g.ids.filter((i) => entityById(state, i)?.owner === v.me)
     const busy = foes.length > 0 && !g.back.length
-    const job = lasts && !g.lost && !busy && worthIt(v, g.at) ? jobAt(v, g) : null
+    const job = lasts && !g.over && !busy && worthIt(v, g.at) ? jobAt(v, g) : null
     if (!job) {
       release(v, g)
       if (!lasts && !g.ids.length) mem.gifts.delete(id)
@@ -129,31 +159,33 @@ export function fetchGifts(v: View, foes: readonly Entity[]): void {
       const men = foes.length ? [] : pick(v, job, g.at)
       if (men.length < job.men || g.ids.length) continue
       g.ids = men.map((e) => e.id)
-      g.back = isWorker(men[0]) ? returnOf(men[0]) : []
+      g.back = v.workers.includes(men[0]) ? returnOf(men[0]) : []
       v.workers = v.workers.filter((w) => !men.includes(w))
     }
     const { step } = job
     const men = g.ids.filter((i) => !mem.dodging.has(i)).map((i) => entityById(state, i)!)
-    g.lost = !men.map((e) => send(v, g, e, step)).every(Boolean)
+    // nedojde se tam, v dalším kole se vrátí
+    if (!men.map((e) => send(v, g, e, step)).every(Boolean)) g.over = true
     const to = step.type === 'move' ? { x: step.tx, y: step.ty } : null
     if (to && men.length && !(g.to && dist(g.to, to) < 1)) Object.assign(g, { to, since: state.tick })
   }
 }
 
+const mineFor = (v: View) => campsFor('gold').find((k) => allowed(v, k))
+
 /** Důl u ložiska z meteoritu. Že tam zlato je, ví z ohlášeného místa. */
 export function crater(v: View): Wish | null {
   const { mem, state } = v
-  if (v.profile.gifts !== 'map') return null
-  const kind = campsFor('gold').find((k) => allowed(v, k))
-  for (const [id, g] of mem.gifts) {
-    if (g.kind !== 'meteor' || state.tick < g.on) continue
+  const kind = mineFor(v)
+  for (const g of mem.gifts.values()) {
+    if (g.kind !== 'meteor' || g.over || state.tick < g.on) continue
     const { x, y } = g.at
     const gone = seesTile(state, v.me, Math.floor(x), Math.floor(y)) && !hasGold(v, g.at)
     if (gone || v.built.some((b) => isDropoff(b.kind, 'gold') && footprintDist(b, x, y) < ORE)) {
-      mem.gifts.delete(id)
+      g.over = true
       continue
     }
-    if (!kind || workerCount(v) < CREW || v.sites.some((b) => b.kind === kind) || !worthIt(v, g.at)) continue
+    if (!kind || !manned(v) || v.sites.some((b) => b.kind === kind) || !worthIt(v, g.at)) continue
     return raise(v, kind, MINERS, () => findSite(v, kind, g.at, ORE, true), { calm: true })
   }
   return null

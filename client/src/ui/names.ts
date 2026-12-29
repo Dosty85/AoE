@@ -186,7 +186,10 @@ export const VISIT_NOTE: Partial<Record<VisitKind, { does: string; no: Partial<R
     no: { gone: 'Už ho někdo okradl.', wrongUnit: 'Okrást ho může jen voják.' },
   },
 }
-export const ESCORT_NOTE = 'Doprovodit za 1 zlato za sekundu, s Altem okrást'
+export const ESCORT_NOTE = {
+  does: 'Doprovodit za 1 zlato za sekundu, s Altem okrást',
+  no: { gone: 'Už ho někdo okradl.', wrongUnit: 'Doprovodit ho může jen voják.' },
+}
 
 /** Jméno a krátké vysvětlení každého legendárního místa. */
 export const SITE_TEXT: Record<SiteKind, Text> = {

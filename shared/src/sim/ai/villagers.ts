@@ -1,6 +1,7 @@
 import { SIM_HZ } from '../../constants'
-import { Entity, Vec, footprintDist, isWorker } from '../state'
+import { Entity, Vec, entityById, footprintDist, isUnit, isWorker } from '../state'
 import { defFor } from '../stats'
+import { afloat } from '../water'
 import { pickSource } from './economy'
 import { forecast } from './forecast'
 import { RESOURCES } from './roles'
@@ -15,12 +16,16 @@ const EASY_WIN = 0.55 // brání se, jen když jim to vychází s malými ztrát
 export function protectWorkers(v: View, foes: Entity[]): void {
   const { mem, state } = v
   mem.danger = mem.danger.filter((d) => d.until > state.tick)
-  const raiders = foes.filter((f) => !isWorker(f) || f.act === 'fight')
-  const scared = v.workers.filter((w) => w.task !== 'garrison' && raiders.some((f) => dist(w, f) < ALERT))
+  // kdo jde pro dar přírody, o toho se základna nestará, ale utéct umí taky
+  const away = [...mem.gifts.values()].flatMap((g) => g.ids).map((id) => entityById(state, id)!).filter(isWorker)
+  const workers = [...v.workers, ...away]
+  const met = away.length ? [...v.foes, ...v.wild].filter((f) => isUnit(f.kind) && !afloat(f.kind) && !foes.includes(f) && away.some((w) => dist(w, f) < ALERT)) : []
+  const raiders = [...foes, ...met].filter((f) => !isWorker(f) || f.act === 'fight')
+  const scared = workers.filter((w) => w.task !== 'garrison' && raiders.some((f) => dist(w, f) < ALERT))
   if (!scared.length) return
   const near = raiders.filter((f) => scared.some((w) => dist(w, f) < TOGETHER))
   const at = middle(near)
-  const crowd = v.workers.filter((w) => w.task !== 'garrison' && near.some((f) => dist(w, f) < TOGETHER))
+  const crowd = workers.filter((w) => w.task !== 'garrison' && near.some((f) => dist(w, f) < TOGETHER))
   const guns = v.built.filter((b) => footprintDist(b, at.x, at.y) <= (defFor(state, b).attack?.range ?? -1))
   const help = v.army.filter((e) => dist(e, at) < TOGETHER)
   if (forecast(state, [...crowd, ...help, ...guns], near) > EASY_WIN) {
@@ -31,6 +36,10 @@ export function protectWorkers(v: View, foes: Entity[]): void {
     return
   }
   if (!mem.danger.some((d) => dist(d, at) < 3)) mem.danger.push({ ...at, until: state.tick + REMEMBER })
+  for (const g of mem.gifts.values()) {
+    if (!scared.some((w) => g.ids.includes(w.id))) continue
+    Object.assign(g, { ids: [], over: true }) // znovu by šel stejnou cestou
+  }
   for (const w of scared) flee(v, w, at)
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SIM_DT, SIM_HZ } from '@shared/constants'
 import { MERCENARY, METEOR, WRECK } from '@shared/data/nature'
+import { memoryOf } from '@shared/sim/ai/memory'
 import { Difficulty, defaultSettings } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
 import { NatureEvent, startEvent, startNature } from '@shared/sim/nature'
@@ -43,6 +44,16 @@ function play(s: GameState, bot: Difficulty, seconds: number, each?: () => void)
 const gift = (s: GameState, kind: 'pilgrims' | 'mercenary' | 'wreck' | 'whale' | 'meteor', at: Vec): NatureEvent => startEvent(s, kind, undefined, { at, radius: 2 })!
 const NEAR = { x: 17, y: 12 }
 const FAR = { x: 30, y: 28 }
+/** Kolikrát se pro dar někdo vydal. */
+function countTrips(s: GameState): { each: () => void; trips: () => number } {
+  let [n, before] = [0, 0]
+  const each = (): void => {
+    const out = [...memoryOf(s, 0).gifts.values()].reduce((sum, g) => sum + g.ids.length, 0)
+    if (out && !before) n++
+    before = out
+  }
+  return { each, trips: () => n }
+}
 const count = (s: GameState, kind: string): number => s.entities.filter((e) => e.owner === 0 && e.kind === kind).length
 
 describe('počítač bere dary', () => {
@@ -76,6 +87,40 @@ describe('počítač bere dary', () => {
     gift(s, 'wreck', NEAR)
     play(s, 'hard', 50)
     expect(s.players[0].gold).toBe(WRECK.piles * WRECK.each)
+  })
+
+  it.each(['explored', 'hidden'] as const)('k vybranému vraku se nevrací, ani když ho zakryje mlha (%s)', (fog) => {
+    const { s } = game()
+    startFog(s, fog)
+    gift(s, 'wreck', FAR)
+    const { each, trips } = countTrips(s)
+    play(s, 'hard', 200, each)
+    expect(s.players[0].gold).toBe(WRECK.piles * WRECK.each)
+    expect(trips()).toBe(1)
+  })
+
+  it('když zlato sebral jiný, zjistí to jednou a dost', () => {
+    const { s } = game()
+    startFog(s, 'explored')
+    gift(s, 'wreck', FAR)
+    s.items = []
+    const { each, trips } = countTrips(s)
+    play(s, 'hard', 200, each)
+    expect(trips()).toBe(1)
+  })
+
+  it('vesničan napadený cestou pro dar uteče domů a znovu nejde', () => {
+    const { s, men } = game()
+    gift(s, 'wreck', FAR)
+    play(s, 'hard', 5)
+    const man = men.find((m) => [...memoryOf(s, 0).gifts.values()][0].ids.includes(m.id))!
+    spawn(s, 1, 'knight', man.x + 4, man.y + 2)
+    spawn(s, 1, 'knight', man.x + 2, man.y + 4)
+    const sent = play(s, 'hard', 2)
+    expect(sent.some((c) => c.type === 'gather' && c.ids.includes(man.id))).toBe(true)
+    const { each, trips } = countTrips(s)
+    play(s, 'hard', 40, each)
+    expect(trips()).toBe(0)
   })
 
   it('kdo cestou uhýbá blesku, ten pak pro dar dojde', () => {
@@ -114,6 +159,24 @@ describe('počítač a žoldák', () => {
     expect(sent.some((c) => c.type === 'visit')).toBe(hires)
   })
 
+  it('když mu cestou dojde zlato, jde dál a počká', () => {
+    const { s } = game(MERCENARY.price)
+    const merc = entityById(s, gift(s, 'mercenary', FAR).ids![0])!
+    const { each, trips } = countTrips(s)
+    play(s, 'hard', 2, each)
+    for (let i = 0; i < 4; i++) {
+      s.players[0].gold = i % 2 ? MERCENARY.price : 0
+      play(s, 'hard', 1, each)
+    }
+    s.players[0].gold = 0
+    play(s, 'hard', 40, each)
+    expect(merc.owner).toBe(-1)
+    s.players[0].gold = MERCENARY.price
+    play(s, 'hard', 5, each)
+    expect(merc.owner).toBe(0)
+    expect(trips()).toBe(1)
+  })
+
   it('bez zlata k němu ani nejde', () => {
     const { s } = game(MERCENARY.price - 1)
     gift(s, 'mercenary', FAR)
@@ -150,6 +213,21 @@ describe('počítač a kupec', () => {
     expect(guarding(s, man)).toBe(0)
   })
 
+  it('k okradenému se nevrací, ani když jim zmizí v mlze', () => {
+    const { s } = game()
+    startFog(s, 'explored')
+    const man = trade(s)
+    s.nature!.events[0].until += 120 * SIM_HZ // ať je do půlky cesty ještě daleko
+    const { each, trips } = countTrips(s)
+    play(s, 'hard', 130, each)
+    expect(guarding(s, man)).toBe(2)
+    man.carry = 0
+    play(s, 'hard', 3, each)
+    Object.assign(man, { x: 50, y: 55, path: [], route: [{ x: 3, y: 56 }] })
+    play(s, 'hard', 40, each)
+    expect(trips()).toBe(1)
+  })
+
   it('po něm se vojáci vrátí domů', () => {
     const { s, troops } = game()
     const man = trade(s)
@@ -168,21 +246,57 @@ describe('počítač, meteorit a velryba', () => {
     return g
   }
 
-  it.each(LEVELS)('%s: k meteoritu uprostřed postaví důl a těží, od střední obtížnosti', (bot) => {
-    const { s } = rich()
-    startFog(s, 'explored')
-    gift(s, 'meteor', FAR)
-    play(s, bot, 100)
-    const left = s.map.tiles.filter((t) => t.resource === 'gold').reduce((n, t) => n + t.amount, 0)
-    expect(left < 3 * METEOR.gold).toBe(bot === 'medium' || bot === 'hard')
+  /** Levní hráči mají malou vesnici, těm stačí osm lidí. */
+  function village(bot: Difficulty) {
+    const g = rich()
+    if (bot === 'beginner') g.s.entities = g.s.entities.filter((e, _, all) => e.owner !== 0 || e.kind !== 'villager' || all.filter((o) => o.owner === 0 && o.kind === 'villager').indexOf(e) < 9)
+    return g.s
+  }
+  const mined = (s: GameState): boolean => s.map.tiles.filter((t) => t.resource === 'gold').reduce((n, t) => n + t.amount, 0) < 3 * METEOR.gold
+  const BY_HOME = { x: 18, y: 14 }
+  const UNSEEN = { x: 20, y: 5 } // u základny, ale nikdo tam nedohlédne
+
+  it.each(LEVELS)('%s: u meteoritu postaví důl a těží, lehčí jen u základny', (bot) => {
+    for (const [at, takes] of [[UNSEEN, true], [FAR, bot === 'medium' || bot === 'hard']] as const) {
+      const s = village(bot)
+      startFog(s, 'hidden')
+      gift(s, 'meteor', at)
+      play(s, bot, 120)
+      expect(mined(s)).toBe(takes)
+    }
   })
 
-  it.each(LEVELS)('%s: k velrybě dál od skladu postaví mlýn jen ten, kdo loví', (bot) => {
-    const { s } = rich()
-    startFog(s, 'explored')
-    gift(s, 'whale', NEAR)
+  it.each(['medium', 'hard'] as const)('%s: na neznámé místo se dojde jeden podívat, voják dřív než vesničan, a pak se tam těží', (bot) => {
+    const { s, troops } = rich()
+    startFog(s, 'hidden')
+    gift(s, 'meteor', FAR)
+    const { each, trips } = countTrips(s)
+    const went = new Set<number>()
+    play(s, bot, 160, () => {
+      each()
+      for (const g of memoryOf(s, 0).gifts.values()) for (const id of g.ids) went.add(id)
+    })
+    expect(trips()).toBe(1)
+    expect([...went]).toHaveLength(1)
+    expect(troops.map((e) => e.id)).toContain([...went][0])
+    expect(mined(s)).toBe(true)
+  })
+
+  it.each(LEVELS)('%s: k velrybě dál od skladu postaví mlýn, lehčí jen u základny', (bot) => {
+    for (const [at, takes] of [[BY_HOME, true], [{ x: 24, y: 18 }, bot === 'medium' || bot === 'hard']] as const) {
+      const s = village(bot)
+      startFog(s, 'explored')
+      gift(s, 'whale', at)
+      play(s, bot, 60)
+      const mill = s.entities.find((e) => e.owner === 0 && e.kind === 'mill')
+      expect(!!mill && Math.hypot(mill.x - at.x, mill.y - at.y) < 7).toBe(takes)
+    }
+  })
+
+  it.each(['beginner', 'easy'] as const)('%s: kvůli srnám mlýn dál nestaví', (bot) => {
+    const s = village(bot)
+    for (let i = 0; i < 6; i++) spawn(s, -1, 'deer', 17 + (i % 3), 14 + (i % 2))
     play(s, bot, 60)
-    const mill = s.entities.find((e) => e.owner === 0 && e.kind === 'mill')
-    expect(!!mill && Math.hypot(mill.x - NEAR.x, mill.y - NEAR.y) < 7).toBe(bot === 'medium' || bot === 'hard')
+    expect(s.entities.some((e) => e.owner === 0 && e.kind === 'mill')).toBe(false)
   })
 })

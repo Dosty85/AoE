@@ -2,17 +2,16 @@ import { ANIMALS, AnimalKind } from '../../data/animals'
 import { Entity, Vec, footprintDist, isAnimal, isDropoff } from '../state'
 import { natureOf } from '../wildlife'
 import { guards } from './army'
-import { beached } from './gifts'
+import { beached, manned } from './gifts'
 import { findSite, unsafe } from './ground'
 import { campsFor } from './roles'
-import { View, dist, isFree, once, workerCount } from './view'
+import { View, dist, isFree, once } from './view'
 import { Wish, allowed, raise } from './wish'
 
 const PASTURE = 9 // dál od skladu se na zvěř nechodí
 const TRAIL = 20 // dál od domova se mlýn ke stádu nestaví
 const HERD = 5 // co je takhle blízko u sebe, to je jedno stádo
 const WORTH = 280 // kolik masa se vyplatí kvůli mlýnu
-const HUNTERS = 12 // s tolika vesničany už jsou lidi i na lov
 const PARTY = 5 // kolik vojáků jde na kance
 
 const near = (v: View, e: Vec): boolean => once(v, 'larders', () => v.built.filter((b) => isDropoff(b.kind, 'food'))).some((b) => footprintDist(b, e.x, e.y) < PASTURE)
@@ -33,12 +32,11 @@ function noteHerd(v: View): Vec | null {
   return mem.herd
 }
 
-/** Mlýn u stáda nebo velryby, které jsou od skladů daleko. */
+/** Mlýn u velryby, a kdo loví, tak i u stáda, když jsou od skladů daleko. */
 export function lodge(v: View): Wish | null {
-  if (!v.profile.hunt) return null
-  const at = beached(v).find((w) => !near(v, w)) ?? noteHerd(v)
+  const at = beached(v).find((w) => !near(v, w)) ?? (v.profile.hunt ? noteHerd(v) : null)
   const kind = campsFor('food').find((k) => allowed(v, k))
-  if (!at || !kind || workerCount(v) < HUNTERS || v.sites.some((b) => b.kind === kind) || unsafe(v, at)) return null
+  if (!at || !kind || !manned(v) || v.sites.some((b) => b.kind === kind) || unsafe(v, at)) return null
   return raise(v, kind, 2, () => findSite(v, kind, at, HERD), { calm: true })
 }
 
