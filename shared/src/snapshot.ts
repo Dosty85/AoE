@@ -1,3 +1,4 @@
+import { AmountsEncoder, applyAmounts } from './amounts'
 import { BUILDING_KINDS } from './data/buildings'
 import { ANIMAL_KINDS } from './data/animals'
 import { ShotKind } from './data/defs'
@@ -166,6 +167,7 @@ export interface SnapMsg {
   items?: Item[] // všechny věci na zemi, když se něco změní
   news?: News[] // nové zprávy
   depleted?: number[] // nově vytěžené dlaždice
+  amounts?: number[] // kolik zbývá na viditelných dlaždicích, dvojice dlaždice a množství, viz amounts.ts
   over?: { winners: number[]; truce: boolean; summary: Summary }
 }
 
@@ -211,7 +213,16 @@ export class SnapshotEncoder {
   private seen: Partial<Record<'pacts' | 'offers' | 'scores', string>> = {}
   private started = false
 
-  constructor(private readonly me: number) {}
+  private stock: AmountsEncoder
+
+  /** `amounts` = co hráč viděl v ložiskách, než vypadl. */
+  constructor(private readonly me: number, amounts?: Map<number, number>) {
+    this.stock = new AmountsEncoder(me, amounts)
+  }
+
+  get amounts(): Map<number, number> {
+    return this.stock.seen
+  }
 
   encode(state: GameState): SnapMsg {
     const msg: SnapMsg = { t: 'snap', tick: state.tick }
@@ -297,6 +308,8 @@ export class SnapshotEncoder {
     if (hid.length) msg.hid = hid
     if (flying.length) msg.shots = flying.map(packShot)
     if (depleted.length) msg.depleted = depleted
+    const amounts = this.stock.encode(state)
+    if (amounts) msg.amounts = amounts
     if (state.over && state.summary) msg.over = { winners: state.winners, truce: state.truce, summary: state.summary }
     return msg
   }
@@ -357,6 +370,7 @@ export class SnapshotDecoder {
       const t = state.map.tiles[i]
       if (t) Object.assign(t, { resource: null, amount: 0, blocked: t.terrain === 'water' })
     }
+    if (msg.amounts) applyAmounts(state, msg.amounts)
     if (msg.full) {
       state.wonders = !!msg.wonders
       for (const id of this.byId.keys()) this.block(state, id, false)

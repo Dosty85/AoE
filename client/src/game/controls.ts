@@ -163,7 +163,14 @@ export class Controls {
   }
 
   private click(p: Point, shift: boolean, whole: boolean): void {
-    const hit = this.picker.ownAt(p)
+    const seen = this.picker.viewAt(p)
+    const it = seen && 'id' in seen ? (entityById(this.state, seen.id) ?? null) : null
+    const hit = it?.owner === this.me ? it : null
+    if (seen && !hit) {
+      this.lastClick = null
+      if (!shift) this.commander.inspect(seen) // cizí se k vlastním nepřidává
+      return
+    }
     const now = hit && { id: hit.id, time: performance.now() }
     if (hit && now && (whole || isDoubleClick(this.lastClick, now))) {
       this.lastClick = null

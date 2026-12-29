@@ -129,6 +129,9 @@ leží sníh.
 - **Oheň a kouř** (`render/smoke.ts`, `game/fires.ts`): od tří čtvrtin zdraví dolů přibývají ohně, z komínů se kouří.
   Při omezených animacích plamen stojí a kouř není.
 
+- **Obrys zakrytých jednotek** (`game/outline.ts`, `render/cover.ts`, `render/outlineMesh.ts`): kde jednotku kryje strom nebo
+  budova, nakreslí se kraj její postavy v barvě hráče. Pro každou takovou dvojici je jeden čtyřúhelník v jejich průniku a
+  shader v něm čte oba obrázky, takže obrys je jen tam, kde je to vpředu opravdu neprůhledné. Zvířata bez majitele obrys nemají.
 - **Povrch** (`render/ground.ts`) je jedna plocha se shaderem: přechody, břehy, voda v pohybu,
   vyšlapaná hlína kolem budov. Okraje dlaždic nejsou vidět.
 - **Animace** řídí činnost ze simulace (`sim/activity.ts`): `idle`, `walk`, `chop`, `mine`, `forage`,

@@ -9,7 +9,7 @@ import { Icons } from './icons'
 import { Menu, MenuCallbacks } from './menu'
 import { RESOURCE_TEXT } from './names'
 import { AgeState, clock } from './newsText'
-import { SelectionCallbacks, SelectionPanel } from './selectionPanel'
+import { SelectionCallbacks, SelectionPanel, ViewedModel } from './selectionPanel'
 
 const RESOURCES = ['wood', 'food', 'gold', 'stone'] as const
 const NEWS_TIME = 4000 // ms
@@ -33,6 +33,7 @@ export interface HudModel {
   cap: number
   idle: number
   selection: Entity[]
+  viewed: ViewedModel // co si hráč jen prohlíží
   card: (CardItem | null)[]
   active: string | null // příkaz, který čeká na klik do mapy
   hint: string
@@ -149,8 +150,8 @@ export class Hud {
     setText(this.clock, clock(m.time))
     this.wonder.hidden = !m.wonder
     setText(this.wonder, m.wonder ?? '')
-    this.bottom.hidden = m.selection.length === 0
-    this.selection.update(m.state, m.selection)
+    this.bottom.hidden = m.selection.length === 0 && !m.viewed
+    this.selection.update(m.state, m.selection, m.viewed, m.player.id)
     this.card.update(m.card, m.active, m.wasd)
     setText(this.hint, m.hint)
     this.hint.hidden = !m.hint

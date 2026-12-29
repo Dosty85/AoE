@@ -50,6 +50,13 @@ const DRAWN: Record<string, string> = {
   ),
 }
 
+function canvas(): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  c.getContext('2d')!.imageSmoothingQuality = 'high'
+  return c
+}
+
 /** Obrázky pro panely v barvě hráče. Jednotky mají v sadě portréty, budovy se berou z atlasu národa. */
 export class Icons {
   private portraits = new Map<string, string>()
@@ -59,8 +66,19 @@ export class Icons {
     private player: number,
   ) {}
 
-  src(name: string): string {
-    return DRAWN[name] ?? this.portrait(name as EntityKind)
+  /** `owner` = čí barva a národ, příroda žádné nemá. */
+  src(name: string, owner = this.player): string {
+    return DRAWN[name] ?? this.portrait(name as EntityKind, owner < 0 ? this.player : owner)
+  }
+
+  /** Strom nebo ložisko podle jména jeho obrázku, hejno ryb má portrét. */
+  nature(name: string): string {
+    if (!this.art.has(name)) return this.src('fish')
+    return this.cached(name, () => {
+      const c = canvas()
+      this.fit(c.getContext('2d')!, [name], name)
+      return c.toDataURL()
+    })
   }
 
   /** Surovina z balíku ikon. Když obrázek chybí, zastoupí ho kreslený. */
@@ -73,22 +91,21 @@ export class Icons {
     return i
   }
 
-  private portrait(kind: EntityKind): string {
-    let src = this.portraits.get(kind)
-    if (src === undefined) {
-      src = this.draw(kind)
-      this.portraits.set(kind, src)
-    }
+  private portrait(kind: EntityKind, owner: number): string {
+    return this.cached(`${kind} ${owner}`, () => this.draw(kind, owner))
+  }
+
+  private cached(key: string, draw: () => string): string {
+    let src = this.portraits.get(key)
+    if (src === undefined) this.portraits.set(key, (src = draw()))
     return src
   }
 
   /** Jednotka má hotový portrét, budova se vejde celá. Neznámé jméno je bez obrázku. */
-  private draw(kind: EntityKind): string {
-    const c = document.createElement('canvas')
-    c.width = c.height = 128
+  private draw(kind: EntityKind, owner: number): string {
+    const c = canvas()
     const ctx = c.getContext('2d')!
-    ctx.imageSmoothingQuality = 'high'
-    const unit = this.art.portrait(kind, this.player)
+    const unit = this.art.portrait(kind, owner)
     if (unit) {
       const { texture } = this.art.get(unit)
       const { x, y, width, height } = texture.frame
@@ -96,21 +113,26 @@ export class Icons {
       ctx.drawImage(texture.source.resource as ImageBitmap, x * px, y * px, width * px, height * px, 0, 0, 128, 128)
     } else {
       if (!(kind in BUILDINGS)) return ''
-      const { parts, base } = this.art.building(kind as BuildingKind, this.player)
-      const { bounds: b } = this.art.mask(base)
-      const k = 128 / (Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1.04)
-      for (const name of parts) {
-        const { texture, scale, anchorX, anchorY } = this.art.get(name)
-        const { x, y, width, height } = texture.frame
-        const [w, h] = [width * scale * k, height * scale * k]
-        const [cx, cy] = [64 - ((b.x0 + b.x1) / 2) * k, 64 - ((b.y0 + b.y1) / 2) * k]
-        const px = texture.source.resolution
-        ctx.drawImage(texture.source.resource as ImageBitmap, x * px, y * px, width * px, height * px, cx - anchorX * w, cy - anchorY * h, w, h)
-      }
+      const { parts, base } = this.art.building(kind as BuildingKind, owner)
+      this.fit(ctx, parts, base)
     }
     const image = ctx.getImageData(0, 0, 128, 128)
-    recolor(image.data, this.art.colors[this.player])
+    recolor(image.data, this.art.colors[owner])
     ctx.putImageData(image, 0, 0)
     return c.toDataURL()
+  }
+
+  /** Složí dílky doprostřed čtverce tak velké, aby se vešly celé. */
+  private fit(ctx: CanvasRenderingContext2D, parts: string[], base: string): void {
+    const { bounds: b } = this.art.mask(base)
+    const k = 128 / (Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1.04)
+    for (const name of parts) {
+      const { texture, scale, anchorX, anchorY } = this.art.get(name)
+      const { x, y, width, height } = texture.frame
+      const [w, h] = [width * scale * k, height * scale * k]
+      const [cx, cy] = [64 - ((b.x0 + b.x1) / 2) * k, 64 - ((b.y0 + b.y1) / 2) * k]
+      const px = texture.source.resolution
+      ctx.drawImage(texture.source.resource as ImageBitmap, x * px, y * px, width * px, height * px, cx - anchorX * w, cy - anchorY * h, w, h)
+    }
   }
 }
