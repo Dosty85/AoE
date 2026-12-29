@@ -6,7 +6,7 @@ import { allied } from '../diplomacy'
 import type { NatureEvent, Place, SeenEvent } from '../nature'
 import { seesTile } from '../sight'
 import type { GameState, Vec } from '../state'
-import { victim } from './fair'
+import { thief, victim } from './fair'
 import { RULES } from './registry'
 
 // Spuštění události a kdo o ní co ví.
@@ -25,9 +25,15 @@ export function startEvent(state: GameState, kind: NatureKind, target?: number |
   if (!nature || !rule) return null
   const show = isShow(nature.mood, kind)
   const seeks = target === undefined && AIMED.has(kind) && !show
-  const who = seeks ? victim(state) : (target ?? null)
+  const wanted = seeks && kind === 'raid' ? thief(state) : null
+  let who = seeks ? (wanted ?? victim(state)) : (target ?? null)
   if (seeks && who === null) return null
-  const spot = here ?? rule.place(state, who)
+  let spot = here ?? rule.place(state, who)
+  if (!spot && wanted !== null) {
+    // k hledanému se nedá dojít, zatím tedy na jiného
+    who = victim(state, wanted)
+    spot = who === null ? null : rule.place(state, who)
+  }
   if (!spot) return null
   const { others = [], ...first } = spot
   const { warn, lasts } = NATURE[kind]
@@ -36,6 +42,7 @@ export function startEvent(state: GameState, kind: NatureKind, target?: number |
   nature.events.push(ev)
   announce(state, ev)
   if (seeks) {
+    if (kind === 'raid' && who === nature.wanted) nature.wanted = null
     const hit = nature.hits[who!]
     hit.count++
     hit.calmUntil = Math.max(hit.calmUntil, ev.until + calmOf(nature.level) * SIM_HZ)
@@ -70,9 +77,6 @@ function seesEvent(state: GameState, { at, radius, path }: NatureEvent, me: numb
 const knowsPlace = (state: GameState, ev: NatureEvent, me: number): boolean =>
   (ev.owner === undefined ? OPEN.has(ev.kind) || ev.targets.some((t) => allied(state, me, t)) : allied(state, me, ev.owner)) || seesEvent(state, ev, me)
 
-/** Kde to je pro tohoto hráče. */
-const placeFor = ({ at, each }: NatureEvent, me: number): Vec => each?.[me] ?? at
-
 /** Kdo smí znát místo, dostane zprávu s ním, ostatní jen že se něco děje. Že to jde na něj, ví jen cíl. O události, která někomu patří, se dozví jen on. */
 function announce(state: GameState, ev: NatureEvent): void {
   const news = ev.show ? 'harmless' : 'omen'
@@ -85,16 +89,14 @@ function announce(state: GameState, ev: NatureEvent): void {
   for (const { id } of state.players) if (!ev.targets.includes(id)) (knowsPlace(state, ev, id) ? knows : rest).push(id)
   // cizí napřed, ať ani z čísla zprávy nepoznají, komu dalšímu šla
   send(rest)
-  if (ev.each) for (const id of knows) send([id], placeFor(ev, id))
-  else send(knows, ev.at)
+  send(knows, ev.at)
   for (const t of ev.targets) send([t], ev.at, t)
 }
 
 /** Běžící události očima hráče. Cizí, která někomu patří, tu bez místa není vůbec, i její konec by něco prozradil. Vždy kopie, do stavu serveru klient nesahá. */
 export function eventsFor(state: GameState, me: number): SeenEvent[] {
   return (state.nature?.events ?? []).flatMap((ev) => {
-    const { id, kind, start, on, until, show, radius, path, marks } = ev
-    const at = placeFor(ev, me)
+    const { id, kind, start, on, until, show, at, radius, path, marks } = ev
     const seen: SeenEvent = { id, kind, start, on, until, show }
     if (!knowsPlace(state, ev, me)) return ev.owner === undefined ? seen : []
     Object.assign(seen, { at: { x: at.x, y: at.y }, radius })

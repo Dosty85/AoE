@@ -39,6 +39,7 @@ interface Seen {
   radius: number
   act: string
   chant: boolean
+  held: boolean // v chapadlech chobotnice
   relics: number // kolik jich nese, u budov vždy 0
   site: boolean
   e: Entity
@@ -70,7 +71,7 @@ export function capture(s: GameState, me = 0): Moment {
   const gates: Seen[] = []
   for (const e of s.entities) {
     const { id, owner, kind, x, y, hp, maxHp, radius, act } = e
-    const seen = { e, id, owner, kind, x, y, hp, unspoiled: unspoiled(e), maxHp, radius, act, chant: e.chant > 0, relics: isUnit(kind) ? e.relics : 0, site: e.buildLeft > 0 }
+    const seen = { e, id, owner, kind, x, y, hp, unspoiled: unspoiled(e), maxHp, radius, act, chant: e.chant > 0, held: e.heldBy !== null, relics: isUnit(kind) ? e.relics : 0, site: e.buildLeft > 0 }
     ents.set(id, seen)
     if (!seen.site && isGate(e)) gates.push(seen)
   }
@@ -135,6 +136,7 @@ function arrivals(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
     }
     if (old.site && !e.site && mine) say(out, 'built', e)
     if (old.owner !== e.owner) say(out, old.owner === me ? 'converted_lost' : 'converted', e)
+    if (e.held && !old.held) say(out, 'splash', e) // chapadla
     if (e.chant) say(out, 'chant_convert', e)
     if (e.relics > old.relics) say(out, 'relic_pickup', e)
     if (mine && next.open.has(e.id) !== prev.open.has(e.id)) say(out, next.open.has(e.id) ? 'gate_open' : 'gate_close', e)

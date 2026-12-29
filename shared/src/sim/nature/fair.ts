@@ -21,13 +21,20 @@ export function eligible(state: GameState): number[] {
   return state.players.filter((p) => !p.out && count[p.id] > FEW_WORKERS && hits[p.id].calmUntil <= state.tick).map((p) => p.id)
 }
 
-/** Na koho míří další škodlivá událost: na koho jich přišlo nejmíň, při shodě náhodně. Null = na nikoho teď nesmí. */
-export function victim(state: GameState): number | null {
+/** Na koho míří další škodlivá událost: na koho jich přišlo nejmíň, při shodě náhodně. Null = na nikoho teď nesmí. `spare` se vynechá. */
+export function victim(state: GameState, spare: number | null = null): number | null {
   const { hits } = state.nature!
-  const open = eligible(state)
+  const open = eligible(state).filter((p) => p !== spare)
   if (!open.length) return null
   const least = Math.min(...open.map((p) => hits[p].count))
   return pick(state, open.filter((p) => hits[p].count === least))
+}
+
+/** Kdo okradl kupce, na toho jdou nájezdníci přednostně. Null = nikdo takový není, nebo na něj teď nic škodlivého nesmí a hledaný zůstává. */
+export function thief(state: GameState): number | null {
+  const nature = state.nature!
+  if (nature.wanted !== null && state.players[nature.wanted].out) nature.wanted = null
+  return nature.wanted !== null && eligible(state).includes(nature.wanted) ? nature.wanted : null
 }
 
 /** Smí teď začít něco škodlivého? Na začátku zápasu a těsně před vítězstvím divem ne. */

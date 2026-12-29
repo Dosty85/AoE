@@ -17,6 +17,9 @@ export const paletteOf = (p: Palette): readonly number[] => (p === 'safe' ? SAFE
 export const teamColor = (index: number): number => paletteOf(settings.get().palette)[index]
 export const teamColorName = (index: number): string => NAMES[settings.get().palette][index]
 
+/** Kdo nikomu nepatří, hlavně nájezdníci: tmavě hnědá, dost daleko od všech hráčů v obou paletách. */
+export const WILD_COLOR = 0x5a3510
+
 const HEALTH = {
   normal: { mine: 0x46d65a, ally: 0x6db8ff, foe: 0xe24a3a },
   safe: { mine: 0x56b4e9, ally: 0xf5f5f5, foe: 0xe69f00 }, // zelená s červenou se barvoslepým plete

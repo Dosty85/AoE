@@ -73,11 +73,11 @@ export class DecorLayer {
   update(): boolean {
     let changed = false
     for (const idx of this.map.grown ?? []) {
-      if (this.craters.has(idx) || !this.map.tiles[idx].resource) continue
+      if (this.craters.has(idx)) continue
       this.craters.add(idx)
       const w = tileToWorld(idx % this.map.size, Math.floor(idx / this.map.size))
       this.litter.addChild(makeSprite(this.art, 'crater', w.x, w.y))
-      if (!this.resources.has(idx)) this.draw(idx)
+      if (this.map.tiles[idx].resource && !this.resources.has(idx)) this.draw(idx)
       changed = true
     }
     for (const [idx, { sprite, name }] of this.resources) {

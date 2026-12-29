@@ -1,6 +1,7 @@
 import { Entity, GameState, clearOrders, defOf, entityById, isAnimal, isUnit } from './state'
 import { UNITS, UnitKind } from '../data/units'
 import { allied, hostile } from './diplomacy'
+import { leaveBand } from './nature/band'
 import { letOut } from './garrison'
 import { isFree } from './plan'
 import { refresh } from './research'
@@ -47,6 +48,7 @@ function convert(state: GameState, monk: Entity, victim: Entity): void {
   countFall(state, victim, monk.owner)
   clearOrders(victim)
   delete victim.ambush
+  if (victim.raider) leaveBand(state, victim)
   Object.assign(victim, { owner: monk.owner, plan: [], duty: null, stance: 'aggressive', formation: 'none' })
   refresh(state, victim)
 }

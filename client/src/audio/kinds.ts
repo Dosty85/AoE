@@ -14,7 +14,7 @@ export type Voice = 'villager' | 'soldier' | 'archer' | 'horse' | 'camel' | 'sie
 export type Matter = 'flesh' | 'armour' | 'wood' | 'stone'
 
 /** První stupeň řady, vyšší stupně znějí stejně. */
-const ODD: Record<string, Voice> = { salina: 'tram', brnoDragon: 'dragon', san: 'dragon', golem: 'golem', trojanHorse: 'siege' }
+const ODD: Record<string, Voice> = { salina: 'tram', brnoDragon: 'dragon', san: 'dragon', golem: 'golem', trojanHorse: 'siege', kraken: 'dragon' }
 const CROSSBOWS = new Set<string>(['crossbowman', 'arbalester'])
 
 const BY_CLASS: [ClassTag, Voice][] = [

@@ -30,7 +30,7 @@ import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
 import { KIND_TEXT, RESOURCE_OF, TECH_TEXT } from '../ui/names'
 import { ageState, altarNotes, attackText, blessingState, fireText, newsLine, newsText, wonderText } from '../ui/newsText'
-import { playerColor } from '../ui/players'
+import { entityColor, playerColor } from '../ui/players'
 import type { ViewedModel } from '../ui/selectionPanel'
 import { Alerts, pings } from './alerts'
 import { Cleanup } from './cleanup'
@@ -44,6 +44,7 @@ import { EntityLayer } from './entities'
 import { FireLayer } from './fires'
 import { Ghost } from './ghost'
 import { OutlineLayer } from './outline'
+import { KrakenLayer } from './kraken'
 import { NatureLayer } from './nature'
 import { Overlays, footprint } from './overlays'
 import { Picker } from './picker'
@@ -67,6 +68,7 @@ export class GameView {
   private fires: FireLayer
   private relics: RelicLayer
   private nature: NatureLayer
+  private kraken: KrakenLayer
   private piles: RelicLayer
   private gifts: GiftLayer
   private sites: SiteLayer
@@ -114,6 +116,7 @@ export class GameView {
     this.fires = new FireLayer(art, this.entities, scene.objects)
     this.relics = new RelicLayer(art, scene.objects, this.levels)
     this.nature = new NatureLayer(scene, art, state.map, this.fog, fogLook(match.mapType))
+    this.kraken = new KrakenLayer(scene, art, this.entities, this.levels)
     this.piles = new RelicLayer(art, scene.objects, this.levels, 'goldPile')
     this.gifts = new GiftLayer(art, scene.objects, scene.overlay, this.levels)
     this.sites = new SiteLayer(art, scene.objects, this.levels, godOf(match.mapType))
@@ -175,7 +178,7 @@ export class GameView {
       resign: () => driver.command({ type: 'resign', player: me }),
       leave: () => on.leave(),
     })
-    this.minimap = new Minimap(state.map, this.levels, (owner) => playerColor(match, owner), {
+    this.minimap = new Minimap(state.map, this.levels, (e) => entityColor(match, e), {
       jump: centerOn,
       order: (gx, gy, queue) => {
         const hover = hoverOnTile(state, me, { gx, gy })
@@ -264,6 +267,7 @@ export class GameView {
     this.relics.update(this.state.relics)
     this.piles.update(this.state.items.filter((i) => i.kind === 'gold'))
     this.sites.update(this.state.seenSites, this.state.entities)
+    this.kraken.update(this.state, simDt)
     this.commander.prune()
     const dt = Math.min(frame, 0.05) // kamera a animace po záseku neskočí
     const animDt = Math.min(simDt, dt * rate)
@@ -299,6 +303,7 @@ export class GameView {
     this.overlays.drawCarriers(this.state)
     this.overlays.drawSword(this.state, this.time)
     this.overlays.drawBlessing(this.state, this.time)
+    this.overlays.drawRaiders(this.state)
     const pointed = this.coach?.target
     if (pointed) this.overlays.drawPointer(pointed, this.time, this.viewRect())
     this.drawItems()
@@ -341,7 +346,7 @@ export class GameView {
         this.tell(a.news)
         if (a.news.x !== undefined && a.news.y !== undefined && pings(a.news)) this.minimap.ping(a.news.x, a.news.y)
       } else {
-        this.hud.notify(attackText(a.target, a.beast))
+        this.hud.notify(attackText(a.target, a.beast, a.raid))
         if (!a.beast) this.coach?.attacked()
         this.minimap.ping(a.x, a.y)
       }
@@ -499,6 +504,7 @@ export class GameView {
     this.overlays.destroy()
     this.outline.destroy()
     this.nature.destroy()
+    this.kraken.destroy()
     this.gifts.destroy()
     this.ground.mesh.destroy()
     this.fog.destroy()

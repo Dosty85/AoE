@@ -9,7 +9,7 @@ import { el, image, resizePool, setImage, setText } from './dom'
 import { Icons } from './icons'
 import { altarLook } from '../render/looks'
 import { GOD_TEXT, KIND_TEXT, RESOURCE_TEXT, SITE_TEXT, itemName, siteHint } from './names'
-import { playerColor, playerName } from './players'
+import { entityColor, playerColor, playerName } from './players'
 import { UnitInfo, resourceInfo, resourceNotes, unitInfo } from './selectionInfo'
 
 const GRID = 40 // portrétů, zbytek se napíše číslem
@@ -107,7 +107,7 @@ export class SelectionPanel {
     setText(this.name, info.name)
     const civ = e.owner === me ? undefined : CIVS[state.players[e.owner]?.civ]?.name
     setText(this.owner, playerName(this.settings, e.owner) + (civ ? `, ${civ}` : ''))
-    this.color.style.background = playerColor(this.settings, e.owner)
+    this.color.style.background = entityColor(this.settings, e)
     this.hp.root.hidden = !info.maxHp // vyplavená velryba zdraví nemá
     this.hp.set(info.hp / (info.maxHp || 1))
     this.showStats(info)

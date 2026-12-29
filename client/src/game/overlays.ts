@@ -13,7 +13,7 @@ import { tileToWorld } from '../render/iso'
 import { OrderMarks } from '../render/orderMarks'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
-import { healthColor } from '../palette'
+import { healthColor, WILD_COLOR } from '../palette'
 import { settings, showsHealth } from '../settings'
 import { EntityLayer } from './entities'
 import { siteRing } from './sites'
@@ -119,6 +119,21 @@ export class Overlays {
         this.flags.circle(sx, sy, 9).fill({ color: GRACE, alpha: 0.35 * fade })
         this.flags.circle(sx, sy, 4).fill({ color: GLOW, alpha: fade })
       }
+    }
+  }
+
+  /** Zkřížené meče nad nájezdníkem, ať je z dálky vidět, že nepatří žádnému hráči. */
+  drawRaiders(state: GameState): void {
+    for (const e of state.entities) {
+      const s = e.raider ? this.entities.spriteOf(e.id) : undefined
+      if (!s) continue
+      const y = s.y - this.art.get(this.entities.baseOf(e)).top - 26 // nad pruhem zdraví
+      this.flags.circle(s.x, y, 15).fill(WILD_COLOR).stroke({ width: 2, color: 0x1d1209 })
+      for (const side of [-1, 1]) {
+        const at = (dx: number, dy: number): [number, number] => [s.x + dx * side, y + dy]
+        this.flags.moveTo(...at(-8, 8)).lineTo(...at(8, -9)).moveTo(...at(-8, 2)).lineTo(...at(-2, 8)) // čepel a záštita
+      }
+      this.flags.stroke({ width: 2.5, color: 0xf6e3b8 })
     }
   }
 

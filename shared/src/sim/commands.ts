@@ -189,8 +189,9 @@ function buildLine(state: GameState, cmd: Extract<Command, { type: 'buildLine' }
     const site = place(state, player, cmd.kind, gx, gy)
     if (site) sites.push(site)
     else {
-      const legend = hiddenLegend(state, player, gx, gy, 0)
-      if (legend && !gaps.has(legend.id) && isGap(state, player, cmd.kind, gx, gy)) gaps.set(legend.id, { x: gx, y: gy })
+      // ložisko číslo nemá, zastoupí ho dlaždice
+      const secret = hiddenLegend(state, player, gx, gy, 0)?.id ?? (hiddenOre(state, player, gx, gy, 0) ? -1 - gy * state.map.size - gx : null)
+      if (secret !== null && !gaps.has(secret) && isGap(state, player, cmd.kind, gx, gy)) gaps.set(secret, { x: gx, y: gy })
     }
   }
   if (sites.length) rerouteAround(state, sites)
@@ -200,12 +201,12 @@ function buildLine(state: GameState, cmd: Extract<Command, { type: 'buildLine' }
   } else if (sites.length) sendCrew(state, player, cmd, sites[0])
 }
 
-/** Stál by tu dílek zdi, kdyby nebylo legendární místo? */
+/** Stál by tu dílek zdi, kdyby nebylo legendární místo nebo ložisko, o kterém hráč neví? */
 function isGap(state: GameState, player: number, wanted: BuildingKind, gx: number, gy: number): boolean {
   const p = state.players[player]
   if (!p || p.out) return false
   const kind = currentKind(p, wanted)
-  return siteKnown(state, player, kind, gx, gy) && canPlace(state.map, gx, gy, 0) && !buildBlock(state, player, kind)
+  return siteKnown(state, player, kind, gx, gy) && (canPlace(state.map, gx, gy, 0) || hiddenOre(state, player, gx, gy, 0)) && !buildBlock(state, player, kind)
 }
 
 function demolish(state: GameState, id: number): void {

@@ -74,8 +74,9 @@ describe('zprávy ze hry', () => {
     expect([0, 1].map((me) => hear(me, { kind: 'bounty' }))).toEqual(['bounty', null])
   })
 
-  it('před škodou zazní výstraha, před smečkou vytí, dobrá událost se ohlásí klidněji', () => {
-    const own = (nature: NatureKind): string => (nature === 'pack' ? 'howl' : NATURE[nature].harm ? 'omen' : 'marble')
+  it('před škodou zazní výstraha, před smečkou vytí, před nájezdníky bubny a rohy, dobrá událost se ohlásí klidněji', () => {
+    const special: Partial<Record<NatureKind, string>> = { pack: 'howl', raid: 'war' }
+    const own = (nature: NatureKind): string => special[nature] ?? (NATURE[nature].harm ? 'omen' : 'marble')
     for (const nature of Object.keys(NATURE) as NatureKind[]) expect(hear(0, { kind: 'omen', nature }), nature).toBe(own(nature))
     expect(hear(0, { kind: 'harmless', nature: 'storm' })).toBe('marble')
   })
@@ -104,6 +105,7 @@ describe('zprávy ze hry', () => {
 
   it('trojský kůň ťuká každému, komu zpráva přišla, a rozbíjí se jako dřevo', () => {
     expect([0, 1].map((me) => hear(me, { kind: 'knock', player: -1, legend: 'horse' }))).toEqual(['knock', 'knock'])
+    expect([matterOf('kraken'), FALLEN[voiceOf('kraken') as 'dragon']]).toEqual(['flesh', 'dragon_roar'])
     expect([matterOf('trojanHorse'), FALLEN[voiceOf('trojanHorse') as 'siege']]).toEqual(['wood', 'death_siege'])
   })
 

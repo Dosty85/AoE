@@ -24,13 +24,18 @@ function takeToll(ev: NatureEvent, e: Entity): boolean {
   return true
 }
 
+/** Příroda nechá postavě `left` HP. Není to útok a do skóre se nepočítá. */
+export function spoil(state: GameState, e: Entity, left: number): void {
+  e.spoiled += e.hp - left
+  Object.assign(e, { hp: left, hurtAt: state.tick, hurtBy: BY_NATURE })
+}
+
 /** Příroda ubere zdraví. Pod `floor`, podíl z plného, neklesne, a komu by strop událost zabít nedovolil, tomu zůstane 1 HP. */
 export function harm(state: GameState, ev: NatureEvent, e: Entity, hp: number, floor = 0): void {
   if (ev.show || e.hp <= 0 || isSacred(e)) return
   let left = Math.max(e.hp - hp, Math.min(e.hp, floor * e.maxHp))
   if (left <= 0 && !takeToll(ev, e)) left = Math.min(e.hp, 1)
-  e.spoiled += e.hp - left
-  Object.assign(e, { hp: left, hurtAt: state.tick, hurtBy: BY_NATURE })
+  spoil(state, e, left)
 }
 
 /** Kolik HP by měl, kdyby mu události přírody nic nevzaly. Klesne, jen když ho někdo zranil. Zaokrouhlené jako HP pro klienta. */

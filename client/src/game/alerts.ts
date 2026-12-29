@@ -5,7 +5,7 @@ import { unspoiled } from '@shared/sim/nature/harm'
 import { BuildingKind, Entity, EntityKind, GameState, News, defOf, isAnimal, isUnit, popCap, popUsed } from '@shared/sim/state'
 
 export type Alert =
-  | { kind: 'attack'; x: number; y: number; target: EntityKind; beast: boolean } // beast = jen zvíře, ne vojsko
+  | { kind: 'attack'; x: number; y: number; target: EntityKind; beast: boolean; raid?: true } // beast = jen zvíře, ne vojsko, raid = nájezdníci
   | { kind: 'fire'; x: number; y: number; building: BuildingKind } // zapálil ji blesk
   | { kind: 'built'; x: number; y: number; building: BuildingKind }
   | { kind: 'popFull' }
@@ -13,13 +13,13 @@ export type Alert =
   | { kind: 'tech'; tech: TechId }
 
 /** Je to po celé mapě? Pak není kam skákat ani co ukázat. */
-const everywhere = ({ nature }: News): boolean => !!nature && EVERYWHERE.has(nature)
+const everywhere = ({ nature }: News): boolean => !!nature && nature !== 'kraken' && EVERYWHERE.has(nature)
 
 /** Blikne zpráva na minimapě červeně? U přírody a míst jen kvůli škodě, jejich značky minimapa kreslí tak jako tak. */
 export const pings = (n: News): boolean =>
-  n.legend ? n.kind === 'lost' || n.kind === 'omen' : !n.nature || (n.kind !== 'harmless' && NATURE[n.nature].harm && !everywhere(n))
+  n.legend ? n.kind === 'lost' || n.kind === 'omen' : n.nature === 'kraken' ? n.kind !== 'prize' : !n.nature || (n.kind !== 'harmless' && NATURE[n.nature].harm && !everywhere(n))
 
-const QUIET = 10 // s; tak dlouho se stejný útok nehlásí znovu
+const QUIET = 10 // s; tak dlouho se stejný útok nehlásí znovu, voják po zvířeti ale ano
 const NEAR = 12 // dlaždic; co je dál, je jiný útok
 const BITE = 4 // na kolik dlaždic může za ránu zvíře
 
@@ -36,7 +36,7 @@ export class Alerts {
   last: { x: number; y: number } | null = null
 
   private seen = new Map<number, Seen>()
-  private attacks: { x: number; y: number; time: number }[] = []
+  private attacks: { x: number; y: number; time: number; beast: boolean }[] = []
   private full: boolean | null = null
   private lastNews = 0
   private techs: Set<TechId> | null = null
@@ -49,7 +49,10 @@ export class Alerts {
     for (const e of state.entities) {
       if (e.owner !== this.me || isAnimal(e.kind)) continue
       const was = this.seen.get(e.id)
-      if (was && unspoiled(e) < was.hp && this.newAttack(e.x, e.y, time)) out.push({ kind: 'attack', x: e.x, y: e.y, target: e.kind, beast: this.beast(state, e) })
+      if (was && unspoiled(e) < was.hp) {
+        const beast = this.beast(state, e)
+        if (this.newAttack(e.x, e.y, time, beast)) out.push({ kind: 'attack', x: e.x, y: e.y, target: e.kind, beast, ...(this.raided(state, e) && { raid: true as const }) })
+      }
       const burning = e.burnUntil > state.tick
       if (was && burning && !was.burning && !isUnit(e.kind)) out.push({ kind: 'fire', x: e.x, y: e.y, building: e.kind })
       if (was?.building && e.buildLeft <= 0 && !isUnit(e.kind)) out.push({ kind: 'built', x: e.x, y: e.y, building: e.kind })
@@ -96,10 +99,23 @@ export class Alerts {
     )
   }
 
-  private newAttack(x: number, y: number, time: number): boolean {
+  /** Je z nepřátel se zbraní nejblíž nájezdník? */
+  private raided(state: GameState, hit: Entity): boolean {
+    let best: Entity | null = null
+    let least = NEAR
+    for (const e of state.entities) {
+      const d = Math.hypot(e.x - hit.x, e.y - hit.y)
+      if (d >= least || isAnimal(e.kind) || !defOf(e.kind).attack || !hostile(state, this.me, e.owner)) continue
+      least = d
+      best = e
+    }
+    return !!best?.raider
+  }
+
+  private newAttack(x: number, y: number, time: number, beast: boolean): boolean {
     this.attacks = this.attacks.filter((a) => time - a.time < QUIET)
-    if (this.attacks.some((a) => Math.hypot(a.x - x, a.y - y) < NEAR)) return false
-    this.attacks.push({ x, y, time })
+    if (this.attacks.some((a) => (beast || !a.beast) && Math.hypot(a.x - x, a.y - y) < NEAR)) return false
+    this.attacks.push({ x, y, time, beast })
     return true
   }
 }

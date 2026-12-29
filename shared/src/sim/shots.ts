@@ -46,8 +46,9 @@ function damageBy(state: GameState, owner: number, unit: boolean, attack: Attack
 
 export type Hurt = (state: GameState, target: Entity, damage: number, owner: number, by: Entity | undefined) => void
 
-/** Kde cíl bude za danou dobu, když půjde dál svou cestou. */
+/** Kde cíl bude za danou dobu, když půjde dál svou cestou. Loď v chapadlech cestu má, ale stojí. */
 function ahead(state: GameState, e: Entity, seconds: number): Vec {
+  if (e.heldBy !== null) return { x: e.x, y: e.y }
   let left = speedOf(state, e) * seconds
   let at: Vec = { x: e.x, y: e.y }
   for (const p of e.path) {

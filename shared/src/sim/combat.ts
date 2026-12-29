@@ -13,7 +13,9 @@ import { openHorse } from './legends/horse'
 import { returnSword } from './legends/sword'
 import { leaveHoard, shrugsOff } from './legends/lair'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
+import { payRaider } from './nature/band'
 import { BY_NATURE, isSacred } from './nature/harm'
+import { endKraken, sparesKraken } from './nature/kraken'
 import { Nearby } from './nearby'
 import { isFree } from './plan'
 import { dropRelics } from './relics'
@@ -50,7 +52,7 @@ function enemyInSight(state: GameState, near: Nearby, e: Entity, sight: number, 
   const onlyBuildings = walls || (isUnit(e.kind) && UNITS[e.kind].siege)
   return near.best(e, sight, (o) => {
     // většina je daleko, tu vyřadí jedno odečtení
-    if (Math.abs(o.x - e.x) > sight + o.radius || o.hp <= 0 || leaveAlone(o) || !hostile(state, e.owner, o.owner)) return Infinity
+    if (Math.abs(o.x - e.x) > sight + o.radius || o.hp <= 0 || leaveAlone(o) || !hostile(state, e.owner, o.owner) || sparesKraken(state, e, o)) return Infinity
     const unit = isUnit(o.kind)
     if ((unit && onlyBuildings) || outOfReach(e, o)) return Infinity
     const wall = isWall(o)
@@ -127,7 +129,7 @@ const hurt: Hurt = (state, target, damage, owner, by) => {
   target.hurtBy = wild ? BY_NATURE : owner
   if (!by || !hostile(state, by.owner, target.owner)) return
   if (isAnimal(target.kind)) provoke(state, target, by)
-  else if (!target.neutral) alarm(state, target, by)
+  else if (!target.neutral && target.kind !== 'kraken') alarm(state, target, by)
 }
 
 function strike(state: GameState, e: Entity, target: Entity, attack: Attack): void {
@@ -156,7 +158,7 @@ function nearestAround(state: GameState, b: Entity, range: number): Entity | und
   let best: Entity | undefined
   let bd = range
   for (const o of state.entities) {
-    if (Math.abs(o.x - b.x) > range + b.radius || o.hp <= 0 || !isUnit(o.kind) || leaveAlone(o) || !hostile(state, b.owner, o.owner)) continue
+    if (Math.abs(o.x - b.x) > range + b.radius || o.hp <= 0 || !isUnit(o.kind) || leaveAlone(o) || !hostile(state, b.owner, o.owner) || sparesKraken(state, b, o)) continue
     const d = footprintDist(b, o.x, o.y)
     if (d <= bd && canSee(state, b.owner, o)) {
       bd = d
@@ -220,9 +222,10 @@ function ready(e: Entity, def: UnitDef): boolean {
   return false
 }
 
-/** Platí ještě cíl? Kdo si ho vybral sám, nechá být i toho, z koho se mezitím stal neutrál. */
+/** Platí ještě cíl? Kdo si ho vybral sám, nechá být i toho, z koho se mezitím stal neutrál, a chobotnici, která loď pustila. */
 function stillFoe(state: GameState, e: Entity, foe: Entity): boolean {
   if (foe.hp <= 0 || (foe.neutral && (e.home !== null || !mayStrike(foe)))) return false
+  if (e.home !== null && sparesKraken(state, e, foe)) return false
   return hostile(state, e.owner, foe.owner) || (foe.owner === e.owner && isAnimal(foe.kind))
 }
 
@@ -356,6 +359,8 @@ export function removeDead(state: GameState): void {
     else if (e.garrison.length) letOut(state, e)
     payBounty(state, e)
     if (e.kind === 'trojanHorse') openHorse(state, e)
+    if (e.raider) payRaider(state, e)
+    if (e.kind === 'kraken') endKraken(state, e)
     if (e.kind === 'san') leaveHoard(state, e)
     countFall(state, e, e.hurtBy)
   }

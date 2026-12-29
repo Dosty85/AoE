@@ -145,7 +145,7 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
 
 export function gatherSystem(state: GameState, dt: number): void {
   for (const e of state.entities) {
-    if (e.task === 'gather' && e.target === null) villagerGather(state, e, dt)
+    if (e.task === 'gather' && e.target === null && e.heldBy === null) villagerGather(state, e, dt)
   }
 }
 

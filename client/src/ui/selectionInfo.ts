@@ -1,3 +1,4 @@
+import { SIM_HZ } from '@shared/constants'
 import { ANIMALS } from '@shared/data/animals'
 import { UNITS } from '@shared/data/units'
 import { needsWork } from '@shared/sim/build'
@@ -7,6 +8,7 @@ import { canSee, seesTile } from '@shared/sim/sight'
 import { Entity, GameState, Mode, buildProgress, defOf, entityById, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { buildingDef, defFor, economyOf } from '@shared/sim/stats'
 import { isWild } from '@shared/sim/wild'
+import { isCarcass } from '@shared/sim/wildlife'
 import { GameMap, ResourceKind } from '@shared/types'
 import { number } from './facts'
 import { KIND_TEXT } from './names'
@@ -39,7 +41,7 @@ function statsOf(state: GameState, e: Entity): UnitInfo['stats'] {
   const stats: UnitInfo['stats'] = []
   if (isAnimal(e.kind) && ANIMALS[e.kind].meat) stats.push({ label: 'Jídlo', value: number(e.food) })
   if (base.attack && now.attack) stats.push({ label: 'Útok', value: plus(base.attack.damage, now.attack.damage) })
-  stats.push({
+  if (!isCarcass(e)) stats.push({
     label: 'Brnění',
     value: `${plus(base.armour.melee, now.armour.melee)} / ${plus(base.armour.pierce, now.armour.pierce)}`,
   })
@@ -50,6 +52,7 @@ function statsOf(state: GameState, e: Entity): UnitInfo['stats'] {
 /** Co jednotka zrovna dělá. Vychází jen z toho, co klient ví i po síti. */
 function doing(state: GameState, e: Entity): string {
   if (e.stun > 0) return `Stojí jako socha: ${Math.ceil(e.stun)} s`
+  if (e.heldBy !== null) return `Drží ji chobotnice, stáhne ji za ${Math.max(0, Math.ceil((e.heldUntil - state.tick) / SIM_HZ))} s`
   if (e.relics) return e.task === 'garrison' ? 'Nese relikvii do kláštera' : 'Nese relikvii'
   if (e.task === 'relic') return 'Jde pro relikvii'
   if (e.task === 'garrison') return 'Jde se schovat'

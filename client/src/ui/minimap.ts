@@ -54,7 +54,7 @@ export class Minimap {
   constructor(
     private map: GameMap,
     private fog: FogLevels,
-    private color: (owner: number) => string,
+    private color: (e: Entity) => string,
     private cb: MinimapCallbacks,
   ) {
     this.bg.width = this.bg.height = this.veil.width = this.veil.height = map.size
@@ -147,7 +147,7 @@ export class Minimap {
       const r = isUnit(e.kind) ? unit : unit * (1.3 + e.radius * 0.7)
       ctx.fillStyle = 'rgba(0,0,0,.65)'
       ctx.fillRect(p.x - r / 2 - 0.75, p.y - r / 2 - 0.75, r + 1.5, r + 1.5)
-      ctx.fillStyle = this.color(e.owner)
+      ctx.fillStyle = this.color(e)
       ctx.fillRect(p.x - r / 2, p.y - r / 2, r, r)
     }
 
