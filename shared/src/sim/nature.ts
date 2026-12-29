@@ -137,9 +137,30 @@ export function startEvent(state: GameState, kind: NatureKind, target?: number |
   return ev
 }
 
+/** Vidí hráč aspoň dlaždici do `r` od úsečky ab? U první skončí. */
+function seesNear(state: GameState, me: number, a: Vec, b: Vec, r: number): boolean {
+  const last = state.map.size - 1
+  const [dx, dy] = [b.x - a.x, b.y - a.y]
+  const long = dx * dx + dy * dy
+  for (let y = Math.max(0, Math.ceil(Math.min(a.y, b.y) - r)); y <= Math.min(last, Math.max(a.y, b.y) + r); y++) {
+    for (let x = Math.max(0, Math.ceil(Math.min(a.x, b.x) - r)); x <= Math.min(last, Math.max(a.x, b.x) + r); x++) {
+      if (!seesTile(state, me, x, y)) continue
+      const t = long ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / long)) : 0
+      if (Math.hypot(x - a.x - t * dx, y - a.y - t * dy) <= r) return true
+    }
+  }
+  return false
+}
+
+/** Vidí právě teď kus kruhu události nebo pruhu kolem její dráhy? */
+function seesEvent(state: GameState, { at, radius, path }: NatureEvent, me: number): boolean {
+  const r = Math.max(radius, Math.SQRT1_2) // i bod mezi dlaždicemi někam patří
+  return seesNear(state, me, at, at, r) || !!path?.some((p, i) => seesNear(state, me, path[Math.max(0, i - 1)], p, r))
+}
+
 /** Smí hráč právě teď znát, kde to je? */
 const knowsPlace = (state: GameState, ev: NatureEvent, me: number): boolean =>
-  OPEN.has(ev.kind) || ev.targets.some((t) => allied(state, me, t)) || seesTile(state, me, Math.round(ev.at.x), Math.round(ev.at.y))
+  OPEN.has(ev.kind) || ev.targets.some((t) => allied(state, me, t)) || seesEvent(state, ev, me)
 
 /** Kdo smí znát místo, dostane zprávu s ním, ostatní jen že se něco děje. Že to jde na něj, ví jen cíl. */
 function announce(state: GameState, ev: NatureEvent): void {

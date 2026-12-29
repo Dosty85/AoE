@@ -3,7 +3,7 @@ import { SIM_HZ } from '@shared/constants'
 import { NATURE, NatureKind } from '@shared/data/nature'
 import { defaultSettings, MatchSettings } from '@shared/match'
 import { eventsFor, NatureEvent, natureSystem, Rule, RULES, startEvent, startNature } from '@shared/sim/nature'
-import { startFog } from '@shared/sim/sight'
+import { seesTile, startFog } from '@shared/sim/sight'
 import { createState, Entity, GameState, News, spawn } from '@shared/sim/state'
 import { SnapMsg, SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
 import { newsText } from '../client/src/ui/newsText'
@@ -21,10 +21,10 @@ afterEach(() => {
 })
 
 /** Čtyři hráči v rozích: 0 je cíl, 1 cizí, 2 jeho spojenec, 3 má u místa vojáka. */
-function game(over: Partial<MatchSettings> = {}): { state: GameState; scout: Entity } {
+function game(over: Partial<MatchSettings> = {}, post = { x: AT.x + 1, y: AT.y }): { state: GameState; scout: Entity } {
   const state = freeGame(4, 40)
   befriend(state, 0, 2)
-  const scout = spawn(state, 3, 'soldier', AT.x + 1, AT.y)
+  const scout = spawn(state, 3, 'soldier', post.x, post.y)
   startFog(state, 'hidden')
   const [player] = defaultSettings().players
   startNature(state, defaultSettings({ nature: 'high', players: state.players.map(() => player), ...over }), 1)
@@ -55,6 +55,37 @@ describe('kdo smí znát místo', () => {
     expect(eventsFor(state, 0)[0]).toMatchObject({ kind: 'storm', at: AT, radius: 10, show: false })
     const hidden = eventsFor(state, 1)[0]
     expect(Object.keys(hidden).sort()).toEqual(['id', 'kind', 'on', 'show', 'start', 'until'])
+  })
+
+  /** Hráč 3 s vojákem na `post` (vidí asi 7 dlaždic daleko) po cizí události. */
+  const fromPost = (post: { x: number; y: number }) => {
+    const { state } = game({}, post)
+    startEvent(state, 'storm', 0)
+    return { state, at: eventsFor(state, 3)[0].at, news: state.news.find((n) => n.to!.includes(3))! }
+  }
+
+  it('cizí bouřka, u které vidím jen okraj kruhu, přijde s místem', () => {
+    const { state, at, news } = fromPost({ x: AT.x + 13, y: AT.y })
+    expect(seesTile(state, 3, AT.x, AT.y)).toBe(false)
+    expect(at).toEqual(AT)
+    expect([news.x, news.y]).toEqual([AT.x, AT.y])
+  })
+
+  it('bouřka celá mimo dohled přijde bez místa', () => {
+    const { at, news } = fromPost({ x: AT.x + 19, y: AT.y })
+    expect(at).toBeUndefined()
+    expect(news.x).toBeUndefined()
+  })
+
+  it('dráha viděná až v druhé půli přijde s místem', () => {
+    const from = { x: 8, y: 20 }
+    const path = [from, { x: 20, y: 20 }, { x: 32, y: 20 }]
+    RULES.storm = { place: () => ({ at: from, radius: 2, path }) }
+    const { state, at, news } = fromPost({ x: 30, y: 25 })
+    expect([from, path[1]].some((p) => seesTile(state, 3, p.x, p.y))).toBe(false)
+    expect(at).toEqual(from)
+    expect(news.x).toBe(from.x)
+    expect(fromPost({ x: 30, y: 31 }).at).toBeUndefined()
   })
 
   it('kdo na místo přestane vidět, přestane ho dostávat', () => {

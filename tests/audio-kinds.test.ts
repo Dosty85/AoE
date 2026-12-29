@@ -5,6 +5,7 @@ import { capture, soundEvents } from '../client/src/audio/events'
 import { blowSound, buildingSound, collapseSound, impactSound, launchSound, matterOf, voiceOf } from '../client/src/audio/kinds'
 import { isAlert } from '../client/src/audio/mix'
 import { newsSound } from '../client/src/audio/news'
+import { NATURE, NatureKind } from '@shared/data/nature'
 import { emptyGame } from './helpers'
 
 describe('jak který druh zní', () => {
@@ -70,6 +71,10 @@ describe('zprávy ze hry', () => {
   it('událost světa slyší všichni, odměnu jen ten, komu patří', () => {
     expect([0, 1].map((me) => hear(me, { kind: 'apostles' }))).toEqual(['orloj', 'orloj'])
     expect([0, 1].map((me) => hear(me, { kind: 'bounty' }))).toEqual(['bounty', null])
+  })
+
+  it('roh zazní jen před škodou, dobrá událost se ohlásí klidněji', () => {
+    for (const nature of Object.keys(NATURE) as NatureKind[]) expect(hear(0, { kind: 'omen', nature }), nature).toBe(NATURE[nature].harm ? 'age_foe' : 'marble')
   })
 
   it('nabídku spojenectví slyší oslovený, válku všichni', () => {

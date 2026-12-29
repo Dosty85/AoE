@@ -1,3 +1,4 @@
+import { NATURE, NatureKind } from '@shared/data/nature'
 import type { SoundName } from './bank'
 
 /** Zpráva ze `state.news`. Druhy jsou text, aby nová zpráva nevyžadovala zásah sem. */
@@ -7,6 +8,7 @@ export interface Told {
   player: number // koho se týká
   other?: number // druhý z dvojice
   to?: readonly number[] // kdo ji smí vidět, chybí = všichni
+  nature?: NatureKind // která událost přírody
 }
 
 /** Všichni slyší všechno, `mine` jen ten, komu patří, `other` jen druhý z dvojice. */
@@ -38,7 +40,7 @@ const NEWS: Record<string, { name: SoundName; who: Who }> = {
   resigned: { name: 'player_out', who: 'all' },
   gift: { name: 'coins', who: 'other' },
   // příroda: kdo co dostane, rozhoduje `to`
-  omen: { name: 'age_foe', who: 'all' }, // vlastní zvuk zatím není
+  omen: { name: 'age_foe', who: 'all' }, // roh před škodou, vlastní zvuk zatím není
   harmless: { name: 'marble', who: 'all' },
   prize: { name: 'bounty', who: 'mine' },
   lost: { name: 'wonder_lost', who: 'mine' },
@@ -49,5 +51,7 @@ export function newsSound(n: Told, me: number): SoundName | null {
   const rule = NEWS[n.kind]
   if (!rule || (n.to && !n.to.includes(me))) return null
   const hears = { all: true, mine: n.player === me, other: n.other === me }
-  return hears[rule.who] ? rule.name : null
+  if (!hears[rule.who]) return null
+  // před dobrou událostí se netroubí
+  return n.kind === 'omen' && n.nature && !NATURE[n.nature].harm ? 'marble' : rule.name
 }
