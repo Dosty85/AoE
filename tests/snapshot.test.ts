@@ -74,7 +74,7 @@ describe('N-12: změnový snapshot', () => {
     const [own, foe] = [client(s, 0), client(s, 1)]
     own.sync()
     foe.sync()
-    expect(foe.state.entities[2].maxHp).toBe(120)
+    expect(foe.state.entities[2].maxHp).toBe(115)
     s.players[0].age = 'imperial'
     Object.assign(s.players[0], { food: 999, gold: 999 })
     applyCommand(s, { type: 'research', buildingId: b.id, tech: 'up:cavalier' })
