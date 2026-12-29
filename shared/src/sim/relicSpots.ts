@@ -1,11 +1,13 @@
 import { RELICS } from '../data/maps'
-import type { MapSize, MapType } from '../match'
+import { MapSize, MapType, isCrowded } from '../match'
 import { imagesOf, rotate } from './mapgen'
 import { explore, groundOf } from './pathfinding'
 import { RNG } from './rng'
 import { GameState, Vec, footprintDist } from './state'
 
 const TRIES = 600
+const CROWDED_TRIES = 6000 // stejné volné místo u osmi základen se v hustém lese hledá dlouho
+const OWN_REACH = 22 // v plné hře leží vlastní relikvie nejdál tolik dlaždic do strany
 const ON_ISLAND = 8 // na ostrově stačí kousek za městem
 const EVEN = [1.12, 1.25, 1.5, 2.2] // o kolik smí mít jeden dál než druhý k té, o kterou se perou uprostřed; volněji, jen když to jinak nejde
 /** Na jaké místo smí. Další řádek platí, jen když se podle předchozího na mapu nevejdou, hlavně na malou pro čtyři. */
@@ -39,16 +41,23 @@ export function placeRelics(state: GameState, seed: number, type: MapType): void
     const all = [...state.relics, ...spots]
     return all.every((a, i) => all.every((b, j) => j <= i || Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2) >= apart))
   }
+  /** Jak daleko to má každý ke své nejbližší, kdyby přibyly i tyhle. */
+  const nearest = (spots: readonly Vec[]): number[] => ways.map((cost) => Math.min(...[...state.relics, ...spots].map(({ x, y }) => cost[y * size + x])))
   const lay = (spots: Vec[]): void => void (state.relics = [...state.relics, ...spots])
+
+  /** Každému `each` kusů na stejné místo vůči jeho Town Center. `fits` rozhoduje, kam vůbec smí. */
+  const layOwn = (each: number, tries: number, reach: number, fair: number, fits: (at: Vec, k: number) => boolean): void => {
+    for (let i = 0; i < tries && state.relics.length < each * starts.length; i++) {
+      const [ox, oy] = [rng.int(-size, size), rng.int(-size, size)].map((v) => Math.round((v * reach) / size))
+      const spots = starts.map(({ x, y, turn }) => rotate([ox, oy], turn).map((v, i) => v + (i ? y : x))).map(([x, y]) => ({ x, y }))
+      if (spread(spots, RULES[0].apart) && spots.every((at, k) => free(at.x, at.y) && fits(at, k)) && even(nearest(spots), fair)) lay(spots)
+    }
+  }
+  const from = (k: number, { x, y }: Vec): number => ways[k][y * size + x]
 
   if (type === 'islands') {
     const each = Math.max(1, Math.floor(RELICS[size as MapSize] / starts.length))
-    for (let i = 0; i < TRIES && state.relics.length < each * starts.length; i++) {
-      const [ox, oy] = [rng.int(-size, size), rng.int(-size, size)].map((v) => Math.round(v / 2))
-      if (Math.sqrt(ox * ox + oy * oy) < ON_ISLAND) continue
-      const spots = starts.map(({ x, y, turn }) => rotate([ox, oy], turn).map((v, i) => v + (i ? y : x))).map(([x, y]) => ({ x, y }))
-      if (spread(spots, RULES[0].apart) && spots.every(({ x, y }, k) => free(x, y) && ways[k][y * size + x] < Infinity)) lay(spots)
-    }
+    layOwn(each, TRIES, size / 2, Infinity, (at, k) => away(at.x, at.y) >= ON_ISLAND && from(k, at) < Infinity)
     return
   }
 
@@ -58,20 +67,26 @@ export function placeRelics(state: GameState, seed: number, type: MapType): void
   const layMiddle = (gap: number): void => {
     const mid = (size - 1) / 2
     const spots: { x: number; y: number; d: number }[] = []
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (away(x, y) >= gap && free(x, y)) spots.push({ x, y, d: (x - mid) ** 2 + (y - mid) ** 2 })
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (away(x, y) >= gap && free(x, y) && spread([{ x, y }], RULES[0].apart)) spots.push({ x, y, d: (x - mid) ** 2 + (y - mid) ** 2 })
     spots.sort((p, q) => p.d - q.d)
     for (const most of EVEN) {
-      const best = spots.find(({ x, y }) => even(ways.map((cost) => cost[y * size + x]), most))
+      const best = spots.find((at) => even(ways.map((_, k) => from(k, at)), most) && (!state.relics.length || even(nearest([at]), RULES[2].fair)))
       if (best) return lay([{ x: best.x, y: best.y }])
     }
   }
 
+  if (isCrowded(starts.length)) {
+    // rohy a strany mapy nejsou stejně daleko od středu, takže má každý svoji u základny a o jednu se perou
+    for (const { gap, fair } of RULES) layOwn(1, CROWDED_TRIES, OWN_REACH, fair, (at, k) => away(at.x, at.y) >= gap && from(k, at) < Infinity)
+    layMiddle(RULES[0].gap)
+    return
+  }
   if (want % images.length) layMiddle(RULES[0].gap) // počet na všechny rohy nevychází
   for (let i = 0; i < TRIES * RULES.length && state.relics.length + images.length <= want; i++) {
     const { gap, fair, apart, all } = RULES[Math.floor(i / TRIES)]
     const [cx, cy] = [rng.int(2, size - 3), rng.int(2, size - 3)]
     const spots = images.map((im) => im(cx, cy)).map(([x, y]) => ({ x, y }))
-    if (spread(spots, apart) && spots.every(({ x, y }) => free(x, y) && away(x, y) >= gap && (!all || ways.every((cost) => cost[y * size + x] < Infinity))) && even(ways.map((cost) => Math.min(...[...state.relics, ...spots].map(({ x, y }) => cost[y * size + x]))), fair)) lay(spots)
+    if (spread(spots, apart) && spots.every(({ x, y }) => free(x, y) && away(x, y) >= gap && (!all || ways.every((cost) => cost[y * size + x] < Infinity))) && even(nearest(spots), fair)) lay(spots)
   }
   if (!state.relics.length) layMiddle(RULES[RULES.length - 1].gap) // těsná mapa, do rohů se nevešly
 }

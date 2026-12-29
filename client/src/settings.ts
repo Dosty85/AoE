@@ -13,6 +13,7 @@ export interface Settings {
   lightArt: boolean // obrázky v polovičním rozlišení, čtvrtina paměti grafické karty
   uiSize: number // násobek velikosti panelů a písma
   guide: boolean // cíle a rady ve hře proti počítači
+  scores: boolean // rozbalené skóre všech hráčů
   muteAll: boolean // hlasitosti pod tím zůstanou, jak byly
   muteMusic: boolean
   volumeMaster: number // hlasitosti 0–1
@@ -42,6 +43,7 @@ export const DEFAULTS: Readonly<Settings> = {
   lightArt: wantsLightArt((globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory),
   uiSize: 1,
   guide: true,
+  scores: false,
   muteAll: false,
   muteMusic: false,
   volumeMaster: 0.8,
@@ -68,7 +70,7 @@ const CHOICES = {
   healthBars: ['always', 'damaged', 'selected'],
   palette: ['normal', 'safe'],
 } as const
-const SWITCHES = ['wasd', 'edgeScroll', 'confirmDemolish', 'lightArt', 'guide', 'muteAll', 'muteMusic'] as const
+const SWITCHES = ['wasd', 'edgeScroll', 'confirmDemolish', 'lightArt', 'guide', 'scores', 'muteAll', 'muteMusic'] as const
 export type NumberKey = keyof typeof RANGE
 export type SwitchKey = (typeof SWITCHES)[number]
 

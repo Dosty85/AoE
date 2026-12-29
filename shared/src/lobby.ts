@@ -1,5 +1,5 @@
-import { CIVS, DEFAULT_CIV } from './civs'
-import { CivId, Difficulty, FogMode, MAPS, MapSize, MapType, MatchSettings, MAX_NAME, MAX_PLAYERS, minSize, Mode, PLAYER_COLORS, TEAMS, Speed, Victory } from './match'
+import { CIVS, DEFAULT_CIV, RANDOM_CIV } from './civs'
+import { CivId, Difficulty, Era, FogMode, MAP_SIZES, MAPS, MapSize, MapType, MatchSettings, MAX_NAME, MAX_PLAYERS, minSize, Mode, PLAYER_COLORS, PopLimit, TEAMS, Speed, Stock, Victory } from './match'
 
 // Místnost před zápasem. Stejná pravidla platí na serveru i pro hru na jednom počítači.
 
@@ -29,15 +29,23 @@ export interface LobbyState {
   seed: number
   mode: Mode
   wonders: boolean // dá se vyhrát divem světa
-  victory: Victory // jen ve volné diplomacii
+  lock: boolean // týmy se za hry nemění
+  victory: Victory // jen když se vztahy za hry mění
   fog: FogMode
   speed: Speed
+  pop: PopLimit
+  stock: Stock
+  era: Era
+  allTechs: boolean
   slots: Slot[]
 }
 
+/** Co zakladatel nastavuje pro celou hru. */
+type GameOptions = Partial<Pick<LobbyState, 'mapType' | 'size' | 'seed' | 'listed' | 'mode' | 'lock' | 'victory' | 'wonders' | 'fog' | 'speed' | 'pop' | 'stock' | 'era' | 'allTechs'>>
+
 export type LobbyAction =
   | { t: 'me'; name?: string; civ?: CivId; color?: number; team?: number | null; ready?: boolean }
-  | { t: 'map'; mapType?: MapType; size?: MapSize; seed?: number; listed?: boolean; mode?: Mode; victory?: Victory; wonders?: boolean; fog?: FogMode; speed?: Speed }
+  | ({ t: 'map' } & GameOptions)
   | { t: 'slot'; index: number; type: 'open' | 'closed' | 'bot'; level?: Difficulty; civ?: CivId; color?: number; team?: number | null }
 
 export interface Newcomer {
@@ -74,11 +82,14 @@ const freeSlot = (type: SlotType): Slot => ({
 
 export function newLobby(code: string, seed: number): LobbyState {
   const slots = Array.from({ length: MAX_PLAYERS }, () => freeSlot('open'))
-  return { code, phase: 'lobby', listed: true, host: 0, mapType: 'arabia', size: 48, seed, mode: 'ffa', victory: 'shared', wonders: true, fog: 'hidden', speed: 'normal', slots }
+  return {
+    code, phase: 'lobby', listed: true, host: 0, mapType: 'arabia', size: 48, seed, mode: 'ffa', lock: true, victory: 'shared', wonders: true,
+    fog: 'hidden', speed: 'normal', pop: 200, stock: 'standard', era: 'standard', allTechs: false, slots,
+  }
 }
 
 /** Dá si v tomhle režimu každý vybrat tým sám? */
-export const picksTeam = (mode: Mode): boolean => mode === 'duos' || mode === 'teams' || mode === 'free'
+export const picksTeam = (mode: Mode): boolean => mode === 'duos' || mode === 'teams'
 
 /** Tým místa podle režimu. */
 export function teamOf(l: LobbyState, index: number): number | null {
@@ -164,23 +175,20 @@ function editTeam(l: LobbyState, s: Slot, team: number | null | undefined): bool
 function setMode(l: LobbyState, mode: Mode): void {
   if (mode === l.mode) return
   l.mode = mode
-  // týmy se předvyplní po dvou, ve volné diplomacii začíná každý sám
-  if (mode === 'duos' || mode === 'teams') playerSlots(l).forEach((i, k) => (l.slots[i].team = TEAMS[k < 2 ? 0 : 1]))
+  // dvě stejně velké strany, menší hra se dělí po dvou
+  const half = Math.max(2, Math.ceil(playerSlots(l).length / 2))
+  if (picksTeam(mode)) playerSlots(l).forEach((i, k) => (l.slots[i].team = TEAMS[k < half ? 0 : 1]))
   else for (const s of l.slots) s.team = null
 }
 
 function editMap(l: LobbyState, a: Extract<LobbyAction, { t: 'map' }>): boolean {
-  l.mapType = a.mapType ?? l.mapType
-  l.size = a.size ?? l.size
-  l.seed = a.seed ?? l.seed
-  l.listed = a.listed ?? l.listed
-  if (a.mode) setMode(l, a.mode)
-  l.victory = a.victory ?? l.victory
-  l.wonders = a.wonders ?? l.wonders
-  l.fog = a.fog ?? l.fog
-  l.speed = a.speed ?? l.speed
+  const { t: _t, mode, listed = l.listed, ...rest } = a
+  l.listed = listed
+  if (mode) setMode(l, mode)
+  const game = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
+  Object.assign(l, game)
   // kdo souhlasil s jinou hrou, ať se rozhodne znovu
-  if (a.mapType || a.size || a.seed !== undefined || a.mode || a.victory || a.wonders !== undefined || a.fog || a.speed) unready(l)
+  if (mode || Object.keys(game).length) unready(l)
   return true
 }
 
@@ -199,7 +207,7 @@ function editSlot(l: LobbyState, a: Extract<LobbyAction, { t: 'slot' }>): boolea
   l.slots[a.index] = {
     ...freeSlot('bot'),
     name: `Počítač ${a.index + 1}`,
-    civ: a.civ ?? was?.civ ?? Object.keys(CIVS)[a.index],
+    civ: a.civ ?? was?.civ ?? Object.keys(CIVS)[a.index % Object.keys(CIVS).length],
     color,
     level: a.level ?? was?.level ?? 'medium',
     team,
@@ -215,7 +223,7 @@ export function startBlock(l: LobbyState): string | null {
   if (playerSlots(l).length < 2) return 'Chybí soupeř. Přidej počítač nebo někoho pozvi.'
   const sides = sidesBlock(l)
   if (sides) return sides
-  if (l.size < minSize(l.mapType, playerSlots(l).length)) return `Pro tolik hráčů je na mapě ${MAPS[l.mapType].name} potřeba větší mapa.`
+  if (l.size < minSize(l.mapType, playerSlots(l).length)) return `Pro tolik hráčů je na mapě ${MAPS[l.mapType].name} potřeba větší mapa, aspoň ${MAP_SIZES[minSize(l.mapType, playerSlots(l).length)].toLowerCase()}.`
   return null
 }
 
@@ -235,7 +243,6 @@ function sidesBlock(l: LobbyState): string | null {
   if (l.mode === 'duos' && !(sizes.length === 2 && sizes[0] === 2 && sizes[1] === 2)) return 'Pro 2 na 2 jsou potřeba dvě dvojice.'
   if (l.mode === 'bots' && sizes.length < 2) return 'Chybí počítač, proti kterému budete hrát.'
   if (sizes.length < 2) return 'Všichni jsou ve stejném týmu. Někdo musí být soupeř.'
-  if (l.mode === 'free' && playerSlots(l).length < 3) return 'Volná diplomacie potřebuje aspoň tři hráče.'
   return null
 }
 
@@ -256,8 +263,18 @@ export function matchSettings(l: LobbyState): MatchSettings {
   const settings: MatchSettings = { seed: l.seed, mapType: l.mapType, size: l.size, players, wonders: l.wonders }
   if (l.fog !== 'hidden') settings.fog = l.fog
   if (l.speed !== 'normal') settings.speed = l.speed
+  if (l.pop !== 200) settings.pop = l.pop
+  if (l.stock !== 'standard') settings.stock = l.stock
+  if (l.era !== 'standard') settings.era = l.era
+  if (l.allTechs) settings.allTechs = true
   if (l.mode !== 'ffa') settings.teams = playerSlots(l).map((i) => teamOf(l, i))
-  return l.mode === 'free' ? { ...settings, diplomacy: 'free', victory: l.victory } : settings
+  return l.lock ? settings : { ...settings, diplomacy: 'free', victory: l.victory }
+}
+
+/** Vylosuje národ každému, kdo si ho nechal náhodně. Volá se až při startu, místnost dál ukazuje „náhodný“. */
+export function drawCivs(s: MatchSettings, random: () => number = Math.random): MatchSettings {
+  const all = Object.keys(CIVS)
+  return { ...s, players: s.players.map((p) => (p.civ === RANDOM_CIV ? { ...p, civ: all[Math.floor(random() * all.length)] } : p)) }
 }
 
 /** Zápas skončil, stejní lidé se vracejí do místnosti. */

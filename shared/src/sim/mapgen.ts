@@ -1,6 +1,6 @@
 import { GameMap, MapTile, ResourceKind, StartSpot, tileAt } from '../types'
-import { MAPS, MapType } from '../match'
-import { FISH, FISH_AMOUNT, MapRecipe, RECIPES, TILE_AMOUNT } from '../data/maps'
+import { MAPS, MapType, isCrowded } from '../match'
+import { FISH, FISH_AMOUNT, MapRecipe, RECIPES, TILE_AMOUNT, sizeStep } from '../data/maps'
 import { groundOf, Heap, labelRegions } from './pathfinding'
 import { RNG } from './rng'
 
@@ -9,7 +9,7 @@ import { RNG } from './rng'
 
 type Spot = [number, number]
 
-/** Vzdálenost Town Center od okraje: 9, 12 a 15 podle velikosti mapy. */
+/** Vzdálenost Town Center od okraje: 9, 12, 15, 18 a 21 podle velikosti mapy. */
 const edgeOf = (size: number): number => 9 + (size - 48) / 8
 export const BASE_CLEAR = 10 // kolem Town Center není nic náhodného
 const RESERVED_GAP = 13 // jak daleko od základen začínají sporná ložiska
@@ -22,7 +22,10 @@ export function rotate([x, y]: Spot, turn: number): Spot {
 
 const seaWidth = (size: number): number => size / 6 - 3
 
-/** Rohy mapy natočené tak, že posun (+,+) míří vždy do středu. Hráči 0 a 1 jsou proti sobě. */
+/**
+ * Rohy mapy natočené tak, že posun (+,+) míří vždy do středu. Hráči 0 a 1 jsou proti sobě.
+ * Pátý a další hráč má základnu uprostřed strany, ke středu mapy od ní míří posun (0,+).
+ */
 function startSpots(type: MapType, size: number, players: number): StartSpot[] {
   const edge = edgeOf(size)
   const far = size - 1 - edge
@@ -41,6 +44,10 @@ function startSpots(type: MapType, size: number, players: number): StartSpot[] {
           { x: far, y: edge, turn: 1 },
           { x: edge, y: far, turn: 3 },
         ]
+  if (isCrowded(players)) {
+    const [mx, my] = [Math.floor((near + far) / 2), Math.floor((size - 1) / 2)]
+    all.push({ x: mx, y: edge, turn: 0 }, { x: near + far - mx, y: far, turn: 2 }, { x: far, y: my, turn: 1 }, { x: near, y: size - 1 - my, turn: 3 })
+  }
   return all.slice(0, players)
 }
 
@@ -80,6 +87,8 @@ class Painter {
   private deposits: Spot[][] = []
   /** Souměrnost mapy: co dostane jeden roh, dostanou i ostatní. */
   private images: Image[]
+  /** Základny jsou i uprostřed stran. */
+  private crowded: boolean
 
   constructor(
     seed: number,
@@ -98,6 +107,7 @@ class Painter {
     }))
     this.map = { size, biome: MAPS[type].biome, tiles, starts: startSpots(type, size, players) }
     this.images = imagesOf(type, size, players)
+    this.crowded = isCrowded(players)
   }
 
   // ---- jednotlivé dlaždice ----
@@ -223,8 +233,10 @@ class Painter {
 
   private islands(): void {
     const { size } = this
-    const r = 0.24 * size
-    const push = Math.max(0, r - 11.5) * 0.65 // větší ostrov se rozkládá víc ke středu mapy
+    const next = (size - 1) / 2 - edgeOf(size) // k sousední základně uprostřed strany
+    const r = this.crowded ? next / 2 - 3.5 : 0.24 * size
+    // větší ostrov se rozkládá víc ke středu mapy, v plné hře by tím narazil do souseda
+    const push = this.crowded ? 0 : Math.max(0, r - 11.5) * 0.65
     const shore = noise(this.rng, 6)
     this.each((x, y) => {
       const land = this.map.starts.some((s) => {
@@ -251,22 +263,29 @@ class Painter {
     })
   }
 
-  /** Dva hráče dělí jedna řeka napříč, víc hráčů kříž. Brody jsou na obou stranách stejně. */
+  /** Dva hráče dělí jedna řeka napříč, čtyři kříž, víc hráčů osm ramen mezi základnami. Brody jsou na všech stranách stejně. */
   private rivers(): void {
     const { size } = this
     const c = (size - 1) / 2
     const bend = noise(this.rng, 8)
     const wave = (s: number): number => (s < 0 ? -bend(-s) : bend(s)) * Math.min(1, Math.abs(s) / 6) * 2
     const width = 0.6 + size / 48
-    const ford = size * 0.27
+    const ford = size * (this.crowded ? 0.2 : 0.27) // v plné hře dál od základen uprostřed stran
     const river = (along: number, across: number): void | 'ford' | 'water' => {
       if (Math.abs(across - wave(along)) > width) return
       return Math.abs(along) <= 2.5 || Math.abs(Math.abs(along) - ford) <= 2 ? 'ford' : 'water'
     }
     const diagonal = this.images.length === 2
+    // ramena v plné hře svírají se stranami 22,5°, takže vedou středem mezi rohem a stranou
+    const [cos, sin] = [Math.sqrt(2 + Math.SQRT2) / 2, Math.sqrt(2 - Math.SQRT2) / 2]
     this.each((x, y) => {
       const [dx, dy] = [x - c, y - c]
-      const arms = diagonal ? [river((dx - dy) / Math.SQRT2, (dx + dy) / Math.SQRT2)] : [river(dx, dy), river(dy, -dx)]
+      const star = (): ReturnType<typeof river>[] => {
+        if (dx * dx + dy * dy < (size / 10) ** 2) return ['ford'] // ramena by se u středu slila v jezero
+        const lines = [[cos, sin], [sin, cos]].map(([a, b]) => [dx * a + dy * b, dy * a - dx * b])
+        return lines.flatMap(([along, across]) => [river(along, across), river(across, -along)])
+      }
+      const arms = this.crowded ? star() : diagonal ? [river((dx - dy) / Math.SQRT2, (dx + dy) / Math.SQRT2)] : [river(dx, dy), river(dy, -dx)]
       const kind = arms.includes('ford') ? 'ford' : arms.includes('water') ? 'water' : undefined
       if (!kind) return
       this.water(x, y, kind === 'ford')
@@ -318,6 +337,7 @@ class Painter {
       }
       this.trail(middle.map(turn))
       this.trail(side.map(turn))
+      if (this.crowded) this.trail([[c, edge] as Spot, [c + jitter(), size * 0.3] as Spot, [c, c] as Spot].map(turn))
     }
     this.scatter((clearings * 48 * 48) / size ** 2, RESERVED_GAP + 1, 1, ([x, y], image) =>
       this.disc(...image(x, y), rng.int(3, 4), (a, b) => this.land(a, b)),
@@ -410,7 +430,8 @@ class Painter {
     this.each((x, y) => {
       const behind = this.map.starts.some((s) => {
         const [dx, dy] = rotate([x - s.x, y - s.y], (4 - s.turn) % 4)
-        return dx < 0 && dy < 0 && dx * dx + dy * dy > (BASE_CLEAR + 1) ** 2
+        const d = Math.sqrt(dx * dx + dy * dy)
+        return dx < 0 && dy < 0 && d > BASE_CLEAR + 1 && d <= this.startDist(x, y) // u souseda ne
       })
       if (behind) this.tree(x, y)
     })
@@ -422,7 +443,8 @@ class Painter {
         const at: Spot = [this.rng.int(-6, reach), this.rng.int(-6, reach)]
         const ok = this.map.starts.every((s) => {
           const [dx, dy] = rotate(at, s.turn)
-          return at[0] ** 2 + at[1] ** 2 >= RESERVED_GAP ** 2 && this.at(s.x + dx, s.y + dy) && this.isLand(s.x + dx, s.y + dy, 2)
+          const d = Math.sqrt(at[0] ** 2 + at[1] ** 2)
+          return d >= RESERVED_GAP && d <= this.startDist(s.x + dx, s.y + dy) && this.at(s.x + dx, s.y + dy) && this.isLand(s.x + dx, s.y + dy, 2)
         })
         if (!ok) continue
         for (const s of this.map.starts) this.deposit(kind, count, this.aroundStart(s, at, shape))
@@ -478,7 +500,7 @@ class Painter {
   fish(): void {
     const plan = FISH[this.type]
     if (!plan) return
-    const step = this.size / 24 - 2
+    const step = sizeStep(this.size)
     this.shoals(plan.shore[step], FISH_AMOUNT.shore, (x, y) => this.nearLand(x, y, 1) && (this.type !== 'islands' || this.startDist(x, y) <= this.size * 0.36))
     this.shoals(plan.deep[step], FISH_AMOUNT.deep, (x, y) => !this.nearLand(x, y, 2))
   }
@@ -519,19 +541,25 @@ class Painter {
       !t.blocked ? 1 : t.terrain === 'water' ? 9 : t.resource === 'wood' && !this.isBaseWood(x, y) ? 4 : 200
     const cost = new Float64Array(size * size).fill(Infinity)
     const came = new Int32Array(size * size).fill(-1)
+    const done = new Uint8Array(size * size)
     const open = new Heap()
     const start = from.y * size + from.x
     cost[start] = 0
     open.push(start, 0)
     while (open.size) {
       const cur = open.pop()
-      const [x, y] = [cur % size, Math.floor(cur / size)]
+      if (done[cur]) continue
+      done[cur] = 1
+      const x = cur % size
+      const y = (cur - x) / size
       if (x === to.x && y === to.y) break
-      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
-        const t = this.at(nx, ny)
-        if (!t) continue
-        const c = cost[cur] + price(t, nx, ny)
+      for (let side = 0; side < 4; side++) {
+        const nx = side === 0 ? x + 1 : side === 1 ? x - 1 : x
+        const ny = side === 2 ? y + 1 : side === 3 ? y - 1 : y
         const next = ny * size + nx
+        const t = this.at(nx, ny)
+        if (!t || cost[cur] + 1 >= cost[next]) continue // levněji než za jedna to nejde
+        const c = cost[cur] + price(t, nx, ny)
         if (c >= cost[next]) continue
         cost[next] = c
         came[next] = cur

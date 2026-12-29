@@ -3,8 +3,7 @@ import { controlsPanel } from './controlsPanel'
 import { settingsPanel } from './settingsPanel'
 
 export interface MenuCallbacks {
-  canPause: boolean
-  isPaused(): boolean
+  paused(): string | null // kdo hru zastavil
   pause(): void
   resign(): void
   leave(): void
@@ -39,15 +38,11 @@ export class Menu {
 
   showMain(): void {
     const items = [button('Pokračovat', () => this.close())]
-    if (this.cb.canPause) {
-      items.push(
-        button(this.cb.isPaused() ? 'Zrušit pauzu' : 'Pozastavit', () => {
-          this.close()
-          this.cb.pause()
-        }),
-      )
-    }
     items.push(
+      button(this.cb.paused() === null ? 'Pozastavit' : 'Zrušit pauzu', () => {
+        this.close()
+        this.cb.pause()
+      }),
       button('Přehled národů (F2)', () => {
         this.close()
         this.cb.civs()

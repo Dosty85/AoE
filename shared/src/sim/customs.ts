@@ -1,6 +1,5 @@
 import { SIM_HZ } from '../constants'
 import { BUILDINGS, BUILDING_KINDS, BuildingDef, BuildingKind } from '../data/buildings'
-import { CIV_DEFS } from '../data/civs'
 import { TECHS } from '../data/techs'
 import { hostile } from './diplomacy'
 import { exitOf } from './exits'
@@ -173,7 +172,7 @@ export function payBounty(state: GameState, fallen: Entity): void {
   if (isUnit(fallen.kind)) return
   const { bounty } = BUILDINGS[fallen.kind] as BuildingDef
   const [owner, winner] = [state.players[fallen.owner], state.players[fallen.hurtBy]]
-  if (!bounty || !owner || !winner || !hostile(state, owner.id, winner.id) || CIV_DEFS[winner.civ]?.rival?.civ !== owner.civ) return
+  if (!bounty || !owner || !winner || !hostile(state, owner.id, winner.id) || civOf(winner).rival?.civ !== owner.civ) return
   winner.gold += bounty
   tell(state, 'bounty', winner.id, fallen)
 }

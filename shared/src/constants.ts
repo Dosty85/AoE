@@ -20,8 +20,6 @@ export const CARRY_CAP = 10 // kolik unese vesničan
 export const GATHER_RANGE = 1.6 // vzdálenost ke zdroji pro těžbu
 export const DROP_RANGE = 1.8 // vzdálenost k budově pro odložení
 export const BASE_POP = 5
-export const MAX_POP = 200
-export const START = { wood: 200, food: 200, gold: 100, stone: 200 } as const
 
 // ---- stavění ----
 export const BUILD_RANGE = 1.5 // vzdálenost stavitele od půdorysu

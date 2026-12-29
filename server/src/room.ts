@@ -5,6 +5,7 @@ import {
   afterMatch,
   applyAction,
   cleanText,
+  drawCivs,
   LobbyAction,
   LobbyState,
   MAX_CHAT,
@@ -27,6 +28,7 @@ import { Match } from './match'
 const KEEP_SLOT = 120 * SIM_HZ // jak dlouho čeká místo na vypadlého hráče
 const KEEP_EMPTY = 60 * SIM_HZ // jak dlouho přežije místnost bez lidí
 const KEEP_HOST = 10 * SIM_HZ // obnovení stránky zakladatele nepřipraví o práva
+const PAUSE_BEAT = SIM_HZ // jak často v pauze připomenout, že spojení žije
 const CHAT_HISTORY = 50
 const SLOW = 64 * 1024 // bajtů, které klient ještě nemá: změny stavu mu zatím počkají a pošlou se sloučené
 const STUCK = 1024 * 1024 // tolik už nedožene, spojení končí
@@ -66,6 +68,8 @@ export class Room {
   private seats: number[] = [] // hráč v zápase -> místo v místnosti
   private chat: { line: ChatLine; to: Member[] | null }[] = [] // null = všem
   private empty = 0
+  private paused: string | null = null // kdo hru zastavil
+  private beat = 0
 
   constructor(code: string, seed = randomSeed()) {
     this.lobby = newLobby(code, seed)
@@ -159,7 +163,8 @@ export class Room {
   start(ws: Socket): void {
     if (!this.canStart(ws)) return
     this.seats = playerSlots(this.lobby)
-    this.match = new Match(matchSettings(this.lobby))
+    this.match = new Match(drawCivs(matchSettings(this.lobby)))
+    this.paused = null
     this.lobby.phase = 'match'
     this.publish()
     for (const m of this.members) {
@@ -174,7 +179,36 @@ export class Room {
   private enter(m: Member, match: Match): void {
     const player = this.seats.indexOf(m.slot)
     m.snapshots = new SnapshotEncoder(player, m.snapshots?.amounts)
-    if (m.ws) send(m.ws, match.init(player))
+    if (!m.ws) return
+    send(m.ws, match.init(player))
+    if (this.paused === null) return
+    send(m.ws, m.snapshots.encode(match.state)) // v pauze by jinak až do konce koukal na prázdnou mapu
+    send(m.ws, { t: 'paused', by: this.paused })
+  }
+
+  /** Pauzu dá i zruší kdokoli, kdo ještě hraje. Příkazy zatím čekají ve frontě zápasu. */
+  pause(ws: Socket, on: boolean): void {
+    const m = this.memberOf(ws)
+    if (!m || !this.plays(m) || on === (this.paused !== null)) return
+    this.setPaused(on ? this.nameOf(m) : null)
+    this.say(`${this.nameOf(m)} ${on ? 'hru pozastavuje' : 'hru znovu spouští'}.`)
+  }
+
+  private setPaused(by: string | null): void {
+    this.paused = by
+    this.beat = 0
+    this.all({ t: 'paused', by })
+  }
+
+  private plays(m: Member): boolean {
+    return this.match?.state.players[this.seats.indexOf(m.slot)]?.out === false
+  }
+
+  /** Zastavená hra. Když nezbyl nikdo, kdo by ji směl pustit, rozběhne se sama. */
+  private keepPause(): void {
+    const online = this.members.filter((m) => m.ws)
+    if (online.length && !online.some((m) => this.plays(m))) return this.setPaused(null)
+    if (++this.beat % PAUSE_BEAT === 0) this.all({ t: 'paused', by: this.paused })
   }
 
   /** Komu zpráva patří. Rozhoduje se tady, klient cizí zprávu nikdy nedostane. */
@@ -216,8 +250,9 @@ export class Room {
     if (speed === 'normal') {
       this.checkAway()
       if (deserted) this.empty++ // bez lidí zápas stojí, do minuty se dá vrátit
+      if (this.paused !== null) this.keepPause()
     }
-    if (deserted || !this.match || (this.match.settings.speed ?? 'normal') !== speed) return
+    if (deserted || this.paused !== null || !this.match || (this.match.settings.speed ?? 'normal') !== speed) return
     this.match.tick()
     const { state } = this.match
     for (const { ws, snapshots } of this.members) {
@@ -229,6 +264,7 @@ export class Room {
   private checkAway(): void {
     for (const m of this.members) {
       if (m.ws) continue
+      if (this.paused !== null && m.away >= KEEP_HOST) continue // na vypadlého se dá počkat pauzou
       m.away++
       if (m.away >= KEEP_SLOT) this.remove(m, 'se už nevrátí')
     }
@@ -248,6 +284,7 @@ export class Room {
   private finish({ state, settings }: Match): void {
     const names = state.winners.map((p) => settings.players[p].name).join(', ')
     this.match = null
+    this.paused = null
     afterMatch(this.lobby, randomSeed())
     this.say(names ? `Zápas skončil, ${state.winners.length > 1 ? 'vítězové' : 'vítěz'}: ${names}.` : state.truce ? 'Zápas skončil smírem.' : 'Zápas skončil bez vítěze.')
     this.publish()

@@ -4,12 +4,13 @@ import { GIFTS, giftBlock, giftCost } from '@shared/sim/market'
 import { Command } from '@shared/sim/step'
 import { ResourceKind } from '@shared/types'
 import { describeBlock } from './blockText'
-import { RELATION_TEXT, PlayerRow, notices, playerRows, relationOf } from './diplomacyModel'
+import { RELATION_TEXT, PlayerRow, notices, playerRows, relationOf, scoreLines, ScoreLine } from './diplomacyModel'
 import { el, resizePool, setText } from './dom'
 import { Icons } from './icons'
 import { mutes, toggleMute } from './mutes'
 import { RESOURCE_TEXT } from './names'
 import { playerColor, playerName } from './players'
+import { settings as prefs } from '../settings'
 
 export interface DiplomacyCallbacks {
   command(c: Command): void
@@ -87,7 +88,7 @@ class Row {
     this.root.dataset.relation = row.relation
     setText(this.status, row.status)
     setText(this.about, row.about + (row.ends ? '. Přijetím zápas skončí smírem.' : ''))
-    setText(this.score, row.score === null ? '' : `skóre ${row.score.toLocaleString('cs')}`)
+    setText(this.score, `skóre ${row.score.toLocaleString('cs')}`)
     resizePool(this.buttons, this.deals, row.deals.length, () => new DealButton(this.refuse))
     row.deals.forEach((d, i) => this.buttons[i].update(d.label, d.why, () => this.act(this.id, d.act)))
     setText(this.mute, mutes.has(Number(this.mute.dataset.color)) ? 'Zrušit ztlumení' : 'Ztlumit')
@@ -130,6 +131,29 @@ class Grid {
   }
 }
 
+/** Řádek tabulky skóre. Při změně pořadí se jen přepíše. */
+class ScoreRow {
+  readonly root = el('tr')
+  private dot = dot('')
+  private name = el('span')
+  private team = el('small')
+  private total = el('td')
+
+  constructor() {
+    this.root.append(el('th', '', this.dot, this.name, this.team), this.total)
+  }
+
+  update(line: ScoreLine, color: string, mine: boolean): void {
+    this.dot.style.background = color
+    this.root.classList.toggle('my-line', mine)
+    this.root.classList.toggle('out', line.out)
+    this.root.title = line.out ? `${line.name} už nehraje` : line.name
+    setText(this.name, line.name)
+    setText(this.team, line.team)
+    setText(this.total, line.total.toLocaleString('cs'))
+  }
+}
+
 /** Nabídka nebo odpočet, viditelné i se zavřeným panelem. */
 class Card {
   readonly root = el('div', 'dip-card')
@@ -158,12 +182,15 @@ export class DiplomacyPanel {
   readonly root = el('div', 'dip')
   /** Proužek nad minimapou. */
   readonly bar = el('div', 'dip-bar')
+  /** Skóre všech, rozbalí se nad proužkem. */
+  readonly scores = el('table', 'dip-scores')
+  private lines: ScoreRow[] = []
   private panel = el('section', 'dip-panel wood')
   private cards = el('div', 'dip-cards')
   private pool: Card[] = []
   private rows: Row[]
   private grid: Grid
-  private score = el('span')
+  private score = el('button', 'plate deal')
   private toggleButton = el('button', 'plate deal', 'Diplomacie (F4)')
 
   constructor(
@@ -178,6 +205,13 @@ export class DiplomacyPanel {
     close.type = this.toggleButton.type = 'button'
     close.onclick = this.toggleButton.onclick = () => this.toggle()
     this.toggleButton.setAttribute('aria-expanded', 'false')
+    this.score.type = 'button'
+    this.score.title = 'Skóre všech hráčů'
+    this.score.onclick = () => {
+      prefs.set('scores', !prefs.get().scores)
+      this.update()
+    }
+    this.scores.setAttribute('aria-label', 'Skóre hráčů')
     this.bar.append(this.toggleButton, this.score)
 
     const act = (to: number, what: Extract<Command, { type: 'diplomacy' }>['act']): void => this.act(to, what)
@@ -229,7 +263,15 @@ export class DiplomacyPanel {
 
   update(): void {
     const { state, settings, me } = this
-    setText(this.score, `Skóre ${state.scores[me].total.toLocaleString('cs')}`)
+    const { scores: open } = prefs.get()
+    setText(this.score, `Skóre ${state.scores[me].total.toLocaleString('cs')} ${open ? '▾' : '▴'}`)
+    this.score.setAttribute('aria-expanded', String(open))
+    this.scores.hidden = !open
+    if (open) {
+      const lines = scoreLines(state, settings)
+      resizePool(this.lines, this.scores, lines.length, () => new ScoreRow())
+      lines.forEach((l, i) => this.lines[i].update(l, playerColor(settings, l.id), l.id === me))
+    }
     const waiting = notices(state, settings, me)
     resizePool(this.pool, this.cards, waiting.length, () => new Card((to, act) => this.act(to, act)))
     waiting.forEach((n, i) => this.pool[i].update(n))

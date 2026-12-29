@@ -1,4 +1,3 @@
-import { MAX_POP } from '../../constants'
 import { BUILDINGS, BuildingKind } from '../../data/buildings'
 import { Cost } from '../../data/defs'
 import { TECHS, TECH_IDS } from '../../data/techs'
@@ -64,7 +63,7 @@ function house(v: View): Wish | null {
   const cap = popCap(v.state, v.me)
   const coming = v.sites.reduce((n, s) => n + buildingDef(v.player, s.kind as BuildingKind).pop, 0)
   const ahead = 1 + Math.ceil(pace(v) * (BUILDINGS[kind].time + 8))
-  if (cap + coming >= MAX_POP || cap + coming - popUsed(v.state, v.me) >= ahead) return null
+  if (cap + coming >= v.state.maxPop || cap + coming - popUsed(v.state, v.me) >= ahead) return null
   return raise(v, kind, 1, near(v, kind))
 }
 

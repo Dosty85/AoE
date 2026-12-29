@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BASE_POP, MAX_POP } from '@shared/constants'
+import { BASE_POP } from '@shared/constants'
 import { popCap, spawn } from '@shared/sim/state'
 import { applyCommand, step } from '@shared/sim/step'
 import { trainBlock } from '@shared/sim/availability'
@@ -117,9 +117,13 @@ describe('H-04: výcvik a populace', () => {
 
   it('domy nezvednou populaci přes strop', () => {
     const s = emptyGame(40)
-    for (let i = 0; i < MAX_POP / 5 + 5; i++) spawn(s, 0, 'house', i % 40, Math.floor(i / 40))
-    expect(BASE_POP + (MAX_POP / 5 + 5) * 5).toBeGreaterThan(MAX_POP)
-    expect(popCap(s, 0)).toBe(MAX_POP)
+    expect(s.maxPop).toBe(200)
+    for (let i = 0; i < 65; i++) spawn(s, 0, 'house', i % 40, Math.floor(i / 40))
+    expect(BASE_POP + 65 * 5).toBeGreaterThan(300)
+    for (const max of [100, 200, 300]) {
+      s.maxPop = max
+      expect(popCap(s, 0)).toBe(max)
+    }
   })
 })
 

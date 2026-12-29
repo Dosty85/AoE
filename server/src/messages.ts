@@ -1,6 +1,6 @@
-import { CIVS } from '@shared/civs'
+import { isCivChoice } from '@shared/civs'
 import { MAX_SEED } from '@shared/lobby'
-import { FOGS, MAP_SIZES, MAPS, MAX_PLAYERS, MODES, PLAYER_COLORS, SPEEDS, TEAMS } from '@shared/match'
+import { ERAS, FOGS, MAP_SIZES, MAPS, MAX_PLAYERS, MODES, PLAYER_COLORS, POP_LIMITS, SPEEDS, STOCKS, TEAMS } from '@shared/match'
 import { CHANNELS, ClientMsg } from '@shared/protocol'
 import { parseCommand } from './validate'
 
@@ -17,7 +17,7 @@ const keyOf = (o: object): Check => (v) => typeof v === 'string' && Object.hasOw
 const oneOf = (...list: string[]): Check => (v) => list.includes(v as string)
 const maybe = (check: Check): Check => (v) => v === undefined || check(v)
 
-const civ = maybe(keyOf(CIVS))
+const civ = maybe((v) => typeof v === 'string' && isCivChoice(v))
 const color = maybe(whole(PLAYER_COLORS.length - 1))
 
 const team = maybe((v) => v === null || TEAMS.includes(v as 1))
@@ -29,6 +29,7 @@ const SHAPES: Record<Exclude<ClientMsg['t'], 'cmd'>, Shape> = {
   join: { code: text, name: text, civ, color },
   leave: {},
   start: {},
+  pause: { on: flag },
   chat: { text, channel: maybe(oneOf(...CHANNELS)) },
   me: { name: maybe(text), civ, color, team, ready: maybe(flag) },
   map: {
@@ -41,6 +42,11 @@ const SHAPES: Record<Exclude<ClientMsg['t'], 'cmd'>, Shape> = {
     victory: maybe(oneOf('shared', 'single')),
     fog: maybe(keyOf(FOGS)),
     speed: maybe(keyOf(SPEEDS)),
+    lock: maybe(flag),
+    pop: maybe((v) => POP_LIMITS.includes(v as 200)),
+    stock: maybe(keyOf(STOCKS)),
+    era: maybe(keyOf(ERAS)),
+    allTechs: maybe(flag),
   },
   slot: {
     index: whole(MAX_PLAYERS - 1),

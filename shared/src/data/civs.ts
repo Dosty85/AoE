@@ -141,3 +141,5 @@ export const CIV_DEFS: Record<string, CivDef> = {
 
 /** Bez národa: nic navíc a nic nechybí. */
 export const NO_CIV: CivDef = { architecture: 'none', disabledUnits: [], disabledTechs: [], disabledBuildings: [], effects: [] }
+/** Hra s celým stromem pro všechny. Trdelník násobí jen příjem z turistů, a ten je bonus národa, takže by nedělal nic. */
+export const COMMON_CIV: CivDef = { ...NO_CIV, disabledTechs: ['trdelnik'] }

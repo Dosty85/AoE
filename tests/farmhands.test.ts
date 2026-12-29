@@ -28,7 +28,7 @@ describe('víc lidí než polí', () => {
     const { s, farm, ids } = field()
     const said: string[] = []
     const sent: Command[] = []
-    const c = new Commander({ settings: defaultSettings(), state: s, me: 0, command: (x) => void sent.push(x), tick: () => undefined }, { refuse: (t) => void said.push(t), confirm: () => undefined, centerOn: () => undefined })
+    const c = new Commander({ settings: defaultSettings(), state: s, me: 0, command: (x) => void sent.push(x), tick: () => undefined, paused: null, pause: () => undefined }, { refuse: (t) => void said.push(t), confirm: () => undefined, centerOn: () => undefined })
     c.select(ids)
     c.issue({ enemy: null, own: farm, resource: null, ground: { gx: 16, gy: 16 } })
     expect(sent).toMatchObject([{ type: 'gather' }])

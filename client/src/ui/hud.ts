@@ -71,7 +71,8 @@ export class Hud {
   readonly card: CardPanel
   private news = el('div', 'news')
   private hint = el('div', 'hint')
-  private paused = el('div', 'paused', 'Pozastaveno')
+  private pausedBy = el('p')
+  private paused = el('div', 'paused', el('h2', '', 'Pozastaveno'), this.pausedBy)
 
   constructor(
     private icons: Icons,
@@ -93,7 +94,6 @@ export class Hud {
     menu.onclick = () => this.menu.showMain()
     const pause = el('button', 'plate icon', this.pauseImage)
     pause.title = 'Pauza (P)'
-    pause.hidden = !cb.canPause
     pause.onclick = () => cb.pause()
 
     this.mutes = [
@@ -156,8 +156,10 @@ export class Hud {
     this.card.update(m.card, m.active, m.pointed, m.wasd)
     setText(this.hint, m.hint)
     this.hint.hidden = !m.hint
-    this.paused.hidden = !this.cb.isPaused()
-    setImage(this.pauseImage, this.icons.src(this.cb.isPaused() ? 'play' : 'pause'))
+    const by = this.cb.paused()
+    this.paused.hidden = by === null
+    setText(this.pausedBy, by ? `Hru pozastavil hráč ${by}. Pokračovat může kdokoli klávesou P.` : '')
+    setImage(this.pauseImage, this.icons.src(by === null ? 'pause' : 'play'))
   }
 
   private showAge({ name, next }: AgeState): void {

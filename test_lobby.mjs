@@ -56,7 +56,7 @@ await petr.getByLabel('Zpráva ostatním').fill('<img src=x onerror=alert(1)> ah
 await petr.getByLabel('Zpráva ostatním').press('Enter')
 ok('zpráva dorazí a zůstane textem', await see(eva, '<img src=x onerror=alert(1)> ahoj'))
 await eva.getByText('Yucatán').click()
-await eva.getByText('Střední', { exact: true }).click()
+await eva.locator('.choice').getByText('Střední', { exact: true }).click()
 ok('typ mapy vidí i host', await see(petr, 'Džungle, laguny a hodně jídla.'))
 ok('host mapu měnit nemůže', await petr.locator('input[name=map-types]').first().isDisabled())
 ok('bez připraveného hosta nejde začít', await eva.getByRole('button', { name: 'Začít hru' }).isDisabled())

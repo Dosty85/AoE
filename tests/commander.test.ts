@@ -10,7 +10,7 @@ function setup() {
   const sent: Command[] = []
   const refused: string[] = []
   const commander = new Commander(
-    { settings: defaultSettings(), state, me: 0, command: (c) => void sent.push(c), tick: () => undefined },
+    { settings: defaultSettings(), state, me: 0, command: (c) => void sent.push(c), tick: () => undefined, paused: null, pause: () => undefined },
     { refuse: (text) => void refused.push(text), confirm: () => undefined, centerOn: () => undefined },
   )
   return { state, sent, refused, commander, vil: spawn(state, 0, 'villager', 2, 2) }

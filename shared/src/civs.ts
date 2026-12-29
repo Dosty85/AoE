@@ -15,3 +15,9 @@ export const CIVS: Record<string, { name: string; hint: string }> = {
 }
 
 export const DEFAULT_CIV: CivId = 'britons'
+
+/** Národ se vylosuje až při startu. Do zápasu se tahle hodnota nikdy nedostane, viz drawCivs(). */
+export const RANDOM_CIV: CivId = 'random'
+export const isCivChoice = (id: unknown): id is CivId => typeof id === 'string' && (id === RANDOM_CIV || Object.hasOwn(CIVS, id))
+/** Jméno a popis volby do místnosti. */
+export const civChoice = (id: CivId): { name: string; hint: string } => CIVS[id] ?? { name: 'Náhodný národ', hint: 'Vylosuje se při startu, do té doby ho nezná nikdo.' }

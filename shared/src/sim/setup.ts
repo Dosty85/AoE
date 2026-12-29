@@ -1,4 +1,6 @@
-import { CivId, MatchSettings } from '../match'
+import { AGES, Age } from '../data/ages'
+import { TECHS, TECH_IDS } from '../data/techs'
+import { CivId, Era, MatchSettings, STOCKS } from '../match'
 import { GameMap, tileAt } from '../types'
 import { populate } from './herds'
 import { generateMap, rotate } from './mapgen'
@@ -6,8 +8,9 @@ import { EntityKind, GameState, addPlayer, createState, spawn } from './state'
 import { placeRelics } from './relicSpots'
 import { rememberRelics } from './relics'
 import { joinTeams } from './diplomacy'
+import { gainTech } from './research'
 import { startFog } from './sight'
-import { economyOf } from './stats'
+import { economyOf, hasTech } from './stats'
 
 /** Krajina bez budov. Ty klient dostane od serveru. */
 export function matchMap(s: MatchSettings): GameMap {
@@ -20,8 +23,13 @@ export function matchMap(s: MatchSettings): GameMap {
 function seatTeams({ starts, size }: GameMap, teams: readonly (number | null)[]): GameMap['starts'] {
   const group = starts.map((_, i) => (teams[i] == null ? i : teams.indexOf(teams[i])))
   if (group.every((g, i) => g === i)) return starts
-  const corner = ({ x, y }: { x: number; y: number }): number => (y < size / 2 ? (x < size / 2 ? 0 : 1) : x < size / 2 ? 3 : 2)
-  const around = [...starts].sort((a, b) => corner(a) - corner(b))
+  // místo na obvodu po směru hodin, 0 až 4 od levé strany: jen dělení, ať to všude vyjde stejně
+  const c = (size - 1) / 2
+  const along = ({ x, y }: { x: number; y: number }): number => {
+    const t = (x - c) / (Math.abs(x - c) + Math.abs(y - c))
+    return y < c ? 1 + t : 3 - t
+  }
+  const around = [...starts].sort((a, b) => along(a) - along(b))
   const order = starts.map((_, i) => i).sort((a, b) => group[a] - group[b] || a - b)
   const seats = [...starts]
   order.forEach((player, i) => (seats[player] = around[i]))
@@ -32,11 +40,14 @@ function seatTeams({ starts, size }: GameMap, teams: readonly (number | null)[])
 export function createMatch(s: MatchSettings): GameState {
   const state = createState(matchMap(s), s.seed)
   state.wonders = !!s.wonders
+  state.maxPop = s.pop ?? 200
   initMatch(
     state,
     s.players.map((p) => p.civ),
+    s,
   )
   if (s.mapType === 'arena') wallIn(state)
+  if (s.era) startIn(state, s.era)
   populate(state, s.seed, s.mapType)
   placeRelics(state, s.seed, s.mapType)
   state.teams = [...(s.teams ?? [])]
@@ -81,13 +92,28 @@ const CAMP: readonly [EntityKind, number, number][] = [
 /** Vesničané navíc, když je národ dostane. */
 const EXTRA: typeof CAMP = [['villager', 2, -1]]
 
+/** Bez čeho se začíná v temném věku. Ve všech ostatních volbách dům a kasárna stojí. */
+const BUILT: ReadonlySet<EntityKind> = new Set(['house', 'barracks'])
+
 /** Rozmístí základny všech hráčů, pro které je mapa udělaná. */
-export function initMatch(state: GameState, civs: CivId[] = []): void {
+export function initMatch(state: GameState, civs: CivId[] = [], { stock = 'standard', era, allTechs }: Pick<MatchSettings, 'stock' | 'era' | 'allTechs'> = {}): void {
   state.map.starts.forEach(({ x, y, turn }, owner) => {
-    const p = addPlayer(state, civs[owner])
+    const p = addPlayer(state, civs[owner], STOCKS[stock].goods, allTechs)
     for (const [kind, ox, oy] of [...CAMP, ...EXTRA.slice(0, economyOf(p).villagers)]) {
+      if (era === 'dark' && BUILT.has(kind)) continue
       const [dx, dy] = rotate([ox, oy], turn)
       spawn(state, owner, kind, x + dx, y + dy)
     }
   })
+}
+
+const ERA_AGE: Record<Era, Age> = { standard: 'dark', dark: 'dark', feudal: 'feudal', castle: 'castle', imperial: 'imperial', postImperial: 'imperial' }
+
+/** Posune všechny do doby, ve které se začíná. Post-Imperial k tomu přidá všechno, co národ umí vyzkoumat. */
+function startIn(state: GameState, era: Era): void {
+  const passed = AGES.slice(0, AGES.indexOf(ERA_AGE[era]) + 1)
+  for (const p of state.players) {
+    for (const t of TECH_IDS) if (TECHS[t].advances && passed.includes(TECHS[t].advances)) gainTech(state, p, t)
+    if (era === 'postImperial') for (const t of TECH_IDS) if (hasTech(p, t)) gainTech(state, p, t)
+  }
 }

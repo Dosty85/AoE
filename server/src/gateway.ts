@@ -27,6 +27,7 @@ interface Session {
   all: Bucket
   commands: Bucket
   chat: Bucket
+  pauses: Bucket
   doors: Bucket // zakládání a hledání místností
 }
 
@@ -56,6 +57,7 @@ export class Gateway {
       all: bucket(40, 80),
       commands: bucket(20, 40),
       chat: bucket(0.7, 5),
+      pauses: bucket(0.2, 4),
       doors: bucket(0.5, 6),
     })
     return true
@@ -121,6 +123,11 @@ export class Gateway {
       case 'chat':
         if (s.chat.take()) room?.talk(ws, msg.text, msg.channel)
         else send(ws, { t: 'error', text: 'Píšeš moc rychle, chvíli počkej.' })
+        return
+      case 'pause':
+        // rozběhnout hru jde vždycky, omezuje se jen zastavování
+        if (!msg.on || s.pauses.take()) room?.pause(ws, msg.on)
+        else send(ws, { t: 'error', text: 'Moc pauz za sebou, chvíli počkej.' })
         return
       case 'cmd':
         if (s.commands.take()) room?.command(ws, msg.cmd)

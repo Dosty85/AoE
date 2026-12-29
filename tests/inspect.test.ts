@@ -145,7 +145,7 @@ describe('prohlížení nedává rozkazy', () => {
     const state = emptyGame()
     const sent: Command[] = []
     const commander = new Commander(
-      { settings: defaultSettings(), state, me: 0, command: (c) => void sent.push(c), tick: () => undefined },
+      { settings: defaultSettings(), state, me: 0, command: (c) => void sent.push(c), tick: () => undefined, paused: null, pause: () => undefined },
       { refuse: () => undefined, confirm: () => undefined, centerOn: () => undefined },
     )
     return { state, sent, commander, mine: spawn(state, 0, 'knight', 2, 2), foe: spawn(state, 1, 'knight', 6, 6) }

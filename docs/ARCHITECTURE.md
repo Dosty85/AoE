@@ -1,7 +1,7 @@
 # Architektura
 
 ## Přehled
-Webová izometrická RTS (Age of Empires II „lite") s autoritativním multiplayerem pro 2 až 4 hráče.
+Webová izometrická RTS (Age of Empires II „lite") s autoritativním multiplayerem pro 2 až 8 hráčů.
 Stack: **TypeScript** napříč, **Vite** (build/dev), **PixiJS v8** (WebGL render), **Node + `ws`** (server).
 
 Klíčová myšlenka: **herní simulace je čistá a sdílená**. Stejný kód běží na klientu (single‑player)
@@ -93,14 +93,14 @@ změna spojenectví, prohra a konec zápasu platí hned. `fog: null` znamená, �
 Klient se první zprávou představí (`hello` s otiskem složky `shared` a případně tajným klíčem). Jiný otisk =
 server odpoví `version` a hráč obnoví stránku. Otisky vkládá build (`tools/build-id.mjs`), při vývoji je to `dev`.
 
-- **C→S** `ClientMsg`: `create`, `join`, `leave`, `start`, `chat`, `rooms`, změny v místnosti (`LobbyAction`:
+- **C→S** `ClientMsg`: `create`, `join`, `leave`, `start`, `pause`, `chat`, `rooms`, změny v místnosti (`LobbyAction`:
   `me`, `map`, `slot`) a `cmd` s příkazem do hry. Tvar každé zprávy ověřuje `server/src/messages.ts`.
 - **S→C** `ServerMsg`: `joined` (tajný klíč a dosavadní rozhovor), `room` (celý stav místnosti), `chat`, `rooms`, `error`,
   `gone` (místnost už není), `replaced` (hráč pokračuje v jiné záložce), `init` (nastavení zápasu, z něj si klient
   postaví stejnou mapu) a `snap`.
 - **`snap`** nese 20× za sekundu změny od minulé zprávy (`shared/src/snapshot.ts`). Server má pro každého klienta `SnapshotEncoder`,
   klient `SnapshotDecoder`. Po návratu hráče začíná nový. První zpráva má `full` a nese všechno. Entita se posílá jako id, maska polí a jen změněné
-  hodnoty. Frontu budovy, shromaždiště, úkol, rozkazy ve frontě (`plan`), právě plněný rozkaz (`goal`), postoj (`stance`) a zásoby dostane jen majitel, skóre majitel a spojenci,
+  hodnoty. Frontu budovy, shromaždiště, úkol, rozkazy ve frontě (`plan`), právě plněný rozkaz (`goal`), postoj (`stance`) a zásoby dostane jen majitel, rozpis skóre majitel a spojenci (součet všichni),
   nabídku spojenectví jen ti dva, počet relikvií v klášteře jen majitel (u mnicha ho vidí každý). `bell` říká, jestli zvoní můj zvon, `relics` jsou známé relikvie na zemi. Posílá se jen to, co vrátí `knownTo`: co je v mlze, k hráči vůbec nedorazí. Totéž platí pro
   věci na zemi, vytěžené zdroje, zbytky v načatých ložiskách (`amounts`, po desítkách, viz `amounts.ts`), místa ve zprávách a střely (`shotView.ts` nechá jen viditelný kus letu a zamlčí střelce).
   `del` jsou padlí, `hid` ti, kdo jen zmizeli z dohledu nebo se schovali. Podle toho klient pozná, kde má nechat mrtvolu. Čísla všech hráčů přijdou až s koncem zápasu (`over.summary`). 200 jednotek, z nichž 50 jde, je asi 0,13 Mb/s.
@@ -135,7 +135,8 @@ Jeden Node proces:
 - **`index.ts`** — `http.createServer` se statickým handlerem (`static.ts`) **+** `WebSocketServer({ server })`
   na stejném portu. `PORT`/`STATIC_DIR` z env.
 - **`gateway.ts`** — kdo je připojený, seznam místností, limity a rozdělení zpráv.
-- **`room.ts`** — jedna místnost: hráči, rozhovor, výpadky a návraty, začátek a konec zápasu.
+- **`room.ts`** — jedna místnost: hráči, rozhovor, výpadky a návraty, začátek, pauza a konec zápasu. Pauzu drží místnost, ne simulace: zápas
+  se jen přestane posouvat, příkazy počkají ve frontě a každou sekundu odejde `paused`, aby klient nepovažoval ticho za výpadek.
 - **`match.ts`** — jeden zápas: fronta příkazů, krok simulace. O spojeních nic neví.
 - Každá rychlost hry (`SPEEDS`) má na serveru vlastní hodiny, simulace dělá pořád stejné kroky, jen častěji. Klient
   násobí čas v `LocalDriver` a u animací.

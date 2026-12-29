@@ -1,7 +1,7 @@
 import { CARRY_CAP } from '../constants'
 import { AGES, Age, reached } from '../data/ages'
 import { BUILDINGS, BuildingDef, BuildingKind } from '../data/buildings'
-import { CIV_DEFS, CivDef, NO_CIV } from '../data/civs'
+import { CIV_DEFS, COMMON_CIV, CivDef, NO_CIV } from '../data/civs'
 import { ByClass, ClassTag, Cost, EntityDef } from '../data/defs'
 import { Effect, Source, Stat, baseOf, lineFrom, targetsOf } from '../data/effects'
 import { TECHS, TechDef, TechId, raisesOf } from '../data/techs'
@@ -38,7 +38,8 @@ interface Sheet {
 
 const sheets = new WeakMap<Player, Sheet>()
 
-export const civOf = (p: Player): CivDef => CIV_DEFS[p.civ] ?? NO_CIV
+/** Čím se národ hráče liší. Hraje-li se bez rozdílů, ničím. */
+export const civOf = (p: Player): CivDef => (p.common ? COMMON_CIV : (CIV_DEFS[p.civ] ?? NO_CIV))
 
 /** Hodnota účinku v daném věku, nebo null, když ještě neplatí. */
 function valueAt(e: Effect, age: Age): number | Age | null {
