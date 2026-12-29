@@ -10,6 +10,7 @@ import { letOut } from './garrison'
 import { weaponFor } from './hunt'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { isFree } from './plan'
+import { dropRelics } from './relics'
 import { countFall } from './score'
 import { canSee, lostSight } from './sight'
 import { onFreeTile, spotFinder } from './spots'
@@ -318,6 +319,7 @@ export function removeDead(state: GameState): void {
   const dead = state.entities.filter(fallen)
   state.entities = state.entities.filter((e) => !fallen(e))
   for (const e of dead) {
+    dropRelics(state, e)
     if (afloat(e.kind)) for (const g of e.garrison) countFall(state, g, e.hurtBy) // kdo byl na potopené lodi, utopí se s ní
     else if (e.garrison.length) letOut(state, e)
     payBounty(state, e)

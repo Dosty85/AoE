@@ -30,6 +30,8 @@ export interface Tally {
   hallIdle: number // sekundy, kdy žádné Town Center nic nedělalo
   army: number // nejvíc vojáků najednou
   villagers: number
+  relics: number // nejvíc uložených relikvií najednou
+  relicGold: number // co vydělaly
   ages: Partial<Record<Age, number>> // krok, kdy hráč věku dosáhl
 }
 
@@ -64,7 +66,7 @@ export const noScore = (): Score => ({ combat: 0, economy: 0, activity: 0, total
 export const freshTally = (): Tally => ({
   killValue: 0, lostValue: 0, kills: 0, losses: 0, villagersKilled: 0, razed: 0, buildingsLost: 0,
   gathered: { wood: 0, food: 0, gold: 0, stone: 0 }, sent: 0, received: 0,
-  techs: 0, techValue: 0, built: 0, builtValue: 0, worked: 0, idle: 0, hallIdle: 0, army: 0, villagers: 0, ages: {},
+  techs: 0, techValue: 0, built: 0, builtValue: 0, worked: 0, idle: 0, hallIdle: 0, army: 0, villagers: 0, relics: 0, relicGold: 0, ages: {},
 })
 
 const SAMPLE = 10 // s mezi vzorky časové osy
@@ -78,8 +80,8 @@ export const explored = (state: GameState, player: number): number => exploredPe
 
 export function scoreOf(t: Tally, seen = 0): Score {
   const combat = 0.2 * t.killValue
-  const economy = 0.1 * gatheredBy(t)
-  const activity = 10 * seen + 0.2 * t.techValue + 0.1 * Math.max(0, t.builtValue) + t.worked / 60
+  const economy = 0.1 * (gatheredBy(t) + t.relicGold)
+  const activity = 10 * seen + 0.2 * t.techValue + 0.1 * Math.max(0, t.builtValue) + t.worked / 60 + 25 * t.relics
   return { combat: Math.round(combat), economy: Math.round(economy), activity: Math.round(activity), total: Math.round(combat + economy + activity) }
 }
 
@@ -94,6 +96,11 @@ export function countBuilt(state: GameState, b: Entity): void {
   const t = state.tallies[b.owner]
   t.built++
   t.builtValue += priceOf(defOf(b.kind).cost)
+}
+
+export function countRelics(state: GameState, player: number, held: number): void {
+  const t = state.tallies[player]
+  t.relics = Math.max(t.relics, held)
 }
 
 export function countTech(state: GameState, player: number, id: TechId): void {

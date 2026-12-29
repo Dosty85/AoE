@@ -33,6 +33,8 @@ function parse(c: Raw): Command | null {
       return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'move', ids: c.ids, tx: c.tx, ty: c.ty } : null
     case 'gather':
       return isIds(c.ids) && isCoord(c.gx) && isCoord(c.gy) ? { type: 'gather', ids: c.ids, gx: c.gx, gy: c.gy } : null
+    case 'relic':
+      return isIds(c.ids) && isCoord(c.gx) && isCoord(c.gy) ? { type: 'relic', ids: c.ids, gx: c.gx, gy: c.gy } : null
     case 'attack':
       return isIds(c.ids) && isId(c.targetId) ? { type: 'attack', ids: c.ids, targetId: c.targetId } : null
     case 'train':

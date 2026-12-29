@@ -16,6 +16,7 @@ import { isMonk, monkTarget } from './monk'
 import { groupMove, halt, rerouteAround } from './movement'
 import { append, isFree, mayOrder } from './plan'
 import { settle } from './purse'
+import { pushRelics, startFetching } from './relics'
 import { canSee, isExplored, knownById } from './sight'
 import { forgetSurvey, roomNear } from './spots'
 import { buildingDef, currentKind, techDef, unitDef } from './stats'
@@ -93,6 +94,7 @@ function place(state: GameState, player: number, wanted: BuildingKind, gx: numbe
   const { cost, time } = buildingDef(p, kind)
   settle(p, cost, -1)
   const site = spawn(state, player, kind, gx, gy, time)
+  pushRelics(state, site)
   forgetSurvey(state)
   return site
 }
@@ -308,6 +310,9 @@ function execute(state: GameState, cmd: Command): void {
       if (host) startHiding(state, units(state, cmd.ids), host)
       break
     }
+    case 'relic':
+      startFetching(state, units(state, cmd.ids), cmd.gx, cmd.gy)
+      break
     case 'ungarrison': {
       const host = entityById(state, cmd.id)
       if (!host) break

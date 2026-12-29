@@ -8,6 +8,7 @@ import { PROTOCOL, ServerMsg } from '@shared/protocol'
 import { groundFor } from '@shared/sim/water'
 import { MAX_PLAN } from '@shared/sim/plan'
 import { nearestWalkable } from '@shared/sim/pathfinding'
+import { relicsAll } from '@shared/sim/relics'
 import { RNG } from '@shared/sim/rng'
 import { Entity, GameState, entityById, isAnimal, isUnit, popCap, spawn } from '@shared/sim/state'
 import { SnapshotEncoder } from '@shared/snapshot'
@@ -19,7 +20,7 @@ import { parseMessage } from '../server/src/messages'
 
 type Pick = <T>(list: readonly T[]) => T
 
-const TYPES = ['move', 'attackMove', 'patrol', 'gather', 'attack', 'stop', 'assist', 'train', 'train', 'research', 'cancelTrain', 'build', 'build', 'buildLine', 'garrison', 'garrison', 'ungarrison', 'ungarrison', 'bell', 'bell', 'unload', 'trade', 'rally', 'demolish', 'diplomacy', 'gift'] as const
+const TYPES = ['move', 'attackMove', 'patrol', 'gather', 'attack', 'stop', 'assist', 'train', 'train', 'research', 'cancelTrain', 'build', 'build', 'buildLine', 'garrison', 'garrison', 'ungarrison', 'ungarrison', 'bell', 'bell', 'relic', 'relic', 'unload', 'trade', 'rally', 'demolish', 'diplomacy', 'gift'] as const
 const BROKEN: readonly unknown[] = [null, true, '1', '', '__proto__', 'constructor', 'toString', [], {}, [[1]], -1, 0.5, 1e9, -1e9, 1e308, 2 ** 53, -0, 'x'.repeat(300)]
 
 const inside = (list: Entity[]): Entity[] => list.flatMap((e) => [e, ...inside(e.garrison)])
@@ -53,6 +54,10 @@ function randomCommand(state: GameState, me: number, rand: () => number, pick: P
     act: pick(['offer', 'accept', 'accept', 'decline', 'cancel']),
     amount: pick([100, 500, -100, 0.1, 1e9]),
   }
+  if (type === 'relic' && state.relics.length && rand() < 0.9) {
+    const { x, y } = pick(state.relics)
+    Object.assign(cmd, { ids: units.filter((e) => e.kind === 'monk').map((e) => e.id), gx: x, gy: y })
+  }
   if (rand() < 0.4) cmd.queue = true
   if (rand() < 0.1) cmd[pick(Object.keys(cmd))] = pick(BROKEN)
   return cmd
@@ -68,6 +73,11 @@ function enrich(state: GameState, pick: Pick): void {
       if (spot) spawn(state, p.id, kind, spot.x, spot.y)
     }
   }
+  // ke každé relikvii někdo blízko, sám by k ní nedošel
+  state.relics.forEach((r, i) => {
+    const spot = nearestWalkable(groundFor(state.map, { owner: i % 3, kind: 'monk' }), r.x + 2, r.y)
+    if (spot) spawn(state, i % 3, 'monk', spot.x, spot.y)
+  })
 }
 
 const tileOk = (state: GameState, v: number): boolean => v >= -0.5 && v <= state.map.size - 0.5
@@ -86,7 +96,7 @@ function check(state: GameState): void {
   }
   for (let i = 1; i < state.entities.length; i++) if (state.entities[i - 1].id >= state.entities[i].id) throw new Error('entity nejsou seřazené')
   // co neumí JSON (NaN, nekonečno), by klient dostal jako null
-  JSON.stringify([state.players, state.entities, state.shots, state.pacts, state.offers, state.prices, state.news], (k, v) => {
+  JSON.stringify([state.players, state.entities, state.shots, state.pacts, state.offers, state.prices, state.news, state.relics], (k, v) => {
     if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`${k} je ${v}`)
     return v
   })
@@ -109,7 +119,9 @@ describe('náhodné příkazy', () => {
     const seen = state.entities.map((e) => e.id) // i ti, kdo už padli nebo se schovali
     const encoders = players.map((_, i) => new SnapshotEncoder(i))
     const before = players.map((_, i) => ({ people: people(state, i), cap: popCap(state, i) }))
+    const relics = relicsAll(state)
     let passed = 0
+    let carried = 0
     let queued = 0
     for (let tick = 0; tick < 700 && !state.over; tick++) {
       const owners = new Map(inside(state.entities).map((e) => [e.id, e.owner]))
@@ -126,6 +138,8 @@ describe('náhodné příkazy', () => {
       }
       match.tick()
       check(state)
+      expect(relicsAll(state), `relikvií v kroku ${tick}`).toBe(relics)
+      if (state.entities.some((e) => e.relics)) carried++
       const now = inside(state.entities)
       for (const e of now) if (!owners.has(e.id)) seen.push(e.id)
       players.forEach((_, i) => {
@@ -139,6 +153,7 @@ describe('náhodné příkazy', () => {
     }
     expect(passed).toBeGreaterThan(300)
     expect(queued).toBeGreaterThan(50)
+    expect(carried, 'relikvii nikdo nezvedl').toBeGreaterThan(0)
   }, 30_000)
 })
 

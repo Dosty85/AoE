@@ -10,6 +10,7 @@ import { garrisonSystem } from './garrison'
 import { customsSystem } from './customs'
 import { diplomacySystem } from './diplomacy'
 import { monkSystem } from './monk'
+import { relicSystem, rememberRelics } from './relics'
 import { scoreSystem } from './score'
 import { sightSystem } from './sight'
 import { transportSystem } from './transport'
@@ -39,6 +40,7 @@ export type Command =
   | { type: 'cancelTrain'; buildingId: number; index: number } // výcvik i výzkum
   | ({ type: 'buildLine'; player: number; ids: number[]; kind: BuildingKind; gx: number; gy: number; tx: number; ty: number } & Queued) // zeď od–do
   | ({ type: 'garrison'; ids: number[]; targetId: number } & Queued) // schovat do vlastní budovy nebo vozu
+  | ({ type: 'relic'; ids: number[]; gx: number; gy: number } & Queued) // mnich zvedne relikvii, do kláštera ji nese přes garrison
   | { type: 'ungarrison'; id: number; who?: number[] } // vypustit ven všechny, nebo jen vybrané
   | { type: 'bell'; player: number; on: boolean } // zvon: vesničané do úkrytu a zpátky do práce
   | ({ type: 'unload'; ids: number[]; tx: number; ty: number } & Queued) // transport přistane co nejblíž a vyloží náklad
@@ -58,6 +60,7 @@ export function step(state: GameState, dt: number): void {
   buildSystem(state, dt)
   trainSystem(state, dt)
   garrisonSystem(state)
+  relicSystem(state, dt)
   transportSystem(state)
   customsSystem(state)
   wildlifeSystem(state, dt)
@@ -71,4 +74,5 @@ export function step(state: GameState, dt: number): void {
   wonderSystem(state)
   checkVictory(state)
   sightSystem(state)
+  rememberRelics(state)
 }

@@ -1,5 +1,5 @@
 import type { AnimalKind } from './animals'
-import { MapType } from '../match'
+import { MapSize, MapType } from '../match'
 
 /** Kolik čeho na mapě je. Počty mimo základny jsou na malou mapu pro dva, s plochou rostou. */
 export interface MapRecipe {
@@ -77,3 +77,6 @@ export const FISH: Partial<Record<MapType, Record<keyof typeof FISH_AMOUNT, read
   rivers: { shore: [6, 12, 20], deep: [0, 0, 0] },
   islands: { shore: [10, 20, 34], deep: [10, 22, 40] },
 }
+
+/** Kolik je na mapě relikvií. Na Ostrovech se dělí mezi ostrovy, každý dostane aspoň jednu. */
+export const RELICS: Record<MapSize, number> = { 48: 3, 72: 4, 96: 5 }
