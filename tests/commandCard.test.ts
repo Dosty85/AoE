@@ -40,6 +40,7 @@ describe('panel příkazů', () => {
     const s = emptyGame()
     const card = commandCard(s, 0, [spawn(s, 0, 'soldier', 2, 2)], 0)
     expect(ids(card)).toContain('attackMove')
+    expect(card[13]).toMatchObject({ id: 'patrol', action: { type: 'patrol' } })
     expect(ids(card).some((i) => i?.startsWith('build'))).toBe(false)
   })
 

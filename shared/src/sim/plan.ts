@@ -1,0 +1,73 @@
+import { allied, hostile } from './diplomacy'
+import { knownById } from './sight'
+import { Entity, GameState, entityById, isAnimal, isUnit } from './state'
+
+// Rozkazy zadané se Shiftem. Každá jednotka má vlastní frontu a další si vezme, až je volná (viz planSystem).
+
+/** Kolik rozkazů může na jednotku čekat. */
+export const MAX_PLAN = 20
+
+/** Totéž co příkaz, jen bez jednotek, kterých se týká. */
+export type PlanStep =
+  | { type: 'move' | 'attackMove' | 'patrol' | 'unload'; tx: number; ty: number }
+  | { type: 'gather'; gx: number; gy: number }
+  | { type: 'attack' | 'garrison'; targetId: number }
+  | { type: 'assist'; buildingId: number }
+
+/** Může jednotka hned začít něco dalšího? Ovce, která za někým jde, žádný rozkaz neplní. */
+export const isFree = (e: Entity): boolean => (e.task === 'idle' || e.task === 'follow') && e.target === null && !e.path.length
+
+/** Zařadí rozkaz za ostatní. Vrátí ty, kdo nemají na co čekat a mají začít hned. */
+export function append(units: Entity[], step: PlanStep, ready = isFree): Entity[] {
+  return units.filter((e) => {
+    if (!e.plan.length && ready(e)) return true
+    if (e.plan.length < MAX_PLAN) e.plan.push(step)
+    return false
+  })
+}
+
+/** Smí hráč dát takový rozkaz? Platí při zadání i ve chvíli, kdy na něj ve frontě dojde. */
+export function mayOrder(state: GameState, player: number, step: PlanStep): boolean {
+  const own = (id: number): boolean => entityById(state, id)?.owner === player
+  // jen to, o čem hráč ví, ať se z odpovědi nepozná, co je v mlze
+  const known = (id: number): Entity | undefined => knownById(state, player, id)
+  switch (step.type) {
+    case 'attack': {
+      const foe = known(step.targetId)
+      // vlastní zvíře se smí porazit
+      return !!foe && (hostile(state, player, foe.owner) || (own(foe.id) && isAnimal(foe.kind)))
+    }
+    case 'garrison':
+      return own(step.targetId)
+    case 'assist': {
+      const b = known(step.buildingId)
+      return !!b && allied(state, player, b.owner)
+    }
+    default:
+      return true
+  }
+}
+
+/** Co jednotka právě plní, pro značky na mapě. Boj, do kterého se pustila sama, se nepočítá. */
+export function goalOf(e: Entity): PlanStep | null {
+  if (!isUnit(e.kind)) return null
+  if (e.target !== null && !e.home) return { type: 'attack', targetId: e.target }
+  switch (e.task) {
+    case 'attackMove':
+    case 'patrol':
+    case 'unload':
+      return e.dest && { type: e.task, tx: e.dest.x, ty: e.dest.y }
+    case 'build':
+      return { type: 'assist', buildingId: e.site! }
+    case 'garrison':
+      return { type: 'garrison', targetId: e.site! }
+    case 'gather':
+      return e.gather && { type: 'gather', gx: e.gather.gx, gy: e.gather.gy }
+    case 'idle': {
+      const end = e.path[e.path.length - 1]
+      return end ? { type: 'move', tx: end.x, ty: end.y } : null
+    }
+    default:
+      return null
+  }
+}

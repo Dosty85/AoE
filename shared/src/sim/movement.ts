@@ -220,7 +220,7 @@ export function rerouteAround(state: GameState, sites: readonly { x: number; y: 
     const end = e.path[e.path.length - 1]
     // pracující a bojující si cestu najdou samy, ví, kam potřebují
     if (e.target !== null || e.task === 'gather' || e.task === 'build' || e.task === 'garrison') halt(state, e)
-    else if (e.task === 'idle' || e.task === 'attackMove') lost.push({ e, end })
+    else if (e.task === 'idle' || e.task === 'attackMove' || e.task === 'patrol') lost.push({ e, end })
     else e.path = findPath(groundFor(state.map, e), e.x, e.y, end.x, end.y)
   }
   while (lost.length) {

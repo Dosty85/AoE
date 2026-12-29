@@ -5,7 +5,7 @@ import { GameState, UnitKind, createState, spawn } from '@shared/sim/state'
 import { nearestWalkable } from '@shared/sim/pathfinding'
 import { applyCommand, step } from '@shared/sim/step'
 
-// Hranice jsou volné, aby test nepadal na vytíženém stroji: naměřeno 10 ms na rozkaz a 0,9 ms na krok.
+// Hranice jsou volné, aby test nepadal na vytíženém stroji: naměřeno 10 ms na rozkaz, 0,9 ms na krok a 18 ms na nejhorší krok s frontou rozkazů.
 
 function battle(size: 48 | 96, kinds: readonly UnitKind[] = ['soldier']): { s: GameState; ids: number[][] } {
   const s = createState(generateMap(11, size, 'arabia', 2))
@@ -28,6 +28,21 @@ describe('výkon', () => {
       const t = performance.now()
       applyCommand(s, { type: 'move', ids: ids.flat(), tx: 48, ty: 48 })
       return performance.now() - t
+    })
+    expect(ms).toBeLessThan(50)
+  })
+
+  it('200 jednotek s dlouhou frontou rozkazů', () => {
+    const ms = best(3, () => {
+      const { s, ids } = battle(96)
+      for (const p of [0, 1]) for (const [tx, ty] of [[48, 48], [10, 80], [80, 10], [48, 20]]) applyCommand(s, { type: 'move', ids: ids[p], tx, ty, queue: true })
+      let worst = 0
+      for (let i = 0; i < 1500; i++) {
+        const t = performance.now()
+        step(s, 0.05)
+        worst = Math.max(worst, performance.now() - t)
+      }
+      return worst
     })
     expect(ms).toBeLessThan(50)
   })

@@ -25,6 +25,9 @@ const DRAWN: Record<string, string> = {
       '<path d="M41 5l-4 11-15 15-6-6L31 10z" fill="#e8edf2" stroke="#1d1209" stroke-width="2"/>' +
       outlined('M13 22l13 13M18 31l-6 6', '#c9803b', 4),
   ),
+  patrol: svg(
+    outlined('M9 17h27M29 9l8 8-8 8', '#8fe0c0', 4) + outlined('M39 33H12M19 25l-8 8 8 8', '#fbeecb', 4),
+  ),
   stop: svg(
     '<path d="M16 4h16l12 12v16L32 44H16L4 32V16z" fill="#b8392a" stroke="#1d1209" stroke-width="2"/>' +
       '<path d="M15 24h18" stroke="#fbeecb" stroke-width="6"/>',

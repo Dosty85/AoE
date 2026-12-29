@@ -1,9 +1,9 @@
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
-import { siteKnown } from '@shared/sim/step'
+import { Command, siteKnown } from '@shared/sim/step'
 import { CardAction, CardItem, commandCard, trainPlan } from '../input/commandCard'
 import { ControlGroups } from '../input/groups'
 import { KeyAction, ViewAction } from '../input/hotkeys'
-import { Hover, Order, resolveAttackMove, resolveHide, resolveOrder } from '../input/orders'
+import { Hover, Order, resolveAttackMove, resolveHide, resolveOrder, resolvePatrol } from '../input/orders'
 import { Placement } from '../input/placement'
 import { IdleWho, demolishPlan, idleIds, nextIdle } from '../input/selection'
 import { settings } from '../settings'
@@ -21,16 +21,20 @@ export interface CommanderUi {
   centerOn(gx: number, gy: number): void
 }
 
+/** Rozkaz jednotkám do fronty, ostatní příkazy beze změny. */
+const queued = (c: Command): Command => ('ids' in c && c.type !== 'stop' ? { ...c, queue: true } : c)
+
 /** Výběr hráče a příkazy, které z něj vzniknou. Neví nic o myši ani o kreslení. */
 export class Commander {
   /** Jeden objekt po celou hru, mění se jen obsah. */
   readonly selected = new Set<number>()
   readonly placement = new Placement()
   /** Rozkaz, který dostane cíl dalším levým klikem do mapy. */
-  aim: 'attackMove' | 'garrison' | null = null
+  aim: 'attackMove' | 'patrol' | 'garrison' | null = null
 
   private groups = new ControlGroups()
   private page = 0
+  private aimed = false // zamířený rozkaz už se Shiftem něco dostal
   private lastIdle: Record<IdleWho, number | null> = { villager: null, military: null }
 
   constructor(
@@ -66,6 +70,7 @@ export class Commander {
 
   stopAiming(): void {
     this.aim = null
+    this.aimed = false
     this.placement.cancel()
   }
 
@@ -102,6 +107,7 @@ export class Commander {
         }
         break
       case 'attackMove':
+      case 'patrol':
       case 'garrison':
         this.stopAiming()
         this.aim = action.type
@@ -192,16 +198,25 @@ export class Commander {
   orderFor(hover: Hover, hide = false): Order {
     const selection = this.selection()
     if (this.aim === 'attackMove') return resolveAttackMove(this.state, selection, hover)
+    if (this.aim === 'patrol') return resolvePatrol(this.state, selection, hover)
     if (this.aim === 'garrison') return resolveHide(this.state, selection, hover)
     return resolveOrder(this.state, selection, hover, hide)
   }
 
-  issue(hover: Hover, hide = false): Order {
+  /** Vydá rozkaz. `queue` = drží se Shift: zařadí se za ostatní a zamířit jde rovnou znovu. */
+  issue(hover: Hover, hide = false, queue = false): Order {
     const order = this.orderFor(hover, hide)
-    for (const c of order.commands) this.driver.command(c)
+    for (const c of order.commands) this.driver.command(queue ? queued(c) : c)
     if (order.kind === 'none' && (hide || this.aim === 'garrison')) this.ui.refuse('Tam se schovat nejde')
-    this.aim = null
+    if (queue) this.aimed = true
+    else this.aim = null
     return order
+  }
+
+  /** Shift se pustil: kdo s ním už kliknul, ten domířil. */
+  shiftUp(): void {
+    if (this.aimed) this.aim = null
+    this.aimed = false
   }
 
   place(gx: number, gy: number, keep: boolean): void {
@@ -209,7 +224,7 @@ export class Commander {
     if (!kind) return
     const { short, tiles } = this.placement.plan(this.state, this.driver.me, { gx, gy })
     const cmd = this.placement.confirm(this.state, this.driver.me, gx, gy, keep, this.builders())
-    if (cmd) this.driver.command(cmd)
+    if (cmd) this.driver.command(keep ? queued(cmd) : cmd)
     else if (tiles.some((t) => !siteKnown(this.state, this.driver.me, kind, t.gx, t.gy))) this.ui.refuse('Tohle místo neznáš, napřed ho prozkoumej')
     else this.ui.refuse(short ? 'Na zeď nejsou suroviny' : 'Tady stavět nejde')
   }

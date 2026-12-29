@@ -5,7 +5,7 @@ import { allied, hostile } from '@shared/sim/diplomacy'
 import { gatherAt } from '@shared/sim/farm'
 import { canHide } from '@shared/sim/garrison'
 import { isMonk, monkTarget } from '@shared/sim/monk'
-import { Entity, GameState, footprintDist, isUnit, isWorker } from '@shared/sim/state'
+import { Entity, GameState, footprintDist, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 import { hasRoom, isShelter } from './hiding'
 import { natureOrder } from './natureOrders'
@@ -26,7 +26,7 @@ export interface Hover {
 }
 
 /** Druhy značek na zemi. */
-export type OrderKind = 'move' | 'gather' | 'attack' | 'attackMove' | 'assist' | 'rally' | 'none'
+export type OrderKind = 'move' | 'gather' | 'attack' | 'attackMove' | 'patrol' | 'assist' | 'rally' | 'none'
 /** Druhy rozkazů. Jemnější než značky, každý má svůj kurzor. */
 export type Deed = OrderKind | 'garrison' | 'heal' | 'convert'
 
@@ -105,7 +105,8 @@ function moveOrder(state: GameState, units: Entity[], { ground }: Hover): Order 
 
 /** Kam půjdou vycvičené jednotky, u všech vybraných budov, které něco cvičí. */
 function rallyOrder({ map }: GameState, selection: Entity[], hover: Hover): Order {
-  const { gx, gy } = hover.resource ?? hover.ground
+  const beast = [hover.own, hover.enemy].find((e) => e && isAnimal(e.kind))
+  const { gx, gy } = beast ? { gx: Math.round(beast.x), gy: Math.round(beast.y) } : (hover.resource ?? hover.ground)
   const from = selection.filter((e) => !isUnit(e.kind) && TRAINS[e.kind].length > 0)
   if (!from.length || !tileAt(map, gx, gy)) return NONE
   return { kind: 'rally', commands: from.map((b) => ({ type: 'rally', buildingId: b.id, gx, gy })) }
@@ -119,6 +120,13 @@ export function resolveAttackMove(state: GameState, selection: Entity[], hover: 
   if (hover.enemy) return foeOrder(state, units, hover.enemy)
   if (!tileAt(state.map, gx, gy)) return NONE
   return { kind: 'attackMove', commands: [{ type: 'attackMove', ids: idsOf(units), tx: gx, ty: gy }] }
+}
+
+/** Klik v režimu hlídky: tam a zpátky na dlaždici pod kurzorem, ať na ní je kdokoli. */
+export function resolvePatrol(state: GameState, selection: Entity[], { ground: { gx, gy } }: Hover): Order {
+  const units = selection.filter((e) => isUnit(e.kind))
+  if (!units.length || !tileAt(state.map, gx, gy)) return NONE
+  return { kind: 'patrol', commands: [{ type: 'patrol', ids: idsOf(units), tx: gx, ty: gy }] }
 }
 
 export const isAlly = (state: GameState, me: number, e: Entity): boolean => e.owner !== me && allied(state, me, e.owner)
