@@ -24,7 +24,7 @@ a vzhledu, ale poctivá šance na výhru. Zatímco Brňané se dobře brání, P
 | **Stověžatá** | věže stojí o 20 % méně |
 | **Turisté** | každý hrad, klášter a orloj vydělá 1 zlato za 4 sekundy, nejvýš z pěti budov |
 | **Náplava** | po přechodu do každého dalšího věku přijdou 2 vesničané zdarma |
-| **Nevýhoda: nájmy** | dům stojí o 40 % více dřeva |
+| **Nevýhoda: nájmy** | dům stojí o 20 % více dřeva |
 
 ## Jednotky
 

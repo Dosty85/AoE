@@ -42,6 +42,7 @@ PORT=8080 STATIC_DIR=dist node dist-server/server.cjs
 | `sound` | nová syntéza zvuků do `client/public/sounds`, potřebuje ffmpeg. `npm run sound -- --report složka` je změří a nakreslí spektrogramy. Ukázku na poslech vyrobí `npx tsx tools/sound/demo.ts ukazka.mp3` |
 
 ## Testy
+- **Vyvážení:** `npx tsx tools/boj.ts` (bitvy za stejnou cenu) a `npx tsx tools/zapasy.ts civs 2` (liga národů), viz [plan/14](plan/14-VYVAZENI.md).
 - **Jednotkové:** `npm test` (vitest) — testy v `tests/` ověřují simulaci, server a vstup bez prohlížeče.
   Známé chyby jsou v `tests/known-bugs.test.ts` jako `it.fails`; po opravě se přepnou na `it`.
 - **CI:** každý pull request projde `npm test`, `npm run build:all` a nasazením nanečisto (`.github/workflows/ci.yml`).

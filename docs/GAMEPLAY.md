@@ -37,8 +37,11 @@ dům stojí 30 a kasárna 150 dřeva. `soldier` je domobrana, první stupeň pě
 
 | | Cena | Čas | HP | Útok | Dosah | Úder za |
 |--|--|--|--|--|--|--|
-| Vesničan | 50 jídla | 6 s | 25 | 3 | 1.3 | 1 s |
-| Domobrana | 50 jídla, 20 zlata | 5 s | 40 | 4 | 1.3 | 1 s |
+| Vesničan | 50 jídla | 6 s | 25 | 3 | 1 | 1 s |
+| Domobrana | 60 jídla, 20 zlata | 5 s | 40 | 4 | 1 | 1 s |
+
+Zblízka se na budovu dosáhne na 1.3 dlaždice. Kde se čísla liší od dokumentů kvůli vyvážení a jak se to měří, je v
+[plan/14-VYVAZENI.md](plan/14-VYVAZENI.md).
 
 ## Věky a výzkum
 - Čtyři věky. Do dalšího jsou potřeba dvě různé budovy z předchozího (`AGE_NEEDS`), do posledního stačí i hrad.
@@ -85,6 +88,7 @@ Zrušení výcviku vrátí celou cenu.
 - Každý bojující má u cíle vlastní místo. Na koho nezbylo, čeká opodál.
 - Střela letí na místo, kde cíl byl, takže se jí dá uhnout. S balistikou míří před něj. Náhoda je součást stavu hry.
 - Kameny zraní všechny kolem, ke kraji o polovinu méně, a i vlastní. Šíp škorpionu projde celou řadou.
+- Lučištníci a další střelci před nepřítelem zblízka mezi výstřely couvají, nejvýš 8 dlaždic. Na rozkaz hráče stojí a střílí.
 - Kdo má minimální dosah, od bližšího nepřítele ustoupí. Trebuchet střílí jen rozložený.
 - Beranidla a trebuchety si samy vybírají jen budovy. Zdi napadnou vojáci až jako poslední, nebo když stojí v cestě.
 - **Mnich** léčí kolem sebe a přetahuje cizí jednotky na 9 dlaždic: od 4. sekundy čtvrtinová šance každou sekundu, v 10. jistě.
