@@ -26,7 +26,7 @@ import { Minimap } from '../ui/minimap'
 import { KIND_TEXT, RESOURCE_OF, TECH_TEXT } from '../ui/names'
 import { ageState, attackText, newsLine, newsText, wonderText } from '../ui/newsText'
 import { playerColor } from '../ui/players'
-import { Alerts } from './alerts'
+import { Alerts, pings } from './alerts'
 import { Cleanup } from './cleanup'
 import { Coach } from './coach'
 import { Commander } from './commander'
@@ -307,7 +307,7 @@ export class GameView {
       else if (a.kind === 'tech') this.hud.notify(`Vyzkoumáno: ${TECH_TEXT[a.tech].name}`, false)
       else if (a.kind === 'news') {
         this.tell(a.news)
-        if (a.news.x !== undefined && a.news.y !== undefined) this.minimap.ping(a.news.x, a.news.y)
+        if (a.news.x !== undefined && a.news.y !== undefined && pings(a.news)) this.minimap.ping(a.news.x, a.news.y)
       } else {
         this.hud.notify(attackText(a.target, a.beast))
         if (!a.beast) this.coach?.attacked()

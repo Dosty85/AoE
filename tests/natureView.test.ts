@@ -6,6 +6,7 @@ import { eventsFor, NatureEvent, natureSystem, Rule, RULES, startEvent, startNat
 import { seesTile, startFog } from '@shared/sim/sight'
 import { createState, Entity, GameState, News, spawn } from '@shared/sim/state'
 import { SnapMsg, SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
+import { newsSound } from '../client/src/audio/news'
 import { newsText } from '../client/src/ui/newsText'
 import { befriend, freeGame } from './helpers'
 
@@ -182,6 +183,39 @@ describe('zprávy', () => {
       // cíl a spojenec na místo nevidí, i tak ho ze zprávy mlha nevyškrtne
       expect([news[0].x, news[0].y], `hráč ${me}`).toEqual(me === 1 ? [undefined, undefined] : [AT.x, AT.y])
     }
+  })
+
+  it('cizímu přijde totéž, ať událost míří na kohokoli', () => {
+    const seen = [0, 2, 3].map((target) => {
+      const { state } = game()
+      startEvent(state, 'storm', target)
+      const msg = new SnapshotEncoder(1).encode(state)
+      expect(msg.news).toHaveLength(1)
+      return JSON.stringify({ ...msg, news: msg.news!.map(({ id: _id, ...n }) => n) })
+    })
+    expect(seen[1]).toBe(seen[0])
+    expect(seen[2]).toBe(seen[0])
+  })
+
+  it('kdo místo zná, nepozná, kdo další ho zná, a zprávu i tak vidí a slyší', () => {
+    const { state } = game()
+    startEvent(state, 'storm', 0)
+    for (const me of [0, 1, 2, 3]) {
+      const [news] = got(state, me)
+      expect(news.to, `hráč ${me}`).toBeUndefined()
+      expect(newsText(news, state, me, null), `hráč ${me}`).not.toBeNull()
+      expect(newsSound(news, me), `hráč ${me}`).toBe('age_foe')
+    }
+  })
+
+  it('odměna a ztráta jdou taky bez seznamu příjemců, ostatní zprávy se nemění', () => {
+    const { state } = game()
+    state.news.push(
+      { id: state.nextId++, tick: state.tick, kind: 'prize', nature: 'meteor', player: 3, to: [3] },
+      { id: state.nextId++, tick: state.tick, kind: 'alarm', player: 3, to: [3] },
+    )
+    expect(got(state, 3).map((n) => n.to)).toEqual([undefined, [3]])
+    expect(got(state, 1)).toEqual([])
   })
 
   it('co je jen na pohled, se neohlašuje jako hrozba', () => {

@@ -1,3 +1,4 @@
+import { NATURE } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
 import { hostile } from '@shared/sim/diplomacy'
 import { BuildingKind, Entity, EntityKind, GameState, News, defOf, isAnimal, isUnit, popCap, popUsed } from '@shared/sim/state'
@@ -8,6 +9,9 @@ export type Alert =
   | { kind: 'popFull' }
   | { kind: 'news'; news: News }
   | { kind: 'tech'; tech: TechId }
+
+/** Blikne zpráva na minimapě červeně? U přírody jen před škodou, značku události minimapa kreslí tak jako tak. */
+export const pings = ({ kind, nature }: News): boolean => !nature || (kind !== 'harmless' && NATURE[nature].harm)
 
 const QUIET = 10 // s; tak dlouho se stejný útok nehlásí znovu
 const NEAR = 12 // dlaždic; co je dál, je jiný útok

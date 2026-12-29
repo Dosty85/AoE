@@ -168,10 +168,13 @@ function announce(state: GameState, ev: NatureEvent): void {
   const send = (to: number[], at?: Vec, player = -1): void => {
     if (to.length) tell(state, news, player, at, { nature: ev.kind, to })
   }
-  const others = state.players.map((p) => p.id).filter((p) => !ev.targets.includes(p))
+  const knows: number[] = []
+  const rest: number[] = []
+  for (const { id } of state.players) if (!ev.targets.includes(id)) (knowsPlace(state, ev, id) ? knows : rest).push(id)
+  // cizí napřed, ať ani z čísla zprávy nepoznají, komu dalšímu šla
+  send(rest)
+  send(knows, ev.at)
   for (const t of ev.targets) send([t], ev.at, t)
-  send(others.filter((p) => knowsPlace(state, ev, p)), ev.at)
-  send(others.filter((p) => !knowsPlace(state, ev, p)))
 }
 
 /** Běžící události očima hráče. Vždy kopie, do stavu serveru klient nesahá. */

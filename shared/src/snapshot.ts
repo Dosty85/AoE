@@ -363,6 +363,11 @@ export class SnapshotEncoder {
 
   /** Zpráva o tom, co se stalo v mlze, je bez místa. U přírody o místě rozhodla už simulace. */
   private place(state: GameState, n: News): News {
+    // seznam příjemců by u přírody prozradil, na koho událost míří
+    if (n.nature) {
+      const { to: _to, ...open } = n
+      n = open
+    }
     if (n.kind === 'omen' || n.kind === 'harmless') return n
     if (n.x === undefined || n.y === undefined || seesTile(state, this.me, Math.round(n.x), Math.round(n.y))) return n
     const { x: _x, y: _y, ...rest } = n

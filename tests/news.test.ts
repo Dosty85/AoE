@@ -3,7 +3,7 @@ import { SIM_HZ } from '@shared/constants'
 import { gainTech } from '@shared/sim/research'
 import { NewsKind, spawn } from '@shared/sim/state'
 import { capture, soundEvents } from '../client/src/audio/events'
-import { Alerts } from '../client/src/game/alerts'
+import { Alerts, pings } from '../client/src/game/alerts'
 import type { CardItem } from '../client/src/input/commandCard'
 import { ageState, attackText, clock, newsLine, newsText, refusal, wonderText } from '../client/src/ui/newsText'
 import { emptyGame } from './helpers'
@@ -53,6 +53,14 @@ describe('zprávy ze hry', () => {
     expect(a.observe(s, 2)).toEqual([])
     s.news = [{ id: 9, tick: 5, kind: 'bells', player: 1 }]
     expect(a.observe(s, 3)).toMatchObject([{ news: { id: 9 } }])
+  })
+
+  it('na minimapě blikne červeně jen to, z čeho je škoda', () => {
+    const at = { id: 1, tick: 1, player: 0, x: 4, y: 5 }
+    expect(pings({ ...at, kind: 'marble' })).toBe(true)
+    expect(pings({ ...at, kind: 'omen', nature: 'storm' })).toBe(true)
+    expect(pings({ ...at, kind: 'omen', nature: 'pilgrims' })).toBe(false)
+    expect(pings({ ...at, kind: 'harmless', nature: 'storm' })).toBe(false)
   })
 
   it('hotový výzkum ohlásí, věk nechá na zprávě a co bylo na začátku, přejde', () => {
