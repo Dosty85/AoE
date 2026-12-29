@@ -6,6 +6,7 @@ import { RELIC_GOLD, isMonastery } from '@shared/sim/relics'
 import { canSee, seesTile } from '@shared/sim/sight'
 import { Entity, GameState, Mode, buildProgress, defOf, entityById, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { buildingDef, defFor, economyOf } from '@shared/sim/stats'
+import { isWild } from '@shared/sim/wild'
 import { GameMap, ResourceKind } from '@shared/types'
 import { number } from './facts'
 import { KIND_TEXT } from './names'
@@ -86,7 +87,7 @@ function foreignNotes(state: GameState, me: number, e: Entity): string[] {
 }
 
 function notesOf(state: GameState, e: Entity, me: number): string[] {
-  if (isAnimal(e.kind)) return [KIND_TEXT[e.kind].hint]
+  if (isAnimal(e.kind) || isWild(e.kind)) return [KIND_TEXT[e.kind].hint]
   if (e.owner !== me) return foreignNotes(state, me, e)
   if (isUnit(e.kind)) {
     const words = says(e.kind)

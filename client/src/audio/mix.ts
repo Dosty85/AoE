@@ -209,6 +209,7 @@ export const MIX: Record<SoundName, Rule> = {
   ally_ending: news(0.85),
   war: news(1),
   player_out: news(0.7),
+  knock: news(0.7),
 
   omen: news(0.8),
   howl: news(0.75),

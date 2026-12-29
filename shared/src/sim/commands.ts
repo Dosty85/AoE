@@ -12,6 +12,8 @@ import { preyNear, startHunting } from './hunt'
 import { gatherAt } from './farm'
 import { letOut, startHiding } from './garrison'
 import { give, trade } from './market'
+import { SeenSite, sitesFor, siteUnder } from './legends/sites'
+import { pushGold } from './nature/places'
 import { isMonk, monkTarget } from './monk'
 import { groupMove, halt, keepPace, rerouteAround, spotsInFormation } from './movement'
 import { PlanStep, append, isFree, mayOrder } from './plan'
@@ -64,11 +66,12 @@ export function siteKnown(state: GameState, player: number, kind: BuildingKind, 
   return true
 }
 
-/** Volné místo pro budovu i s ohledem na jednotky: cizí překáží, vlastní uhnou a cizí, o kterých hráč neví, taky. Postava, která drží místo, překáží vždycky. */
+/** Volné místo pro budovu i s ohledem na jednotky: cizí překáží, vlastní uhnou a cizí, o kterých hráč neví, taky. Postava, která drží místo, a legendární místo překáží vždycky. */
 export function siteFree(state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean {
   const radius = BUILDING_RADIUS[kind]
   if (BUILDINGS[kind].gate && ownWall(state, player, gx, gy)) return true
   if (!siteKnown(state, player, kind, gx, gy) || !canPlace(state.map, gx, gy, radius, onShore(kind))) return false
+  if (siteUnder(state, gx, gy, radius)) return false
   return !state.entities.some((e) => e.owner !== player && !isAnimal(e.kind) && standsOn(e, gx, gy, radius) && (staysPut(e) || canSee(state, player, e)))
 }
 
@@ -99,31 +102,53 @@ function place(state: GameState, player: number, wanted: BuildingKind, gx: numbe
   settle(p, cost, -1)
   const site = spawn(state, player, kind, gx, gy, time)
   pushRelics(state, site)
+  pushGold(state, site)
   forgetSurvey(state)
   return site
 }
 
-/** Místo zabírá budova nebo stojící postava, o které hráč neví. Z mlčení by ji poznal, tak se tam stavitelé jdou podívat. */
-function lookAtSite(state: GameState, { ids, player, kind: wanted, gx, gy, queue }: Extract<Command, { type: 'build' }>): void {
+/** Legendární místo, které stavbě překáží a hráč o něm neví. */
+function hiddenLegend(state: GameState, player: number, gx: number, gy: number, radius: number): SeenSite | undefined {
+  const legend = siteUnder(state, gx, gy, radius)
+  return legend && !sitesFor(state, player).some((s) => s.id === legend.id) ? legend : undefined
+}
+
+/** Stavitelé se jdou podívat na místa, kde se stavět nedalo, a pak případně stavět. */
+function goLook(state: GameState, player: number, { ids, queue }: { ids: number[]; queue?: true }, spots: Vec[], site?: Entity): void {
+  const [at] = spots
+  const chosen = workers(state, ids).filter((e) => e.owner === player)
+  const crew = chosen.length ? chosen : pickBuilders(state, player, at.x, at.y)
+  const [first, ...rest]: PlanStep[] = spots.map(({ x, y }) => ({ type: 'move', tx: x, ty: y }))
+  const now = queue && chosen.length ? append(crew, first, readyToBuild) : crew
+  now.forEach(clearOrders)
+  groupMove(state, now, at.x, at.y)
+  if (site) rest.push({ type: 'assist', buildingId: site.id })
+  for (const step of rest) append(crew, step, () => false)
+}
+
+/** Místo zabírá budova, stojící postava nebo legendární místo, o kterém hráč neví. Z mlčení by ji poznal, tak se tam stavitelé jdou podívat. */
+function lookAtSite(state: GameState, cmd: Extract<Command, { type: 'build' }>): void {
+  const { player, kind: wanted, gx, gy } = cmd
   const p = state.players[player]
-  if (queue || !p || p.out) return
+  if (!p || p.out) return
   const kind = currentKind(p, wanted)
   const reach = BUILDING_RADIUS[kind]
+  const legend = hiddenLegend(state, player, gx, gy, reach)
+  if ((cmd.queue || siteUnder(state, gx, gy, reach)) && !legend) return
   const inWay = state.entities.filter((e) => (isUnit(e.kind) ? staysPut(e) && standsOn(e, gx, gy, reach) : Math.max(Math.abs(e.x - gx), Math.abs(e.y - gy)) <= reach + e.radius))
-  if (!inWay.length || inWay.some((e) => knownById(state, player, e.id))) return
+  if ((!inWay.length && !legend) || inWay.some((e) => knownById(state, player, e.id))) return
   if (!siteKnown(state, player, kind, gx, gy) || buildBlock(state, player, kind)) return
-  const chosen = workers(state, ids).filter((e) => e.owner === player)
-  const crew = chosen.length ? chosen : pickBuilders(state, player, gx, gy)
-  crew.forEach(clearOrders)
-  groupMove(state, crew, gx, gy)
+  goLook(state, player, cmd, [{ x: gx, y: gy }])
 }
+
+/** Těžba sama nekončí, od ní se jde stavět hned. */
+const readyToBuild = (e: Entity): boolean => isFree(e) || e.task === 'gather'
 
 /** Pošle na stavbu vybrané vesničany, a když hráč nikoho nevybral, někoho najde. */
 function sendCrew(state: GameState, player: number, { ids, queue }: { ids: number[]; queue?: true }, site: Entity): void {
   let chosen = workers(state, ids).filter((e) => e.owner === player)
   if (queue && chosen.length) {
-    // těžba sama nekončí, od ní se jde stavět hned
-    chosen = append(chosen, { type: 'assist', buildingId: site.id }, (e) => isFree(e) || e.task === 'gather')
+    chosen = append(chosen, { type: 'assist', buildingId: site.id }, readyToBuild)
     if (!chosen.length) return
   } else for (const e of chosen) e.plan = []
   for (const e of chosen.length ? chosen : pickBuilders(state, player, site.x, site.y)) {
@@ -146,12 +171,32 @@ export function lineTiles(gx: number, gy: number, tx: number, ty: number): { gx:
 }
 
 function buildLine(state: GameState, cmd: Extract<Command, { type: 'buildLine' }>): void {
+  const { player } = cmd
   const { classes, gate } = BUILDINGS[cmd.kind]
   if (!classes.includes('wall') || gate) return
-  const sites = lineTiles(cmd.gx, cmd.gy, cmd.tx, cmd.ty).map((t) => place(state, cmd.player, cmd.kind, t.gx, t.gy)).filter((s) => s !== null)
-  if (!sites.length) return
-  rerouteAround(state, sites)
-  sendCrew(state, cmd.player, cmd, sites[0])
+  const sites: Entity[] = []
+  const gaps = new Map<number, Vec>() // kde zeď nepustilo místo, o kterém hráč neví, z mezery by ho poznal
+  for (const { gx, gy } of lineTiles(cmd.gx, cmd.gy, cmd.tx, cmd.ty)) {
+    const site = place(state, player, cmd.kind, gx, gy)
+    if (site) sites.push(site)
+    else {
+      const legend = hiddenLegend(state, player, gx, gy, 0)
+      if (legend && !gaps.has(legend.id) && isGap(state, player, cmd.kind, gx, gy)) gaps.set(legend.id, { x: gx, y: gy })
+    }
+  }
+  if (sites.length) rerouteAround(state, sites)
+  if (gaps.size) {
+    if (!cmd.queue) for (const e of workers(state, cmd.ids)) if (e.owner === player) e.plan = []
+    goLook(state, player, cmd, [...gaps.values()], sites[0])
+  } else if (sites.length) sendCrew(state, player, cmd, sites[0])
+}
+
+/** Stál by tu dílek zdi, kdyby nebylo legendární místo? */
+function isGap(state: GameState, player: number, wanted: BuildingKind, gx: number, gy: number): boolean {
+  const p = state.players[player]
+  if (!p || p.out) return false
+  const kind = currentKind(p, wanted)
+  return siteKnown(state, player, kind, gx, gy) && canPlace(state.map, gx, gy, 0) && !buildBlock(state, player, kind)
 }
 
 function demolish(state: GameState, id: number): void {

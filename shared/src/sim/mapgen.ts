@@ -12,6 +12,7 @@ type Spot = [number, number]
 /** Vzdálenost Town Center od okraje: 9, 12, 15, 18 a 21 podle velikosti mapy. */
 const edgeOf = (size: number): number => 9 + (size - 48) / 8
 export const BASE_CLEAR = 10 // kolem Town Center není nic náhodného
+export const MIDDLE_ISLE = 11 // Ostrovy: druhá mocnina poloměru prostředního ostrova
 const RESERVED_GAP = 13 // jak daleko od základen začínají sporná ložiska
 
 /** Pootočí posun o `turn` čtvrtotáček. */
@@ -247,7 +248,7 @@ class Painter {
       if (!land) this.water(x, y)
     })
     const c = (size - 1) / 2
-    this.each((x, y) => (x - c) ** 2 + (y - c) ** 2 <= 11 && this.land(x, y))
+    this.each((x, y) => (x - c) ** 2 + (y - c) ** 2 <= MIDDLE_ISLE && this.land(x, y))
   }
 
   /** Vysuší vodu odříznutou od moře. Přístav na ní by byl k ničemu, loď by z ní nevyplula. */

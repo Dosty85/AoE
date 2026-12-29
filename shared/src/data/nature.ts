@@ -1,4 +1,6 @@
-import type { MapType, NatureLevel } from '../match'
+import type { Age } from './ages'
+import type { UnitKind } from './units'
+import type { MapSize, MapType, Mood, NatureLevel } from '../match'
 
 // Příroda: které události jsou, kdy a jak často chodí a kolik smí napáchat. Časy jsou v sekundách.
 
@@ -88,3 +90,34 @@ export const WILDFIRE = { least: 3, most: 6, hurts: 2, reach: 1.5, hall: 12 }
 export const RAINBOW = { after: 0.5, boost: 1.25 }
 /** Mlha: jaký díl výhledu zbude a kolik dlaždic nejmíň. */
 export const FOG = { sight: 0.6, least: 3 }
+
+// Legendární místa: stojí na mapě od začátku, co dělají, je v sim/legends/.
+export type SiteKind = 'altar' | 'horse' | 'sword' | 'henge' | 'lair'
+
+/** `radius` = kruh, na kterém se nestaví. `moods` = ve kterých Rázech je. `isle` = vejde se na prostřední ostrov na Ostrovech. */
+export const SITES: Record<SiteKind, { radius: number; moods: readonly Mood[]; isle: boolean }> = {
+  altar: { radius: 1, moods: ['both', 'good', 'harsh'], isle: true },
+  horse: { radius: 1, moods: ['both', 'good', 'harsh'], isle: true },
+  sword: { radius: 1, moods: ['both', 'good'], isle: true },
+  henge: { radius: 1, moods: ['both', 'good'], isle: true },
+  lair: { radius: 2, moods: ['both', 'harsh'], isle: false },
+}
+/** Kolik jich na mapě je. */
+export const DRAWN: Record<MapSize, number> = { 48: 2, 72: 3, 96: 4, 120: 5, 144: 5 }
+export const DRAWN_ISLES = 1 // na Ostrovech
+/**
+ * Kam smí: nejmíň dlaždic od Town Center, kolikrát dál to smí mít nejvzdálenější hráč než nejbližší a nejmíň dlaždic mezi dvěma.
+ * Další číslo ve `fair` platí, jen když se podle předchozího nevejde. S osmi hráči stačí většinou až to poslední, rohy mapy jsou od středu dál než strany.
+ */
+export const SITE = { hall: 14, fair: [1.25, 1.5, 2.2], apart: 6 } as const
+
+/** Trojský kůň: uvnitř je zlato, nebo vojáci a pod nimi `under` zlata. */
+export const HORSE = {
+  gold: 250,
+  soldiers: 5,
+  chase: 15, // na kolik dlaždic od koně jdou po lidech toho, kdo ho rozbil
+  face: 7, // kam se kouká, aby byl vidět z boku
+  under: 100,
+  knock: { every: 12, sway: 0.5, near: 4 }, // po kolika sekundách ťukají, o jaký díl rozestup kolísá a na kolik dlaždic je slyšet
+  troop: { dark: 'soldier', feudal: 'manAtArms', castle: 'longSwordsman', imperial: 'twoHandedSwordsman' }, // podle věku toho, kdo ho rozbil
+} as const satisfies { troop: Record<Age, UnitKind> } & Record<string, unknown>

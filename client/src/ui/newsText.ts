@@ -1,5 +1,5 @@
 import { AGES, Age } from '@shared/data/ages'
-import { NATURE, NatureKind } from '@shared/data/nature'
+import { NATURE, NatureKind, SiteKind } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
 import { MatchSettings } from '@shared/match'
@@ -8,7 +8,7 @@ import { FogLook, fogLook } from '@shared/sim/nature/fog'
 import { BuildingKind, Entity, EntityKind, GameState, News } from '@shared/sim/state'
 import type { ResourceKind } from '@shared/types'
 import type { CardItem } from '../input/commandCard'
-import { AGE_TEXT, KIND_TEXT, TECH_TEXT } from './names'
+import { AGE_TEXT, KIND_TEXT, SITE_TEXT, TECH_TEXT } from './names'
 import { playerName } from './players'
 
 export interface Told {
@@ -63,6 +63,14 @@ function natureText(kind: NatureKind, settings: MatchSettings | null): NatureTex
   return look === 'mist' ? NATURE_TEXT[kind] : FOG_TEXT[look]
 }
 
+/** Co místo komu dalo nebo provedlo. Které tu není, řekne jen svoje jméno. */
+const LEGEND_TEXT: Partial<Record<SiteKind, Record<'prize' | 'lost', { mine: [string, string]; theirs: string }>>> = {
+  horse: {
+    prize: { mine: ['V koni bylo zlato.', 'Pošli pro něj vesničana.'], theirs: 'v trojském koni bylo zlato.' },
+    lost: { mine: ['V koni byli vojáci!', 'Ubraň se jim, leží pod nimi zlato.'], theirs: 'z trojského koně vyskočili vojáci.' },
+  },
+}
+
 /** Nadpis a text na jednom řádku. */
 export const newsLine = ({ title, text }: Pick<Told, 'title' | 'text'>): string =>
   text ? `${title}${/[.!?:]$/.test(title) ? '' : '.'} ${text}` : title
@@ -76,12 +84,14 @@ export const fireText = (building: BuildingKind): string => `Hoří ti ${KIND_TE
 const ageTech = (age: Age): TechId | undefined => (Object.keys(TECHS) as TechId[]).find((t) => TECHS[t].advances === age)
 
 /** Co hráči říct ke zprávě ze simulace, null = nemá o ní vědět. */
-export function newsText({ kind, player, other: second, to, goods, amount, total, x, nature }: News, state: GameState, me: number, settings: MatchSettings | null): Told | null {
+export function newsText({ kind, player, other: second, to, goods, amount, total, x, nature, legend }: News, state: GameState, me: number, settings: MatchSettings | null): Told | null {
   if (to && !to.includes(me)) return null
   const mine = player === me
   const forMe = mine || second === me
   const other = second === undefined ? '' : playerName(settings, second)
   const who = playerName(settings, player)
+  const site = legend && (kind === 'prize' || kind === 'lost') && LEGEND_TEXT[legend]?.[kind]
+  if (site) return mine ? line(...site.mine, kind === 'lost') : line(`${who}: ${site.theirs}`)
   switch (kind) {
     case 'relic': {
       const has = amount === total ? 'Všechny relikvie jsou pohromadě.' : `${mine ? 'Máš' : 'Má'} už ${amount} z ${total}.`
@@ -149,12 +159,14 @@ export function newsText({ kind, player, other: second, to, goods, amount, total
       const { here, far } = natureText(nature!, settings)
       return line(x === undefined ? far : here, 'Jen na pohled, nic neudělá.')
     }
+    case 'knock':
+      return line('Z trojského koně se ozývá ťukání.', 'Někdo je uvnitř.')
     case 'prize': {
-      const { name } = natureText(nature!, settings)
+      const { name } = legend ? SITE_TEXT[legend] : natureText(nature!, settings)
       return line(mine ? `Odměna je tvoje: ${name}.` : `${who} má odměnu: ${name}.`)
     }
     case 'lost': {
-      const { name } = natureText(nature!, settings)
+      const { name } = legend ? SITE_TEXT[legend] : natureText(nature!, settings)
       return mine ? line(`Máš ztrátu: ${name}.`, '', true) : line(`${who} má ztrátu: ${name}.`)
     }
   }

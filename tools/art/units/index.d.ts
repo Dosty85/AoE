@@ -12,6 +12,7 @@ export interface UnitModel {
   anims: Record<string, Anim>
   box: { x0: number; x1: number; y0: number; y1: number } // výřez pro shoot(), px při zoomu 1
   reach: number // dosah stínu pro shoot()
+  faces?: number[] // ve kterých směrech se fotí, chybí = ve všech osmi
   ground?: boolean // false = bez stínu na zemi
   /** `t` 0–1 v animaci, `dir` 0 = dolů po obrazovce, dál po směru hodin. */
   build(team: number, anim: string, t: number, dir: number, opts?: object): Model

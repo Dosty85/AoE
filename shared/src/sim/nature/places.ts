@@ -1,9 +1,9 @@
 import { CLEAR, HERD, PACK } from '../../data/nature'
-import type { AnimalKind } from '../../data/animals'
+import type { UnitKind } from '../../data/units'
 import { Ground, explore, groundOf, nearestWalkable, walkable } from '../pathfinding'
 import { dist } from '../shots'
 import { regionsFor } from '../spots'
-import { Entity, GameState, Vec, spawn } from '../state'
+import { Entity, GameState, Vec, footprintDist, spawn } from '../state'
 import type { MapTile } from '../../types'
 import { afloat, groundFor } from '../water'
 import { chance, pick } from './luck'
@@ -101,12 +101,30 @@ export function edgeNear(state: GameState, from: Vec, end: Vec): Vec | null {
   return best
 }
 
-/** Zvířata na volných dlaždicích kolem místa, jen tam, odkud se k němu dá dojít. */
-export function release(state: GameState, kind: AnimalKind, at: Vec, count: number, fits: (t: Vec) => boolean = () => true): Entity[] {
+/** Volné dlaždice u místa od nejbližší, jen ty, odkud se k němu dá dojít. */
+function openBy(state: GameState, at: Vec, count: number, fits: (t: Vec) => boolean = () => true): Vec[] {
   const label = regionsFor(state, -1, false)
   const { size } = state.map
-  const home = label[at.y * size + at.x]
+  const home = label[Math.round(at.y) * size + Math.round(at.x)]
   if (!home) return [] // mezitím ho někdo zastavěl
   const open = tilesAround(state, at, 3).filter((t) => label[t.y * size + t.x] === home && fits(t))
-  return open.sort((a, b) => dist(a, at) - dist(b, at)).slice(0, count).map((t) => spawn(state, -1, kind, t.x, t.y))
+  return open.sort((a, b) => dist(a, at) - dist(b, at)).slice(0, count)
+}
+
+/** Zvířata nebo vojáci bez hráče na volných dlaždicích u místa. */
+export const release = (state: GameState, kind: UnitKind, at: Vec, count: number, fits?: (t: Vec) => boolean): Entity[] =>
+  openBy(state, at, count, fits).map((t) => spawn(state, -1, kind, t.x, t.y))
+
+/** Hromádky zlata na zemi, každá na své dlaždici. Leží, dokud je nesebere vesničan. */
+export function dropGold(state: GameState, at: Vec, piles: number, each: number): void {
+  for (const { x, y } of openBy(state, at, piles)) state.items.push({ id: state.nextId++, kind: 'gold', x, y, gold: each })
+}
+
+/** Nová stavba zlato odsune vedle sebe, ať pod ní nezůstane. */
+export function pushGold(state: GameState, site: Entity): void {
+  const ground = groundOf(state.map, -1)
+  for (const item of state.items) {
+    if (item.kind !== 'gold' || footprintDist(site, item.x, item.y) > 0 || walkable(ground, item.x, item.y)) continue
+    Object.assign(item, nearestWalkable(ground, item.x, item.y))
+  }
 }

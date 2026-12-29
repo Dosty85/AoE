@@ -35,7 +35,6 @@ export const WILD_STANDIN: Partial<Record<WildKind, string>> = {
   kraken: 'fishingShip',
   giant: 'golem',
   san: 'brnoDragon',
-  trojanHorse: 'batteringRam',
   merchant: 'monk',
   piper: 'villager',
 }

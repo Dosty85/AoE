@@ -1,8 +1,10 @@
 import { EVERYWHERE, NATURE } from '@shared/data/nature'
 import { Biome } from '@shared/match'
+import type { SeenSite } from '@shared/sim/legends/sites'
 import type { SeenEvent } from '@shared/sim/nature'
 import { GameMap, TerrainKind } from '@shared/types'
 import { Entity, Vec, isUnit } from '@shared/sim/state'
+import { SITE_COLOR } from '../palette'
 import { FogLevels } from '../render/fogLevels'
 import { el } from './dom'
 import { areaOnMini, miniToTile, tileToMini, viewOnMini } from './minimapView'
@@ -27,6 +29,9 @@ const RESOURCE_COLOR = { wood: '#2f6b2a', gold: '#e0c020', stone: '#9aa0a6', foo
 const FOG_ALPHA = 118 // ztlumení prozkoumaných míst, 0–255
 const FISH_COLOR = '#a9d6e8'
 const PING_TIME = 4 // s
+type Shape = readonly (readonly [number, number])[]
+const DIAMOND: Shape = [[0, -1], [1, 0], [0, 1], [-1, 0]] // relikvie
+const TRIANGLE: Shape = [[0, -1], [1, 0.8], [-1, 0.8]] // legendární místo
 
 export interface MinimapCallbacks {
   /** Levý klik nebo tažení. */
@@ -107,6 +112,7 @@ export class Minimap {
   update(
     entities: Entity[],
     relics: readonly Vec[],
+    sites: readonly SeenSite[],
     events: readonly SeenEvent[],
     world: { x: number; y: number; scale: number },
     screen: { width: number; height: number },
@@ -145,7 +151,8 @@ export class Minimap {
       ctx.fillRect(p.x - r / 2, p.y - r / 2, r, r)
     }
 
-    for (const r of relics) this.drawRelic(tileToMini(r.x, r.y, size, width), unit * 1.6)
+    for (const s of sites) this.drawMark(tileToMini(s.x, s.y, size, width), TRIANGLE, unit * 2, `#${SITE_COLOR[s.kind].toString(16).padStart(6, '0')}`)
+    for (const r of relics) this.drawMark(tileToMini(r.x, r.y, size, width), DIAMOND, unit * 1.6, '#ffd84a')
     for (const ev of events) this.drawEvent(ev, width)
 
     const v = viewOnMini(world, screen, size, width)
@@ -158,13 +165,13 @@ export class Minimap {
     this.drawPings(dt, width)
   }
 
-  /** Zlatý kosočtverec, ať se neplete s jednotkou. */
-  private drawRelic({ x, y }: { x: number; y: number }, r: number): void {
+  /** Značka místa, tvarem se neplete s jednotkou. */
+  private drawMark({ x, y }: { x: number; y: number }, shape: Shape, r: number, color: string): void {
     const { ctx } = this
     ctx.beginPath()
-    for (const [dx, dy] of [[0, -r], [r, 0], [0, r], [-r, 0]]) ctx.lineTo(x + dx, y + dy)
+    for (const [dx, dy] of shape) ctx.lineTo(x + dx * r, y + dy * r)
     ctx.closePath()
-    ctx.fillStyle = '#ffd84a'
+    ctx.fillStyle = color
     ctx.strokeStyle = 'rgba(0,0,0,.85)'
     ctx.lineWidth = 1.5
     ctx.stroke()

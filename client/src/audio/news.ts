@@ -44,6 +44,7 @@ const NEWS: Record<string, { name: SoundName; who: Who }> = {
   harmless: { name: 'marble', who: 'all' },
   prize: { name: 'bounty', who: 'mine' },
   lost: { name: 'wonder_lost', who: 'mine' },
+  knock: { name: 'knock', who: 'all' }, // ťukání z trojského koně
 }
 
 /** Škodlivé události, které se ohlásí vlastním hlasem. */

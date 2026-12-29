@@ -5,11 +5,13 @@ import { GameMap, tileAt } from '../types'
 import { populate } from './herds'
 import { generateMap, rotate } from './mapgen'
 import { EntityKind, GameState, addPlayer, createState, spawn } from './state'
-import { placeRelics } from './relicSpots'
+import { placeRelics, waysFrom } from './relicSpots'
 import { rememberRelics } from './relics'
 import { joinTeams } from './diplomacy'
 import { gainTech } from './research'
 import { startFog } from './sight'
+import { placeHorse } from './legends/horse'
+import { placeSites } from './legends/sites'
 import { startNature } from './nature'
 import { economyOf, hasTech } from './stats'
 
@@ -50,7 +52,8 @@ export function createMatch(s: MatchSettings, secret = 0): GameState {
   if (s.mapType === 'arena') wallIn(state)
   if (s.era) startIn(state, s.era)
   populate(state, s.seed, s.mapType)
-  placeRelics(state, s.seed, s.mapType)
+  const ways = waysFrom(state.map)
+  placeRelics(state, s.seed, s.mapType, ways)
   state.teams = [...(s.teams ?? [])]
   state.diplomacy = s.diplomacy ?? 'locked'
   state.victory = s.victory ?? 'shared'
@@ -58,6 +61,8 @@ export function createMatch(s: MatchSettings, secret = 0): GameState {
   startFog(state, s.fog ?? 'hidden')
   rememberRelics(state)
   startNature(state, s, secret)
+  placeSites(state, ways)
+  placeHorse(state)
   return state
 }
 

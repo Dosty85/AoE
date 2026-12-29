@@ -88,7 +88,10 @@ const ATLASES = {
     for (let i = 0; i < FLAMES; i++) f[`flame_${i}`] = flame(i)
     return f
   }],
-  relic: ['relic', {}, () => ({ relic: snap(relic(), { x0: -60, x1: 90, y0: -80, y1: 50 }) })],
+  relic: ['relic', {}, () => {
+    const box = { x0: -60, x1: 90, y0: -80, y1: 50 }
+    return { relic: snap(relic(), box), goldPile: snap(goldPile(), box) } // co leží na zemi a sbírá se
+  }],
 }
 for (const biome of BIOMES)
   ATLASES[`nature_${biome}`] = ['nature', { biome }, () => {
@@ -114,7 +117,7 @@ for (const civ of [undefined, ...Object.keys(STYLES)])
 for (const [kind, u] of Object.entries(UNITS))
   ATLASES[kind] = ['units', { team: true, resolution: resOf(u) }, () => {
     const f = {}
-    for (const anim of Object.keys(u.anims)) for (let d = 0; d < 8; d++) for (let i = 0; i < u.anims[anim].frames; i++) f[`${kind}_${anim}_${d}_${i}`] = frame(u, anim, i, d)
+    for (const anim of Object.keys(u.anims)) for (const d of u.faces ?? [0, 1, 2, 3, 4, 5, 6, 7]) for (let i = 0; i < u.anims[anim].frames; i++) f[`${kind}_${anim}_${d}_${i}`] = frame(u, anim, i, d)
     return f
   }]
 // střely letí doprava, hra je natočí: shot_arrow_0

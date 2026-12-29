@@ -2,7 +2,7 @@ import { ImageSource, Rectangle, Texture } from 'pixi.js'
 import { BUILDINGS, BuildingKind } from '@shared/data/buildings'
 import { GameMap } from '@shared/types'
 import { HitMask } from '../input/picking'
-import { Atlas, coreAtlases, Manifest, MatchArt, NEXT_UNITS, teamFrame, unitAtlases, unitFrame } from './frames'
+import { Atlas, baseFace, coreAtlases, Manifest, MatchArt, NEXT_UNITS, teamFrame, unitAtlases, unitFrame } from './frames'
 import { animOf, atlasFor, buildingLook, Catalog, drawnAs, isWall, Look, portraitOf, SHADOW } from './looks'
 import { Sheet, Sheets } from './sheets'
 import { installTeamBatcher, TeamTexture } from './teamBatcher'
@@ -131,7 +131,7 @@ export class Sprites implements Catalog {
   unitBase(kind: string, owner: number, id = 0): string {
     const unit = drawnAs(this, kind, id)
     if (!unit) return SHADOW
-    return unitFrame(unit, owner, animOf({ act: 'idle', task: 'idle', carry: 0, carryKind: null }, this.units[unit]), 0, 0)
+    return unitFrame(unit, owner, animOf({ act: 'idle', task: 'idle', carry: 0, carryKind: null }, this.units[unit]), baseFace(unit), 0)
   }
 
   /** Budova sama v prázdné krajině, tak ji ukazují panely. Zeď je tu jako kus řady. */

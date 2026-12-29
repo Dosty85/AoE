@@ -1,6 +1,8 @@
 import { SIM_HZ } from '../constants'
 import { AIMED, CROWD, DRAWS, GIFTS_FROM, NATURE, NatureKind, PACE, SHOWS, SWAY, TAMED } from '../data/nature'
 import { MapType, MatchSettings, Mood, NATURES, NatureLevel } from '../match'
+import { horseSystem } from './legends/horse'
+import type { SeenSite, Site } from './legends/sites'
 import './nature/all'
 import { isShow, startEvent } from './nature/events'
 import { eligible, mayHarm } from './nature/fair'
@@ -57,6 +59,8 @@ export interface NatureState {
   nextAt: number // krok, kdy přijde další
   hits: { count: number; calmUntil: number }[] // škodlivé události podle hráčů
   burning: { id: number; ev: NatureEvent }[] // budovy zapálené bleskem, hoří i po bouřce
+  sites: Site[] // legendární místa, viz legends/sites.ts
+  known: SeenSite[][] // co z nich který hráč viděl naposledy
 }
 
 /** Kde událost je a co se o ní ví předem. */
@@ -75,7 +79,7 @@ export function startNature(state: GameState, s: MatchSettings, secret: number):
   const { nature: level = 'off', legends = false, mood = 'both', mapType } = s
   if (level === 'off' && !legends) return
   const hits = s.players.map(() => ({ count: 0, calmUntil: 0 }))
-  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [] }
+  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [] }
   plan(state)
 }
 
@@ -133,6 +137,7 @@ export function natureSystem(state: GameState, dt: number): void {
   const { nature } = state
   if (!nature) return
   if (nature.burning.length) smoulder(state, dt)
+  if (nature.sites.length) horseSystem(state)
   for (const ev of [...nature.events]) {
     if (ev.start === state.tick) continue // spustil ji někdo v tomhle kroku, běží až od příštího
     const rule = RULES[ev.kind]

@@ -1,5 +1,6 @@
 import { Graphics } from 'pixi.js'
 import { hostile } from '@shared/sim/diplomacy'
+import type { SeenSite } from '@shared/sim/legends/sites'
 import { canSee } from '@shared/sim/sight'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
 import { OrderKind } from '../input/orders'
@@ -13,6 +14,7 @@ import { Sprites } from '../render/sprites'
 import { healthColor } from '../palette'
 import { settings, showsHealth } from '../settings'
 import { EntityLayer } from './entities'
+import { siteRing } from './sites'
 
 const MARK_COLOR: Record<OrderKind, number> = {
   move: 0x4cff5a,
@@ -84,6 +86,13 @@ export class Overlays {
     const { x, y } = tileToWorld(tile.x, tile.y)
     // nad předměty: ložisko i jeho sousedé by kruh na zemi zakryli
     this.flags.ellipse(x, y, 46, 23).stroke({ width: 2, color, alpha: 0.95 })
+  }
+
+  /** Obrys legendárního místa, které si hráč prohlíží. */
+  drawSite({ x, y, radius }: SeenSite): void {
+    const at = tileToWorld(x, y)
+    const { rx, ry } = siteRing(radius)
+    this.ground.ellipse(at.x, at.y, rx, ry).stroke({ width: 2, color: NEUTRAL, alpha: 0.95 })
   }
 
   private ring(e: Entity, color: number): void {

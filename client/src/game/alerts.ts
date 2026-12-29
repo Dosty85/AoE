@@ -15,8 +15,9 @@ export type Alert =
 /** Je to po celé mapě? Pak není kam skákat ani co ukázat. */
 const everywhere = ({ nature }: News): boolean => !!nature && EVERYWHERE.has(nature)
 
-/** Blikne zpráva na minimapě červeně? U přírody jen před škodou, značku události minimapa kreslí tak jako tak. */
-export const pings = (n: News): boolean => !n.nature || (n.kind !== 'harmless' && NATURE[n.nature].harm && !everywhere(n))
+/** Blikne zpráva na minimapě červeně? U přírody a míst jen kvůli škodě, jejich značky minimapa kreslí tak jako tak. */
+export const pings = (n: News): boolean =>
+  n.legend ? n.kind === 'lost' : !n.nature || (n.kind !== 'harmless' && NATURE[n.nature].harm && !everywhere(n))
 
 const QUIET = 10 // s; tak dlouho se stejný útok nehlásí znovu
 const NEAR = 12 // dlaždic; co je dál, je jiný útok
