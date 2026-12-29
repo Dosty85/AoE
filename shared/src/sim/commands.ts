@@ -27,7 +27,7 @@ import type { Command } from './step'
 import { startUnloading } from './transport'
 import { drop } from './victory'
 import { afloat, onShore, shoreFree } from './water'
-import { isSpared } from './wild'
+import { isSpared, staysPut } from './wild'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
 const AUTO_CREW = 3
@@ -64,12 +64,12 @@ export function siteKnown(state: GameState, player: number, kind: BuildingKind, 
   return true
 }
 
-/** Volné místo pro budovu i s ohledem na jednotky: cizí překáží, vlastní uhnou a cizí, o kterých hráč neví, taky. */
+/** Volné místo pro budovu i s ohledem na jednotky: cizí překáží, vlastní uhnou a cizí, o kterých hráč neví, taky. Postava, která drží místo, překáží vždycky. */
 export function siteFree(state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean {
   const radius = BUILDING_RADIUS[kind]
   if (BUILDINGS[kind].gate && ownWall(state, player, gx, gy)) return true
   if (!siteKnown(state, player, kind, gx, gy) || !canPlace(state.map, gx, gy, radius, onShore(kind))) return false
-  return !state.entities.some((e) => e.owner !== player && !isAnimal(e.kind) && standsOn(e, gx, gy, radius) && canSee(state, player, e))
+  return !state.entities.some((e) => e.owner !== player && !isAnimal(e.kind) && standsOn(e, gx, gy, radius) && (staysPut(e) || canSee(state, player, e)))
 }
 
 const units = (state: GameState, ids: number[]): Entity[] =>
@@ -103,13 +103,13 @@ function place(state: GameState, player: number, wanted: BuildingKind, gx: numbe
   return site
 }
 
-/** Místo zabírá budova, o které hráč neví. Z mlčení by ji poznal, tak se tam stavitelé jdou podívat. */
+/** Místo zabírá budova nebo stojící postava, o které hráč neví. Z mlčení by ji poznal, tak se tam stavitelé jdou podívat. */
 function lookAtSite(state: GameState, { ids, player, kind: wanted, gx, gy, queue }: Extract<Command, { type: 'build' }>): void {
   const p = state.players[player]
   if (queue || !p || p.out) return
   const kind = currentKind(p, wanted)
   const reach = BUILDING_RADIUS[kind]
-  const inWay = state.entities.filter((e) => !isUnit(e.kind) && Math.max(Math.abs(e.x - gx), Math.abs(e.y - gy)) <= reach + e.radius)
+  const inWay = state.entities.filter((e) => (isUnit(e.kind) ? staysPut(e) && standsOn(e, gx, gy, reach) : Math.max(Math.abs(e.x - gx), Math.abs(e.y - gy)) <= reach + e.radius))
   if (!inWay.length || inWay.some((e) => knownById(state, player, e.id))) return
   if (!siteKnown(state, player, kind, gx, gy) || buildBlock(state, player, kind)) return
   const chosen = workers(state, ids).filter((e) => e.owner === player)

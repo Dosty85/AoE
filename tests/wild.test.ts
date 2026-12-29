@@ -7,13 +7,15 @@ import { defaultSettings } from '@shared/match'
 import { SnapMsg, SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
 import { look } from '@shared/sim/ai/view'
 import { convertible, monkTarget } from '@shared/sim/monk'
+import { canSee } from '@shared/sim/sight'
 import { createMatch } from '@shared/sim/setup'
+import { toss } from '@shared/sim/nature/harm'
 import { hurtsOwnMore } from '@shared/sim/shots'
 import { Entity, EntityKind, GameState, createState, entityById, spawn } from '@shared/sim/state'
 import { Command, applyCommand } from '@shared/sim/step'
 import { isWild, leaveAlone, mayStrike } from '@shared/sim/wild'
 import { authorize } from '../server/src/authorize'
-import { emptyGame, flood, run } from './helpers'
+import { emptyGame, flood, foggyGame, run } from './helpers'
 
 const neutral = (s: GameState, kind: EntityKind, x: number, y: number): Entity => Object.assign(spawn(s, -1, kind, x, y), { neutral: true })
 const attack = (s: GameState, by: Entity, on: Entity): void => applyCommand(s, { type: 'attack', ids: [by.id], targetId: on.id })
@@ -269,6 +271,71 @@ describe('neutrál', () => {
     spawn(s, -1, 'soldier', x + 5, y)
     run(s, 0.5)
     expect(look(s, 1, 'hard', () => {}).foes.filter((e) => e.owner < 0)).toEqual([])
+  })
+})
+
+describe('stojící postavu nic neposune', () => {
+  const gap = (a: Entity, b: Entity): number => Math.hypot(a.x - b.x, a.y - b.y)
+
+  it('kdo se tlačí na koně, saň nebo chobotnici, ustoupí sám', () => {
+    for (const [kind, by] of [['trojanHorse', 'soldier'], ['san', 'soldier'], ['merchant', 'soldier'], ['kraken', 'galley']] as const) {
+      const s = emptyGame(30)
+      if (kind === 'kraken') flood(s.map, 0, 0, 29, 29)
+      const figure = kind === 'kraken' ? spawn(s, -1, kind, 15, 15) : neutral(s, kind, 15, 15)
+      // neškodný vetřelec, ať se do chobotnice nepustí
+      const men = Array.from({ length: 6 }, (_, i) => Object.assign(spawn(s, 0, by, 5 + i, 6), { stance: 'passive' as const }))
+      for (let round = 0; round < 3; round++) {
+        for (const e of men) {
+          applyCommand(s, { type: 'move', ids: [e.id], tx: 15, ty: 15 })
+          run(s, 8)
+          expect([figure.x, figure.y], kind).toEqual([15, 15])
+        }
+      }
+      run(s, 10)
+      const room = UNITS[kind].body + UNITS[by].body - 0.05
+      for (const e of men) expect(gap(e, figure), kind).toBeGreaterThan(room)
+    }
+  })
+
+  it('dvě na sobě zůstanou, kde jsou, a jdoucí kupec dojde', () => {
+    const s = emptyGame(30)
+    const pair = [neutral(s, 'trojanHorse', 15, 15), neutral(s, 'san', 15, 15)]
+    const merchant = Object.assign(neutral(s, 'merchant', 10, 15), { path: [{ x: 20, y: 15 }] })
+    run(s, 10)
+    expect(pair.map((e) => [e.x, e.y])).toEqual([[15, 15], [15, 15]])
+    expect(merchant.x).toBe(20)
+  })
+
+  it('vzbuzená saň se s ostatními rozestoupí jako každý', () => {
+    const s = emptyGame(30)
+    const all = [spawn(s, -1, 'san', 15, 15), spawn(s, -1, 'giant', 15, 15)]
+    run(s, 5)
+    expect(all.every((e) => e.x !== 15 || e.y !== 15)).toBe(true)
+  })
+
+  it('stavět se na ní nedá, ani když o ní hráč neví, stavitelé se jdou podívat', () => {
+    const s = foggyGame('explored')
+    const figure = neutral(s, 'san', 20, 20)
+    const man = spawn(s, 0, 'villager', 5, 30)
+    run(s, 0.1)
+    expect(canSee(s, 0, figure)).toBe(false)
+    s.players[0].wood = 1000
+    applyCommand(s, { type: 'build', player: 0, ids: [man.id], kind: 'house', gx: 20, gy: 20 })
+    expect(s.entities.some((e) => e.kind === 'house')).toBe(false)
+    expect(man.path.length).toBeGreaterThan(0)
+    applyCommand(s, { type: 'buildLine', player: 0, ids: [man.id], kind: 'palisadeWall', gx: 18, gy: 20, tx: 22, ty: 20 })
+    run(s, 5)
+    expect(s.entities.filter((e) => e.kind === 'palisadeWall').map((e) => e.x)).toEqual([18, 19, 21, 22])
+    expect([figure.x, figure.y]).toEqual([20, 20])
+  })
+
+  it('tornádo ji neodhodí, obra ano', () => {
+    const s = emptyGame(30)
+    for (const [e, moved] of [[neutral(s, 'san', 10, 10), false], [neutral(s, 'trojanHorse', 14, 10), false], [spawn(s, -1, 'giant', 18, 10), true]] as const) {
+      const { x } = e
+      toss(s, e, { x: x - 1, y: 10 }, 3)
+      expect(e.x !== x, e.kind).toBe(moved)
+    }
   })
 })
 

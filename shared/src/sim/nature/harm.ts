@@ -3,6 +3,7 @@ import type { NatureEvent } from '../nature'
 import { findPath } from '../pathfinding'
 import { Entity, GameState, Vec, isAnimal, isUnit } from '../state'
 import { afloat, groundFor } from '../water'
+import { staysPut } from '../wild'
 import { landing } from './places'
 
 /** V `hurtBy` místo hráče: zničila to příroda, skóre se nikomu nezmění. */
@@ -31,9 +32,9 @@ export function harm(state: GameState, ev: NatureEvent, e: Entity, hp: number, f
   Object.assign(e, { hp: left, hurtAt: state.tick, hurtBy: BY_NATURE })
 }
 
-/** Odhodí jednotku od `from` až o `tiles` dlaždic, dopadne na dlaždici ze stejné oblasti. Kam šla, tam půjde dál. */
+/** Odhodí jednotku od `from` až o `tiles` dlaždic, dopadne na dlaždici ze stejné oblasti. Kam šla, tam půjde dál. Kdo drží místo, zůstane. */
 export function toss(state: GameState, e: Entity, from: Vec, tiles: number): void {
-  if (!isUnit(e.kind) || e.hp <= 0) return
+  if (!isUnit(e.kind) || e.hp <= 0 || staysPut(e)) return
   const spot = landing(state, e, from, tiles)
   if (!spot) return
   const end = e.target === null ? e.path[e.path.length - 1] : undefined // za nepřítelem si cestu najde sama

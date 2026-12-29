@@ -7,6 +7,7 @@ import { RELIC_SLOW } from './relics'
 import { onFreeTile } from './spots'
 import { defFor } from './stats'
 import { afloat, groundFor } from './water'
+import { staysPut } from './wild'
 
 const ownSpeed = (state: GameState, e: Entity): number => (defFor(state, e) as UnitDef).speed * (e.relics ? RELIC_SLOW : 1)
 
@@ -83,7 +84,7 @@ const AWAY: readonly Vec[] = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], 
 
 /**
  * Jemně od sebe odtlačí jednotky, které se překrývají. Stojící ustupují jen stojícím a chodící chodícím,
- * takže kolemjdoucí nikoho nevystrčí z práce.
+ * takže kolemjdoucí nikoho nevystrčí z práce. Kdo drží místo, neustoupí nikomu, odejít musí ten druhý.
  */
 function spread(state: GameState): void {
   const { map } = state
@@ -128,7 +129,7 @@ function spread(state: GameState): void {
   })
   units.forEach((e, i) => {
     const len = Math.sqrt(px[i] * px[i] + py[i] * py[i])
-    if (len === 0) return
+    if (len === 0 || staysPut(e)) return
     const k = Math.min(1, MAX_PUSH / len)
     nudge(state, e, px[i] * k, py[i] * k)
   })
