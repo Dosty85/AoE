@@ -90,7 +90,7 @@ server odpoví `version` a hráč obnoví stránku. Otisky vkládá build (`tool
   klient `SnapshotDecoder`. Po návratu hráče začíná nový. První zpráva má `full` a nese všechno. Entita se posílá jako id, maska polí a jen změněné
   hodnoty. Frontu, shromaždiště, úkol a zásoby dostane jen majitel, skóre majitel a spojenci,
   nabídku spojenectví jen ti dva. Posílá se jen to, co vrátí `knownTo`: co je v mlze, k hráči vůbec nedorazí. Totéž platí pro
-  věci na zemi, vytěžené zdroje, místa ve zprávách a střely (`shotView.ts` nechá jen viditelný kus letu a zamlčí střelce).
+  věci na zemi, vytěžené zdroje, zbytky v načatých ložiskách (`amounts`, po desítkách, viz `amounts.ts`), místa ve zprávách a střely (`shotView.ts` nechá jen viditelný kus letu a zamlčí střelce).
   `del` jsou padlí, `hid` ti, kdo jen zmizeli z dohledu nebo se schovali. Podle toho klient pozná, kde má nechat mrtvolu. Čísla všech hráčů přijdou až s koncem zápasu (`over.summary`). 200 jednotek, z nichž 50 jde, je asi 0,13 Mb/s.
 
 Co mlha neskryje: seed mapy klient mít musí, takže upravený klient zná terén a výchozí suroviny. Z čísel id jde odhadnout, kolik věcí
@@ -136,6 +136,7 @@ shared/src/
   protocol.ts         # síťové zprávy
   snapshot.ts         # změnové snapshoty, filtr podle mlhy
   shotView.ts         # střela očima hráče
+  amounts.ts          # kolik zbývá v ložiskách, na která hráč vidí
   data/{units,buildings,maps,defs}.ts
   sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,step,water,transport,herds,wildlife,hunt,sight}.ts
   match.ts, lobby.ts, civs.ts   # nastavení zápasu, pravidla místnosti, národy

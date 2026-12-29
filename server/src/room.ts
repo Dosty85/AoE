@@ -161,7 +161,10 @@ export class Room {
     this.match = new Match(matchSettings(this.lobby))
     this.lobby.phase = 'match'
     this.publish()
-    for (const m of this.members) this.enter(m, this.match)
+    for (const m of this.members) {
+      m.snapshots = null
+      this.enter(m, this.match)
+    }
     const civs = this.match.settings.players.map((p) => p.civ)
     if (civs.includes('brnane') && civs.includes('prazaci')) this.say('Derby. Hosté ať parkují na okraji.')
   }
@@ -169,7 +172,7 @@ export class Room {
   /** Pošle hráči začátek zápasu. Další zprávy nesou jen změny, po návratu se proto začíná znovu od všeho. */
   private enter(m: Member, match: Match): void {
     const player = this.seats.indexOf(m.slot)
-    m.snapshots = new SnapshotEncoder(player)
+    m.snapshots = new SnapshotEncoder(player, m.snapshots?.amounts)
     if (m.ws) send(m.ws, match.init(player))
   }
 
