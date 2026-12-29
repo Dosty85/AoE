@@ -75,6 +75,7 @@ function payPart(p: Player, cost: Cost, part: number): boolean {
 
 /** Práce party jednoho hráče. Opravu platí ten, kdo opravuje. */
 function work(state: GameState, b: Entity, crew: Entity[], dt: number): boolean {
+  b.burnUntil = 0 // první úder zhasne oheň od blesku, i když na opravu není z čeho
   const p = state.players[crew[0].owner]
   const def = defFor(state, b)
   const seconds = (1 + (crew.length - 1) * EXTRA_BUILDER) * zeal(state, p) * dt
@@ -90,7 +91,6 @@ function work(state: GameState, b: Entity, crew: Entity[], dt: number): boolean 
     b.hp += b.maxHp * part
   }
   if (b.hp > b.maxHp - 0.01) b.hp = b.maxHp
-  b.burnUntil = 0 // první úder zhasne oheň od blesku
   return true
 }
 

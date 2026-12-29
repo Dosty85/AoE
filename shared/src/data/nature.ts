@@ -63,7 +63,7 @@ export const STORM = {
   radius: 10,
   strikes: 4,
   aimed: 0.5, // jaký díl blesků míří na něco, co cíl v kruhu má
-  core: 0.5, // kdo je takhle blízko, toho blesk zasáhl přímo
+  core: 0.5, // kdo je takhle blízko, toho blesk zasáhl přímo; budova chytne jen tak
   hit: 40,
   reach: 1.5,
   near: 10,

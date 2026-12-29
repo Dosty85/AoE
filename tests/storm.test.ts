@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { readdirSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SIM_DT, SIM_HZ } from '@shared/constants'
 import { defaultSettings, MatchSettings } from '@shared/match'
 import { eventsFor, NatureEvent, natureSystem, RULES, startEvent, startNature } from '@shared/sim/nature'
@@ -187,6 +188,17 @@ describe('hořící budova', () => {
     expect(house.hp / house.maxHp).toBeCloseTo(0.65)
   })
 
+  it('blesk zapálí jen budovu, do které uhodil: sousední díly hradby nic neztratí', () => {
+    const s = game()
+    const wall = [28, 29, 30, 31, 32].map((x) => spawn(s, 1, 'palisadeWall', x, 30))
+    const house = spawn(s, 0, 'house', 30, 32)
+    bolt(s, 30, 30)
+    pass(s, SIM_HZ)
+    expect(wall.map((e) => lost(e) > 0)).toEqual([false, false, true, false, false])
+    expect(wall.map((e) => e.burnUntil > 0)).toEqual([false, false, true, false, false])
+    expect([lost(house), house.burnUntil]).toEqual([0, 0])
+  })
+
   it('hoří dál, i když bouřka mezitím skončí', () => {
     const s = game()
     const house = spawn(s, 1, 'house', 30, 30)
@@ -229,6 +241,21 @@ describe('hořící budova', () => {
     const { hp } = house
     run(s, 5)
     expect(house.hp).toBe(hp)
+  })
+
+  it('první úder zhasne oheň, i když na opravu není z čeho, a zadarmo nic neopraví', () => {
+    const s = game()
+    const house = spawn(s, 1, 'house', 30, 30)
+    const man = spawn(s, 1, 'villager', 28, 30)
+    bolt(s, 30, 30)
+    Object.assign(s.players[1], { wood: 0, food: 0, gold: 0, stone: 0 })
+    applyCommand(s, { type: 'assist', ids: [man.id], buildingId: house.id })
+    run(s, 3)
+    expect(house.burnUntil).toBe(0)
+    const { hp } = house
+    run(s, 5)
+    expect(house.hp).toBe(hp)
+    expect(hp).toBeLessThanOrEqual(house.maxHp * 0.8)
   })
 
   it('Town Center ani div nic neztratí', () => {
@@ -478,6 +505,31 @@ describe('jen na pohled', () => {
       expect(things.map((e) => [e.hp, e.x, e.y])).toEqual([[things[0].maxHp, 30, 30], [things[1].maxHp, 31, 30], [defOf('house').hp, 34, 30]])
       expect(things[2].burnUntil).toBe(0)
       expect([woods(s), fires(s).length]).toEqual([before, 0])
+    }
+  })
+})
+
+describe('načtení pravidel', () => {
+  const DIR = new URL('../shared/src/sim/nature/', import.meta.url).pathname
+
+  it('každý soubor přírody jde načíst jako první', async () => {
+    const files = readdirSync(DIR)
+    expect(files).toContain('storm.ts')
+    for (const file of files) {
+      vi.resetModules()
+      await import(/* @vite-ignore */ `${DIR}${file}`)
+      const { RULES: loaded } = await import('@shared/sim/nature')
+      // v kruhu importů by pravidlo zůstalo prázdné, mimo testy by načtení rovnou spadlo
+      for (const kind of ['storm', 'fire', 'rainbow'] as const) expect(loaded[kind], `${file}: ${kind}`).toBeDefined()
+    }
+  })
+
+  it('na všechny události stačí načíst createMatch nebo step', async () => {
+    for (const load of [() => import('@shared/sim/setup'), () => import('@shared/sim/step')]) {
+      vi.resetModules()
+      await load()
+      const { RULES: loaded } = await import('@shared/sim/nature/registry')
+      expect(Object.keys(loaded)).toEqual(expect.arrayContaining(['storm', 'fire', 'rainbow']))
     }
   })
 })

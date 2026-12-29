@@ -1,9 +1,10 @@
 import { SIM_HZ } from '../../constants'
 import { BLAZE, MARK_AHEAD, NATURE, RAINBOW, STORM } from '../../data/nature'
-import { NatureEvent, Place, Rule, startEvent } from '../nature'
+import type { NatureEvent, Place, Rule } from '../nature'
 import { dist } from '../shots'
 import { Entity, GameState, Vec, entityById, footprintDist, isAnimal, isUnit } from '../state'
 import { staysPut } from '../wild'
+import { startEvent } from './events'
 import { mayHarm } from './fair'
 import { wildfire } from './fire'
 import { harm, isSacred, toss } from './harm'
@@ -41,16 +42,18 @@ function ignite(state: GameState, ev: NatureEvent, b: Entity): void {
   if (!burning.some(({ id }) => id === b.id)) burning.push({ id: b.id, ev })
 }
 
-/** Blesk zasáhne každého, kdo stojí v kruhu. */
+/** Blesk zasáhne každého, kdo stojí v kruhu, z budov jen tu, do které uhodil. */
 function fall(state: GameState, ev: NatureEvent, at: Vec): void {
   if (ev.show) return
   for (const e of state.entities) {
     const away = footprintDist(e, at.x, at.y)
     if (away > STORM.reach || e.hp <= 0 || isAnimal(e.kind) || staysPut(e) || isSacred(e)) continue
+    const direct = away <= STORM.core
     if (!isUnit(e.kind)) {
+      if (!direct) continue
       harm(state, ev, e, BLAZE.hit * e.maxHp, BLAZE.floor)
       ignite(state, ev, e)
-    } else if (away <= STORM.core) harm(state, ev, e, STORM.hit)
+    } else if (direct) harm(state, ev, e, STORM.hit)
     else {
       harm(state, ev, e, STORM.near)
       toss(state, e, at, STORM.toss)
