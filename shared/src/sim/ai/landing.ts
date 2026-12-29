@@ -31,7 +31,8 @@ export function embark(v: View): void {
   if (sea.voyage) return
   const waiting = mem.dry === null ? 0 : state.tick - mem.dry
   if (lostCause(v, waiting / SIM_HZ)) return v.send({ type: 'resign', player: v.me })
-  const fleet = ships(v, isTransport).filter((s) => !s.garrison.length && s.id !== sea.scout?.id && s.hp > s.maxHp / 3)
+  // děravou loď neriskuje, ledaže už jinou nepostaví
+  const fleet = ships(v, isTransport).filter((s) => !s.garrison.length && s.id !== sea.scout?.id && (s.hp > s.maxHp / 3 || mem.dry !== null))
   const room = fleet.length * capacity(v)
   if (!room || fetchBack(v, fleet)) return
   const last = waiting > LAST_WAIT * SIM_HZ
