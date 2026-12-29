@@ -11,6 +11,7 @@ import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
 import type { Duty } from './bell'
 import type { NatureKind } from '../data/nature'
+import type { SeenSite } from './legends/sites'
 import type { NatureState, SeenEvent } from './nature'
 import type { PlanStep } from './plan'
 import type { Fog } from './sight'
@@ -227,6 +228,7 @@ export interface GameState {
   rng: number // stav generátoru náhody, viz roll()
   nature: NatureState | null // null = vypnutá i s Legendami; klient ji nezná, viz nature.ts
   seenEvents: SeenEvent[] // běžící události; zná jen klient ze snapshotu
+  seenSites: SeenSite[] // legendární místa, o kterých hráč ví; zná jen klient ze snapshotu
   // --- vztahy ---
   teams: (number | null)[] // týmy ze začátku zápasu
   diplomacy: NonNullable<MatchSettings['diplomacy']>
@@ -249,7 +251,7 @@ export interface GameState {
 export function createState(map: GameMap, seed = 1): GameState {
   const prices = { wood: 100, food: 100, stone: 130 }
   return {
-    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, maxPop: 200, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed, nature: null, seenEvents: [],
+    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, maxPop: 200, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed, nature: null, seenEvents: [], seenSites: [],
     teams: [], diplomacy: 'locked', victory: 'shared', pacts: [], offers: [], fog: null,
     tallies: [], scores: [], timeline: [], marks: [],
     over: false, winners: [], truce: false, summary: null,

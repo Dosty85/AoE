@@ -1,3 +1,4 @@
+import type { SiteKind } from '@shared/data/nature'
 import { PLAYER_COLORS } from '@shared/match'
 import { Palette, settings } from './settings'
 
@@ -23,3 +24,6 @@ const HEALTH = {
 
 /** Pruh zdraví podle toho, čí to je. */
 export const healthColor = (whose: 'mine' | 'ally' | 'foe'): number => HEALTH[settings.get().palette][whose]
+
+/** Legendární místa na mapě i na minimapě. */
+export const SITE_COLOR: Record<SiteKind, number> = { altar: 0xf2dfa0, horse: 0xc98a4a, sword: 0x9fe0f5, henge: 0xb9cfa8, lair: 0xe0643c }

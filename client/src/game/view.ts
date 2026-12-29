@@ -1,6 +1,7 @@
 import { SIM_HZ } from '@shared/constants'
 import { Container } from 'pixi.js'
 import { rateOf } from '@shared/match'
+import type { SeenSite } from '@shared/sim/legends/sites'
 import { canSee } from '@shared/sim/sight'
 import { GameState, News, isUnit, popCap, popUsed } from '@shared/sim/state'
 import { audio } from '../audio/audio'
@@ -26,6 +27,7 @@ import { Minimap } from '../ui/minimap'
 import { KIND_TEXT, RESOURCE_OF, TECH_TEXT } from '../ui/names'
 import { ageState, attackText, newsLine, newsText, wonderText } from '../ui/newsText'
 import { playerColor } from '../ui/players'
+import type { ViewedModel } from '../ui/selectionPanel'
 import { Alerts, pings } from './alerts'
 import { Cleanup } from './cleanup'
 import { Coach } from './coach'
@@ -42,6 +44,7 @@ import { Picker } from './picker'
 import { RelicLayer } from './relics'
 import type { SessionEvents } from './session'
 import { ShotLayer } from './shots'
+import { SiteLayer } from './sites'
 
 const HUD_STEP = 0.1 // s mezi překresleními panelů, změna výběru je překreslí hned
 
@@ -57,6 +60,7 @@ export class GameView {
   private entities: EntityLayer
   private fires: FireLayer
   private relics: RelicLayer
+  private sites: SiteLayer
   private outline: OutlineLayer
   private overlays: Overlays
   private picker: Picker
@@ -99,6 +103,7 @@ export class GameView {
     this.entities = new EntityLayer(art, this.ground, scene.objects, litter, undergrowth, state.map, this.levels)
     this.fires = new FireLayer(art, this.entities, scene.objects)
     this.relics = new RelicLayer(art, scene.objects, this.levels)
+    this.sites = new SiteLayer(scene.objects, this.levels)
     this.shots = new ShotLayer(art, this.entities)
     scene.overlay.addChild(this.shots.view, this.life.high)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
@@ -244,6 +249,7 @@ export class GameView {
     this.fog.update()
     this.entities.update(this.state.entities, simDt)
     this.relics.update(this.state.relics)
+    this.sites.update(this.state.seenSites)
     this.commander.prune()
     const dt = Math.min(frame, 0.05) // kamera a animace po záseku neskočí
     const animDt = Math.min(simDt, dt * rate)
@@ -269,6 +275,8 @@ export class GameView {
     const seen = this.commander.viewedEntity()
     const { size } = this.state.map
     this.overlays.drawViewed(this.state, seen, viewed && 'tile' in viewed ? { x: viewed.tile % size, y: Math.floor(viewed.tile / size) } : null)
+    const site = this.viewedSite()
+    if (site) this.overlays.drawSite(site)
     this.overlays.drawCarriers(this.state)
     const pointed = this.coach?.target
     if (pointed) this.overlays.drawPointer(pointed, this.time, this.viewRect())
@@ -278,7 +286,7 @@ export class GameView {
     this.overlays.drawHealth(this.state, this.commander.selected, seen)
     this.overlays.drawBox(this.controls.box)
     const w = this.scene.world
-    this.minimap.update(this.state.entities, this.state.relics, this.state.seenEvents, { x: w.x, y: w.y, scale: w.scale.x }, this.scene.app.screen, dt)
+    this.minimap.update(this.state.entities, this.state.relics, this.state.seenSites, this.state.seenEvents, { x: w.x, y: w.y, scale: w.scale.x }, this.scene.app.screen, dt)
     this.updateHud(frame)
     this.updateCursor()
   }
@@ -360,13 +368,25 @@ export class GameView {
       cap: popCap(state, me),
       idle: idleIds(state, me, 'villager').length,
       selection,
-      viewed: viewed && 'tile' in viewed ? { ...viewed, picture: this.decor.resources.get(viewed.tile)?.name ?? '' } : commander.viewedEntity(),
+      viewed: this.viewedModel(),
       card,
       active,
       pointed: this.coach?.update(selection, card, active) ?? null,
       hint: this.hint(),
       wasd: settings.get().wasd,
     })
+  }
+
+  private viewedModel(): ViewedModel {
+    const { viewed } = this.commander
+    if (viewed && 'tile' in viewed) return { ...viewed, picture: this.decor.resources.get(viewed.tile)?.name ?? '' }
+    const site = this.viewedSite()
+    return site ? { legend: site.kind } : this.commander.viewedEntity()
+  }
+
+  private viewedSite(): SeenSite | undefined {
+    const { viewed } = this.commander
+    return viewed && 'site' in viewed ? this.state.seenSites.find((s) => s.id === viewed.site) : undefined
   }
 
   private hint(): string {

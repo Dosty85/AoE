@@ -1,4 +1,4 @@
-import type { MapType, NatureLevel } from '../match'
+import type { MapSize, MapType, Mood, NatureLevel } from '../match'
 
 // Příroda: které události jsou, kdy a jak často chodí a kolik smí napáchat. Časy jsou v sekundách.
 
@@ -83,3 +83,20 @@ export const BLAZE = { hit: 0.2, burn: 0.15, lasts: 30, floor: 0.1 }
 export const WILDFIRE = { least: 3, most: 6, hurts: 2, reach: 1.5, hall: 12 }
 /** Duha: jak často přijde po bouřce a kolikrát rychleji pak nesou pole. */
 export const RAINBOW = { after: 0.5, boost: 1.25 }
+
+// Legendární místa: stojí na mapě od začátku, co dělají, je v sim/legends/.
+export type SiteKind = 'altar' | 'horse' | 'sword' | 'henge' | 'lair'
+
+/** `radius` = kruh, na kterém se nestaví. `moods` = ve kterých Rázech je. `isle` = vejde se na prostřední ostrov na Ostrovech. */
+export const SITES: Record<SiteKind, { radius: number; moods: readonly Mood[]; isle: boolean }> = {
+  altar: { radius: 1, moods: ['both', 'good', 'harsh'], isle: true },
+  horse: { radius: 1, moods: ['both', 'good', 'harsh'], isle: true },
+  sword: { radius: 1, moods: ['both', 'good'], isle: true },
+  henge: { radius: 1, moods: ['both', 'good'], isle: true },
+  lair: { radius: 2, moods: ['both', 'harsh'], isle: false },
+}
+/** Kolik jich na mapě je. */
+export const DRAWN: Record<MapSize, number> = { 48: 2, 72: 3, 96: 4, 120: 5, 144: 5 }
+export const DRAWN_ISLES = 1 // na Ostrovech
+/** Kam smí: nejmíň dlaždic od Town Center, o kolik to má nejvzdálenější hráč dál než nejbližší (další číslo, jen když to jinak nejde) a nejmíň dlaždic mezi dvěma. */
+export const SITE = { hall: 14, fair: [1.25, 1.5], apart: 6 } as const

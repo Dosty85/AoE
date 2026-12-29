@@ -1,4 +1,4 @@
-import { worldToGrid } from '../render/iso'
+import { tileToWorld, worldToGrid } from '../render/iso'
 
 /** Hrubá mřížka neprůhledných míst spritu, souřadnice ve world px vůči kotvě. */
 export interface HitMask {
@@ -24,6 +24,13 @@ export interface PickTarget extends Point {
   radius: number // půdorys budovy v dlaždicích
   mask: HitMask
 }
+
+const NO_MASK: HitMask = { cell: 1, cols: 0, rows: 0, left: 0, top: 0, solid: new Uint8Array(), bounds: { x0: 0, y0: 0, x1: 0, y1: 0 } }
+
+/** Cíl bez obrázku, trefí se jen jeho půdorys. */
+export const groundTarget = ({ id, x, y, radius }: { id: number; x: number; y: number; radius: number }): PickTarget => ({
+  id, ...tileToWorld(x, y), order: 0, unit: false, radius, mask: NO_MASK,
+})
 
 const CELL = 8 // px textury na buňku
 const OPAQUE = 215 // poloprůhledný stín se nepočítá

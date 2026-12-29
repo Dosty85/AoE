@@ -3,6 +3,7 @@ import { ANIMAL_KINDS, AnimalKind } from '@shared/data/animals'
 import { BUILDING_KINDS, BuildingKind } from '@shared/data/buildings'
 import { baseOf } from '@shared/data/effects'
 import type { ClassTag } from '@shared/data/defs'
+import type { SiteKind } from '@shared/data/nature'
 import { TECHS, TECH_IDS, TechId } from '@shared/data/techs'
 import { UNITS, UNIT_KINDS, UnitKind } from '@shared/data/units'
 import { WILD_KINDS, WildKind } from '@shared/data/wild'
@@ -164,6 +165,15 @@ const WILD_HINT: Record<WildKind, string> = {
   trojanHorse: 'Dřevěný kůň, kterého tu někdo nechal. Kdo ví, co je uvnitř.',
   merchant: 'Pocestný s nákladem zboží. Nikomu neublíží.',
   piper: 'Hraje na píšťalu a nikomu nepatří.',
+}
+
+/** Jméno a krátké vysvětlení každého legendárního místa. */
+export const SITE_TEXT: Record<SiteKind, Text> = {
+  altar: { name: 'Obětiště', hint: 'Starý oltář, u kterého prý bohové pořád naslouchají.' },
+  horse: { name: 'Trojský kůň', hint: WILD_HINT.trojanHorse },
+  sword: { name: 'Excalibur', hint: 'Meč zaražený v kameni. Zatím ho nikdo nevytáhl.' },
+  henge: { name: 'Stonehenge', hint: 'Kruh prastarých kamenů, ze kterého je prý vidět daleko.' },
+  lair: { name: 'Dračí jeskyně', hint: 'Z hloubky se ozývá chrápání. Radši potichu.' },
 }
 
 const kindText = (k: EntityKind): Text => {

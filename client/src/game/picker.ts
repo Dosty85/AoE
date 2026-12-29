@@ -2,7 +2,7 @@ import { hostile } from '@shared/sim/diplomacy'
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
 import { Viewed, viewPick } from '../input/inspect'
 import { Hover, isAlly } from '../input/orders'
-import { PickTarget, Point, pickTarget } from '../input/picking'
+import { PickTarget, Point, groundTarget, pickTarget } from '../input/picking'
 import { tileToWorld, worldToTile } from '../render/iso'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
@@ -60,7 +60,7 @@ export class Picker {
     const w = this.toWorld(p)
     const own = this.targets((e) => e.owner === this.me)
     const foreign = this.targets((e) => e.owner !== this.me)
-    return viewPick(own, foreign, this.resourceTargets(), w.x, w.y, CLICK_SLACK / this.scene.world.scale.x)
+    return viewPick(own, foreign, this.resourceTargets(), w.x, w.y, CLICK_SLACK / this.scene.world.scale.x, this.state.seenSites.map(groundTarget))
   }
 
   hoverAt(p: Point): Hover {

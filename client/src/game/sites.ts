@@ -1,0 +1,59 @@
+import { Container, Graphics } from 'pixi.js'
+import type { SiteKind } from '@shared/data/nature'
+import type { SeenSite } from '@shared/sim/legends/sites'
+import { SITE_COLOR } from '../palette'
+import type { Point } from '../input/picking'
+import { FogLevels, tintOf } from '../render/fogLevels'
+import { depth, tileToWorld } from '../render/iso'
+
+/** Kde stojí kameny kolem místa, v px od jeho středu, zadní první. */
+export function siteStones(radius: number): Point[] {
+  const count = 6 + radius * 3
+  const rx = (radius + 0.4) * 90 // kruh na zemi je v projekci elipsa
+  const stones = Array.from({ length: count }, (_, i) => (i * 2 * Math.PI) / count).map((a) => ({ x: Math.cos(a) * rx, y: (Math.sin(a) * rx) / 2 }))
+  return stones.sort((a, b) => a.y - b.y)
+}
+
+/** Dočasný obrázek místa: kruh kamenů a uprostřed kámen v jeho barvě. Až bude model, vymění se jen tady. */
+function picture(kind: SiteKind, radius: number): Graphics {
+  const g = new Graphics()
+  const stone = (x: number, y: number, size: number, color: number): void => {
+    g.ellipse(x, y + 2, size * 1.1, size * 0.5).fill({ color: 0x000000, alpha: 0.3 })
+    g.poly([x - size, y, x - size * 0.7, y - size * 1.5, x + size * 0.3, y - size * 1.9, x + size, y - size * 0.9, x + size * 0.9, y + 2]).fill(color).stroke({ width: 2, color: 0x1d1209, join: 'round' })
+  }
+  const around = siteStones(radius)
+  for (const { x, y } of around.filter((s) => s.y < 0)) stone(x, y, 11, 0x9aa0a6)
+  stone(0, 6, 20 + radius * 6, SITE_COLOR[kind])
+  for (const { x, y } of around.filter((s) => s.y >= 0)) stone(x, y, 11, 0x9aa0a6)
+  return g
+}
+
+/** Legendární místa, o kterých hráč ví. V mlze jsou ztlumená. */
+export class SiteLayer {
+  private views = new Map<number, Graphics>()
+
+  constructor(
+    private objects: Container,
+    private fog: FogLevels,
+  ) {}
+
+  update(sites: readonly SeenSite[]): void {
+    const lost = new Set(this.views.keys())
+    for (const { id, kind, x, y, radius } of sites) {
+      lost.delete(id)
+      let g = this.views.get(id)
+      if (!g) {
+        g = this.objects.addChild(picture(kind, radius))
+        const w = tileToWorld(x, y)
+        g.position.set(w.x, w.y)
+        g.zIndex = depth(x, y) * 100
+        this.views.set(id, g)
+      }
+      g.tint = this.fog.on ? tintOf(this.fog.light(x, y)) : 0xffffff
+    }
+    for (const id of lost) {
+      this.views.get(id)!.destroy()
+      this.views.delete(id)
+    }
+  }
+}

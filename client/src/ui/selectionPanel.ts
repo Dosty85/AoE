@@ -1,11 +1,12 @@
 import { CIVS } from '@shared/civs'
+import type { SiteKind } from '@shared/data/nature'
 import { MatchSettings } from '@shared/match'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
 import { defFor } from '@shared/sim/stats'
 import { groupKinds } from '../input/selection'
 import { el, image, resizePool, setImage, setText } from './dom'
 import { Icons } from './icons'
-import { KIND_TEXT, RESOURCE_TEXT, itemName } from './names'
+import { KIND_TEXT, RESOURCE_TEXT, SITE_TEXT, itemName } from './names'
 import { playerColor, playerName } from './players'
 import { UnitInfo, resourceInfo, resourceNotes, unitInfo } from './selectionInfo'
 
@@ -20,8 +21,8 @@ export interface SelectionCallbacks {
   cancelTrain(buildingId: number, index: number): void
 }
 
-/** Cizí jednotka nebo budova, případně dlaždice se zdrojem a jméno jeho obrázku. */
-export type ViewedModel = Entity | { tile: number; picture: string } | null
+/** Cizí jednotka nebo budova, případně dlaždice se zdrojem a jméno jeho obrázku, nebo legendární místo. */
+export type ViewedModel = Entity | { tile: number; picture: string } | { legend: SiteKind } | null
 
 /** Obrázek, nebo jméno, když obrázek není. */
 function face(): { nodes: HTMLElement[]; show(src: string, name: string): void } {
@@ -91,6 +92,7 @@ export class SelectionPanel {
     this.many.hidden = selection.length < 2 || mixed
     this.kinds.hidden = !mixed
     if (viewed && 'tile' in viewed) this.showResource(state, viewed.tile, viewed.picture, me)
+    else if (viewed && 'legend' in viewed) this.showSite(viewed.legend)
     else if (viewed) this.showOne(state, viewed, me)
     else if (selection.length === 1) this.showOne(state, selection[0], me)
     else if (mixed) this.showKinds(selection)
@@ -126,6 +128,18 @@ export class SelectionPanel {
     const left = el('span', 'load', 'Zbývá ', el('b', '', String(info.left)), this.icons.resource(info.kind))
     left.title = RESOURCE_TEXT[info.kind]
     this.stats.replaceChildren(left, ...notes.map((n) => el('span', 'doing', n)))
+  }
+
+  private showSite(kind: SiteKind): void {
+    const { name, hint } = SITE_TEXT[kind]
+    this.portrait.show('', name) // obrázek přibude s modelem
+    setText(this.name, name)
+    setText(this.owner, playerName(this.settings, -1))
+    this.color.style.background = playerColor(this.settings, -1)
+    this.hp.root.hidden = this.queueRow.hidden = this.crew.hidden = true
+    if (this.statsKey === kind) return
+    this.statsKey = kind
+    this.stats.replaceChildren(el('span', 'doing', hint))
   }
 
   private showStats(info: UnitInfo): void {

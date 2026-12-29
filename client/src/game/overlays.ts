@@ -1,5 +1,6 @@
 import { Graphics } from 'pixi.js'
 import { hostile } from '@shared/sim/diplomacy'
+import type { SeenSite } from '@shared/sim/legends/sites'
 import { canSee } from '@shared/sim/sight'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
 import { OrderKind } from '../input/orders'
@@ -84,6 +85,11 @@ export class Overlays {
     const { x, y } = tileToWorld(tile.x, tile.y)
     // nad předměty: ložisko i jeho sousedé by kruh na zemi zakryli
     this.flags.ellipse(x, y, 46, 23).stroke({ width: 2, color, alpha: 0.95 })
+  }
+
+  /** Obrys legendárního místa, které si hráč prohlíží. */
+  drawSite({ x, y, radius }: SeenSite): void {
+    footprint(this.ground, x, y, radius).stroke({ width: 2, color: NEUTRAL, alpha: 0.95 })
   }
 
   private ring(e: Entity, color: number): void {

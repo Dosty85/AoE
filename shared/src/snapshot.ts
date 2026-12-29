@@ -11,6 +11,7 @@ import { shotFor } from './shotView'
 import { allied, openGates } from './sim/diplomacy'
 import { bellRings } from './sim/bell'
 import { NEWS_KEPT } from './sim/customs'
+import { SeenSite, sitesFor } from './sim/legends/sites'
 import { SeenEvent, eventsFor } from './sim/nature'
 import { knownRelics } from './sim/relics'
 import { PlanStep, goalOf } from './sim/plan'
@@ -182,6 +183,7 @@ export interface SnapMsg {
   items?: Item[] // všechny věci na zemi, když se něco změní
   news?: News[] // nové zprávy
   events?: SeenEvent[] // běžící události přírody, všechny, když se něco změní
+  sites?: SeenSite[] // legendární místa, o kterých vím, všechna, když se něco změní
   depleted?: number[] // nově vytěžené dlaždice
   amounts?: number[] // kolik zbývá na viditelných dlaždicích, dvojice dlaždice a množství, viz amounts.ts
   over?: { winners: number[]; truce: boolean; summary: Summary }
@@ -227,6 +229,7 @@ export class SnapshotEncoder {
   private items = ''
   private relics = ''
   private events = '[]'
+  private sites = '[]'
   private wonder: GameState['wonder'] = null
   private bell = false
   private seen: Partial<Record<'pacts' | 'offers' | 'scores', string>> = {}
@@ -326,6 +329,10 @@ export class SnapshotEncoder {
     const running = JSON.stringify(events)
     if (running !== this.events) msg.events = events
     this.events = running
+    const sites = sitesFor(state, this.me)
+    const places = JSON.stringify(sites)
+    if (places !== this.sites) msg.sites = sites
+    this.sites = places
     const news = state.news.filter((n) => n.id > this.lastNews && (!n.to || n.to.includes(this.me))).map((n) => this.place(state, n))
     if (news.length) this.lastNews = news[news.length - 1].id
     const depleted = knownCleared(state, this.me).filter((i) => !this.cleared.has(i))
@@ -419,6 +426,7 @@ export class SnapshotDecoder {
       state.ringing = false
       state.relics = []
       state.seenEvents = []
+      state.seenSites = []
       Object.assign(state, msg.rules)
     }
     state.tick = msg.tick
@@ -454,6 +462,7 @@ export class SnapshotDecoder {
     if (msg.relics) state.relics = msg.relics.flatMap((x, i, all) => (i % 2 ? [] : [{ x, y: all[i + 1] }]))
     if (msg.items) state.items = msg.items
     if (msg.events) state.seenEvents = msg.events
+    if (msg.sites) state.seenSites = msg.sites
     // rozhraní čte zprávy, až když kreslí, mezitím jich mohlo přijít víc
     if (msg.news) state.news = [...state.news, ...msg.news].filter((n) => state.tick - n.tick < NEWS_KEPT)
     msg.prices?.forEach((v, i) => (state.prices[GOODS[i]] = v))
