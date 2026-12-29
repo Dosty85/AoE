@@ -46,6 +46,7 @@ function convert(state: GameState, monk: Entity, victim: Entity): void {
   letOut(state, victim)
   countFall(state, victim, monk.owner)
   clearOrders(victim)
+  delete victim.ambush
   Object.assign(victim, { owner: monk.owner, plan: [], duty: null, stance: 'aggressive', formation: 'none' })
   refresh(state, victim)
 }

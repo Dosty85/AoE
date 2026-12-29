@@ -216,7 +216,7 @@ function stillFoe(state: GameState, e: Entity, foe: Entity): boolean {
 function unitFight(state: GameState, near: Nearby, e: Entity, def: UnitDef, weapon: Attack): void {
   if (e.task === 'bombard') return bombard(state, e, def, weapon)
   let attack = weapon
-  const sight = Math.max(def.sight, attack.range)
+  const sight = Math.max(def.sight, attack.range, 2 * (e.ambush?.within ?? 0)) // při přepadení dohlédne i na druhou stranu svého místa
   let foe = e.target === null ? undefined : entityById(state, e.target)
   if (e.target !== null && (!foe || !stillFoe(state, e, foe))) {
     const { home } = e
@@ -228,6 +228,7 @@ function unitFight(state: GameState, near: Nearby, e: Entity, def: UnitDef, weap
     const looks = e.task === 'attackMove' || e.task === 'patrol' || (aggressive(e) && (idle(e) || returning(e)))
     if (!looks || e.pathCd > 0 || (state.tick + e.id) % SCAN_EVERY) return
     foe = enemyInSight(state, near, e, sight) ?? undefined
+    if (!foe) delete e.ambush
     if (!foe) return
     engage(state, e, foe)
   }
@@ -257,7 +258,10 @@ function unitFight(state: GameState, near: Nearby, e: Entity, def: UnitDef, weap
     // cíl je odříznutý: kdo si ho vybral sám, vezme místo něj zeď, která stojí v cestě
     const wall = e.home && !isWall(foe) && !isAnimal(e.kind) ? enemyInSight(state, near, e, sight, 0, true) : null
     if (wall) Object.assign(e, { target: wall.id, aim: null })
-    else giveUp(state, e)
+    else {
+      delete e.ambush
+      giveUp(state, e)
+    }
     return
   }
   e.aim = { x: foe.x, y: foe.y }

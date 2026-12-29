@@ -13,6 +13,7 @@ import { gatherAt } from './farm'
 import { letOut, startHiding } from './garrison'
 import { give, trade } from './market'
 import { SeenSite, sitesFor, siteUnder } from './legends/sites'
+import { pushGold } from './nature/places'
 import { isMonk, monkTarget } from './monk'
 import { groupMove, halt, keepPace, rerouteAround, spotsInFormation } from './movement'
 import { PlanStep, append, isFree, mayOrder } from './plan'
@@ -101,6 +102,7 @@ function place(state: GameState, player: number, wanted: BuildingKind, gx: numbe
   settle(p, cost, -1)
   const site = spawn(state, player, kind, gx, gy, time)
   pushRelics(state, site)
+  pushGold(state, site)
   forgetSurvey(state)
   return site
 }

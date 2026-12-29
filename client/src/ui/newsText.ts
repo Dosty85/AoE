@@ -7,7 +7,7 @@ import { hostile } from '@shared/sim/diplomacy'
 import { Entity, EntityKind, GameState, News } from '@shared/sim/state'
 import type { ResourceKind } from '@shared/types'
 import type { CardItem } from '../input/commandCard'
-import { AGE_TEXT, KIND_TEXT, TECH_TEXT } from './names'
+import { AGE_TEXT, KIND_TEXT, SITE_TEXT, TECH_TEXT } from './names'
 import { playerName } from './players'
 
 export interface Told {
@@ -44,7 +44,7 @@ const NATURE_TEXT: Record<NatureKind, { name: string; here: string; far: string;
   giant: { name: 'obr', here: 'Třese se zem, jde obr.', far: 'Někde se třese zem.', hint: 'Kdo ho skolí, bere zlato.' },
 }
 
-/** Co místo komu dalo nebo provedlo. */
+/** Co místo komu dalo nebo provedlo. Které tu není, řekne jen svoje jméno. */
 const LEGEND_TEXT: Partial<Record<SiteKind, Record<'prize' | 'lost', { mine: [string, string]; theirs: string }>>> = {
   horse: {
     prize: { mine: ['V koni bylo zlato.', 'Pošli pro něj vesničana.'], theirs: 'v trojském koni bylo zlato.' },
@@ -141,11 +141,11 @@ export function newsText({ kind, player, other: second, to, goods, amount, total
     case 'knock':
       return line('Z trojského koně se ozývá ťukání.', 'Někdo je uvnitř.')
     case 'prize': {
-      const { name } = NATURE_TEXT[nature!]
+      const { name } = legend ? SITE_TEXT[legend] : NATURE_TEXT[nature!]
       return line(mine ? `Odměna je tvoje: ${name}.` : `${who} má odměnu: ${name}.`)
     }
     case 'lost': {
-      const { name } = NATURE_TEXT[nature!]
+      const { name } = legend ? SITE_TEXT[legend] : NATURE_TEXT[nature!]
       return mine ? line(`Máš ztrátu: ${name}.`, '', true) : line(`${who} má ztrátu: ${name}.`)
     }
   }

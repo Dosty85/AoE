@@ -1,7 +1,7 @@
 import { ImageSource } from 'pixi.js'
 import { HitMask, maskFromAlpha } from '../input/picking'
 import { settings } from '../settings'
-import { Atlas, Manifest } from './frames'
+import { Atlas, baseFace, Manifest } from './frames'
 import { spriteUrl } from './spriteUrl'
 
 /** Stažený atlas: textura na grafické kartě a klikací tvary. */
@@ -39,7 +39,7 @@ async function loadSource(file: string, light: boolean, repeat = false): Promise
 
 /** Snímky jednotek se liší jen pózou, stačí jeden na druh. Na okrasu, trosky a lopatky se neklikne. */
 const needsMask = (name: string, atlas: Atlas): boolean =>
-  !atlas.team ? /^(tree|gold|stone|berry)_/.test(name) : atlas.job.startsWith('nation_') ? !/^rubble|_sails_|_shade_/.test(name) : name.endsWith('_idle_0_0')
+  !atlas.team ? /^(tree|gold|stone|berry)_/.test(name) : atlas.job.startsWith('nation_') ? !/^rubble|_sails_|_shade_/.test(name) : name.endsWith(`_idle_${baseFace(atlas.job)}_0`)
 
 function cutMasks(atlas: Atlas, { resource, resolution: px }: ImageSource): Map<string, HitMask> {
   const masks = new Map<string, HitMask>()

@@ -3,7 +3,7 @@ import type { UnitKind } from '../../data/units'
 import { explore, groundOf, nearestWalkable, walkable } from '../pathfinding'
 import { dist } from '../shots'
 import { regionsFor } from '../spots'
-import { Entity, GameState, Vec, spawn } from '../state'
+import { Entity, GameState, Vec, footprintDist, spawn } from '../state'
 import { afloat, groundFor } from '../water'
 import { chance, pick } from './luck'
 
@@ -79,4 +79,13 @@ export const release = (state: GameState, kind: UnitKind, at: Vec, count: number
 /** Hromádky zlata na zemi, každá na své dlaždici. Leží, dokud je nesebere vesničan. */
 export function dropGold(state: GameState, at: Vec, piles: number, each: number): void {
   for (const { x, y } of openBy(state, at, piles)) state.items.push({ id: state.nextId++, kind: 'gold', x, y, gold: each })
+}
+
+/** Nová stavba zlato odsune vedle sebe, ať pod ní nezůstane. */
+export function pushGold(state: GameState, site: Entity): void {
+  const ground = groundOf(state.map, -1)
+  for (const item of state.items) {
+    if (item.kind !== 'gold' || footprintDist(site, item.x, item.y) > 0 || walkable(ground, item.x, item.y)) continue
+    Object.assign(item, nearestWalkable(ground, item.x, item.y))
+  }
 }

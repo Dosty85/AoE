@@ -135,7 +135,7 @@ const sees = (state: GameState, me: number, s: SeenSite): boolean => tilesAround
 /** Místa, o kterých hráč ví, a jen to, co o nich vědět smí. Co je v mlze, je takové, jaké ho viděl naposledy. */
 export function sitesFor(state: GameState, me: number): SeenSite[] {
   const { nature } = state
-  if (!nature?.sites.length) return []
+  if (!nature?.legends) return [] // i bez jediného místa si hráč může pamatovat to, které už není
   const now = nature.sites
     .filter((s) => sees(state, me, s))
     .map(({ id, kind, x, y, radius, readyAt, taken }): SeenSite => ({ id, kind, x, y, radius, readyAt, ...(taken && { taken }) }))
@@ -146,7 +146,7 @@ export function sitesFor(state: GameState, me: number): SeenSite[] {
 /** Každý si zapamatuje, co z míst právě vidí. Paměť je ve stavu hry, takže o ni nepřijde ani ten, kdo vypadl. */
 export function rememberSites(state: GameState): void {
   const { nature, players } = state
-  if (nature?.sites.length) nature.known = players.map((p) => sitesFor(state, p.id))
+  if (nature?.legends) nature.known = players.map((p) => sitesFor(state, p.id))
 }
 
 /** Legendární místo, do kterého by zasáhla budova. Klient najde jen to, o kterém ví. */

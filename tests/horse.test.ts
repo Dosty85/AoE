@@ -2,17 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { SIM_HZ } from '@shared/constants'
 import { AGES } from '@shared/data/ages'
 import { defaultSettings, MatchSettings, Mood } from '@shared/match'
-import { Site } from '@shared/sim/legends/sites'
 import { placeHorse } from '@shared/sim/legends/horse'
 import { startNature } from '@shared/sim/nature'
 import { dropGold } from '@shared/sim/nature/places'
 import { createMatch } from '@shared/sim/setup'
-import { Entity, GameState, News, entityById, spawn } from '@shared/sim/state'
+import { Entity, GameState, News, entityById, footprintDist, spawn } from '@shared/sim/state'
 import { applyCommand } from '@shared/sim/step'
-import { SnapshotEncoder } from '@shared/snapshot'
+import { Site, sitesFor } from '@shared/sim/legends/sites'
+import { SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
 import { KIND_TEXT } from '../client/src/ui/names'
 import { unitInfo } from '../client/src/ui/selectionInfo'
-import { befriend, emptyGame, freeGame, run } from './helpers'
+import { befriend, emptyGame, foggyGame, freeGame, run } from './helpers'
 
 const settings = (over: Partial<MatchSettings> = {}): MatchSettings => defaultSettings({ legends: true, ...over })
 
@@ -56,10 +56,22 @@ function smash(s: GameState, horse: Entity): Entity {
   const man = spawn(s, 0, 'soldier', horse.x + 1, horse.y)
   Object.assign(man, { hp: 5000, maxHp: 5000 })
   horse.hp = 3
+  run(s, 0.3) // napřed ho musí uvidět
   applyCommand(s, { type: 'attack', ids: [man.id], targetId: horse.id })
   for (let i = 0; i < 100 && entityById(s, horse.id); i++) run(s, 0.05)
   expect(entityById(s, horse.id)).toBeUndefined()
   return man
+}
+/** Hráč, který se zrovna připojil. */
+function join(s: GameState, me: number) {
+  const [enc, dec, state] = [new SnapshotEncoder(me), new SnapshotDecoder(me), emptyGame(s.map.size)]
+  const sync = () => {
+    const msg = enc.encode(s)
+    dec.apply(state, msg)
+    return msg
+  }
+  sync()
+  return { state, sync }
 }
 const gang = (s: GameState): Entity[] => s.entities.filter((e) => e.owner === -1)
 
@@ -240,4 +252,204 @@ it('panel u koně řekne, co je zač, ne že stojí', () => {
   const s = emptyGame(40)
   const { horse } = withHorse(s)
   expect(unitInfo(s, horse, 0).notes).toEqual([KIND_TEXT.trojanHorse.hint])
+  expect(KIND_TEXT.trojanHorse.hint).toMatch(/[Úú]tok/)
+})
+
+describe('hromádka na zemi', () => {
+  it('nezůstane pod novou stavbou, uhne vedle a jde sebrat', () => {
+    for (const kind of ['house', 'barracks', 'palisadeWall'] as const) {
+      const s = emptyGame(40)
+      Object.assign(s.players[0], { wood: 1000, stone: 1000 })
+      dropGold(s, { x: 20, y: 20 }, 1, 200)
+      const man = spawn(s, 0, 'villager', 26, 20)
+      applyCommand(s, { type: 'build', player: 0, ids: [], kind, gx: 20, gy: 20 })
+      const site = s.entities.find((e) => e.kind === kind)!
+      const [pile] = s.items
+      expect(footprintDist(site, pile.x, pile.y), kind).toBeGreaterThan(0)
+      expect(footprintDist(site, pile.x, pile.y), kind).toBeLessThan(2)
+      const before = s.players[0].gold
+      applyCommand(s, { type: 'move', ids: [man.id], tx: pile.x, ty: pile.y })
+      run(s, 20)
+      expect(s.players[0].gold, kind).toBe(before + 200)
+    }
+  })
+
+  it('neutopí ji ani zeď tažená přes ni', () => {
+    const s = emptyGame(40)
+    s.players[0].wood = 1000
+    dropGold(s, { x: 20, y: 20 }, 4, 200)
+    const v = spawn(s, 0, 'villager', 10, 30)
+    applyCommand(s, { type: 'buildLine', player: 0, ids: [v.id], kind: 'palisadeWall', gx: 16, gy: 20, tx: 24, ty: 20 })
+    expect(s.items).toHaveLength(4)
+    for (const { x, y } of s.items) expect(s.map.tiles[y * 40 + x].blocked).toBe(false)
+  })
+
+  it('v mlze není vidět', () => {
+    const s = foggyGame('explored')
+    dropGold(s, { x: 20, y: 20 }, 1, 200)
+    const scout = spawn(s, 0, 'villager', 20, 23)
+    run(s, 0.3)
+    const seen = (me: number) => join(s, me).state.items
+    expect(seen(0)).toMatchObject([{ kind: 'gold', gold: 200 }])
+    expect(seen(1)).toEqual([])
+    scout.y = 35
+    run(s, 0.3)
+    expect(seen(0)).toEqual([])
+  })
+
+  it('ze dvou vesničanů ji dostane jen jeden', () => {
+    const s = emptyGame(20)
+    dropGold(s, { x: 10, y: 10 }, 1, 200)
+    const gold = s.players.map((p) => p.gold)
+    spawn(s, 0, 'villager', 10.5, 10)
+    spawn(s, 1, 'villager', 9.8, 10)
+    run(s, 0.2)
+    expect(s.players.map((p, i) => p.gold - gold[i])).toEqual([0, 200])
+    expect(s.items).toEqual([])
+  })
+})
+
+describe('kůň jako jediné místo v zápase', () => {
+  it('kdo rozbití neviděl, vidí ho v mlze dál i po návratu do hry, dokud se nepřijde podívat', () => {
+    const s = foggyGame()
+    const { site, horse } = withHorse(s, { mood: 'good' })
+    const scout = spawn(s, 1, 'villager', 20, 23)
+    const { state, sync } = join(s, 1)
+    const go = (x: number, y: number) => {
+      Object.assign(scout, { x, y })
+      run(s, 0.3)
+      return { msg: sync(), sites: state.seenSites }
+    }
+    const old = go(20, 23).sites
+    expect(old).toMatchObject([{ id: site.id, kind: 'horse', x: 20, y: 20 }])
+    go(4, 4)
+    smash(s, horse)
+    expect(s.nature!.sites).toEqual([])
+    const away = go(4, 4)
+    expect(away.msg.sites).toBeUndefined()
+    expect(away.sites).toEqual(old)
+    // kdo koně rozbil, ten ví, že tam není
+    expect(sitesFor(s, 0)).toEqual([])
+    // znovu připojený dostane totéž
+    expect(join(s, 1).state.seenSites).toEqual(old)
+    const back = go(20, 23)
+    expect(back.msg.sites).toEqual([])
+    expect(back.sites).toEqual([])
+    expect(go(4, 4).sites).toEqual([])
+  })
+})
+
+describe('vojáci z koně', () => {
+  const away = (e: Entity): number => Math.hypot(e.x - 20, e.y - 20)
+
+  it('vyrazí na lidi toho, kdo koně rozbil, do 15 dlaždic, a pak se vrátí', () => {
+    const s = emptyGame(60, 3)
+    const { horse } = withHorse(s, { mood: 'harsh' })
+    const crew = [8, 9].map((x) => spawn(s, 0, 'villager', x, 20))
+    const beyond = spawn(s, 0, 'villager', 20, 40)
+    const other = spawn(s, 1, 'villager', 30, 20)
+    Object.assign(horse, { hp: 0, hurtBy: 0 })
+    let far = 0
+    for (let i = 0; i < 180; i++) {
+      run(s, 1)
+      for (const e of gang(s)) far = Math.max(far, away(e))
+    }
+    expect(crew.every((e) => e.hp <= 0)).toBe(true)
+    expect([beyond, other].map((e) => e.hp)).toEqual([beyond.maxHp, other.maxHp])
+    expect(far).toBeGreaterThan(9)
+    expect(far).toBeLessThanOrEqual(15.5)
+    expect(gang(s)).toHaveLength(5)
+    for (const e of gang(s)) expect(away(e)).toBeLessThan(4)
+    // výpad byl jeden, kdo přijde později, má pokoj
+    const late = spawn(s, 0, 'villager', 20, 30)
+    run(s, 20)
+    expect(late.hp).toBe(late.maxHp)
+  })
+
+  it('kdo ho rozstřílí z dálky, toho si najdou, ale přes mapu ho nehoní', () => {
+    const s = emptyGame(60)
+    const { horse } = withHorse(s, { mood: 'harsh' })
+    const machines = [18, 19, 21, 22].map((x) => spawn(s, 0, 'trebuchet', x, 32))
+    applyCommand(s, { type: 'attack', ids: machines.map((m) => m.id), targetId: horse.id })
+    for (let i = 0; i < 1200 && entityById(s, horse.id); i++) run(s, 0.1)
+    expect(gang(s)).toHaveLength(5)
+    let far = 0
+    for (let i = 0; i < 60; i++) {
+      run(s, 1)
+      for (const e of gang(s)) far = Math.max(far, away(e))
+    }
+    expect(machines.some((m) => m.hp < m.maxHp)).toBe(true)
+    expect(far).toBeGreaterThan(9)
+    expect(far).toBeLessThanOrEqual(15.5)
+  })
+
+  it('jdou i na jeho spojence', () => {
+    const s = freeGame(4, 60)
+    befriend(s, 0, 2)
+    const { horse } = withHorse(s, { mood: 'harsh' }, 30)
+    const [friend, foe] = [2, 1].map((p, i) => spawn(s, p, 'villager', i ? 20 : 40, 30))
+    Object.assign(horse, { hp: 0, hurtBy: 0 })
+    run(s, 30)
+    expect(friend.hp).toBeLessThanOrEqual(0)
+    expect(foe.hp).toBe(foe.maxHp)
+  })
+
+  it('když koně nerozbil hráč, zůstanou u něj a nikdo nic nehlásí', () => {
+    const s = emptyGame(40)
+    s.players[0].age = 'castle'
+    const { horse } = withHorse(s, { mood: 'harsh' })
+    const man = spawn(s, 0, 'villager', 30, 20)
+    Object.assign(horse, { hp: 0, hurtBy: -1 })
+    run(s, 20)
+    expect(gang(s).map((e) => e.kind)).toEqual(Array(5).fill('soldier'))
+    for (const e of gang(s)) expect(away(e)).toBeLessThan(3)
+    expect(s.items).toMatchObject([{ gold: 100 }])
+    expect(s.news.some((n) => n.legend && n.kind !== 'knock')).toBe(false)
+    expect(man.hp).toBe(man.maxHp)
+  })
+
+  it('koho z nich mnich přetáhne, ten už na výpad nejde', () => {
+    const s = emptyGame(60)
+    const { horse } = withHorse(s, { mood: 'harsh' })
+    Object.assign(horse, { hp: 0, hurtBy: 0 })
+    run(s, 0.05)
+    const [man] = gang(s)
+    s.entities = [man]
+    const monk = spawn(s, 1, 'monk', 23, 20)
+    spawn(s, 0, 'villager', 20, 34)
+    man.stun = 60
+    applyCommand(s, { type: 'attack', ids: [monk.id], targetId: man.id })
+    run(s, 12)
+    expect(man.owner).toBe(1)
+    man.stun = 0
+    run(s, 5)
+    expect(man.target).toBeNull()
+    expect(away(man)).toBeLessThan(3)
+  })
+})
+
+describe('kdo na koně může', () => {
+  it('mnich ho nepřetáhne', () => {
+    const s = emptyGame(40)
+    const { horse } = withHorse(s)
+    const monk = spawn(s, 0, 'monk', 23, 20)
+    applyCommand(s, { type: 'attack', ids: [monk.id], targetId: horse.id })
+    run(s, 15)
+    expect(monk.target).toBeNull()
+    expect(horse).toMatchObject({ owner: -1, neutral: true, hp: 300 })
+  })
+
+  it('kámen, který letí na někoho vedle, mu neublíží, mířený ano', () => {
+    const s = emptyGame(40)
+    const { horse } = withHorse(s)
+    const gun = spawn(s, 0, 'mangonel', 20, 27)
+    const foe = spawn(s, 1, 'villager', 21, 20)
+    Object.assign(foe, { hp: 5000, maxHp: 5000 })
+    const shoot = (targetId: number) => (applyCommand(s, { type: 'attack', ids: [gun.id], targetId }), run(s, 15))
+    shoot(foe.id)
+    expect(foe.hp).toBeLessThan(5000)
+    expect(horse.hp).toBe(300)
+    shoot(horse.id)
+    expect(horse.hp).toBeLessThan(300)
+  })
 })

@@ -1,3 +1,4 @@
+import { SITES, SiteKind } from '@shared/data/nature'
 import { describe, expect, it } from 'vitest'
 import { SIM_HZ } from '@shared/constants'
 import { gainTech } from '@shared/sim/research'
@@ -31,6 +32,15 @@ describe('zprávy ze hry', () => {
     for (const kind of ['prize', 'lost'] as const) {
       expect(say(kind, 1)).toMatchObject({ bad: false })
       expect(say(kind, 1).title).toContain('Hráč 2')
+    }
+  })
+
+  it('odměnu i ztrátu na každém legendárním místě umí říct, i když pro ni nemá vlastní větu', () => {
+    const s = emptyGame()
+    for (const legend of Object.keys(SITES) as SiteKind[]) {
+      for (const kind of ['prize', 'lost'] as const) {
+        for (const player of [0, 1]) expect(newsText({ id: 1, tick: 1, kind, player, legend }, s, 0, null)!.title, legend).toBeTruthy()
+      }
     }
   })
 

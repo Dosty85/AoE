@@ -110,6 +110,7 @@ export const SITE = { hall: 14, fair: [1.25, 1.5, 2.2], apart: 6 } as const
 export const HORSE = {
   gold: 250,
   soldiers: 5,
+  chase: 15, // na kolik dlaždic od koně jdou po lidech toho, kdo ho rozbil
   face: 7, // kam se kouká, aby byl vidět z boku
   under: 100,
   knock: { every: 12, sway: 0.5, near: 4 }, // po kolika sekundách ťukají, o jaký díl rozestup kolísá a na kolik dlaždic je slyšet

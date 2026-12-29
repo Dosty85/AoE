@@ -52,7 +52,8 @@ export function openHorse(state: GameState, horse: Entity): void {
   }
   if (site.inside === 'gold') return dropGold(state, horse, 1, HORSE.gold)
   const age = breaker?.age ?? 'dark'
-  // obranný postoj je drží u koně, přes mapu za nikým nejdou
-  for (const man of release(state, HORSE.troop[age], horse, HORSE.soldiers)) man.stance = 'defensive'
+  // obranný postoj je drží u koně; napřed ale vyrazí na toho, kdo ho rozbil
+  const ambush = breaker && { of: breaker.id, within: HORSE.chase }
+  for (const man of release(state, HORSE.troop[age], horse, HORSE.soldiers)) Object.assign(man, { stance: 'defensive', post: { x: site.x, y: site.y }, ...(ambush && { ambush }) })
   dropGold(state, horse, 1, HORSE.under)
 }

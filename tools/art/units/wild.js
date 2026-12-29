@@ -94,6 +94,7 @@ export const WILD = {
     anims: { idle: { frames: 1, time: 1 }, die: { frames: 5, time: 0.7, once: true } },
     box: crop(200, 330, 280, 150),
     reach: 3,
+    faces: [7], // nikam nechodí a stojí pořád stejně, viz HORSE.face
     build(_team, anim, t, dir) {
       const g = trojanHorse()
       if (anim === 'die') wreck(g, t, 9)

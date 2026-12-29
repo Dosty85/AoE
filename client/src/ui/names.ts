@@ -162,7 +162,7 @@ const WILD_HINT: Record<WildKind, string> = {
   kraken: 'Číhá v hloubce a stahuje lodě pod hladinu.',
   giant: 'Pomalý obr, jehož rána zasáhne všechny kolem. Na jednoho je moc silný.',
   san: 'Dračice, která plive oheň. Dokud spí, nech ji být.',
-  trojanHorse: 'Dřevěný kůň, kterého tu někdo nechal. Kdo ví, co je uvnitř.',
+  trojanHorse: 'Dřevěný kůň, kterého tu někdo nechal. Kdo ví, co je uvnitř. Útokem ho rozbiješ.',
   merchant: 'Pocestný s nákladem zboží. Nikomu neublíží.',
   piper: 'Hraje na píšťalu a nikomu nepatří.',
 }
