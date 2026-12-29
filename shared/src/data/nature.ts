@@ -121,3 +121,14 @@ export const HORSE = {
   knock: { every: 12, sway: 0.5, near: 4 }, // po kolika sekundách ťukají, o jaký díl rozestup kolísá a na kolik dlaždic je slyšet
   troop: { dark: 'soldier', feudal: 'manAtArms', castle: 'longSwordsman', imperial: 'twoHandedSwordsman' }, // podle věku toho, kdo ho rozbil
 } as const satisfies { troop: Record<Age, UnitKind> } & Record<string, unknown>
+
+/** Saň v jeskyni. */
+export const LAIR = {
+  face: 2, // jak leží, když spí, aby byla vidět z boku
+  near: 2, // kdo je do tolika dlaždic
+  patience: 3, // a takhle dlouho v sekundách, ten ji vzbudí
+  leash: 12, // nejdál od jeskyně, kam za někým jde
+  rest: 60, // s klidu doma, než se vyléčí a zase usne
+  piles: 4, // hromádek zlata, které po ní zůstanou
+  gold: 200, // v každé
+} as const

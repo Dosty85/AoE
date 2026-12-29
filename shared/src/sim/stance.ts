@@ -1,5 +1,6 @@
 import { UNITS } from '../data/units'
 import { allied } from './diplomacy'
+import { isSacred } from './nature/harm'
 import { findPath } from './pathfinding'
 import { Entity, EntityKind, GameState, Vec, footprintDist, isUnit } from './state'
 import { defFor } from './stats'
@@ -33,12 +34,14 @@ export function takes(state: GameState, e: Entity, foe: Entity, hit = false): bo
   const range = weaponFor(e, foe, defFor(state, e).attack)?.range ?? 0
   if (e.stance === 'stand') return inReach(state, e, foe) && footprintDist(foe, e.x, e.y) >= (UNITS[e.kind as keyof typeof UNITS].attack?.minRange ?? 0)
   const { x, y } = placeOf(e)
+  // stavby nechá saň být, dokud na ni nestřílejí
+  if (e.leash) return (isUnit(foe.kind) || (hit && !isSacred(foe))) && footprintDist(foe, x, y) <= e.leash
   const prey = e.ambush && isUnit(foe.kind) && allied(state, foe.owner, e.ambush.of) ? e.ambush.within : 0
   return footprintDist(foe, x, y) <= Math.max(prey, hit ? CHASE + range : Math.max(ZONE, range))
 }
 
 /** Jak daleko od svého místa smí, `usual` platí pro útočné a pro ty, kdo postoj nemají. */
-export const leashOf = (e: Entity, usual: number): number => (e.stance === 'defensive' ? Math.max(Math.min(CHASE, usual), e.ambush?.within ?? 0) : usual)
+export const leashOf = (e: Entity, usual: number): number => e.leash ?? (e.stance === 'defensive' ? Math.max(Math.min(CHASE, usual), e.ambush?.within ?? 0) : usual)
 
 /** Obranný jde po boji zpátky na své místo a pamatuje si ho, ať ho nikdo neodláká po kouskách. */
 export function goBack(state: GameState, e: Entity, home: Vec | null): void {

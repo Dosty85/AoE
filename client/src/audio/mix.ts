@@ -213,6 +213,7 @@ export const MIX: Record<SoundName, Rule> = {
 
   omen: news(0.8),
   howl: news(0.75),
+  snore: rule('place', 0.6, 2, 1, 2),
   thunder: rule('big', 0.95, 7, 2, 0.4),
   rumble: rule('big', 0.4, 5, 1, 2),
 

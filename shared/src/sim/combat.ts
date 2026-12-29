@@ -10,6 +10,7 @@ import { letOut } from './garrison'
 import { guards } from './guard'
 import { weaponFor } from './hunt'
 import { openHorse } from './legends/horse'
+import { isHidden, leaveHoard } from './legends/lair'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { BY_NATURE, isSacred } from './nature/harm'
 import { Nearby } from './nearby'
@@ -109,7 +110,7 @@ function alarm(state: GameState, victim: Entity, foe: Entity): void {
 const hurt: Hurt = (state, target, damage, owner, by) => {
   const wild = owner < 0 && state.nature !== null // bez přírody škodí zvířata jako vždycky
   if (wild && isSacred(target)) return
-  target.hp -= damage
+  target.hp -= by && isHidden(state, target, by) ? 0 : damage
   target.hurtAt = state.tick
   target.hurtBy = wild ? BY_NATURE : owner
   if (!by || !hostile(state, by.owner, target.owner)) return
@@ -336,6 +337,7 @@ export function removeDead(state: GameState): void {
     else if (e.garrison.length) letOut(state, e)
     payBounty(state, e)
     if (e.kind === 'trojanHorse') openHorse(state, e)
+    if (e.kind === 'san') leaveHoard(state, e)
     countFall(state, e, e.hurtBy)
   }
 }

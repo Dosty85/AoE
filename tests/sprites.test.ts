@@ -7,7 +7,7 @@ import { baseFace, coreAtlases, frameAt, Manifest, NEXT_UNITS, teamFrame, unitAt
 import { BIOMES, decorFor, decorKinds, resourceSprite, treeKinds } from '../client/src/render/scatter'
 import { buildingsOf, frameName, framesOf } from '../tools/art/buildings/index.js'
 import { PROJECTILES, UNITS } from '../tools/art/units/index.js'
-import { HORSE } from '../shared/src/data/nature'
+import { HORSE, LAIR } from '../shared/src/data/nature'
 import { emptyGame, newMatch, putResource } from './helpers'
 
 const dir = resolve(__dirname, '../client/public/sprites')
@@ -28,7 +28,7 @@ describe('sada spritů', () => {
       expect(atlases.every((a) => a.team)).toBe(true)
       const frames = Object.assign({}, ...atlases.map((a) => a.frames))
       for (const [anim, { frames: n }] of Object.entries(anims))
-        for (const d of UNITS[kind].faces ?? [0, 1, 2, 3, 4, 5, 6, 7]) for (let f = 0; f < n; f++) expect(frames).toHaveProperty(`${kind}_${anim}_${d}_${f}`)
+        for (const d of UNITS[kind].anims[anim].faces ?? UNITS[kind].faces ?? [0, 1, 2, 3, 4, 5, 6, 7]) for (let f = 0; f < n; f++) expect(frames).toHaveProperty(`${kind}_${anim}_${d}_${f}`)
     }
   })
 
@@ -36,6 +36,10 @@ describe('sada spritů', () => {
     expect(UNITS.trojanHorse.faces).toEqual([HORSE.face])
     expect(baseFace('trojanHorse')).toBe(HORSE.face) // jinak by na něj nešlo kliknout
     expect(Object.keys(manifest.atlases.trojanHorse.frames).every((n) => n.split('_')[2] === `${HORSE.face}`)).toBe(true)
+  })
+
+  it('saň spí jen tím směrem, kterým leží v jeskyni', () => {
+    expect(UNITS.san.anims.sleep.faces).toEqual([LAIR.face])
   })
 
   it.each(civs)('má pro národ %s všechny budovy a společné staveniště, trosky a střely', (civ) => {

@@ -10,10 +10,10 @@ import { emptyGame } from './helpers'
 
 describe('jak který druh zní', () => {
   it('hlas jednotky plyne z jejích tříd, žerty mají vlastní', () => {
-    const voices = Object.fromEntries((['villager', 'soldier', 'archer', 'knight', 'camelRider', 'batteringRam', 'handCannoneer', 'monk', 'cavalryArcher', 'salina', 'brnoDragon', 'golem', 'fishingShip', 'wolf'] as const).map((k) => [k, voiceOf(k)]))
+    const voices = Object.fromEntries((['villager', 'soldier', 'archer', 'knight', 'camelRider', 'batteringRam', 'handCannoneer', 'monk', 'cavalryArcher', 'salina', 'brnoDragon', 'golem', 'san', 'fishingShip', 'wolf'] as const).map((k) => [k, voiceOf(k)]))
     expect(voices).toEqual({
       villager: 'villager', soldier: 'soldier', archer: 'archer', knight: 'horse', camelRider: 'camel', batteringRam: 'siege',
-      handCannoneer: 'gun', monk: 'monk', cavalryArcher: 'horse', salina: 'tram', brnoDragon: 'dragon', golem: 'golem',
+      handCannoneer: 'gun', monk: 'monk', cavalryArcher: 'horse', salina: 'tram', brnoDragon: 'dragon', golem: 'golem', san: 'dragon',
       fishingShip: 'ship', wolf: 'beast',
     })
   })
@@ -47,6 +47,7 @@ describe('jak který druh zní', () => {
     expect(launchSound('stone', 'trebuchet')).toBe('trebuchet')
     expect(launchSound('ball', 'handCannoneer')).toBe('gun')
     expect(launchSound('ball', 'bombardCannon')).toBe('cannon')
+    expect([launchSound('fire', 'san'), impactSound('fire', 'san', 'knight'), impactSound('fire', 'san', null)]).toEqual(['fire', 'fire', 'fire'])
     expect(impactSound('arrow', 'archer', 'castle')).toBe('arrow_stone')
     expect(impactSound('arrow', 'archer', null)).toBe('arrow_ground')
     expect(impactSound('stone', 'trebuchet', 'castle')).toBe('boulder_hit')

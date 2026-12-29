@@ -36,6 +36,14 @@ describe('zprávy ze hry', () => {
     }
   })
 
+  it('vzbuzenou saň ohlásí jako hrozbu a po její smrti pošle pro zlato', () => {
+    const s = emptyGame()
+    const say = (kind: NewsKind, player: number) => newsText({ id: 1, tick: 1, kind, player, legend: 'lair', x: 20, y: 20 }, s, 0, null)!
+    expect(say('omen', -1)).toMatchObject({ title: 'Saň se vzbudila!', bad: true })
+    expect(say('prize', 0)).toMatchObject({ title: 'Saň je mrtvá.', bad: false })
+    expect(say('prize', 1).title).toContain('Hráč 2')
+  })
+
   it('odměnu i ztrátu na každém legendárním místě umí říct, i když pro ni nemá vlastní větu', () => {
     const s = emptyGame()
     for (const legend of Object.keys(SITES) as SiteKind[]) {
@@ -90,6 +98,7 @@ describe('zprávy ze hry', () => {
     expect(pings({ ...at, kind: 'omen', nature: 'fog' })).toBe(false) // je po celé mapě
     expect(pings({ ...at, kind: 'harmless', nature: 'storm' })).toBe(false)
     expect((['knock', 'prize', 'lost'] as const).map((kind) => pings({ ...at, kind, legend: 'horse' }))).toEqual([false, false, true])
+    expect(pings({ ...at, kind: 'omen', legend: 'lair' })).toBe(true)
   })
 
   it('mlhu nazve podle mapy', () => {

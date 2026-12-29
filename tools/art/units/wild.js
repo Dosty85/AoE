@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { ball, box, cone, cylY, finish, joint, kit, PI, put, ring, sin, cos, sheet } from './rig.js'
 import { rng } from '../studio.js'
 import { wheel, wreck } from './machines.js'
+import { SAN } from './san.js'
 import { crop } from './unit.js'
 
 // Postavy bez hráče. Barvu hráče na sobě nemají.
@@ -90,6 +91,7 @@ function trojanHorse() {
 }
 
 export const WILD = {
+  san: SAN,
   trojanHorse: {
     anims: { idle: { frames: 1, time: 1 }, die: { frames: 5, time: 0.7, once: true } },
     box: crop(200, 330, 280, 150),

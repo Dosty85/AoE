@@ -175,6 +175,8 @@ export const SITE_TEXT: Record<SiteKind, Text> = {
   henge: { name: 'Stonehenge', hint: 'Kruh prastarých kamenů, ze kterého je prý vidět daleko.' },
   lair: { name: 'Dračí jeskyně', hint: 'Z hloubky se ozývá chrápání. Radši potichu.' },
 }
+/** A co se o něm řekne, když už je po všem. */
+export const TAKEN_HINT: Partial<Record<SiteKind, string>> = { lair: 'Saň je mrtvá a jiná už nepřijde.' }
 
 const kindText = (k: EntityKind): Text => {
   const { name } = defOf(k)
