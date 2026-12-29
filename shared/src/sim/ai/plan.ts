@@ -10,6 +10,7 @@ import { choice, fighterOf, nowDef } from './choice'
 import { field } from './farming'
 import { fishing, landed, warfleet } from './harbor'
 import { FAR, findSite, homeField, terrain, unsafe } from './ground'
+import { lodge } from './hunting'
 import { advance, improve, pays } from './progress'
 import { BREAKERS, CENTERS, FIGHTERS, HOUSES, RESOURCES, WORKERS, campsFor, isCenter, total } from './roles'
 import { haul, reachOf, scarce, share, sources, supply, yieldAt } from './sources'
@@ -183,6 +184,7 @@ export const wishes = (v: View): Wish[] =>
     const list = [
       house(v),
       camp(v, 'food'),
+      lodge(v),
       fishing(v),
       field(v),
       camp(v, 'wood'),

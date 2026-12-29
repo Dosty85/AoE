@@ -14,6 +14,7 @@ import { fetchRelics } from './ai/relics'
 import { scout } from './ai/scout'
 import { shelter } from './ai/shelter'
 import { bless, noteAttack } from './ai/support'
+import { huntBoar } from './ai/hunting'
 import { protectWorkers } from './ai/villagers'
 import { PROFILES, temperOf } from './ai/profile'
 import { View, look } from './ai/view'
@@ -56,6 +57,7 @@ function fight(v: View): void {
   if (foes.length) return
   help(v)
   muster(v)
+  huntBoar(v)
 }
 
 function build(v: View): void {
