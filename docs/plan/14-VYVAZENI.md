@@ -248,7 +248,7 @@ zrovna ověřovacím semínkům.
 |---|---|
 | Těžký × střední | 46 : 2 |
 | Střední × lehký | 48 : 0 |
-| Těžký × těžký na Ostrovech | 48 zápasů, 0 patů, nejdelší 40.9 min |
+| Těžký × těžký na Ostrovech | 48 zápasů, 0 patů, nejdelší 46.6 min |
 | Nový těžký × starý těžký, stejná čísla národů | 56 ± 8 %, 160 zápasů, 1 pat |
 | Nový střední × starý střední | 48 ± 13 %, 60 zápasů |
 | Nový lehký × starý lehký | 49 ± 10 %, 96 zápasů |

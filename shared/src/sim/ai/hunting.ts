@@ -7,7 +7,7 @@ import { campsFor } from './roles'
 import { View, dist, isFree, once, workerCount } from './view'
 import { Wish, allowed, raise } from './wish'
 
-export const PASTURE = 9 // dál od skladu se na zvěř nechodí
+const PASTURE = 9 // dál od skladu se na zvěř nechodí
 const TRAIL = 20 // dál od domova se mlýn ke stádu nestaví
 const HERD = 5 // co je takhle blízko u sebe, to je jedno stádo
 const WORTH = 280 // kolik masa se vyplatí kvůli mlýnu
