@@ -5,18 +5,21 @@ import { allied } from '../diplomacy'
 import { dropGold } from '../nature/places'
 import { dist } from '../shots'
 import { canSee } from '../sight'
-import { goBack } from '../stance'
-import { Entity, GameState, clearOrders, entityById, footprintDist, isAnimal, isUnit, spawn } from '../state'
+import { goBack, takes } from '../stance'
+import { Entity, GameState, clearOrders, entityById, isAnimal, isUnit, spawn } from '../state'
 import type { Site } from './sites'
 
 // Saň v jeskyni: spí na zlatě a sama si nikoho nevšímá.
+
+/** Jak spí na svém místě. */
+const asleep = ({ x, y }: Site): Partial<Entity> => ({ neutral: true, face: LAIR.face, post: { x, y } })
 
 /** Uloží saň do její jeskyně. */
 export function placeLair(state: GameState): void {
   const site = state.nature?.sites.find((s) => s.kind === 'lair')
   if (!site) return
   const san = spawn(state, -1, 'san', site.x, site.y)
-  Object.assign(san, { neutral: true, face: LAIR.face })
+  Object.assign(san, asleep(site), { stance: 'defensive', leash: LAIR.leash })
   site.unit = san.id
 }
 
@@ -32,7 +35,7 @@ function doze(state: GameState, site: Site, san: Entity): void {
   const stirred = near.length > 0 && state.tick - site.nearSince! >= LAIR.patience * SIM_HZ
   if (!stirred && san.hurtBy < 0) return
   delete site.nearSince
-  Object.assign(san, { neutral: false, stance: 'defensive', post: { x: site.x, y: site.y }, leash: LAIR.leash })
+  san.neutral = false
   const by = stirred ? near.map((e) => e.owner) : [san.hurtBy]
   const to = state.players.map((p) => p.id).filter((id) => by.includes(id) || canSee(state, id, san))
   tell(state, 'omen', -1, site, { legend: 'lair', to })
@@ -47,15 +50,11 @@ function settle(state: GameState, site: Site, san: Entity): void {
   if (site.calmSince === undefined || state.tick - Math.max(site.calmSince, san.hurtAt) < LAIR.rest * SIM_HZ) return
   delete site.calmSince
   clearOrders(san)
-  Object.assign(san, { neutral: true, face: LAIR.face, hp: san.maxHp, spoiled: 0, hurtBy: -1 })
+  Object.assign(san, asleep(site), { hp: san.maxHp, spoiled: 0, hurtBy: -1 })
 }
 
-/** Doma se před střelcem, na kterého by nedošla, schová hlouběji do jeskyně. */
-export function isHidden(state: GameState, e: Entity, by: Entity): boolean {
-  if (e.kind !== 'san') return false
-  const site = state.nature?.sites.find((s) => s.unit === e.id)
-  return !!site && dist(e, site) <= site.radius && footprintDist(by, site.x, site.y) > LAIR.leash
-}
+/** Komu saň nesmí ránu oplatit, ten jí taky neublíží, ať je kdekoli. */
+export const shrugsOff = (state: GameState, e: Entity, by: Entity): boolean => e.kind === 'san' && !takes(state, e, by, true)
 
 export function lairSystem(state: GameState): void {
   const site = state.nature!.sites.find((s) => s.kind === 'lair')

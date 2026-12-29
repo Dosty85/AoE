@@ -10,7 +10,7 @@ import { letOut } from './garrison'
 import { guards } from './guard'
 import { weaponFor } from './hunt'
 import { openHorse } from './legends/horse'
-import { isHidden, leaveHoard } from './legends/lair'
+import { leaveHoard, shrugsOff } from './legends/lair'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { BY_NATURE, isSacred } from './nature/harm'
 import { Nearby } from './nearby'
@@ -110,7 +110,8 @@ function alarm(state: GameState, victim: Entity, foe: Entity): void {
 const hurt: Hurt = (state, target, damage, owner, by) => {
   const wild = owner < 0 && state.nature !== null // bez přírody škodí zvířata jako vždycky
   if (wild && isSacred(target)) return
-  target.hp -= by && isHidden(state, target, by) ? 0 : damage
+  if (by && shrugsOff(state, target, by)) return
+  target.hp -= damage
   target.hurtAt = state.tick
   target.hurtBy = wild ? BY_NATURE : owner
   if (!by || !hostile(state, by.owner, target.owner)) return
@@ -252,7 +253,7 @@ function unitFight(state: GameState, near: Nearby, e: Entity, def: UnitDef, weap
   }
   const moved = !e.aim || dist(e.aim, foe) > 0.75
   if (e.pathCd > 0 || (e.path.length && !moved)) return
-  const find = spotFinder(state, e)
+  const find = spotFinder(state, e, e.leash ? { ...placeOf(e), within: e.leash } : undefined)
   const close = find(foe, attack.range)
   const path = close ?? find(foe, attack.range + WAIT_RANGE)
   if (!path) {

@@ -74,6 +74,11 @@ const LEGEND_TEXT: Partial<Record<SiteKind, Partial<Record<'prize' | 'lost', { m
   },
 }
 
+/** Před čím které místo varuje. */
+const LEGEND_OMEN: Partial<Record<SiteKind, [string, string]>> = {
+  lair: ['Saň se vzbudila!', `Plive oheň, ale dál než ${LAIR.leash} dlaždic od jeskyně nejde.`],
+}
+
 /** Nadpis a text na jednom řádku. */
 export const newsLine = ({ title, text }: Pick<Told, 'title' | 'text'>): string =>
   text ? `${title}${/[.!?:]$/.test(title) ? '' : '.'} ${text}` : title
@@ -155,7 +160,7 @@ export function newsText({ kind, player, other: second, to, goods, amount, total
     case 'wonderLost':
       return mine ? line('Tvůj div padl.', 'Odpočet se ruší.', true) : line(`${who}: div padl, hraje se dál.`)
     case 'omen': {
-      if (legend) return line('Saň se vzbudila!', `Plive oheň, ale dál než ${LAIR.leash} dlaždic od jeskyně nejde.`, true)
+      if (legend) return line(...(LEGEND_OMEN[legend] ?? [`Pozor: ${SITE_TEXT[legend].name}.`, '']), true)
       const { here, far, hint } = natureText(nature!, settings)
       return x === undefined ? line(far) : line(here, hint, mine && NATURE[nature!].harm)
     }

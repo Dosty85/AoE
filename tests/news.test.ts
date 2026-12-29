@@ -7,6 +7,7 @@ import { NewsKind, spawn } from '@shared/sim/state'
 import { capture, soundEvents } from '../client/src/audio/events'
 import { Alerts, pings } from '../client/src/game/alerts'
 import type { CardItem } from '../client/src/input/commandCard'
+import { SITE_TEXT } from '../client/src/ui/names'
 import { ageState, attackText, clock, newsLine, newsText, refusal, wonderText } from '../client/src/ui/newsText'
 import { emptyGame } from './helpers'
 
@@ -42,6 +43,15 @@ describe('zprávy ze hry', () => {
     expect(say('omen', -1)).toMatchObject({ title: 'Saň se vzbudila!', bad: true })
     expect(say('prize', 0)).toMatchObject({ title: 'Saň je mrtvá.', bad: false })
     expect(say('prize', 1).title).toContain('Hráč 2')
+  })
+
+  it('výstraha z jiného místa nemluví o sani', () => {
+    const s = emptyGame()
+    for (const legend of (Object.keys(SITES) as SiteKind[]).filter((k) => k !== 'lair')) {
+      const { title, text } = newsText({ id: 1, tick: 1, kind: 'omen', player: -1, legend, x: 20, y: 20 }, s, 0, null)!
+      expect(title, legend).toContain(SITE_TEXT[legend].name)
+      expect(title + text, legend).not.toMatch(/saň/i)
+    }
   })
 
   it('odměnu i ztrátu na každém legendárním místě umí říct, i když pro ni nemá vlastní větu', () => {

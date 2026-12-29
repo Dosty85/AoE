@@ -103,7 +103,7 @@ export interface Entity {
   // --- boj ---
   stance: Stance // do čeho se pustí sama, viz stance.ts
   ambush?: { of: number; within: number } // přepadení: na lidi hráče `of` a jeho spojenců jde až sem od svého místa, pak je po něm
-  leash?: number // vzbuzená saň: na tolik dlaždic od jeskyně jde po každém
+  leash?: number // saň: dál než tolik dlaždic od jeskyně za nikým nejde
   target: number | null // id zaměřeného nepřítele
   home: Vec | null // odkud se samo pustilo do boje, null = cíl určil hráč
   aim: Vec | null // kde byl cíl, když se k němu plánovala cesta

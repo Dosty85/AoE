@@ -13,10 +13,10 @@ import { befriend, emptyGame, foggyGame, freeGame, run } from './helpers'
 
 const settings = (over: Partial<MatchSettings> = {}): MatchSettings => defaultSettings({ legends: true, ...over })
 
-/** Zapne legendy a do jeskyně na 20, 20 položí saň. */
-function withSan(s: GameState): { site: Site; san: Entity } {
+/** Zapne legendy a do jeskyně položí saň. */
+function withSan(s: GameState, at = { x: 20, y: 20 }): { site: Site; san: Entity } {
   startNature(s, settings(), 1)
-  const site: Site = { id: s.nextId++, kind: 'lair', x: 20, y: 20, radius: 2, readyAt: 0, tries: {} }
+  const site: Site = { id: s.nextId++, kind: 'lair', ...at, radius: 2, readyAt: 0, tries: {} }
   s.nature!.sites = [site]
   placeLair(s)
   return { site, san: entityById(s, site.unit!)! }
@@ -35,6 +35,8 @@ describe('spí', () => {
     expect(marcher.y).toBeCloseTo(14, 0)
   })
 })
+
+const told = (s: GameState, kind: News['kind']): News[] => s.news.filter((n) => n.kind === kind)
 
 /** Kdy se saň vzbudí, v sekundách. */
 function wakes(s: GameState, san: Entity, seconds: number): number | null {
@@ -100,8 +102,8 @@ describe('co ji vzbudí', () => {
 })
 
 /** Saň vzbuzená hráčem 0, který hned zase zmizí. */
-function withAwake(s: GameState): { site: Site; san: Entity } {
-  const lair = withSan(s)
+function withAwake(s: GameState, at?: { x: number; y: number }): { site: Site; san: Entity } {
+  const lair = withSan(s, at)
   lair.san.hurtBy = 0
   run(s, 0.05)
   expect(lair.san.neutral).toBe(false)
@@ -210,23 +212,100 @@ describe('honí', () => {
     expect(archer.hp).toBeLessThan(archer.maxHp)
   })
 
-  it('kdo na ni střílí zdálky, doma jí neublíží a ven ji nevytáhne', () => {
+  it('kdo na ni střílí zdálky, neublíží jí doma ani venku, nevytáhne ji a spát ji nechá', () => {
     const s = emptyGame(60)
     const { san } = withAwake(s)
-    const archer = dummy(s, 33, 20)
+    const archer = dummy(s, 37, 20)
     for (let i = 0; i < 70; i++) {
       arrow(s, archer, san)
       run(s, 1)
     }
-    expect(san).toMatchObject({ hp: 1200, x: 20, y: 20, neutral: false }) // pod palbou neusne
-    san.x = 25 // venku z jeskyně už ano
+    expect(san).toMatchObject({ hp: 1200, x: 20, y: 20, neutral: true }) // rány naprázdno neruší minutu klidu a ani ji znovu nevzbudí
+    Object.assign(san, { neutral: false, x: 30 }) // venku z jeskyně taky ne
     arrow(s, archer, san)
     run(s, 0.05)
-    expect(san.hp).toBe(1195)
+    expect(san).toMatchObject({ hp: 1200, target: null })
+  })
+
+  it('rány naprázdno neruší ani počítadlo toho, kdo stojí u ní', () => {
+    const s = emptyGame(60)
+    const { san } = withSan(s)
+    const archer = dummy(s, 37, 20)
+    const hail = (seconds: number): void => {
+      for (let i = 0; i < seconds * 2; i++) {
+        arrow(s, archer, san)
+        run(s, 0.5)
+      }
+    }
+    hail(5)
+    expect(san).toMatchObject({ neutral: true, hp: 1200 })
+    spawn(s, 0, 'villager', 20, 22)
+    hail(2.5)
+    expect(san.neutral).toBe(true)
+    hail(1)
+    expect(san.neutral).toBe(false)
+  })
+
+  it('Town Center jí neublíží, protože ona jemu taky nesmí', () => {
+    const s = emptyGame(60)
+    const { san } = withAwake(s)
+    arrow(s, spawn(s, 0, 'townCenter', 28, 20), san)
+    run(s, 0.05)
+    expect(san.hp).toBe(1200)
+  })
+
+  it('na koho dosáhne z kraje vodítka, toho zasáhne, ať stojí kterýmkoli směrem', () => {
+    for (let i = 0; i < 16; i++) {
+      const s = emptyGame(60)
+      const site = { x: 30, y: 30 }
+      const { san } = withAwake(s, site)
+      const [a, far] = [(i * Math.PI) / 8, 15.4]
+      const man = dummy(s, 30 + far * Math.cos(a), 30 + far * Math.sin(a))
+      let out = 0
+      for (let t = 0; t < 300; t++) {
+        if (t % 20 === 0) arrow(s, man, san)
+        run(s, 0.05)
+        out = Math.max(out, Math.hypot(san.x - 30, san.y - 30))
+      }
+      expect(san.hp, `${i}`).toBeLessThan(1200)
+      expect(man.hp, `${i}`).toBeLessThan(man.maxHp)
+      expect(out, `${i}`).toBeLessThan(12.3)
+    }
+  })
+
+  /** Jezdec ji 5 minut tahá z jeskyně ke střelcům, kteří stojí `far` dlaždic od ní. */
+  function lured(kind: 'archer' | 'eliteLongbowman', far: number): { san: Entity; hp: number; men: Entity[]; out: number } {
+    const s = emptyGame(80)
+    const { san } = withAwake(s)
+    const men = Array.from({ length: 10 }, (_, i) => Object.assign(spawn(s, 0, kind, 20 + far + (i % 3) * 0.5, 17 + Math.floor(i / 3)), { stance: 'stand' }))
+    const bait = Object.assign(spawn(s, 0, 'lightCavalry', 26, 20), { stance: 'passive', hp: 1e6, maxHp: 1e6 })
+    const go = (tx: number): unknown => applyCommand(s, { type: 'move', ids: [bait.id], tx, ty: 20 })
+    let [out, hp, away] = [0, san.hp, false]
+    for (let t = 0; t < 3000 && san.hp > 0; t++) {
+      if (san.target === bait.id && !away) go((away = true) && 35)
+      else if (san.target === null && fromLair(san) < 3 && away) go((away = false) || 26)
+      else if (!away && !bait.path.length) go(Math.round(san.x) + 5)
+      run(s, 0.1)
+      out = Math.max(out, fromLair(san))
+      hp = Math.min(hp, san.hp)
+    }
+    return { san, hp, men, out }
+  }
+
+  it('střelce, ke kterým ji někdo vyláká, zasáhne taky', () => {
+    const { men, hp, out } = lured('archer', 14.5)
+    expect(hp).toBeLessThan(1200) // a oni ji
+    expect(men.filter((m) => m.hp < m.maxHp).length).toBeGreaterThan(0)
+    expect(out).toBeLessThan(12.3)
+  })
+
+  it('kdo stojí tak daleko, že na něj nedosáhne, jí neublíží, ani když ji někdo vyláká', () => {
+    const { men, hp, out } = lured('eliteLongbowman', 17)
+    expect(out).toBeGreaterThan(9) // opravdu vyšla ven
+    expect(hp).toBe(1200)
+    expect(men.every((m) => m.hp === m.maxHp)).toBe(true)
   })
 })
-
-const told = (s: GameState, kind: News['kind']): News[] => s.news.filter((n) => n.kind === kind)
 
 describe('co po ní zůstane', () => {
   it('po smrti 4 hromádky po 200, sebere je kterýkoli vesničan, nevrátí se', () => {
