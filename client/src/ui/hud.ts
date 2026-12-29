@@ -25,6 +25,7 @@ export interface HudCallbacks extends SelectionCallbacks, MenuCallbacks {
 export interface HudModel {
   state: GameState
   player: Player
+  time: number // s od začátku zápasu
   age: AgeState
   wonder: string | null // odpočet do výhry divem
   pop: number
@@ -53,6 +54,7 @@ export class Hud {
   private idle = el('span')
   private idleButton: HTMLButtonElement
   private age = el('span')
+  private clock = el('span', 'clock')
   private ageBar = el('b')
   private ageButton = el('button', 'plate age', this.age, el('i', '', this.ageBar))
   private wonder = el('div', 'wonder')
@@ -81,6 +83,7 @@ export class Hud {
     this.idleButton.title = 'Nečinní vesničané, klik vybere dalšího ( . )'
     this.idleButton.onclick = () => cb.idle()
     this.ageButton.onclick = () => cb.age()
+    this.clock.title = 'Délka zápasu'
     const menu = el('button', 'plate icon', image(icons.src('menu')))
     menu.title = 'Nabídka (F10)'
     menu.onclick = () => this.menu.showMain()
@@ -96,7 +99,7 @@ export class Hud {
 
     const top = el('div', 'top wood')
     top.append(...RESOURCES.map((k) => counter(icons.resource(k), this.values[k], RESOURCE_TEXT[k])))
-    top.append(this.popBox, this.idleButton, el('div', 'gap'), this.ageButton, el('div', 'gap'), ...this.mutes.map((m) => m.button), pause, menu)
+    top.append(this.popBox, this.idleButton, el('div', 'gap'), this.ageButton, this.clock, el('div', 'gap'), ...this.mutes.map((m) => m.button), pause, menu)
     this.bottom.append(this.selection.root, this.card.root)
     this.root.append(top, this.bottom, this.hint, this.paused, this.wonder, this.big, this.news, this.menu.root)
     this.big.hidden = true
@@ -133,6 +136,7 @@ export class Hud {
     setText(this.idle, String(m.idle))
     this.idleButton.classList.toggle('quiet', m.idle === 0)
     this.showAge(m.age)
+    setText(this.clock, clock(m.time))
     this.wonder.hidden = !m.wonder
     setText(this.wonder, m.wonder ?? '')
     this.bottom.hidden = m.selection.length === 0

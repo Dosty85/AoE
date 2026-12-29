@@ -65,6 +65,10 @@ export class App {
     // pozvánka do jiné místnosti má přednost před návratem do staré
     if (ticket && (!this.invite || this.invite === ticket.code)) this.conn.token = ticket.token
     this.showMenu()
+    // zápas proti počítači nikde uložený není, obnovením stránky by zmizel
+    window.addEventListener('beforeunload', (e) => {
+      if (this.local && this.game && !this.game.driver.state.over) e.preventDefault()
+    })
     setInterval(() => this.menu && this.conn.send({ t: 'rooms' }), POLL_MS)
   }
 
@@ -267,7 +271,7 @@ export class App {
     }
     const { phase, slots } = this.room!
     const missing = phase === 'match' ? slots.filter((s) => s.type === 'human' && !s.online).map((s) => s.name) : []
-    this.banner.show(missing.length ? `${missing.join(', ')}: výpadek spojení, čeká se na návrat` : null)
+    this.banner.show(missing.length ? `${missing.join(', ')}: výpadek spojení, může se vrátit. Hra běží dál.` : null)
   }
 
   private receive(msg: ServerMsg): void {

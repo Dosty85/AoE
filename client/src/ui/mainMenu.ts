@@ -1,5 +1,6 @@
 import { MAPS, MAX_NAME } from '@shared/match'
 import { RoomInfo } from '@shared/protocol'
+import { openControls } from './controlsPanel'
 import { button, h, setText } from './elements'
 import { openSettings } from './settingsPanel'
 
@@ -59,7 +60,7 @@ export class Menu {
     }
     this.online.push(create, enter)
     const rooms = [h('h2', '', 'Připojit se ke hře'), form, h('h3', '', 'Veřejné místnosti'), this.list, this.status]
-    const more = h('div', 'row', button('Přehled národů', 'btn', on.civs), button('Nastavení', 'btn', () => openSettings(this.root)))
+    const more = h('div', 'row', button('Přehled národů', 'btn', on.civs), button('Ovládání', 'btn', () => openControls(this.root)), button('Nastavení', 'btn', () => openSettings(this.root)))
     const title = h('header', 'title', h('h1', '', 'AoE RTS'), h('p', '', 'Postav osadu, vycvič armádu a dobyj soupeřovo město'))
     this.root.append(title, h('div', 'menu-columns', left, h('section', 'panel menu-rooms', ...rooms)), more)
     this.setRooms([])

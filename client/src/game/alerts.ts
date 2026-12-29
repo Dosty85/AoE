@@ -1,9 +1,10 @@
 import { MAX_POP } from '@shared/constants'
 import { TECHS, TechId } from '@shared/data/techs'
-import { BuildingKind, GameState, News, isAnimal, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { hostile } from '@shared/sim/diplomacy'
+import { BuildingKind, Entity, EntityKind, GameState, News, defOf, isAnimal, isUnit, popCap, popUsed } from '@shared/sim/state'
 
 export type Alert =
-  | { kind: 'attack'; x: number; y: number }
+  | { kind: 'attack'; x: number; y: number; target: EntityKind; beast: boolean } // beast = jen zvíře, ne vojsko
   | { kind: 'built'; x: number; y: number; building: BuildingKind }
   | { kind: 'popFull' }
   | { kind: 'news'; news: News }
@@ -11,6 +12,7 @@ export type Alert =
 
 const QUIET = 10 // s; tak dlouho se stejný útok nehlásí znovu
 const NEAR = 12 // dlaždic; co je dál, je jiný útok
+const BITE = 4 // na kolik dlaždic může za ránu zvíře
 
 /** Pozná události porovnáním po sobě jdoucích stavů, takže funguje stejně lokálně i ze snapshotů. */
 export class Alerts {
@@ -31,7 +33,7 @@ export class Alerts {
     for (const e of state.entities) {
       if (e.owner !== this.me || isAnimal(e.kind)) continue
       const was = this.seen.get(e.id)
-      if (was && e.hp < was.hp && this.newAttack(e.x, e.y, time)) out.push({ kind: 'attack', x: e.x, y: e.y })
+      if (was && e.hp < was.hp && this.newAttack(e.x, e.y, time)) out.push({ kind: 'attack', x: e.x, y: e.y, target: e.kind, beast: this.beast(state, e) })
       if (was?.building && e.buildLeft <= 0 && !isUnit(e.kind)) out.push({ kind: 'built', x: e.x, y: e.y, building: e.kind })
       seen.set(e.id, { hp: e.hp, building: e.buildLeft > 0 })
     }
@@ -64,6 +66,15 @@ export class Alerts {
     if (known && techs.length === known.size) return []
     this.techs = new Set(techs)
     return known ? techs.filter((t) => !known.has(t) && !TECHS[t].advances).map((tech) => ({ kind: 'tech', tech })) : []
+  }
+
+  /** Vedle je šelma nebo kanec a nikdo z nepřátel, takže nejde o útok soupeře. */
+  private beast(state: GameState, hit: Entity): boolean {
+    const near = (e: Entity, d: number): boolean => Math.hypot(e.x - hit.x, e.y - hit.y) < d
+    return (
+      state.entities.some((e) => isAnimal(e.kind) && !!defOf(e.kind).attack && near(e, BITE)) &&
+      !state.entities.some((e) => !isAnimal(e.kind) && !!defOf(e.kind).attack && hostile(state, this.me, e.owner) && near(e, NEAR))
+    )
   }
 
   private newAttack(x: number, y: number, time: number): boolean {

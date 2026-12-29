@@ -18,7 +18,7 @@ describe('zkratky', () => {
     ['F10', { type: 'menu' }],
     ['KeyQ', { type: 'slot', index: 0, many: false }],
     ['KeyG', { type: 'slot', index: 9, many: false }],
-    ['KeyB', { type: 'slot', index: 14, many: false }],
+    ['KeyB', null], // vedle V, překlep by rozpustil vesničana
     ['KeyJ', null],
   ])('%s', (code, action) => {
     expect(act(code)).toEqual(action)
@@ -47,6 +47,12 @@ describe('zkratky', () => {
     expect(act('KeyQ', {}, true)).toMatchObject({ type: 'slot' })
     expect(slotKey(1, true)).toBe(null)
     expect(slotKey(1, false)).toBe('KeyW')
+  })
+
+  it('rozpuštění a zboření má jen Delete', () => {
+    expect(slotKey(14, false)).toBe('Delete')
+    expect(slotKey(14, true)).toBe('Delete')
+    expect(keyLabel('Delete', null)).toBe('DEL')
   })
 
   it('kameru vedou šipky vždy, WASD jen podle nastavení', () => {

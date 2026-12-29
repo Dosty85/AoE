@@ -1,4 +1,5 @@
 import { el } from './dom'
+import { controlsPanel } from './controlsPanel'
 import { settingsPanel } from './settingsPanel'
 
 export interface MenuCallbacks {
@@ -51,7 +52,8 @@ export class Menu {
         this.close()
         this.cb.civs()
       }),
-      button('Nastavení', () => this.showSettings()),
+      button('Ovládání', () => this.wide('Ovládání', controlsPanel())),
+      button('Nastavení', () => this.wide('Nastavení', settingsPanel(true))),
       button('Vzdát se', () => this.confirm('Opravdu se vzdát? Zápas tím prohraješ.', 'Vzdát se', () => this.cb.resign()), 'plate danger'),
       button('Odejít ze hry', () => this.confirm('Opravdu odejít? Zápas se už nedá vrátit.', 'Odejít', () => this.cb.leave()), 'plate danger'),
     )
@@ -70,8 +72,8 @@ export class Menu {
     this.show(text, ok, button('Zpět do hry', () => this.close()))
   }
 
-  private showSettings(): void {
-    this.show('Nastavení', settingsPanel(true), button('Hotovo', () => this.close()))
+  private wide(title: string, body: HTMLElement): void {
+    this.show(title, body, button('Hotovo', () => this.close()))
     this.root.firstElementChild!.classList.add('roomy')
   }
 

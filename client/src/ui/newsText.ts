@@ -3,10 +3,10 @@ import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
 import { MatchSettings } from '@shared/match'
 import { hostile } from '@shared/sim/diplomacy'
-import { Entity, GameState, News } from '@shared/sim/state'
+import { Entity, EntityKind, GameState, News } from '@shared/sim/state'
 import type { ResourceKind } from '@shared/types'
 import type { CardItem } from '../input/commandCard'
-import { AGE_TEXT, TECH_TEXT } from './names'
+import { AGE_TEXT, KIND_TEXT, TECH_TEXT } from './names'
 import { playerName } from './players'
 
 export interface Told {
@@ -22,6 +22,13 @@ const line = (title: string, text = '', bad = false): Told => ({ title, text, bi
 const talk = (title: string, bad = false): Told => ({ title, text: '', big: false, bad, quiet: true })
 
 const GOODS: Record<ResourceKind, string> = { wood: 'dřeva', food: 'jídla', gold: 'zlata', stone: 'kamene' }
+
+/** Nadpis a text na jednom řádku. */
+export const newsLine = ({ title, text }: Pick<Told, 'title' | 'text'>): string =>
+  text ? `${title}${/[.!?:]$/.test(title) ? '' : '.'} ${text}` : title
+
+export const attackText = (target: EntityKind, beast: boolean): string =>
+  `${beast ? 'Napadlo tě zvíře!' : 'Útočí na tebe!'} Cíl: ${KIND_TEXT[target].name}. Mezerník tě tam přenese.`
 
 /** Který výzkum vede do věku. */
 const ageTech = (age: Age): TechId | undefined => (Object.keys(TECHS) as TechId[]).find((t) => TECHS[t].advances === age)

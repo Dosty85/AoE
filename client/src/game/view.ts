@@ -1,3 +1,4 @@
+import { SIM_HZ } from '@shared/constants'
 import { Container } from 'pixi.js'
 import { canSee } from '@shared/sim/sight'
 import { GameState, News, isUnit, popCap, popUsed } from '@shared/sim/state'
@@ -22,7 +23,7 @@ import { Hud } from '../ui/hud'
 import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
 import { KIND_TEXT, RESOURCE_OF, TECH_TEXT } from '../ui/names'
-import { ageState, newsText, wonderText } from '../ui/newsText'
+import { ageState, attackText, newsLine, newsText, wonderText } from '../ui/newsText'
 import { playerColor } from '../ui/players'
 import { Alerts } from './alerts'
 import { Cleanup } from './cleanup'
@@ -222,7 +223,7 @@ export class GameView {
   }
 
   private update(frame: number): void {
-    const stopped = this.paused || (this.reading && this.driver instanceof LocalDriver)
+    const stopped = this.paused || ((this.reading || this.hud.menu.open) && this.driver instanceof LocalDriver)
     const simDt = stopped ? 0 : frame
     if (!stopped) this.driver.tick(frame)
     if (this.levels.update(frame)) this.decor.shade(this.levels)
@@ -283,7 +284,7 @@ export class GameView {
         this.tell(a.news)
         if (a.news.x !== undefined && a.news.y !== undefined) this.minimap.ping(a.news.x, a.news.y)
       } else {
-        this.hud.notify('Útočí na tebe! Mezerník tě tam přenese.')
+        this.hud.notify(attackText(a.target, a.beast))
         this.minimap.ping(a.x, a.y)
       }
     }
@@ -293,7 +294,7 @@ export class GameView {
   private tell(news: News): void {
     const told = newsText(news, this.state, this.me, this.driver.settings)
     if (!told) return
-    const text = `${told.title} ${told.text}`.trim()
+    const text = newsLine(told)
     // tyhle dvě píše do rozhovoru sám server
     if (this.driver instanceof LocalDriver || (news.kind !== 'derby' && news.kind !== 'resigned')) this.on.news(text)
     if (told.big) this.hud.announce(told.title, told.text, told.bad)
@@ -322,6 +323,7 @@ export class GameView {
     this.hud.update({
       state,
       player,
+      time: Math.floor(state.tick / SIM_HZ),
       age: ageState(state, me),
       wonder: wonderText(state, me, this.driver.settings),
       pop: popUsed(state, me),

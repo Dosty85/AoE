@@ -11,13 +11,26 @@ describe('upozornění', () => {
     const a = new Alerts(0)
     expect(a.observe(s, 0)).toEqual([])
     v.hp -= 5
-    expect(a.observe(s, 1)).toEqual([{ kind: 'attack', x: 3, y: 4 }])
+    expect(a.observe(s, 1)).toEqual([{ kind: 'attack', x: 3, y: 4, target: 'villager', beast: false }])
     v.hp -= 5
     expect(a.observe(s, 2)).toEqual([])
     far.hp -= 5
-    expect(a.observe(s, 3)).toEqual([{ kind: 'attack', x: 30, y: 30 }])
+    expect(a.observe(s, 3)).toEqual([{ kind: 'attack', x: 30, y: 30, target: 'villager', beast: false }])
     v.hp -= 5
     expect(a.observe(s, 20)).toHaveLength(1)
+  })
+
+  it('pozná zvíře od vojska', () => {
+    const s = emptyGame(40)
+    const v = spawn(s, 0, 'villager', 3, 4)
+    spawn(s, -1, 'boar', 4, 4)
+    const a = new Alerts(0)
+    a.observe(s, 0)
+    v.hp -= 5
+    expect(a.observe(s, 1)).toMatchObject([{ target: 'villager', beast: true }])
+    spawn(s, 1, 'archer', 7, 4)
+    v.hp -= 5
+    expect(a.observe(s, 30)).toMatchObject([{ beast: false }])
   })
 
   it('rány soupeře a opravy nehlásí', () => {
