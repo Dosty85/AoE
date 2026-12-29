@@ -31,6 +31,7 @@ export const controlsHelp = (wasd: boolean): ControlsGroup[] => [
     title: 'Rozkazy',
     rows: [
       [['pravý klik'], 'jít, těžit, stavět, opravit nebo zaútočit, podle toho, na co klikneš'],
+      [['pravý klik'], 's mnichem na relikvii ji zvedne, pak na svůj klášter ji tam odnese'],
       [['pravý klik'], 'u vybrané budovy určí, kam půjdou noví'],
       [['Shift', 'pravý klik'], 'přidá rozkaz za ty předchozí'],
       [['Alt', 'pravý klik'], 'schovat se do budovy'],

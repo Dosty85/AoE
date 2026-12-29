@@ -37,6 +37,7 @@ import { Ghost } from './ghost'
 import { OutlineLayer } from './outline'
 import { Overlays, footprint } from './overlays'
 import { Picker } from './picker'
+import { RelicLayer } from './relics'
 import type { SessionEvents } from './session'
 import { ShotLayer } from './shots'
 
@@ -53,6 +54,7 @@ export class GameView {
   private decor: DecorLayer
   private entities: EntityLayer
   private fires: FireLayer
+  private relics: RelicLayer
   private outline: OutlineLayer
   private overlays: Overlays
   private picker: Picker
@@ -94,6 +96,7 @@ export class GameView {
     scene.ground.addChild(this.ground.mesh, undergrowth.view, this.life.low, litter, this.fog.mesh)
     this.entities = new EntityLayer(art, this.ground, scene.objects, litter, undergrowth, state.map, this.levels)
     this.fires = new FireLayer(art, this.entities, scene.objects)
+    this.relics = new RelicLayer(art, scene.objects, this.levels)
     this.shots = new ShotLayer(art, this.entities)
     scene.overlay.addChild(this.shots.view, this.life.high)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
@@ -232,6 +235,7 @@ export class GameView {
     if (this.levels.update(frame)) this.decor.shade(this.levels)
     this.fog.update()
     this.entities.update(this.state.entities, simDt)
+    this.relics.update(this.state.relics)
     this.commander.prune()
     const dt = Math.min(frame, 0.05) // kamera a animace po záseku neskočí
     const animDt = Math.min(simDt, dt)
@@ -263,7 +267,7 @@ export class GameView {
     this.overlays.drawHealth(this.state, this.commander.selected, seen)
     this.overlays.drawBox(this.controls.box)
     const w = this.scene.world
-    this.minimap.update(this.state.entities, { x: w.x, y: w.y, scale: w.scale.x }, this.scene.app.screen, dt)
+    this.minimap.update(this.state.entities, this.state.relics, { x: w.x, y: w.y, scale: w.scale.x }, this.scene.app.screen, dt)
     this.updateHud(frame)
     this.updateCursor()
   }

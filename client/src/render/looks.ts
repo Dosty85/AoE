@@ -116,9 +116,10 @@ const INSTEAD: Record<string, string[]> = {
 const LOAD: Record<string, string> = { wood: 'carryWood', food: 'carryFood', gold: 'carryGold', stone: 'carryStone' }
 
 /** Animace podle toho, co jednotka dělá a co nese. Neznámá činnost skončí u chůze nebo stání. */
-export function animOf(e: Pick<Entity, 'act' | 'task' | 'carry' | 'carryKind'>, anims: Record<string, Anim>): string {
+export function animOf(e: Pick<Entity, 'act' | 'task' | 'carry' | 'carryKind'> & Partial<Pick<Entity, 'relics'>>, anims: Record<string, Anim>): string {
   const act: string = e.act
   const loaded = act === 'walk' && e.carry >= 1 && e.carryKind
+  if (e.relics) return act === 'walk' ? 'relic' : 'relicIdle'
   const want = loaded ? LOAD[e.carryKind!] : act === 'chop' && e.task === 'build' ? 'build' : act
   if (want in anims) return want
   if (loaded && 'walk' in anims) return 'walk'

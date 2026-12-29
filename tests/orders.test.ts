@@ -217,7 +217,7 @@ describe('příkaz přes minimapu', () => {
     const theirs = spawn(s, 1, 'barracks', 16, 12)
     expect(hoverOnTile(s, 0, { gx: 13, gy: 13 })).toMatchObject({ own: mine, enemy: null })
     expect(hoverOnTile(s, 0, { gx: 16, gy: 12 })).toMatchObject({ own: null, enemy: theirs })
-    expect(hoverOnTile(s, 0, { gx: 1, gy: 1 })).toEqual({ own: null, ally: null, enemy: null, resource: null, ground: { gx: 1, gy: 1 } })
+    expect(hoverOnTile(s, 0, { gx: 1, gy: 1 })).toEqual({ own: null, ally: null, enemy: null, resource: null, relic: null, ground: { gx: 1, gy: 1 } })
   })
 })
 

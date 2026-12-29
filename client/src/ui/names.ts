@@ -72,7 +72,7 @@ const BUILDING_HINT: Record<BuildingKind, string> = {
   stoneWall: 'Pevná hradba. Bez obléhacích strojů se bourá dlouho.',
   gate: 'Pustí jen tvoje lidi. Jde postavit i místo dílku hradby.',
   siegeWorkshop: 'Staví beranidla, katapulty a další obléhací stroje.',
-  monastery: 'Cvičí mnichy, kteří léčí a přetahují cizí jednotky.',
+  monastery: 'Cvičí mnichy, kteří léčí a přetahují cizí jednotky. Za každou relikvii, kterou do něj donesou, přidává zlato.',
   castle: 'Nejsilnější obrana. Cvičí zvláštní jednotky národa a staví trebuchety.',
   university: 'Zkoumá lepší budovy, věže a střelbu.',
   fortifiedWall: 'Silnější hradba, která vydrží skoro třikrát tolik.',
