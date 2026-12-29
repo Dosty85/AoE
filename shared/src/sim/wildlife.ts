@@ -1,7 +1,7 @@
 import { ANIMALS, AnimalKind, Nature } from '../data/animals'
-import { HERD } from '../data/nature'
+import { ARRIVE, HERD } from '../data/nature'
 import { retreat } from './combat'
-import { wayTo } from './nature/places'
+import { edgeNear, wayTo } from './nature/places'
 import { findPath } from './pathfinding'
 import { dist } from './shots'
 import { canSee } from './sight'
@@ -20,7 +20,6 @@ const RUN = 5 // jak daleko odběhne
 const FURY = 9 // na jakou dálku kanec pronásleduje
 const PROWL = 5 // z jaké blízkosti vlk zaútočí
 const PACK = 5 // odkud se přidá zbytek smečky
-const THERE = 2 // takhle blízko bodu na cestě stačí dojít
 
 export const natureOf = (e: Entity): Nature => ANIMALS[e.kind as AnimalKind].nature
 
@@ -75,19 +74,30 @@ function rally(state: GameState, e: Entity, foe: Entity): void {
 /** Zvíře z události jde svou cestou, po boji nebo útěku pokračuje. Kam se dojít nedá, to vynechá. True = stádo došlo a mizí. */
 function travel(state: GameState, e: Entity): boolean {
   if (e.target !== null || e.pathCd > 0) return false
-  const next = e.route![0]
-  // nečeká se na konec cesty, stádo se na jednu dlaždici nevejde a tlačilo by se před ní
-  const there = dist(e, next) <= THERE
-  if (e.path.length && !there) return false
   const shy = natureOf(e) === 'shy'
+  // nečeká se na konec cesty, stádo se na jednu dlaždici nevejde a tlačilo by se před ní
+  if (dist(e, e.route![0]) <= ARRIVE) {
+    e.route!.shift()
+    e.path = []
+    if (!e.route!.length) {
+      delete e.route
+      return shy
+    }
+  }
+  if (e.path.length) return false
+  const next = e.route![0]
   // srny projdou i kolem základny, když to jinak nejde, vlci tam bod radši vynechají
-  const path = there ? null : (wayTo(state, e, next, e.shun) ?? (shy ? wayTo(state, e, next, undefined, 0) : null))
-  if (path) Object.assign(e, { path, pace: shy ? HERD.pace : 0 })
+  const path = wayTo(state, e, next, e.shun) ?? (shy ? wayTo(state, e, next, undefined, 0) : null)
+  if (path) {
+    Object.assign(e, { path, pace: shy ? HERD.pace : 0 })
+    return false
+  }
+  // zastavěný cíl stáda: místo něj kus vedle u téhož kraje
+  const other = shy && e.route!.length === 1 ? edgeNear(state, e, next) : null
+  if (other) e.route = [other]
   else e.route!.shift()
-  if (there) e.path = [] // k dalšímu bodu hned
-  if (e.route!.length) return false
-  delete e.route
-  return there && shy
+  if (!e.route!.length) delete e.route
+  return false
 }
 
 function herd(state: GameState, e: Entity): void {

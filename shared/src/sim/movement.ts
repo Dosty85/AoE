@@ -278,8 +278,8 @@ export function rerouteAround(state: GameState, sites: readonly { x: number; y: 
       continue
     }
     const end = e.path[e.path.length - 1]
-    // pracující a bojující si cestu najdou samy, ví, kam potřebují
-    if (e.target !== null || e.task === 'gather' || e.task === 'build' || e.task === 'garrison') halt(state, e)
+    // pracující a bojující si cestu najdou samy, ví, kam potřebují, a zvíře s cestou také: obyčejná by vedla i základnou
+    if (e.route || e.target !== null || e.task === 'gather' || e.task === 'build' || e.task === 'garrison') halt(state, e)
     else if (e.task === 'idle' || e.task === 'attackMove' || e.task === 'patrol') lost.push({ e, end })
     else e.path = findPath(groundFor(state.map, e), e.x, e.y, end.x, end.y)
   }

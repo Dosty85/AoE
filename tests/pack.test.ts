@@ -6,17 +6,19 @@ import { candidates, eventsFor, startEvent, startNature } from '@shared/sim/natu
 import { createMatch } from '@shared/sim/setup'
 import { seesTile, startFog } from '@shared/sim/sight'
 import { applyCommand } from '@shared/sim/step'
+import { rerouteAround } from '@shared/sim/movement'
 import { dist } from '@shared/sim/shots'
+import { forgetSurvey } from '@shared/sim/spots'
 import { Entity, GameState, spawn } from '@shared/sim/state'
 import { flood, freeGame, run } from './helpers'
 
 const MINUTE = 60 * SIM_HZ
 
 /** Dva hráči s Town Center v horních rozích, 10. minuta. Příroda sama nic neplánuje, události spouští test. */
-function game(over: Partial<MatchSettings> = {}, size = 60): GameState {
+function game(over: Partial<MatchSettings> = {}, size = 60, secret = 1): GameState {
   const state = freeGame(2, size)
   const [player] = defaultSettings().players
-  startNature(state, defaultSettings({ nature: 'low', players: [player, player], ...over }), 1)
+  startNature(state, defaultSettings({ nature: 'low', players: [player, player], ...over }), secret)
   Object.assign(state.nature!, { nextAt: Infinity })
   state.tick = 10 * MINUTE
   return state
@@ -61,7 +63,7 @@ describe('smečka', () => {
     expect(dist(ev.at, hall)).toBeLessThanOrEqual(21.5)
     expect(dist(ev.path![0], hall)).toBeGreaterThan(20)
     const best = closest(s, 105, 1)
-    expect(best).toBeGreaterThan(18.5)
+    expect(best).toBeGreaterThanOrEqual(19) // 20 bez jednoho kroku cesty
     expect(best).toBeLessThan(22)
     for (const w of wolves(s)) {
       expect(nearestHall(s, w)).toBeGreaterThanOrEqual(14)
@@ -80,6 +82,30 @@ describe('smečka', () => {
     for (const w of wolves(s)) expect(nearestHall(s, w)).toBeGreaterThanOrEqual(14)
   })
 
+  it('vyrazí aspoň 20 dlaždic od základny a usadí se aspoň 14 od každého Town Center, ať vyjde kamkoli', () => {
+    for (let secret = 1; secret <= 40; secret++) {
+      const s = game({}, 80, secret)
+      startEvent(s, 'pack', 1)
+      run(s, 15)
+      expect(wolves(s)).toHaveLength(4)
+      for (const w of wolves(s)) expect(dist(w, halls(s)[1])).toBeGreaterThanOrEqual(20)
+      run(s, 91)
+      for (const w of wolves(s)) expect(nearestHall(s, w)).toBeGreaterThanOrEqual(14)
+    }
+  }, 30_000)
+
+  it('ani stavba postavená do cesty ji nepustí k základně', () => {
+    for (let secret = 1; secret <= 20; secret++) {
+      const s = game({}, 80, secret)
+      startEvent(s, 'pack', 1)
+      run(s, 17)
+      const way = wolves(s)[0].path
+      const at = way[Math.floor(way.length / 2)]
+      rerouteAround(s, [spawn(s, 1, 'house', at.x, at.y)])
+      expect(closest(s, 40, 1)).toBeGreaterThanOrEqual(19)
+    }
+  }, 30_000)
+
   it('dojde na místo, i když cíl mezitím prohraje', () => {
     const s = game()
     startEvent(s, 'pack', 1)
@@ -87,7 +113,11 @@ describe('smečka', () => {
     s.players[1].out = true
     s.entities = s.entities.filter((e) => e.owner !== 1)
     run(s, 90)
-    for (const w of wolves(s)) expect(w.route).toBeUndefined()
+    expect(wolves(s)).toHaveLength(4)
+    for (const w of wolves(s)) {
+      expect(w.route).toBeUndefined()
+      expect(nearestHall(s, w)).toBeGreaterThanOrEqual(14)
+    }
   })
 })
 
@@ -141,6 +171,25 @@ describe('tah zvěře', () => {
     expect(prey.hp).toBe(0)
     expect(s.players[0].food).toBeGreaterThan(0)
     expect(ev.toll).toEqual({})
+  })
+
+  it('zastaví-li někdo cíl stavbou, dojdou o kus vedle a zmizí', () => {
+    const s = game()
+    const ev = startEvent(s, 'herd')!
+    run(s, 1)
+    const end = ev.path![2]
+    spawn(s, 0, 'house', end.x, end.y)
+    forgetSurvey(s)
+    run(s, 180)
+    expect(deer(s)).toHaveLength(0)
+  })
+
+  it('od dosaženého bodu jde hned dál', () => {
+    const s = game()
+    const lone = spawn(s, -1, 'deer', 20, 30)
+    lone.route = [{ x: 20, y: 30 }, { x: 40, y: 30 }]
+    run(s, 0.5) // jedno rozhlédnutí
+    expect(lone.path.at(-1)).toEqual({ x: 40, y: 30 })
   })
 
   it('vyplašená uteče a pak pokračuje', () => {
