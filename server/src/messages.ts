@@ -1,6 +1,6 @@
 import { isCivChoice } from '@shared/civs'
 import { MAX_SEED } from '@shared/lobby'
-import { ERAS, FOGS, MAP_SIZES, MAPS, MAX_PLAYERS, MODES, PLAYER_COLORS, POP_LIMITS, SPEEDS, STOCKS, TEAMS } from '@shared/match'
+import { ERAS, FOGS, MAP_SIZES, MAPS, MAX_PLAYERS, MODES, MOODS, NATURES, PLAYER_COLORS, POP_LIMITS, SPEEDS, STOCKS, TEAMS } from '@shared/match'
 import { CHANNELS, ClientMsg } from '@shared/protocol'
 import { parseCommand } from './validate'
 
@@ -47,6 +47,9 @@ const SHAPES: Record<Exclude<ClientMsg['t'], 'cmd'>, Shape> = {
     stock: maybe(keyOf(STOCKS)),
     era: maybe(keyOf(ERAS)),
     allTechs: maybe(flag),
+    nature: maybe(keyOf(NATURES)),
+    legends: maybe(flag),
+    mood: maybe(keyOf(MOODS)),
   },
   slot: {
     index: whole(MAX_PLAYERS - 1),

@@ -144,6 +144,20 @@ describe('mlha války', () => {
   })
 })
 
+describe('příroda a legendy', () => {
+  it('příroda a legendy jsou vypnuté a do nastavení se nepíšou', () => {
+    const s = matchSettings(newLobby('', 1))
+    expect([s.nature, s.legends, s.mood]).toEqual([undefined, undefined, undefined])
+  })
+
+  it('Ráz se posílá, jen když má co ovlivnit', () => {
+    const l = { ...newLobby('', 1), mood: 'harsh' as const }
+    expect(matchSettings(l).mood).toBeUndefined()
+    expect(matchSettings({ ...l, legends: true })).toMatchObject({ legends: true, mood: 'harsh' })
+    expect(matchSettings({ ...l, nature: 'low' })).toMatchObject({ nature: 'low', mood: 'harsh' })
+  })
+})
+
 describe('kdo s kým', () => {
   const four = (): LobbyState => {
     const l = room('Eva', 'Petr', 'Jana', 'Ota')

@@ -190,6 +190,7 @@
 .rules label { min-width: 0; font-size: 14px; color: var(--muted); }
 #ui .rules .field { height: 32px; font-size: 15px; }
 #ui .lobby-rules select.field:disabled { color: var(--cream); }
+.rules label.idle { opacity: 0.55; }
 .rule-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; min-height: 42px; }
 .rule-checks > label { display: flex; align-items: center; gap: 7px; font-size: 15px; }
 #ui .rule-checks .field { width: auto; height: 30px; padding-block: 0; }

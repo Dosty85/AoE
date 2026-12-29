@@ -1,6 +1,6 @@
 import { CIVS, civChoice, RANDOM_CIV } from '@shared/civs'
 import { LobbyAction, LobbyState, matchSettings, nextColor, picksTeam, randomSeed, sidesNote, Slot, startBlock, teamOf } from '@shared/lobby'
-import { Difficulty, Era, ERAS, FogMode, FOGS, MAP_SIZES, MapSize, MAPS, MapType, MAX_NAME, Mode, MODES, POP_LIMITS, PopLimit, Speed, SPEEDS, Stock, STOCKS, TEAMS, Victory } from '@shared/match'
+import { Difficulty, Era, ERAS, FogMode, FOGS, MAP_SIZES, MapSize, MAPS, MapType, MAX_NAME, Mode, MODES, Mood, MOODS, NatureLevel, NATURES, POP_LIMITS, PopLimit, Speed, SPEEDS, Stock, STOCKS, TEAMS, Victory } from '@shared/match'
 import { teamColorName } from '../palette'
 import { Chat } from './chat'
 import { button, cssColor, h, options, setText } from './elements'
@@ -175,6 +175,9 @@ export class LobbyScreen {
   private listed = h('input')
   private wonders = h('input')
   private allTechs = h('input')
+  private nature = h('select', 'field')
+  private mood = h('select', 'field')
+  private legends = h('input')
   private lock = h('input')
   private civName = h('b')
   private civHint = h('span')
@@ -224,6 +227,10 @@ export class LobbyScreen {
     this.stock.onchange = () => on.act({ t: 'map', stock: this.stock.value as Stock })
     this.era.append(...options(names(ERAS)))
     this.era.onchange = () => on.act({ t: 'map', era: this.era.value as Era })
+    this.nature.append(...options(names(NATURES)))
+    this.nature.onchange = () => on.act({ t: 'map', nature: this.nature.value as NatureLevel })
+    this.mood.append(...options(names(MOODS)))
+    this.mood.onchange = () => on.act({ t: 'map', mood: this.mood.value as Mood })
     this.paper = h('div', 'paper', ...this.rows.map((r) => r.root))
     const top = h('div', 'mode-row', h('h2', '', 'Hráči'), this.mode, civs)
     const left = h('div', 'lobby-left', h('section', 'panel', top, this.modeHint, this.paper, h('p', 'civ-hint', this.civName, this.civHint)), this.rules())
@@ -281,7 +288,7 @@ export class LobbyScreen {
 
   /** Nastavení celé hry, mění ho jen zakladatel. */
   private rules(): HTMLElement {
-    const box = (input: HTMLInputElement, text: string, hint: string, key: 'wonders' | 'allTechs' | 'lock'): HTMLElement => {
+    const box = (input: HTMLInputElement, text: string, hint: string, key: 'wonders' | 'allTechs' | 'lock' | 'legends'): HTMLElement => {
       input.type = 'checkbox'
       input.onchange = () => this.on.act({ t: 'map', [key]: input.checked })
       const label = h('label', 'check', input, text)
@@ -296,6 +303,8 @@ export class LobbyScreen {
       h('label', '', 'Suroviny', this.stock),
       h('label', '', 'Populace', this.pop),
       h('label', '', 'Rychlost hry', this.speed),
+      h('label', '', 'Příroda', this.nature),
+      h('label', '', 'Ráz', this.mood),
     )
     const checks = h(
       'div',
@@ -303,6 +312,7 @@ export class LobbyScreen {
       box(this.wonders, 'Vyhrává i div světa', 'Kdo div postaví a ubrání, vyhrává.', 'wonders'),
       box(this.allTechs, 'Všechny technologie', 'Všichni mají celý technologický strom a žádné bonusy národů.', 'allTechs'),
       box(this.lock, 'Zamčené týmy', 'Týmy se během hry nedají měnit. Bez zámku si spojence hráči domlouvají za hry.', 'lock'),
+      box(this.legends, 'Legendy', 'Do zápasu zasáhnou pověsti, třeba trojský kůň, drak nebo Excalibur.', 'legends'),
       this.victoryBox,
     )
     return h('section', 'panel lobby-rules', picks, checks, this.start)
@@ -335,14 +345,23 @@ export class LobbyScreen {
     setText(this.start, describeStart(lobby))
     this.fog.value = lobby.fog
     this.speed.value = lobby.speed
-    const { mode, victory, fog, speed, pop, stock, era, wonders, allTechs, lock } = this
-    for (const input of [mode, victory, fog, speed, pop, stock, era, wonders, allTechs, lock]) input.disabled = !host
+    this.nature.value = lobby.nature
+    this.mood.value = lobby.mood
+    const { mode, victory, fog, speed, pop, stock, era, wonders, allTechs, lock, nature, legends } = this
+    for (const input of [mode, victory, fog, speed, pop, stock, era, wonders, allTechs, lock, nature, legends]) input.disabled = !host
+    // ráz nemá co ovlivnit, když je příroda i legendy vypnuté
+    const idle = lobby.nature === 'off' && !lobby.legends
+    this.mood.disabled = !host || idle
+    this.mood.parentElement!.classList.toggle('idle', idle)
+    this.nature.title = NATURES[lobby.nature].hint
+    this.mood.title = MOODS[lobby.mood].hint
     this.fog.title = FOGS[lobby.fog].hint
     setText(this.modeHint, MODES[lobby.mode].hint)
     this.listed.checked = lobby.listed
     this.wonders.checked = lobby.wonders
     this.allTechs.checked = lobby.allTechs
     this.lock.checked = lobby.lock
+    this.legends.checked = lobby.legends
     this.listed.disabled = !host
     setText(this.civName, civChoice(mine.civ).name)
     setText(this.civHint, civChoice(mine.civ).hint)
