@@ -183,7 +183,7 @@ client/
   public/sprites/             # 3D-renderované PNG + manifest.json (commitnuté)
 server/src/{index,gateway,room,match,messages,validate,authorize,limit,static}.ts
 tools/art/   # vlastní 3D modely → sprity (npm run art)
-tools/sound/ # vlastní syntéza zvuků → sedm MP3 pásů a client/src/audio/bank.ts (npm run sound)
+tools/sound/ # vlastní syntéza zvuků → osm MP3 pásů a client/src/audio/bank.ts (npm run sound)
 deploy/{aoe.service, deploy.sh, activate.sh, test-deploy.sh}
 vite.config.ts, tsconfig.json, package.json           # v rootu
 ```

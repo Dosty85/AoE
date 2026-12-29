@@ -24,11 +24,12 @@ export class Ambience {
   private sources: AudioBufferSourceNode[] = []
   private sea: GainNode
   private din: GainNode
+  private rain: GainNode | null = null // začne až s prvním deštěm
   private birdAt: number
   private air: Air
 
   constructor(
-    library: Library,
+    private library: Library,
     private out: AudioNode,
     fight: AudioNode, // vřava patří k boji, ne ke krajině
     biome: Biome,
@@ -44,14 +45,25 @@ export class Ambience {
     this.birdAt = out.context.currentTime + 2
   }
 
-  /** `battle` 0–1 je podíl vřavy. Vrátí ptáka, který se má právě ozvat, v bitvě mlčí. */
-  update(water: number, battle: number): SoundName | null {
+  /** `battle` 0–1 je podíl vřavy, `rain` 0–1 síla deště. Vrátí ptáka, který se má právě ozvat, v bitvě a v dešti mlčí. */
+  update(water: number, battle: number, rain: number): SoundName | null {
     const now = this.out.context.currentTime
     this.sea.gain.setTargetAtTime(water * 1.1, now, 0.8)
     this.din.gain.setTargetAtTime(battle * 0.8, now, 0.6)
-    if (battle > LOUD || !this.air.bird || now < this.birdAt) return null
+    this.pour(rain, now)
+    if (battle > LOUD || rain > LOUD || !this.air.bird || now < this.birdAt) return null
     this.birdAt = now + this.air.every * (0.4 + Math.random() * 1.2)
     return this.air.bird
+  }
+
+  private pour(level: number, now: number): void {
+    if (!this.rain) {
+      if (!level || !this.library.has('rain')) return
+      const { source, gain } = this.library.loop('rain', this.out, 0)
+      this.sources.push(source)
+      this.rain = gain
+    }
+    this.rain.gain.setTargetAtTime(level * 0.9, now, 0.8)
   }
 
   stop(): void {

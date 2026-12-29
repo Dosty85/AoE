@@ -17,6 +17,7 @@ import { Life } from '../render/life'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
 import { Undergrowth } from '../render/undergrowth'
+import { burningTrees } from '../render/weather'
 import { settings } from '../settings'
 import { cursorCss, cursorFor } from '../ui/cursor'
 import { DiplomacyPanel } from '../ui/diplomacyPanel'
@@ -24,7 +25,7 @@ import { Hud } from '../ui/hud'
 import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
 import { KIND_TEXT, RESOURCE_OF, TECH_TEXT } from '../ui/names'
-import { ageState, attackText, newsLine, newsText, wonderText } from '../ui/newsText'
+import { ageState, attackText, fireText, newsLine, newsText, wonderText } from '../ui/newsText'
 import { playerColor } from '../ui/players'
 import { Alerts, pings } from './alerts'
 import { Cleanup } from './cleanup'
@@ -37,6 +38,7 @@ import { EntityLayer } from './entities'
 import { FireLayer } from './fires'
 import { Ghost } from './ghost'
 import { OutlineLayer } from './outline'
+import { NatureLayer } from './nature'
 import { Overlays, footprint } from './overlays'
 import { Picker } from './picker'
 import { RelicLayer } from './relics'
@@ -57,6 +59,7 @@ export class GameView {
   private entities: EntityLayer
   private fires: FireLayer
   private relics: RelicLayer
+  private nature: NatureLayer
   private outline: OutlineLayer
   private overlays: Overlays
   private picker: Picker
@@ -99,6 +102,7 @@ export class GameView {
     this.entities = new EntityLayer(art, this.ground, scene.objects, litter, undergrowth, state.map, this.levels)
     this.fires = new FireLayer(art, this.entities, scene.objects)
     this.relics = new RelicLayer(art, scene.objects, this.levels)
+    this.nature = new NatureLayer(scene, art, state.map)
     this.shots = new ShotLayer(art, this.entities)
     scene.overlay.addChild(this.shots.view, this.life.high)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
@@ -253,13 +257,14 @@ export class GameView {
     this.life.update(animDt, view)
     this.decor.animate(this.time)
     // jak hoří budova, kterou si jen pamatuju, nevím
-    this.fires.update(this.levels.on ? this.state.entities.filter((e) => canSee(this.state, this.me, e)) : this.state.entities, animDt, view)
+    this.fires.update(this.levels.on ? this.state.entities.filter((e) => canSee(this.state, this.me, e)) : this.state.entities, this.decor.spritesOf(burningTrees(this.state.seenEvents, this.state.map)), this.state.tick, animDt, view)
     this.entities.updateRemains(animDt)
     this.shots.update(this.state, simDt)
     if (this.decor.removeDepleted()) this.minimap.drawTerrain()
     if (!this.centered) this.tryCenter()
     this.controls.moveCamera(dt)
     this.outline.update(this.state, this.viewRect())
+    this.nature.update(this.state, animDt, this.viewRect())
     this.showAlerts()
 
     const selection = this.commander.selection()
@@ -303,6 +308,7 @@ export class GameView {
   private showAlerts(): void {
     for (const a of this.alerts.observe(this.state, this.time)) {
       if (a.kind === 'popFull') this.hud.notify('Plná populace, postav dům')
+      else if (a.kind === 'fire') this.hud.notify(fireText(a.building))
       else if (a.kind === 'built') this.hud.notify(`Hotovo: ${KIND_TEXT[a.building].name}`, false)
       else if (a.kind === 'tech') this.hud.notify(`Vyzkoumáno: ${TECH_TEXT[a.tech].name}`, false)
       else if (a.kind === 'news') {
@@ -446,6 +452,7 @@ export class GameView {
     this.ghost.show(null)
     this.overlays.destroy()
     this.outline.destroy()
+    this.nature.destroy()
     this.ground.mesh.destroy()
     this.fog.destroy()
     delete (window as { __aoe?: unknown }).__aoe

@@ -40,11 +40,14 @@ const NEWS: Record<string, { name: SoundName; who: Who }> = {
   resigned: { name: 'player_out', who: 'all' },
   gift: { name: 'coins', who: 'other' },
   // příroda: kdo co dostane, rozhoduje `to`
-  omen: { name: 'age_foe', who: 'all' }, // roh před škodou, vlastní zvuk zatím není
+  omen: { name: 'omen', who: 'all' },
   harmless: { name: 'marble', who: 'all' },
   prize: { name: 'bounty', who: 'mine' },
   lost: { name: 'wonder_lost', who: 'mine' },
 }
+
+/** Škodlivé události, které se ohlásí vlastním hlasem. */
+const OMENS: Partial<Record<NatureKind, SoundName>> = { pack: 'howl' }
 
 /** Čím se zpráva ozve hráči `me`, null = nijak. Nový věk se pozná ze stavu hráčů, ne odsud. */
 export function newsSound(n: Told, me: number): SoundName | null {
@@ -52,6 +55,7 @@ export function newsSound(n: Told, me: number): SoundName | null {
   if (!rule || (n.to && !n.to.includes(me))) return null
   const hears = { all: true, mine: n.player === me, other: n.other === me }
   if (!hears[rule.who]) return null
+  if (n.kind !== 'omen' || !n.nature) return rule.name
   // před dobrou událostí se netroubí
-  return n.kind === 'omen' && n.nature && !NATURE[n.nature].harm ? 'marble' : rule.name
+  return NATURE[n.nature].harm ? (OMENS[n.nature] ?? rule.name) : 'marble'
 }

@@ -1,4 +1,5 @@
 import { Container, Sprite } from 'pixi.js'
+import type { Vec } from '@shared/sim/state'
 import { GameMap } from '@shared/types'
 import { FogLevels, multiply, tintOf } from '../render/fogLevels'
 import { depth, tileToWorld } from '../render/iso'
@@ -33,6 +34,11 @@ export class DecorLayer {
       this.resources.set(idx, { sprite, name, tint, fish: name === FISH })
       if (name === FISH) art.need(['fish'])
     })
+  }
+
+  /** Obrázky zdrojů na daných dlaždicích. */
+  spritesOf(tiles: readonly Vec[]): readonly Sprite[] {
+    return tiles.flatMap(({ x, y }) => this.resources.get(y * this.map.size + x)?.sprite ?? [])
   }
 
   /** Zdroje v mlze ztmaví, neprozkoumané schová. Volat, jen když se mlha hýbe. */

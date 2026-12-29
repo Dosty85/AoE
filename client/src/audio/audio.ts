@@ -5,6 +5,7 @@ import type { Command } from '@shared/sim/step'
 import type { SimDriver } from '../game/driver'
 import type { Manifest } from '../render/frames'
 import { tileToWorld, worldToTile } from '../render/iso'
+import { clear, weatherOf } from '../render/weather'
 import { settings, volumes } from '../settings'
 import { Ambience, LOUD } from './ambience'
 import type { SoundName } from './bank'
@@ -60,6 +61,7 @@ class GameAudio {
   private detach: (() => void) | null = null
   private mood: Mood = 'calm'
   private battle = 0
+  private weather = clear()
 
   constructor() {
     void this.library.load('zaklad').catch(() => {})
@@ -147,6 +149,7 @@ class GameAudio {
     // zvuky boje a krajiny se stáhnou na pozadí, na začátku zápasu ještě nejsou potřeba
     void this.library.load('krajina').then(() => this.begin(), () => {})
     for (const tape of ['boj', 'zver', 'rozkazy'] as const) void this.library.load(tape).catch(() => {})
+    if ((driver.settings.nature ?? 'off') !== 'off') void this.library.load('priroda').catch(() => {})
     this.begin()
 
     const detach = (): void => {
@@ -220,8 +223,9 @@ class GameAudio {
     const ear = this.ear(game)
     const t = worldToTile(ear.x, ear.y)
     const { state, me } = game.driver
+    const { rain } = weatherOf(state.seenEvents, state.tick, { x: t.gx, y: t.gy }, this.weather)
     // moře pod černou mapou neprozradí ani šumění
-    const bird = this.ambience.update(isExplored(state, me, t.gx, t.gy) ? waterNear(state.map, t.gx, t.gy) : 0, this.battle)
+    const bird = this.ambience.update(isExplored(state, me, t.gx, t.gy) ? waterNear(state.map, t.gx, t.gy) : 0, this.battle, rain)
     if (bird) this.start(bird, { gain: 0.4 + Math.random() * 0.6, pan: Math.random() * 1.6 - 0.8, dull: 0 }, this.mixer.buses.ambient)
   }
 

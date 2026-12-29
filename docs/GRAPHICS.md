@@ -128,7 +128,11 @@ leží sníh.
   Nepovedené stahování se opakuje po 2 s, 4 s, nejvýš 30 s. Odveta nic nestahuje znovu.
 - **Jména obrázků** skládá jen `render/looks.ts`. Neznámý druh nic neshodí, nakreslí se náhrada.
 - **Oheň a kouř** (`render/smoke.ts`, `game/fires.ts`): od tří čtvrtin zdraví dolů přibývají ohně, z komínů se kouří.
+  Vlastní budova zapálená bleskem a stromy v požáru hoří hned.
   Při omezených animacích plamen stojí a kouř není.
+- **Počasí** (`render/weather.ts`, `game/nature.ts`): déšť, šero, blesky a duha z událostí přírody, sílí a slábnou podle toho,
+  jak blízko se hráč dívá. Kreslí se ve hře, atlas nemají. Záblesk přes celou obrazovku je nejvýš jednou za 2 s a jde vypnout
+  v nastavení. Při omezených animacích déšť nepadá, zbude šero.
 
 - **Obrys zakrytých jednotek** (`game/outline.ts`, `render/cover.ts`, `render/outlineMesh.ts`): kde jednotku kryje strom nebo
   budova, nakreslí se kraj její postavy v barvě hráče. Pro každou takovou dvojici je jeden čtyřúhelník v jejich průniku a

@@ -9,10 +9,11 @@ export interface Puff {
   tint: number
 }
 
-/** Kolik z `places` ohňů už hoří: od tří čtvrtin zdraví dolů, pod čtvrtinou všechny. */
-export function burning(hp: number, maxHp: number, places: number): number {
+/** Kolik z `places` ohňů už hoří: od tří čtvrtin zdraví dolů, pod čtvrtinou všechny. Zapálená (`lit`) hoří vždycky. */
+export function burning(hp: number, maxHp: number, places: number, lit = false): number {
   const lost = 1 - hp / maxHp
-  return lost <= 0.25 || hp <= 0 ? 0 : Math.min(places, Math.max(1, Math.ceil(((lost - 0.25) / 0.5) * places)))
+  if (lost <= 0.25 || hp <= 0) return lit ? Math.min(places, 1) : 0
+  return Math.min(places, Math.max(1, Math.ceil(((lost - 0.25) / 0.5) * places)))
 }
 
 const FLAMES = 8

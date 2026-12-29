@@ -204,7 +204,7 @@ describe('zprávy', () => {
       const [news] = got(state, me)
       expect(news.to, `hráč ${me}`).toBeUndefined()
       expect(newsText(news, state, me, null), `hráč ${me}`).not.toBeNull()
-      expect(newsSound(news, me), `hráč ${me}`).toBe('age_foe')
+      expect(newsSound(news, me), `hráč ${me}`).toBe('omen')
     }
   })
 

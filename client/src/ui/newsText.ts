@@ -4,7 +4,7 @@ import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
 import { MatchSettings } from '@shared/match'
 import { hostile } from '@shared/sim/diplomacy'
-import { Entity, EntityKind, GameState, News } from '@shared/sim/state'
+import { BuildingKind, Entity, EntityKind, GameState, News } from '@shared/sim/state'
 import type { ResourceKind } from '@shared/types'
 import type { CardItem } from '../input/commandCard'
 import { AGE_TEXT, KIND_TEXT, TECH_TEXT } from './names'
@@ -50,6 +50,8 @@ export const newsLine = ({ title, text }: Pick<Told, 'title' | 'text'>): string 
 
 export const attackText = (target: EntityKind, beast: boolean): string =>
   `${beast ? 'Napadlo tě zvíře!' : 'Útočí na tebe!'} Cíl: ${KIND_TEXT[target].name}. Mezerník tě tam přenese.`
+
+export const fireText = (building: BuildingKind): string => `Hoří ti ${KIND_TEXT[building].name}. Pošli vesničana opravovat. Mezerník tě tam přenese.`
 
 /** Který výzkum vede do věku. */
 const ageTech = (age: Age): TechId | undefined => (Object.keys(TECHS) as TechId[]).find((t) => TECHS[t].advances === age)

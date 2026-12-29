@@ -165,6 +165,16 @@ export const TAPES = {
       order_stance: [[9.951, 0.39], [10.401, 0.3914]],
     },
   },
+  priroda: {
+    file: 'priroda-2ba3d1a9.mp3',
+    clips: {
+      omen: [[0.2, 3.3268]],
+      howl: [[3.587, 3.4054]],
+      thunder: [[7.052, 2.7885], [9.901, 2.8076]],
+      rumble: [[12.769, 2.9588]],
+      rain: [[15.888, 6]],
+    },
+  },
   vzacne: {
     file: 'vzacne-f8f81d28.mp3',
     clips: {

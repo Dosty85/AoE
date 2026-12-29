@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { SIM_HZ } from '@shared/constants'
 import { UNITS, UNIT_KINDS } from '@shared/data/units'
+import type { SeenEvent } from '@shared/sim/nature'
 import { pactOf } from '@shared/sim/diplomacy'
 import { Entity, GameState, spawn } from '@shared/sim/state'
 import type { SoundName } from '../client/src/audio/bank'
@@ -45,6 +47,25 @@ describe('zvuky z rozdílu dvou stavů', () => {
     expect(names(s, () => spawn(s, 1, 'villager', 9, 9))).toEqual([])
     expect(names(s, () => (site = spawn(s, 0, 'house', 8, 8, 5)))).toEqual(['place'])
     expect(names(s, () => (site.buildLeft = 0))).toEqual(['built'])
+  })
+
+  it('blesk zahřmí v místě a v okamžiku úderu, během varování hřmí z dálky', () => {
+    const s = emptyGame()
+    const on = 15 * SIM_HZ
+    const storm: SeenEvent = { id: 1, kind: 'storm', start: 0, on, until: on + 45 * SIM_HZ, show: false, at: { x: 9, y: 9 }, radius: 10, marks: [{ x: 7, y: 8, at: on + 60 }] }
+    s.seenEvents = [storm]
+    s.tick = on + 57
+    expect(names(s, () => (s.tick += 2))).toEqual([])
+    expect(heard(s, () => (s.tick += 2))).toEqual([{ name: 'thunder', x: 7, y: 8 }])
+    expect(names(s, () => (s.tick += 2))).toEqual([])
+    const rolls = (event: SeenEvent): number[] => {
+      s.seenEvents = [event]
+      s.tick = 0
+      return Array.from({ length: on }, (_, i) => i + 1).filter(() => names(s, () => s.tick++).includes('rumble')).map((t) => t / SIM_HZ)
+    }
+    expect(rolls(storm)).toEqual([4, 9, 14])
+    expect(rolls({ ...storm, at: undefined })).toEqual([]) // cizí bouřka
+    expect(rolls({ ...storm, kind: 'pack' })).toEqual([])
   })
 
   it('padlá jednotka a zbořená budova', () => {

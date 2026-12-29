@@ -82,6 +82,8 @@ function sections(inGame: boolean): HTMLElement[] {
       choice('palette', 'Barvy hráčů', [['normal', 'Běžné'], ['safe', 'Pro barvoslepé']], !inGame),
       toggle('lightArt', 'Úsporná grafika, pro slabší počítače'),
       note('Obrázky budou hrubší, ale zaberou čtvrtinu paměti. Platí od dalšího zápasu.'),
+      toggle('flashes', 'Záblesky při bouřce'),
+      note('Blesk na chvilku ozáří celou obrazovku. Bez záblesků uvidíš jen blesk a místo, kam uhodil.'),
       ...(inGame ? [note('Barvy hráčů jde změnit v menu nebo v místnosti.')] : []),
     ),
     section('Průvodce', toggle('guide', 'Ukazovat cíle a rady'), note('Vede tě první hrou krok za krokem. Jen ve hře proti počítači.')),

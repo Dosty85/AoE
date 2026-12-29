@@ -52,6 +52,9 @@ describe('vyrobené zvuky', () => {
       ['boar_attack', 'wolf_attack', 'boar', 'wolf', 'boar_hurt', 'wolf_hurt', 'dragon_growl', 'horn'],
       ['town_bell', 'town_bell_clear', 'bells_brno', 'player_out', 'select_hall', 'select_church', 'tram_bell', 'horn', 'relic_pickup', 'relic_placed', 'trained_monk'],
       ['order_stance', 'click', 'denied', 'order_move', 'order_attack', 'select_soldier', 'select_wall'],
+      ['omen', 'howl', 'horn', 'age_foe', 'war', 'ally_ending', 'wonder_lost', 'town_bell'],
+      ['thunder', 'rumble', 'cannon', 'cannon_hit', 'boulder_hit', 'collapse', 'collapse_big'],
+      ['howl', 'wolf'],
       ['victory', 'defeat', 'wonder', 'wonder_lost', 'player_out', 'converted', 'converted_lost', 'age_castle'],
       ['victory', 'defeat', 'age_feudal'],
       ['victory', 'defeat', 'age_imperial'],
@@ -61,6 +64,11 @@ describe('vyrobené zvuky', () => {
       const prints = g.map((n) => print(one(n).wave))
       prints.forEach((p, i) => prints.slice(i + 1).forEach((q, j) => expect(apart(p, q), `${g[i]} × ${g[i + 1 + j]}`).toBeGreaterThan(4)))
     }
+  })
+
+  it('hrom z dálky je hlubší a měkčí než blesk nad hlavou', () => {
+    expect(one('rumble').m.centroid).toBeLessThan(one('thunder').m.centroid / 2)
+    expect(strikes(one('thunder').wave)[0]).toBeLessThan(0.05)
   })
 
   it('vítězství a porážka jsou opak: dur a moll, rychle a pomalu, nahoru a dolů', () => {

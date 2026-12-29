@@ -1,10 +1,12 @@
 import { NATURE } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
 import { hostile } from '@shared/sim/diplomacy'
+import { unspoiled } from '@shared/sim/nature/harm'
 import { BuildingKind, Entity, EntityKind, GameState, News, defOf, isAnimal, isUnit, popCap, popUsed } from '@shared/sim/state'
 
 export type Alert =
   | { kind: 'attack'; x: number; y: number; target: EntityKind; beast: boolean } // beast = jen zvíře, ne vojsko
+  | { kind: 'fire'; x: number; y: number; building: BuildingKind } // zapálil ji blesk
   | { kind: 'built'; x: number; y: number; building: BuildingKind }
   | { kind: 'popFull' }
   | { kind: 'news'; news: News }
@@ -17,12 +19,19 @@ const QUIET = 10 // s; tak dlouho se stejný útok nehlásí znovu
 const NEAR = 12 // dlaždic; co je dál, je jiný útok
 const BITE = 4 // na kolik dlaždic může za ránu zvíře
 
+/** Co si pamatuje o budově nebo jednotce, `hp` bez škod od přírody: ty útok nejsou. */
+interface Seen {
+  hp: number
+  building: boolean
+  burning: boolean
+}
+
 /** Pozná události porovnáním po sobě jdoucích stavů, takže funguje stejně lokálně i ze snapshotů. */
 export class Alerts {
   /** Místo poslední události. */
   last: { x: number; y: number } | null = null
 
-  private seen = new Map<number, { hp: number; building: boolean }>()
+  private seen = new Map<number, Seen>()
   private attacks: { x: number; y: number; time: number }[] = []
   private full: boolean | null = null
   private lastNews = 0
@@ -32,13 +41,15 @@ export class Alerts {
 
   observe(state: GameState, time: number): Alert[] {
     const out: Alert[] = []
-    const seen = new Map<number, { hp: number; building: boolean }>()
+    const seen = new Map<number, Seen>()
     for (const e of state.entities) {
       if (e.owner !== this.me || isAnimal(e.kind)) continue
       const was = this.seen.get(e.id)
-      if (was && e.hp < was.hp && this.newAttack(e.x, e.y, time)) out.push({ kind: 'attack', x: e.x, y: e.y, target: e.kind, beast: this.beast(state, e) })
+      if (was && unspoiled(e) < was.hp && this.newAttack(e.x, e.y, time)) out.push({ kind: 'attack', x: e.x, y: e.y, target: e.kind, beast: this.beast(state, e) })
+      const burning = e.burnUntil > state.tick
+      if (was && burning && !was.burning && !isUnit(e.kind)) out.push({ kind: 'fire', x: e.x, y: e.y, building: e.kind })
       if (was?.building && e.buildLeft <= 0 && !isUnit(e.kind)) out.push({ kind: 'built', x: e.x, y: e.y, building: e.kind })
-      seen.set(e.id, { hp: e.hp, building: e.buildLeft > 0 })
+      seen.set(e.id, { hp: unspoiled(e), building: e.buildLeft > 0, burning })
     }
     this.seen = seen
 

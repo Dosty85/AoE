@@ -73,8 +73,10 @@ describe('zprávy ze hry', () => {
     expect([0, 1].map((me) => hear(me, { kind: 'bounty' }))).toEqual(['bounty', null])
   })
 
-  it('roh zazní jen před škodou, dobrá událost se ohlásí klidněji', () => {
-    for (const nature of Object.keys(NATURE) as NatureKind[]) expect(hear(0, { kind: 'omen', nature }), nature).toBe(NATURE[nature].harm ? 'age_foe' : 'marble')
+  it('před škodou zazní výstraha, před smečkou vytí, dobrá událost se ohlásí klidněji', () => {
+    const own = (nature: NatureKind): string => (nature === 'pack' ? 'howl' : NATURE[nature].harm ? 'omen' : 'marble')
+    for (const nature of Object.keys(NATURE) as NatureKind[]) expect(hear(0, { kind: 'omen', nature }), nature).toBe(own(nature))
+    expect(hear(0, { kind: 'harmless', nature: 'storm' })).toBe('marble')
   })
 
   it('nabídku spojenectví slyší oslovený, válku všichni', () => {

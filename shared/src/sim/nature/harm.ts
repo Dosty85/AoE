@@ -29,8 +29,12 @@ export function harm(state: GameState, ev: NatureEvent, e: Entity, hp: number, f
   if (ev.show || e.hp <= 0 || isSacred(e)) return
   let left = Math.max(e.hp - hp, Math.min(e.hp, floor * e.maxHp))
   if (left <= 0 && !takeToll(ev, e)) left = Math.min(e.hp, 1)
+  e.spoiled += e.hp - left
   Object.assign(e, { hp: left, hurtAt: state.tick, hurtBy: BY_NATURE })
 }
+
+/** Kolik HP by měl, kdyby mu události přírody nic nevzaly. Klesne, jen když ho někdo zranil. Zaokrouhlené jako HP pro klienta. */
+export const unspoiled = ({ hp, spoiled }: Pick<Entity, 'hp' | 'spoiled'>): number => Math.ceil(hp + spoiled - 1e-6)
 
 /** Odhodí jednotku od `from` až o `tiles` dlaždic, dopadne na dlaždici ze stejné oblasti. Kam šla, tam půjde dál. Kdo drží místo, zůstane. */
 export function toss(state: GameState, e: Entity, from: Vec, tiles: number): void {

@@ -8,6 +8,7 @@ import { BIRDS, NATURE_LOOPS } from './clips/nature'
 import { ORDERS } from './clips/orders'
 import { UI } from './clips/ui'
 import { ARMY, JOKERS, UNITS } from './clips/units'
+import { OMENS, WEATHER, WEATHER_LOOPS } from './clips/weather'
 import { WORK } from './clips/work'
 import type { Recipes } from './parts'
 import { Rng, Wave, gain, gen } from './synth'
@@ -23,6 +24,7 @@ export const SETS: Record<string, Set> = {
   krajina: { clips: BIRDS, loops: NATURE_LOOPS },
   zver: { clips: { ...ANIMALS, ...FISHING }, loops: {} }, // na pozadí po začátku zápasu
   rozkazy: { clips: ORDERS, loops: {} }, // totéž, poplach musí zaznít hned
+  priroda: { clips: { ...OMENS, ...WEATHER }, loops: WEATHER_LOOPS }, // jen když se hraje s přírodou
   vzacne: { clips: { ...EVENTS, ...JOKERS }, loops: {} }, // až při prvním použití
   hudba: { clips: TONES, loops: {} }, // jen když hudba hraje
 }

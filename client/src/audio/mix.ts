@@ -210,6 +210,11 @@ export const MIX: Record<SoundName, Rule> = {
   war: news(1),
   player_out: news(0.7),
 
+  omen: news(0.8),
+  howl: news(0.75),
+  thunder: rule('big', 0.95, 7, 2, 0.4),
+  rumble: rule('big', 0.4, 5, 1, 2),
+
   bird: rule('work', 0.25, 1, 2, 0.5),
   jungle_bird: rule('work', 0.25, 1, 2, 0.5),
   wind: apart,
@@ -217,6 +222,7 @@ export const MIX: Record<SoundName, Rule> = {
   crickets: apart,
   jungle: apart,
   din: apart,
+  rain: apart,
   lute_bass: apart,
   lute_low: apart,
   lute_mid: apart,

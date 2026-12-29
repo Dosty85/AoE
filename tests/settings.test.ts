@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { DEFAULTS, createSettings, showsHealth, toggleMusic, volumes, wantsLightArt } from '../client/src/settings'
 
 function memory(start: Record<string, string> = {}) {
@@ -27,6 +27,18 @@ describe('nastavení', () => {
     const m = memory()
     createSettings(m).set('lightArt', true)
     expect(createSettings(m).get().lightArt).toBe(true)
+  })
+
+  it('záblesky jsou zapnuté, jen kdo má v systému omezené animace, začíná bez nich', async () => {
+    expect(DEFAULTS.flashes).toBe(true)
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    vi.resetModules()
+    const fresh = await import('../client/src/settings')
+    vi.unstubAllGlobals()
+    expect(fresh.DEFAULTS.flashes).toBe(false)
+    const m = memory()
+    fresh.createSettings(m).set('flashes', true)
+    expect(fresh.createSettings(m).get().flashes).toBe(true)
   })
 
   it('odběratel dostane změnu, po odhlášení už ne', () => {

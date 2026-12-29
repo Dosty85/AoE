@@ -1,9 +1,11 @@
-import { DROP_RANGE } from '@shared/constants'
+import { DROP_RANGE, SIM_HZ } from '@shared/constants'
 import type { Age } from '@shared/data/ages'
 import type { AnimalKind } from '@shared/data/animals'
 import { TECHS, TechId } from '@shared/data/techs'
 import { UNITS } from '@shared/data/units'
+import type { SeenEvent } from '@shared/sim/nature'
 import { allied } from '@shared/sim/diplomacy'
+import { unspoiled } from '@shared/sim/nature/harm'
 import { seesTile } from '@shared/sim/sight'
 import { Entity, EntityKind, GameState, Shot, isAnimal, isDropoff, isGate, isUnit } from '@shared/sim/state'
 import { ResourceKind, tileAt } from '@shared/types'
@@ -33,6 +35,7 @@ interface Seen {
   x: number
   y: number
   hp: number
+  unspoiled: number
   maxHp: number
   radius: number
   act: string
@@ -58,6 +61,8 @@ export interface Moment {
   over: boolean
   winners: readonly number[]
   truce: boolean
+  tick: number
+  events: readonly SeenEvent[]
   friends: (a: number, b: number) => boolean // stejný hráč nebo spojenec
 }
 
@@ -66,7 +71,7 @@ export function capture(s: GameState, me = 0): Moment {
   const gates: Seen[] = []
   for (const e of s.entities) {
     const { id, owner, kind, x, y, hp, maxHp, radius, act } = e
-    const seen = { e, id, owner, kind, x, y, hp, maxHp, radius, act, chant: e.chant > 0, relics: isUnit(kind) ? e.relics : 0, site: e.buildLeft > 0 }
+    const seen = { e, id, owner, kind, x, y, hp, unspoiled: unspoiled(e), maxHp, radius, act, chant: e.chant > 0, relics: isUnit(kind) ? e.relics : 0, site: e.buildLeft > 0 }
     ents.set(id, seen)
     if (!seen.site && isGate(e)) gates.push(seen)
   }
@@ -87,6 +92,8 @@ export function capture(s: GameState, me = 0): Moment {
     over: s.over,
     winners: s.winners,
     truce: s.truce,
+    tick: s.tick,
+    events: s.seenEvents, // snapshot přinese vždy nové pole
     friends: (a, b) => allied(s, a, b),
   }
 }
@@ -107,6 +114,7 @@ export function soundEvents(prev: Moment, next: Moment, me: number): SoundEvent[
   departures(prev, next, out)
   economy(prev, next, me, out)
   progress(prev, next, me, out)
+  weather(prev, next, out)
   if (next.over && !prev.over) out.push({ name: next.truce ? 'ally' : next.winners.includes(me) ? 'victory' : 'defeat' })
   return out
 }
@@ -135,7 +143,7 @@ function arrivals(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
       const healer = healerOf(next, e)
       if (healer) say(out, 'chant_heal', healer)
     }
-    if (e.hp < old.hp && mine && (e.kind === 'villager' || !isUnit(e.kind))) out.push({ name: 'horn' })
+    if (e.unspoiled < old.unspoiled && mine && (e.kind === 'villager' || !isUnit(e.kind))) out.push({ name: 'horn' })
   }
 }
 
@@ -205,5 +213,17 @@ function progress(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
   for (const n of next.news) {
     const name = n.id > told ? newsSound(n, me) : null
     if (name) out.push({ name })
+  }
+}
+
+const ROLL = { first: 4, every: 5 } // s, kdy během varování hřmí z dálky
+
+/** Hrom při úderu blesku, před bouřkou jen z dálky. Bouřka bez místa je jinde a slyšet není. */
+function weather(prev: Moment, next: Moment, out: SoundEvent[]): void {
+  const now = (tick: number): boolean => tick > prev.tick && tick <= next.tick
+  for (const { kind, at, start, on, marks } of next.events) {
+    if (kind !== 'storm' || !at) continue
+    for (let t = start + ROLL.first * SIM_HZ; t < on; t += ROLL.every * SIM_HZ) if (now(t)) out.push({ name: 'rumble' })
+    for (const m of marks ?? []) if (now(m.at)) say(out, 'thunder', m)
   }
 }

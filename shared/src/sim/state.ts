@@ -125,7 +125,8 @@ export interface Entity {
   trip: number // jak dlouho jde vesničan za prací, sekundy
   ejectAt: number // tick, od kdy smí znovu někoho vyhodit z budovy
   garrison: Entity[] // schovaní uvnitř, v `entities` nejsou
-  burnUntil: number // tick, do kdy hoří po zásahu bleskem, 0 = nehoří; klient nezná
+  burnUntil: number // tick, do kdy hoří po zásahu bleskem, 0 = nehoří
+  spoiled: number // kolik HP zatím vzaly události přírody, vlci ne; podle toho majitel pozná škodu od útoku
 }
 
 /** Letící střela. Poškození dopadne až s ní. */
@@ -375,6 +376,7 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     ejectAt: 0,
     garrison: [],
     burnUntil: 0,
+    spoiled: 0,
   }
 }
 

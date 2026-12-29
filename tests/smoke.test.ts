@@ -11,6 +11,11 @@ describe('oheň na budově', () => {
     expect(burning(10, 100, 0)).toBe(0)
   })
 
+  it('zapálená bleskem hoří hned, i když je skoro celá', () => {
+    expect([100, 80, 20].map((hp) => burning(hp, 100, 4, true))).toEqual([1, 1, 4])
+    expect(burning(80, 100, 0, true)).toBe(0)
+  })
+
   it('kouř stoupá, větší a slabší, a začíná i končí průhledný', () => {
     const track = Array.from({ length: 200 }, (_, i) => puffs(i * 0.02, 1, true)[0]).sort((a, b) => b.y - a.y)
     expect(track[0].alpha).toBeLessThan(0.2)
