@@ -1,0 +1,41 @@
+import { CAPS } from '../../data/nature'
+import type { NatureEvent } from '../nature'
+import { findPath } from '../pathfinding'
+import { Entity, GameState, Vec, isAnimal, isUnit } from '../state'
+import { afloat, groundFor } from '../water'
+import { landing } from './places'
+
+/** V `hurtBy` místo hráče: zničila to příroda, skóre se nikomu nezmění. */
+export const BY_NATURE = -2
+
+/** Na Town Center a div příroda ani příšery nesmí, nikdo kvůli nim neprohraje. */
+export const isSacred = (e: Entity): boolean => e.kind === 'townCenter' || e.kind === 'wonder'
+
+/** Započítá ztrátu do stropu události. False = strop je plný, přežije. */
+function takeToll(ev: NatureEvent, e: Entity): boolean {
+  const cap = CAPS[ev.kind]
+  if (!cap || e.owner < 0 || isAnimal(e.kind)) return true
+  const toll = (ev.toll[e.owner] ??= { units: 0, buildings: 0 })
+  const what = isUnit(e.kind) ? 'units' : 'buildings'
+  const lost = afloat(e.kind) ? 1 + e.garrison.length : 1 // s lodí se utopí i náklad
+  if (toll[what] + lost > cap[what]) return false
+  toll[what] += lost
+  return true
+}
+
+/** Příroda ubere zdraví. Pod `floor`, podíl z plného, neklesne, a komu by strop událost zabít nedovolil, tomu zůstane 1 HP. */
+export function harm(state: GameState, ev: NatureEvent, e: Entity, hp: number, floor = 0): void {
+  if (ev.show || e.hp <= 0 || isSacred(e)) return
+  let left = Math.max(e.hp - hp, Math.min(e.hp, floor * e.maxHp))
+  if (left <= 0 && !takeToll(ev, e)) left = Math.min(e.hp, 1)
+  Object.assign(e, { hp: left, hurtAt: state.tick, hurtBy: BY_NATURE })
+}
+
+/** Odhodí jednotku od `from` až o `tiles` dlaždic, dopadne na dlaždici ze stejné oblasti. Kam šla, tam půjde dál. */
+export function toss(state: GameState, e: Entity, from: Vec, tiles: number): void {
+  if (!isUnit(e.kind) || e.hp <= 0) return
+  const spot = landing(state, e, from, tiles)
+  if (!spot) return
+  const end = e.target === null ? e.path[e.path.length - 1] : undefined // za nepřítelem si cestu najde sama
+  Object.assign(e, { ...spot, aim: null, path: end ? findPath(groundFor(state.map, e), spot.x, spot.y, end.x, end.y) : [] })
+}

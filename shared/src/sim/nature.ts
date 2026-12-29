@@ -1,0 +1,148 @@
+import { SIM_HZ } from '../constants'
+import { AIMED, CROWD, DRAWS, GIFTS_FROM, NATURE, NatureKind, PACE, SHOWS, SWAY, TAMED, calmOf } from '../data/nature'
+import { MapType, MatchSettings, Mood, NATURES, NatureLevel } from '../match'
+import { mayHarm, victim } from './nature/fair'
+import { chance, pick } from './nature/luck'
+import type { GameState, Vec } from './state'
+
+// Příroda: kdy co přijde a na koho. Co která událost dělá, je v nature/, čísla v data/nature.ts.
+
+export interface NatureEvent {
+  id: number
+  kind: NatureKind
+  at: Vec
+  radius: number
+  start: number // krok, kdy začalo varování
+  on: number // krok, kdy začne účinek
+  until: number // krok, kdy skončí
+  targets: number[] // hráči, na které míří, prázdné = nikdo nebo všichni
+  show: boolean // jen na pohled
+  path?: Vec[]
+  marks?: { x: number; y: number; at: number }[]
+  ids?: number[]
+  toll: Record<number, { units: number; buildings: number }> // co komu zničila, viz CAPS
+}
+
+/** Celý zůstává na serveru, klient z něj dostane jen to, co smí vidět. */
+export interface NatureState {
+  level: NatureLevel
+  legends: boolean
+  mood: Mood
+  mapType: MapType
+  luck: { rng: number }
+  events: NatureEvent[]
+  nextAt: number // krok, kdy přijde další
+  hits: { count: number; calmUntil: number }[] // škodlivé události podle hráčů
+}
+
+/** Co událost dělá. `place` najde místo, null = nevejde se. */
+export interface Rule {
+  place(state: GameState, target: number | null): (Pick<NatureEvent, 'at' | 'radius'> & Partial<NatureEvent>) | null
+  begin?(state: GameState, ev: NatureEvent): void
+  tick?(state: GameState, ev: NatureEvent, dt: number): void
+  end?(state: GameState, ev: NatureEvent): void
+}
+
+/** Plánovač losuje jen z těch, které tu jsou. */
+export const RULES: Partial<Record<NatureKind, Rule>> = {}
+
+/** Založí přírodu na začátku zápasu. Vypnutá i s Legendami = žádná není. */
+export function startNature(state: GameState, s: MatchSettings, secret: number): void {
+  const { nature: level = 'off', legends = false, mood = 'both', mapType } = s
+  if (level === 'off' && !legends) return
+  const hits = s.players.map(() => ({ count: 0, calmUntil: 0 }))
+  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits }
+  plan(state)
+}
+
+/** Kdy přijde další událost. */
+function plan(state: GameState): void {
+  const nature = state.nature!
+  if (nature.level === 'off') return
+  nature.nextAt = state.tick + Math.round(PACE[nature.level] * SIM_HZ * (1 - SWAY + 2 * SWAY * chance(state)))
+}
+
+const LEVELS = Object.keys(NATURES) as NatureLevel[]
+const ALL = Object.keys(NATURE) as NatureKind[]
+
+const fitsMood = (mood: Mood, kind: NatureKind): boolean =>
+  mood === 'both' || (mood === 'harsh' ? NATURE[kind].harm : !NATURE[kind].harm || TAMED.includes(kind))
+
+/** Které druhy se v téhle úrovni, Rázu a mapě plánují. */
+export function candidates(level: NatureLevel, mood: Mood, mapType: MapType): NatureKind[] {
+  if (level === 'off') return []
+  if (mood === 'show') return [...SHOWS]
+  return ALL.filter((k) => {
+    const { from, maps } = NATURE[k]
+    return from !== null && LEVELS.indexOf(from) <= LEVELS.indexOf(level) && (maps === 'all' || maps.includes(mapType)) && fitsMood(mood, k)
+  })
+}
+
+const isShow = (mood: Mood, kind: NatureKind): boolean => mood === 'show' || (mood === 'good' && NATURE[kind].harm)
+
+/** Vylosuje druh, v Rázu Obojí napřed jestli škodlivý, nebo dobrý. Null = teď nesmí žádný. */
+function draw(state: GameState, failed: readonly NatureKind[]): NatureKind | null {
+  const { level, mood, mapType } = state.nature!
+  const calm = !mayHarm(state)
+  const open = candidates(level, mood, mapType).filter((k) => RULES[k] && !failed.includes(k) && !(calm && NATURE[k].harm && !isShow(mood, k)))
+  const sides = mood === 'both' ? [true, false].map((harm) => open.filter((k) => NATURE[k].harm === harm)) : [open]
+  const full = sides.filter((side) => side.length)
+  return full.length ? pick(state, pick(state, full)) : null
+}
+
+/**
+ * Spustí událost, začíná varováním. Bez `target` si škodlivá najde oběť podle pravidel férovosti, null = nemíří na nikoho.
+ * Vrátí null, když se nenašlo místo nebo oběť.
+ */
+export function startEvent(state: GameState, kind: NatureKind, target?: number | null): NatureEvent | null {
+  const { nature } = state
+  const rule = RULES[kind]
+  if (!nature || !rule) return null
+  const show = isShow(nature.mood, kind)
+  const aimed = AIMED.has(kind) && !show
+  const who = target === undefined && aimed ? victim(state) : (target ?? null)
+  if (target === undefined && aimed && who === null) return null
+  const spot = rule.place(state, who)
+  if (!spot) return null
+  const { harm, warn, lasts } = NATURE[kind]
+  const on = state.tick + warn * SIM_HZ
+  const ev: NatureEvent = { id: state.nextId++, kind, start: state.tick, on, until: on + lasts * SIM_HZ, targets: who === null ? [] : [who], show, toll: {}, ...spot }
+  nature.events.push(ev)
+  if (harm && !show) {
+    for (const p of ev.targets) Object.assign(nature.hits[p], { count: nature.hits[p].count + 1, calmUntil: ev.until + calmOf(nature.level) * SIM_HZ })
+  }
+  if (ev.on <= state.tick) rule.begin?.(state, ev)
+  return ev
+}
+
+/** Zkusí pár druhů, co se nevejde, to přeskočí. Ve velké hře se škodlivá stane u dvou hráčů naráz. */
+function strike(state: GameState): void {
+  const failed: NatureKind[] = []
+  while (failed.length < DRAWS) {
+    const kind = draw(state, failed)
+    if (!kind) return
+    const ev = startEvent(state, kind)
+    if (ev) {
+      if (ev.targets.length && state.players.filter((p) => !p.out).length >= CROWD) startEvent(state, kind)
+      return
+    }
+    failed.push(kind)
+  }
+}
+
+export function natureSystem(state: GameState, dt: number): void {
+  const { nature } = state
+  if (!nature) return
+  for (const ev of [...nature.events]) {
+    if (ev.start === state.tick) continue // spustil ji někdo v tomhle kroku, běží až od příštího
+    const rule = RULES[ev.kind]
+    if (state.tick === ev.on) rule?.begin?.(state, ev)
+    if (state.tick >= ev.on && state.tick < ev.until) rule?.tick?.(state, ev, dt)
+    if (state.tick < ev.until) continue
+    nature.events = nature.events.filter((o) => o !== ev)
+    rule?.end?.(state, ev)
+  }
+  if (nature.level === 'off' || state.tick < nature.nextAt) return
+  if (state.tick >= GIFTS_FROM * SIM_HZ) strike(state)
+  plan(state)
+}

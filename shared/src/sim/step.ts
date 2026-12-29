@@ -11,6 +11,7 @@ import { guardSystem } from './guard'
 import { customsSystem } from './customs'
 import { diplomacySystem } from './diplomacy'
 import { monkSystem } from './monk'
+import { natureSystem } from './nature'
 import { relicSystem, rememberRelics } from './relics'
 import { scoreSystem } from './score'
 import { sightSystem } from './sight'
@@ -76,6 +77,7 @@ export function step(state: GameState, dt: number): void {
   relicSystem(state, dt)
   transportSystem(state)
   customsSystem(state)
+  natureSystem(state, dt)
   wildlifeSystem(state, dt)
   planSystem(state)
   combatSystem(state, dt)

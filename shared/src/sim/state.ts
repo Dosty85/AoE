@@ -10,6 +10,7 @@ import { STOCKS } from '../match'
 import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
 import type { Duty } from './bell'
+import type { NatureState } from './nature'
 import type { PlanStep } from './plan'
 import type { Fog } from './sight'
 import type { Formation } from './formation'
@@ -104,7 +105,7 @@ export interface Entity {
   mode: Mode // jen trebuchet, ostatní jsou pořád 'packed'
   modeCd: number // zbývající sekundy skládání nebo rozkládání
   hurtAt: number // tick posledního zásahu
-  hurtBy: number // hráč, který zasáhl naposled
+  hurtBy: number // hráč, který zasáhl naposled, -1 = nikdo, BY_NATURE = příroda
   // --- vzhled ---
   act: Activity
   face: number // směr pohledu 0–7, viz facing()
@@ -217,6 +218,7 @@ export interface GameState {
   ringing: boolean // zvoní mi zvon; zná jen klient ze snapshotu, viz bell.ts
   prices: Record<Goods, number> // zlato za stovku na tržišti
   rng: number // stav generátoru náhody, viz roll()
+  nature: NatureState | null // null = vypnutá i s Legendami; klient ji nezná, viz nature.ts
   // --- vztahy ---
   teams: (number | null)[] // týmy ze začátku zápasu
   diplomacy: NonNullable<MatchSettings['diplomacy']>
@@ -239,7 +241,7 @@ export interface GameState {
 export function createState(map: GameMap, seed = 1): GameState {
   const prices = { wood: 100, food: 100, stone: 130 }
   return {
-    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, maxPop: 200, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed,
+    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, maxPop: 200, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed, nature: null,
     teams: [], diplomacy: 'locked', victory: 'shared', pacts: [], offers: [], fog: null,
     tallies: [], scores: [], timeline: [], marks: [],
     over: false, winners: [], truce: false, summary: null,

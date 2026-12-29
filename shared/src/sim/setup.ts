@@ -10,6 +10,7 @@ import { rememberRelics } from './relics'
 import { joinTeams } from './diplomacy'
 import { gainTech } from './research'
 import { startFog } from './sight'
+import { startNature } from './nature'
 import { economyOf, hasTech } from './stats'
 
 /** Krajina bez budov. Ty klient dostane od serveru. */
@@ -36,8 +37,8 @@ function seatTeams({ starts, size }: GameMap, teams: readonly (number | null)[])
   return seats
 }
 
-/** Založí zápas. Jediné místo, kde vzniká stav hry, ať server i klient mají totéž. */
-export function createMatch(s: MatchSettings): GameState {
+/** Založí zápas. Jediné místo, kde vzniká stav hry, ať server i klient mají totéž. `secret` = tajné číslo pro přírodu, klient ho znát nesmí. */
+export function createMatch(s: MatchSettings, secret = 0): GameState {
   const state = createState(matchMap(s), s.seed)
   state.wonders = !!s.wonders
   state.maxPop = s.pop ?? 200
@@ -56,6 +57,7 @@ export function createMatch(s: MatchSettings): GameState {
   joinTeams(state)
   startFog(state, s.fog ?? 'hidden')
   rememberRelics(state)
+  startNature(state, s, secret)
   return state
 }
 

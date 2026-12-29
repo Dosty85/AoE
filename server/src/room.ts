@@ -163,7 +163,7 @@ export class Room {
   start(ws: Socket): void {
     if (!this.canStart(ws)) return
     this.seats = playerSlots(this.lobby)
-    this.match = new Match(drawCivs(matchSettings(this.lobby)))
+    this.match = new Match(drawCivs(matchSettings(this.lobby)), randomSeed())
     this.paused = null
     this.lobby.phase = 'match'
     this.publish()

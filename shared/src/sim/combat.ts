@@ -10,6 +10,7 @@ import { letOut } from './garrison'
 import { guards } from './guard'
 import { weaponFor } from './hunt'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
+import { BY_NATURE, isSacred } from './nature/harm'
 import { Nearby } from './nearby'
 import { isFree } from './plan'
 import { dropRelics } from './relics'
@@ -104,9 +105,10 @@ function alarm(state: GameState, victim: Entity, foe: Entity): void {
 }
 
 const hurt: Hurt = (state, target, damage, owner, by) => {
+  if (owner < 0 && isSacred(target)) return
   target.hp -= damage
   target.hurtAt = state.tick
-  target.hurtBy = owner
+  target.hurtBy = owner < 0 ? BY_NATURE : owner
   if (!by || !hostile(state, by.owner, target.owner)) return
   if (isAnimal(target.kind)) provoke(state, target, by)
   else alarm(state, target, by)

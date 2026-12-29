@@ -4,6 +4,7 @@ import type { Cost } from '../data/defs'
 import { TECHS, TechId } from '../data/techs'
 import type { ResourceKind } from '../types'
 import { hostile } from './diplomacy'
+import { BY_NATURE } from './nature/harm'
 import { exploredPercent } from './sight'
 import { Entity, GameState, buildProgress, defOf, isAnimal, isGatherer, isUnit, isWorker } from './state'
 
@@ -112,8 +113,9 @@ export function countTech(state: GameState, player: number, id: TechId): void {
   mark(state, 'age', player)
 }
 
-/** Jednotka nebo budova padla nebo přešla k hráči `by`. Body jsou jen za nepřítele, za vlastní zbořenou budovu se odečtou. */
+/** Jednotka nebo budova padla nebo přešla k hráči `by`. Body jsou jen za nepřítele, za vlastní zbořenou budovu se odečtou. Co zničila příroda, se nepočítá nikomu. */
 export function countFall(state: GameState, e: Entity, by: number): void {
+  if (by === BY_NATURE) return
   const mine = state.tallies[e.owner]
   const unit = isUnit(e.kind)
   const value = priceOf(defOf(e.kind).cost) * buildProgress(e)

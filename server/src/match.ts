@@ -23,8 +23,9 @@ export class Match {
   private queue: { player: number; cmd: Command }[] = []
   private credit: number[]
 
-  constructor(readonly settings: MatchSettings) {
-    this.state = createMatch(settings)
+  /** `secret` = tajné číslo pro přírodu. Do `settings` nepatří, ty dostanou klienti. */
+  constructor(readonly settings: MatchSettings, secret?: number) {
+    this.state = createMatch(settings, secret)
     this.credit = this.state.players.map(() => UNITS_AT_ONCE)
   }
 

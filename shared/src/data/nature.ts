@@ -1,0 +1,55 @@
+import type { MapType, NatureLevel } from '../match'
+
+// Příroda: které události jsou, kdy a jak často chodí a kolik smí napáchat. Časy jsou v sekundách.
+
+export type NatureKind = 'storm' | 'fire' | 'fog' | 'pack' | 'raid' | 'tornado' | 'rainbow' | 'herd' | 'pilgrims' | 'merchant' | 'mercenary' | 'meteor' | 'wreck' | 'whale' | 'piper' | 'giant'
+
+const LAND = ['arabia', 'blackForest', 'goldRush', 'yucatan', 'coast', 'rivers', 'arena'] as const // všude, kde se dá mezi základnami dojít
+
+/** `from` = od které úrovně chodí, null = neplánuje se, spouští ho něco jiného. `warn` = varování předem, `lasts` = jak dlouho pak trvá. */
+export const NATURE: Record<NatureKind, { harm: boolean; from: NatureLevel | null; maps: readonly MapType[] | 'all'; warn: number; lasts: number }> = {
+  storm: { harm: true, from: 'low', maps: 'all', warn: 15, lasts: 45 },
+  fire: { harm: true, from: null, maps: 'all', warn: 0, lasts: 40 }, // od blesku
+  fog: { harm: true, from: 'low', maps: 'all', warn: 10, lasts: 60 },
+  pack: { harm: true, from: 'low', maps: LAND, warn: 15, lasts: 90 },
+  raid: { harm: true, from: 'medium', maps: LAND, warn: 25, lasts: 90 },
+  tornado: { harm: true, from: 'high', maps: 'all', warn: 12, lasts: 40 },
+  rainbow: { harm: false, from: null, maps: 'all', warn: 0, lasts: 90 }, // po bouřce
+  herd: { harm: false, from: 'low', maps: LAND, warn: 0, lasts: 90 },
+  pilgrims: { harm: false, from: 'low', maps: 'all', warn: 0, lasts: 180 },
+  merchant: { harm: false, from: 'medium', maps: LAND, warn: 0, lasts: 180 },
+  mercenary: { harm: false, from: 'medium', maps: LAND, warn: 0, lasts: 180 },
+  meteor: { harm: false, from: 'medium', maps: LAND, warn: 12, lasts: 60 },
+  wreck: { harm: false, from: 'low', maps: ['coast', 'rivers', 'islands'], warn: 0, lasts: 60 },
+  whale: { harm: false, from: 'low', maps: ['coast', 'islands'], warn: 0, lasts: 60 },
+  piper: { harm: true, from: null, maps: 'all', warn: 0, lasts: 60 }, // z Legend
+  giant: { harm: true, from: null, maps: 'all', warn: 30, lasts: 90 }, // z obětiště
+}
+
+/** Škodlivé, které míří na jednoho hráče. Ostatní platí pro všechny, nebo je na někoho pošle ten, kdo je spouští. */
+export const AIMED: ReadonlySet<NatureKind> = new Set<NatureKind>(['storm', 'pack', 'raid', 'tornado'])
+
+/** Co chodí v Rázu Jen na efekt. */
+export const SHOWS: readonly NatureKind[] = ['storm', 'fog', 'rainbow']
+/** Škodlivé, které v Rázu Pozitivní přijdou jen na pohled. */
+export const TAMED: readonly NatureKind[] = ['storm', 'fog']
+
+/** Po kolika sekundách průměrně něco přijde. */
+export const PACE: Record<Exclude<NatureLevel, 'off'>, number> = { low: 600, medium: 300, high: 150 }
+export const SWAY = 0.3 // o jaký díl rozestup kolísá
+export const DRAWS = 3 // kolik druhů se nejvýš zkusí, než se událost přeskočí
+
+export const GIFTS_FROM = 3 * 60 // dřív nepřijde nic
+export const HARM_FROM = 5 * 60
+export const WONDER_PEACE = 2 * 60 // tolik před vítězstvím divem už nic škodlivého nezačne
+export const calmOf = (level: NatureLevel): number => (level === 'high' ? 3 : 4) * 60 // klid po každé škodlivé události
+export const FEW_WORKERS = 5 // kdo má tolik vesničanů nebo míň, toho si škodlivá událost nevybere
+export const CROWD = 5 // od tolika hráčů míří škodlivá událost na dva
+
+/** Kolik jednotek a budov smí událost jednomu hráči zničit. Kdo tu není, strop nemá. */
+export const CAPS: Partial<Record<NatureKind, { units: number; buildings: number }>> = {
+  storm: { units: 3, buildings: 1 },
+  fire: { units: 3, buildings: 1 },
+  tornado: { units: 3, buildings: 1 },
+  giant: { units: 8, buildings: 2 },
+}
