@@ -56,9 +56,10 @@ export interface TrainItem {
   paid?: Cost // co se vrátí při zrušení, klient nezná
 }
 
-/** Shromaždiště. Na surovině se nový vesničan rovnou pustí do těžby. */
+/** Shromaždiště. Na surovině se nový vesničan rovnou pustí do těžby, u zvířat do lovu. */
 export interface Rally extends Vec {
   resource: ResourceKind | null
+  beast?: AnimalKind // jaké zvíře u něj bylo, klient nezná
 }
 
 export interface Entity {

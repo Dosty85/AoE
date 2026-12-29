@@ -1,6 +1,6 @@
 import { ResourceKind, tileAt } from '../types'
 import { GATHER_RANGE, DROP_RANGE } from '../constants'
-import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isGatherer, isUnit, spawn } from './state'
+import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isGatherer, isUnit, isWorker, spawn } from './state'
 import { TECHS } from '../data/techs'
 import { tell, welcomeMigrants, zeal } from './customs'
 import { exitOf } from './exits'
@@ -146,10 +146,11 @@ function release(state: GameState, b: Entity, kind: UnitKind): void {
   const { x, y } = exitOf(state, b, b.rally ?? undefined, afloat(kind))
   const e = spawn(state, b.owner, kind, x, y)
   if (!b.rally) return
-  const { x: gx, y: gy, resource } = b.rally
+  const { x: gx, y: gy, resource, beast } = b.rally
   const field = resource ? { gx, gy, kind: resource } : gatherAt(state, b.owner, gx, gy)
-  if (field && isGatherer(e)) startGathering(state, e, field)
-  else groupMove(state, [e], gx, gy)
+  if (field && isGatherer(e)) return startGathering(state, e, field)
+  if (beast && isWorker(e)) keepHunting(state, e, { gx, gy, kind: 'food', animal: -1, beast })
+  if (e.task === 'idle') groupMove(state, [e], gx, gy)
 }
 
 export function trainSystem(state: GameState, dt: number): void {

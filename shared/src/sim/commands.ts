@@ -1,12 +1,13 @@
 import { GameMap, tileAt } from '../types'
 import { BUILDING_RADIUS, Cost } from '../constants'
+import type { AnimalKind } from '../data/animals'
 import { BUILDINGS } from '../data/buildings'
 import { BuildingKind, Entity, GameState, Player, TrainItem, buildProgress, clearOrders, defOf, entityById, isAnimal, isGate, isGatherer, isUnit, isWorker, spawn } from './state'
 import { buildBlock, researchBlock, trainBlock } from './availability'
 import { mayWorkOn, needsWork, startBuilding } from './build'
 import { allied, hostile, negotiate } from './diplomacy'
 import { startGathering } from './economy'
-import { startHunting } from './hunt'
+import { preyNear, startHunting } from './hunt'
 import { gatherAt } from './farm'
 import { letOut, startHiding } from './garrison'
 import { give, trade } from './market'
@@ -139,7 +140,7 @@ function rally(state: GameState, id: number, gx: number, gy: number): void {
   if (!b || isUnit(b.kind) || !tile) return
   // shromaždiště na budově samotné = zrušit
   const self = Math.max(Math.abs(gx - b.x), Math.abs(gy - b.y)) <= b.radius
-  b.rally = self ? null : { x: gx, y: gy, resource: isExplored(state, b.owner, gx, gy) ? tile.resource : null }
+  b.rally = self ? null : { x: gx, y: gy, resource: isExplored(state, b.owner, gx, gy) ? tile.resource : null, beast: preyNear(state, b.owner, gx, gy)?.kind as AnimalKind | undefined }
 }
 
 function enqueue(p: Player, b: Entity, kind: TrainItem['kind'], { cost, time }: { cost: Cost; time: number }): void {

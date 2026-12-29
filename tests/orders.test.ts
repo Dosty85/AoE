@@ -185,6 +185,13 @@ describe('shromaždiště', () => {
 })
 
 describe('útok za pochodu', () => {
+  it('shromaždiště na zvířeti stojí tam, kde stojí zvíře, ne kam sahá obrázek', () => {
+    const { s, hover } = setup()
+    const tc = spawn(s, 0, 'townCenter', 12, 12)
+    const sheep = spawn(s, 0, 'sheep', 6.8, 8.1)
+    expect(resolveOrder(s, [tc], hover({ own: sheep })).commands).toEqual([{ type: 'rally', buildingId: tc.id, gx: 7, gy: 8 }])
+  })
+
   it('na zem = attackMove, přímo na nepřítele = útok', () => {
     const { s, sol, foe, hover } = setup()
     expect(resolveAttackMove(s, [sol], hover({}))).toEqual({

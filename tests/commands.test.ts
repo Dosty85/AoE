@@ -80,6 +80,46 @@ describe('výcvik', () => {
     expect([v.act, v.carryKind]).toEqual(['mine', 'gold'])
   })
 
+  it('shromaždiště u ovcí pošle vesničany rovnou na maso, i když ovce mezitím popošly', () => {
+    const s = emptyGame()
+    const tc = spawn(s, 0, 'townCenter', 5, 5)
+    const sheep = spawn(s, 0, 'sheep', 9.4, 5.2)
+    applyCommand(s, { type: 'rally', buildingId: tc.id, gx: 10, gy: 5 })
+    Object.assign(sheep, { x: 9, y: 9 })
+    const food = s.players[0].food - 50
+    applyCommand(s, { type: 'train', buildingId: tc.id, unit: 'villager' })
+    run(s, 25)
+    const v = s.entities.find((e) => e.kind === 'villager')!
+    expect(v.gather).toMatchObject({ animal: sheep.id })
+    expect(s.players[0].food).toBeGreaterThan(food)
+  })
+
+  it('shromaždiště u cizí ovce nebo živého kance je obyčejné, u srny se loví', () => {
+    const rallyAt = (owner: number, kind: 'sheep' | 'boar' | 'deer'): string => {
+      const s = emptyGame()
+      const tc = spawn(s, 0, 'townCenter', 5, 5)
+      spawn(s, 1, 'soldier', 15, 15) // cizí ovci hlídá
+      spawn(s, owner, kind, 14, 14)
+      applyCommand(s, { type: 'rally', buildingId: tc.id, gx: 14, gy: 14 })
+      applyCommand(s, { type: 'train', buildingId: tc.id, unit: 'villager' })
+      run(s, 7)
+      return s.entities.find((e) => e.kind === 'villager')!.task
+    }
+    expect([rallyAt(1, 'sheep'), rallyAt(-1, 'boar'), rallyAt(-1, 'deer')]).toEqual(['idle', 'idle', 'gather'])
+  })
+
+  it('když u shromaždiště zvířata došla, vesničan dojde aspoň na místo', () => {
+    const s = emptyGame()
+    const tc = spawn(s, 0, 'townCenter', 5, 5)
+    const sheep = spawn(s, 0, 'sheep', 12, 5)
+    applyCommand(s, { type: 'rally', buildingId: tc.id, gx: 12, gy: 5 })
+    s.entities = s.entities.filter((e) => e !== sheep)
+    applyCommand(s, { type: 'train', buildingId: tc.id, unit: 'villager' })
+    run(s, 13)
+    const v = s.entities.find((e) => e.kind === 'villager')!
+    expect([v.x, v.y]).toEqual([12, 5])
+  })
+
   it('shromaždiště na budově samotné se zruší', () => {
     const s = emptyGame()
     const tc = spawn(s, 0, 'townCenter', 5, 5)
