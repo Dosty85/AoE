@@ -1,10 +1,11 @@
+import { hasStance } from '@shared/sim/stance'
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
 import { Command, siteKnown } from '@shared/sim/step'
 import { CardAction, CardItem, commandCard, trainPlan } from '../input/commandCard'
 import { ControlGroups } from '../input/groups'
 import { KeyAction, ViewAction } from '../input/hotkeys'
 import { Viewed, stillThere } from '../input/inspect'
-import { Hover, Order, resolveAttackMove, resolveHide, resolveOrder, resolvePatrol } from '../input/orders'
+import { Hover, Order, resolveAttackMove, resolveGuard, resolveHide, resolveOrder, resolvePatrol } from '../input/orders'
 import { Placement } from '../input/placement'
 import { IdleWho, demolishPlan, idleIds, nextIdle } from '../input/selection'
 import { settings } from '../settings'
@@ -33,7 +34,7 @@ export class Commander {
   /** Cizí věc nebo zdroj, který si hráč jen prohlíží. Rozkazy nedostává, proto není ve výběru. */
   viewed: Viewed | null = null
   /** Rozkaz, který dostane cíl dalším levým klikem do mapy. */
-  aim: 'attackMove' | 'patrol' | 'garrison' | null = null
+  aim: 'attackMove' | 'patrol' | 'guard' | 'garrison' | null = null
 
   private groups = new ControlGroups()
   private page = 0
@@ -126,12 +127,16 @@ export class Commander {
         break
       case 'attackMove':
       case 'patrol':
+      case 'guard':
       case 'garrison':
         this.stopAiming()
         this.aim = action.type
         break
       case 'ungarrison':
         this.letOut()
+        break
+      case 'stance':
+        this.driver.command({ type: 'stance', ids: this.selection().filter((e) => hasStance(e.kind)).map((e) => e.id), stance: action.stance })
         break
       case 'stop':
         this.stopAiming()
@@ -217,6 +222,7 @@ export class Commander {
     const selection = this.selection()
     if (this.aim === 'attackMove') return resolveAttackMove(this.state, selection, hover)
     if (this.aim === 'patrol') return resolvePatrol(this.state, selection, hover)
+    if (this.aim === 'guard') return resolveGuard(selection, hover)
     if (this.aim === 'garrison') return resolveHide(this.state, selection, hover)
     return resolveOrder(this.state, selection, hover, hide)
   }
@@ -226,6 +232,7 @@ export class Commander {
     const order = this.orderFor(hover, hide)
     for (const c of order.commands) this.driver.command(queue ? queued(c) : c)
     if (order.kind === 'none' && (hide || this.aim === 'garrison')) this.ui.refuse('Tam se schovat nejde')
+    if (order.kind === 'none' && this.aim === 'guard') this.ui.refuse('Doprovodit jde jen vlastní nebo spojenecká jednotka či budova')
     if (queue) this.aimed = true
     else this.aim = null
     return order

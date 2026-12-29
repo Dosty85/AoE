@@ -92,6 +92,21 @@ describe('odmítnuté akce', () => {
     expect(sent.pop()).toEqual({ type: 'patrol', ids: [m.id], tx: 9, ty: 9 })
   })
 
+  it('postoj se pošle hned a jen těm, kdo ho mají, doprovod čeká na klik na svého', () => {
+    const { state, sent, refused, commander, vil } = setup()
+    const [m, monk] = [spawn(state, 0, 'soldier', 3, 2), spawn(state, 0, 'monk', 4, 2)]
+    const on = (own: typeof m | null) => ({ own, enemy: null, resource: null, ground: { gx: 9, gy: 9 } })
+    commander.select([m.id, monk.id])
+    commander.runSlot(2, true)
+    expect(sent.pop()).toEqual({ type: 'stance', ids: [m.id], stance: 'stand' })
+    commander.runSlot(4, false)
+    commander.issue(on(null))
+    expect(refused).toEqual(['Doprovodit jde jen vlastní nebo spojenecká jednotka či budova'])
+    commander.runSlot(4, false)
+    commander.issue(on(vil))
+    expect(sent.pop()).toEqual({ type: 'guard', ids: [m.id], targetId: vil.id })
+  })
+
   it('stavba se Shiftem se zařadí, poslední bez něj ne', () => {
     const { sent, commander, vil } = setup()
     commander.select([vil.id])
