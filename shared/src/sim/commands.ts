@@ -2,7 +2,7 @@ import { GameMap, tileAt } from '../types'
 import { BUILDING_RADIUS, Cost } from '../constants'
 import type { AnimalKind } from '../data/animals'
 import { BUILDINGS } from '../data/buildings'
-import { BuildingKind, Entity, GameState, Player, TrainItem, buildProgress, clearOrders, defOf, entityById, isAnimal, isGate, isGatherer, isUnit, isWorker, spawn } from './state'
+import { BuildingKind, Entity, GameState, Player, TrainItem, Vec, buildProgress, clearOrders, defOf, entityById, isAnimal, isGate, isGatherer, isUnit, isWorker, spawn } from './state'
 import { resume, ringBell } from './bell'
 import { buildBlock, researchBlock, trainBlock } from './availability'
 import { mayWorkOn, needsWork, startBuilding } from './build'
@@ -13,12 +13,14 @@ import { gatherAt } from './farm'
 import { letOut, startHiding } from './garrison'
 import { give, trade } from './market'
 import { isMonk, monkTarget } from './monk'
-import { groupMove, halt, keepPace, rerouteAround } from './movement'
-import { append, isFree, mayOrder } from './plan'
+import { groupMove, halt, keepPace, rerouteAround, spotsInFormation } from './movement'
+import { PlanStep, append, isFree, mayOrder } from './plan'
 import { settle } from './purse'
 import { pushRelics, startFetching } from './relics'
 import { canSee, isExplored, knownById, secretlyCleared } from './sight'
 import { hasStance, setStance } from './stance'
+import { Formation, canForm, middleOf } from './formation'
+import { startBombarding } from './bombard'
 import { forgetSurvey, roomNear } from './spots'
 import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
@@ -205,17 +207,58 @@ function marchTo(state: GameState, movers: Entity[], tx: number, ty: number): vo
   }
 }
 
+const SAME_ARMY = 12 // jak daleko od středu smí být cíle pochodu, aby šlo o jednu skupinu
+
+/** Zapamatuje si tvar a hned se do něj srovná: kdo stojí, na místě, kdo jde, v cíli. Boj a hlídku to nepřeruší. */
+function setFormation(state: GameState, crew: Entity[], formation: Formation): void {
+  const able = crew.filter((e) => canForm(e.kind))
+  for (const e of able) e.formation = formation
+  if (formation === 'none') return
+  const end = (e: Entity): Vec => e.path[e.path.length - 1] ?? e
+  const calm = able.filter((e) => e.target === null && !e.plan.length && !e.duty)
+  const standing = calm.filter((e) => e.task === 'idle' && !e.path.length)
+  const walking = calm.filter((e) => e.task === 'idle' && e.path.length)
+  const attacking = calm.filter((e) => e.task === 'attackMove' && e.path.length)
+  for (const group of [standing, walking, attacking]) {
+    if (group.length < 2) continue
+    const to = middleOf(group.map(end))
+    if (group !== standing && group.some((e) => Math.hypot(end(e).x - to.x, end(e).y - to.y) > SAME_ARMY)) continue // každý jde jinam
+    if (group === standing) for (const e of group) Object.assign(e, { post: null, pace: 0 })
+    if (group === attacking) marchTo(state, group, to.x, to.y)
+    else groupMove(state, group, to.x, to.y)
+  }
+}
+
+/** Rozkaz ve frontě plní každý sám, proto dostane svoje místo ve formaci už teď. False = formaci nemají. */
+function queueInFormation(state: GameState, crew: Entity[], step: PlanStep): boolean {
+  if (step.type !== 'move' && step.type !== 'attackMove' && step.type !== 'patrol') return false
+  if (crew.every(isFree) && crew.every((e) => !e.plan.length)) return false // vyrazí hned a společně
+  const last = (e: Entity): Vec => {
+    const s = e.plan[e.plan.length - 1]
+    return s && 'tx' in s ? { x: s.tx, y: s.ty } : (e.dest ?? e.path[e.path.length - 1] ?? e)
+  }
+  const spots = crew.length > 1 && spotsInFormation(state, crew, middleOf(crew.map(last)), step.tx, step.ty)
+  if (!spots) return false
+  for (const [e, { x, y }] of spots) {
+    const own = { ...step, tx: x, ty: y }
+    if (append([e], own).length) execute(state, { ...own, ids: [e.id] })
+  }
+  return true
+}
+
 export function applyCommand(state: GameState, cmd: Command): void {
   forgetSurvey(state)
   if ('ids' in cmd) for (const e of units(state, cmd.ids)) e.duty = null // vlastní rozkaz platí víc než zvon
   if (!('ids' in cmd) || cmd.type === 'build' || cmd.type === 'buildLine') return execute(state, cmd)
   const crew = units(state, cmd.ids)
   if (cmd.type === 'stance') return crew.forEach((e) => setStance(e, cmd.stance))
+  if (cmd.type === 'formation') return setFormation(state, crew, cmd.formation)
   if (cmd.type === 'stop' || !cmd.queue) {
     for (const e of crew) e.plan = []
     return execute(state, cmd)
   }
   const { ids: _ids, queue: _queue, ...step } = cmd
+  if (queueInFormation(state, crew, step)) return
   const now = append(crew, step)
   if (now.length) execute(state, { ...step, ids: now.map((e) => e.id) })
 }
@@ -272,6 +315,9 @@ function execute(state: GameState, cmd: Command): void {
       break
     case 'attack':
       attack(state, cmd.ids, cmd.targetId)
+      break
+    case 'attackGround':
+      if (tileAt(state.map, cmd.tx, cmd.ty)) startBombarding(state, units(state, cmd.ids), { x: cmd.tx, y: cmd.ty })
       break
     case 'stop':
       for (const e of units(state, cmd.ids)) {

@@ -9,7 +9,7 @@ export const MAX_PLAN = 20
 
 /** Totéž co příkaz, jen bez jednotek, kterých se týká. */
 export type PlanStep =
-  | { type: 'move' | 'attackMove' | 'patrol' | 'unload'; tx: number; ty: number }
+  | { type: 'move' | 'attackMove' | 'patrol' | 'unload' | 'attackGround'; tx: number; ty: number }
   | { type: 'gather' | 'relic'; gx: number; gy: number }
   | { type: 'attack' | 'garrison' | 'guard'; targetId: number }
   | { type: 'assist'; buildingId: number }
@@ -61,6 +61,8 @@ export function goalOf(e: Entity): PlanStep | null {
     case 'patrol':
     case 'unload':
       return e.dest && { type: e.task, tx: e.dest.x, ty: e.dest.y }
+    case 'bombard':
+      return e.dest && { type: 'attackGround', tx: e.dest.x, ty: e.dest.y }
     case 'build':
       return { type: 'assist', buildingId: e.site! }
     case 'garrison':

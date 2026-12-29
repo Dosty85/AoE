@@ -219,6 +219,18 @@ describe('postoje v panelu', () => {
     expect(c[0]?.facts).toEqual(['Teď ho má 2 z 3 vybraných.'])
   })
 
+  it('v prostřední řadě jsou formace a u stroje útok na zem, platná formace se dalším klikem zruší', () => {
+    const s = emptyGame()
+    const [m, g, ship] = [spawn(s, 0, 'soldier', 2, 2), spawn(s, 0, 'mangonel', 4, 2), spawn(s, 0, 'galley', 6, 2)]
+    expect(ids(card(s, m)).slice(5, 10)).toEqual(['formation:line', 'formation:box', 'formation:staggered', 'formation:flank', null])
+    expect(ids(card(s, g))[9]).toBe('attackGround')
+    expect(ids(card(s, ship)).slice(5, 10)).toEqual([null, null, null, null, null])
+    expect(card(s, m)[6]?.action).toEqual({ type: 'formation', formation: 'box' })
+    m.formation = 'box'
+    expect(card(s, m)[6]).toMatchObject({ held: 'all', action: { type: 'formation', formation: 'none' } })
+    expect(commandCard(s, 0, [m, g], 0)[6]).toMatchObject({ held: 'some', action: { type: 'formation', formation: 'box' } })
+  })
+
   it('mnich, vesničan a transport postoje nemají, loď a stroj ano', () => {
     const s = emptyGame()
     const has = (['monk', 'villager', 'transportShip', 'galley', 'mangonel'] as const).map((k, i) => ids(card(s, spawn(s, 0, k, 2 + i, 5))).includes('stance:stand'))

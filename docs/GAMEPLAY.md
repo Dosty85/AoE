@@ -99,7 +99,28 @@ Mají ho všichni, kdo umějí bojovat, i lodě a stroje. Vesničanů, mnichů a
 - Změna postoje přeruší jen boj, který si jednotka vybrala sama. Soupeř ani spojenec ho nevidí.
 - **Doprovod** (`T`): jednotka se drží do 2 dlaždic od vlastní nebo spojenecké jednotky či budovy a pustí se do toho, kdo na ni zaútočí. Pak se vrátí.
   Skončí, když chráněný padne nebo se schová, nebo když na jednotku čeká další rozkaz a došla k němu.
-- Skupina nedrží tvar, každý jde svou rychlostí.
+
+## Formace
+Formace říká, jak se skupina srovná **v cíli**. Cestou jde pohromadě, ale tvar nedrží. Bez formace si každý vezme nejbližší volné místo.
+
+| Formace | Klávesa | Tvar |
+|---|---|---|
+| Řada | `A` | široké řady napříč směrem pochodu: bojovníci, za nimi střelci, vzadu stroje a mniši |
+| Čtverec | `S` | odolní po obvodu, slabší uvnitř |
+| Rozestup | `D` | šachovnice, kámen mangonelu zasáhne méně lidí |
+| Křídla | `F` | dvě stejně silné skupiny s mezerou uprostřed |
+
+- Klik srovná vojsko hned a vojáci si formaci pamatují. Další klik ji zruší, nikdo se tím nepohne.
+- Platí na přesunu, útoku za pochodu i na první cestě hlídky, i se Shiftem. V boji se vojáci rozejdou za cíli.
+- Mají ji pozemní vojáci, stroje a mniši, lodě a vesničané ne. Ve smíšené skupině rozhoduje většina.
+- Kdo má své místo ve zdi, lese nebo vodě, postaví se na nejbližší volné.
+- Počítač formace nepoužívá.
+
+## Útok na zem
+- Mangonel, onager, obléhací onager, kanon, houfnice a dělová galeona umějí střílet na místo (`G` a klik). Trebuchet ne, jeho kámen zasáhne jen jeden cíl.
+- Stroj dojede na dostřel a střílí, dokud nedostane jiný rozkaz. Čeká-li na něj další ve frontě, vystřelí jednou a jde dál. Nepřítel poblíž ho nevyruší.
+- Střílet jde i do mlhy, jestli střela něco trefila, se nepozná. Kameny zraní i vlastní a spojence, koule z děl ne.
+- Na místo blíž než nejmenší dostřel to nejde. Počítač tenhle rozkaz nepoužívá.
 
 ## Zvon
 - Tlačítko `Z` v hotovém Town Center pošle všechny vesničany do nejbližšího Town Center, věže nebo hradu, kde je místo. Na koho nezbylo,
@@ -251,6 +272,8 @@ Ceny, klávesy a jména berou texty z tabulek (`client/src/guide/goals.ts`). `te
 | Útok za pochodu, stop | `Z` a klik na cíl, `X` |
 | Hlídka | `V` s vybraným vojskem a klik na druhý konec trasy |
 | Postoje, doprovod | s vybraným vojskem `Q` útočný, `W` obranný, `E` stát na místě, `R` neútočit, `T` a klik na chráněného. Platný postoj je v panelu zelený, u smíšeného výběru čárkovaně |
+| Formace | s vybraným vojskem `A` řada, `S` čtverec, `D` rozestup, `F` křídla, podruhé zruší |
+| Útok na zem | `G` s vybraným mangonelem, dělem nebo dělovou galeonou a klik na místo |
 | Rozkazy za sebou | Shift + pravý klik, u útoku za pochodu a hlídky Shift + levý klik, i na minimapě |
 | Shromaždiště | pravý klik s vybranou budovou, která cvičí. Na surovině, vlastní ovci, srně nebo zabitém zvířeti se vesničani rovnou pustí do práce, k živému kanci jen dojdou |
 | Pomoc se stavbou, oprava | pravý klik vesničanem na vlastní rozestavěnou nebo poškozenou budovu nebo na Golema |

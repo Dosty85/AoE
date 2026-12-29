@@ -22,6 +22,11 @@ const NOTE =
 const SHIELD = '<path d="M24 5l16 5v12c0 11-7 17-16 21C15 39 8 33 8 22V10z" fill="#4c86c6" stroke="#1d1209" stroke-width="2"/>'
 const BLADE = '<path d="M41 5l-4 11-15 15-6-6L31 10z" fill="#e8edf2" stroke="#1d1209" stroke-width="2"/>' + outlined('M13 22l13 13M18 31l-6 6', '#c9803b', 4)
 
+/** Vojáci shora: tečky na zadaných místech. */
+const troops = (...at: [number, number][]): string =>
+  svg(at.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/>`).join(''))
+const grid = (xs: number[], ys: number[]): [number, number][] => ys.flatMap((y) => xs.map((x): [number, number] => [x, y]))
+
 const DRAWN: Record<string, string> = {
   'stance:aggressive': svg(
     '<path d="M7 5l4 11 15 15 6-6L17 10z" fill="#e8edf2" stroke="#1d1209" stroke-width="2"/>' + outlined('M35 22L22 35M30 31l6 6', '#d2452f', 4) + BLADE.replace('#c9803b', '#d2452f'),
@@ -29,6 +34,14 @@ const DRAWN: Record<string, string> = {
   'stance:defensive': svg(SHIELD + outlined('M24 13v21M15 21h18', '#fbeecb', 4)),
   'stance:stand': svg(SHIELD + outlined('M24 11v15M17 20l7 7 7-7M14 33h20', '#ffd24a', 4)),
   'stance:passive': svg(BLADE + outlined('M8 8l32 32', '#ff7a5c', 5)),
+  'formation:line': troops(...grid([7, 18, 30, 41], [13, 24, 35])),
+  'formation:box': troops(...grid([8, 19, 29, 40], [8, 40]), ...grid([8, 40], [19, 29])),
+  'formation:staggered': troops(...grid([8, 24, 40], [10, 38]), ...grid([16, 32], [24])),
+  'formation:flank': troops(...grid([6, 15, 33, 42], [15, 33])),
+  attackGround: svg(
+    '<ellipse cx="24" cy="36" rx="19" ry="8" fill="#5d4024" stroke="#1d1209" stroke-width="2"/><ellipse cx="24" cy="37" rx="11" ry="4" fill="#1d1209"/>' +
+      outlined('M8 20l5 6M40 20l-5 6M24 4v7', '#ff7a5c', 3) + '<circle cx="24" cy="22" r="8" fill="#c3cad2" stroke="#1d1209" stroke-width="2"/>',
+  ),
   guard: svg(
     '<circle cx="15" cy="14" r="7" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/><path d="M4 41c0-11 4-17 11-17s11 6 11 17z" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/>' +
       '<path d="M33 16l11 4v8c0 8-5 12-11 15-6-3-11-7-11-15v-8z" fill="#8fe0c0" stroke="#1d1209" stroke-width="2"/>',

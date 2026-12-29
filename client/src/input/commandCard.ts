@@ -5,6 +5,8 @@ import { TECHS, TechId } from '@shared/data/techs'
 import { Block, buildBlock, offeredBuildings, offeredTechs, offeredUnits, researchBlock, trainBlock } from '@shared/sim/availability'
 import { bellRings } from '@shared/sim/bell'
 import { LOT, quote, tradeBlock } from '@shared/sim/market'
+import { canBombard } from '@shared/sim/bombard'
+import { FORMATIONS, Formation, canForm } from '@shared/sim/formation'
 import { STANCES, Stance, hasStance } from '@shared/sim/stance'
 import { BuildingKind, Entity, GOODS, GameState, Goods, UnitKind, isUnit, isWorker } from '@shared/sim/state'
 import { buildingDef, techDef, unitDef } from '@shared/sim/stats'
@@ -19,7 +21,7 @@ import { isFighter } from './selection'
 // Panel příkazů je mřížka 3 × 5. Horní dvě řady patří nabídce (stavby, výcvik, výzkum), spodní rozkazům.
 export const CARD_SIZE = 15
 
-type OrderType = 'attackMove' | 'patrol' | 'guard' | 'stop' | 'garrison' | 'ungarrison' | 'demolish' | 'bell' | 'bellOff'
+type OrderType = 'attackMove' | 'patrol' | 'guard' | 'stop' | 'garrison' | 'ungarrison' | 'demolish' | 'bell' | 'bellOff' | 'attackGround'
 
 export type CardAction =
   | { type: 'train'; unit: UnitKind }
@@ -28,6 +30,7 @@ export type CardAction =
   | { type: 'trade'; goods: Goods; buy: boolean }
   | { type: 'page'; page: number }
   | { type: 'stance'; stance: Stance }
+  | { type: 'formation'; formation: Formation }
   | { type: OrderType }
 
 export interface CardItem {
@@ -62,6 +65,7 @@ const order = (type: OrderType, label: string, hint: string): CardItem => ({
 const ATTACK_MOVE = order('attackMove', 'Útok za pochodu', 'Pak klikni na cíl. Cestou napadnou každého nepřítele. Se Shiftem jde přidat další body.')
 const PATROL = order('patrol', 'Hlídka', 'Pak klikni na cíl. Budou chodit tam a zpátky a napadnou každého nepřítele. Se Shiftem jde přidat další rozkazy.')
 const GUARD = order('guard', 'Doprovod', 'Pak klikni na svou nebo spojencovu jednotku či budovu. Budou se jí držet a pustí se do každého, kdo na ni zaútočí.')
+const ATTACK_GROUND = order('attackGround', 'Útok na zem', 'Pak klikni na místo. Stroje na něj budou střílet, dokud nedostanou jiný rozkaz. Kameny zraní i tvoje a spojence.')
 const STOP = order('stop', 'Stop', 'Přestanou s tím, co dělají.')
 const HIDE = order('garrison', 'Schovat se', 'Pak klikni na vlastní budovu, beranidlo nebo šalinu. Rychleji: Alt a pravý klik.')
 const LET_OUT = order('ungarrison', 'Vypustit ven', 'Všichni schovaní vyjdou ven.')
@@ -88,6 +92,28 @@ function stanceItem(able: Entity[], stance: Stance): CardItem {
     facts: [n === able.length ? 'Teď platí.' : n ? `Teď ho má ${n} z ${able.length} vybraných.` : 'Tvůj rozkaz k útoku platí v každém postoji.'],
     ...(n && { held: n === able.length ? 'all' : 'some' }),
     action: { type: 'stance', stance },
+  }
+}
+
+const FORMATION_TEXT: Record<Exclude<Formation, 'none'>, { label: string; hint: string }> = {
+  line: { label: 'Řada', hint: 'Široké řady: odolní vpředu, střelci za nimi, stroje a mniši vzadu.' },
+  box: { label: 'Čtverec', hint: 'Odolní po obvodu chrání slabší uvnitř.' },
+  staggered: { label: 'Rozestup', hint: 'Řady s mezerami. Kámen z mangonelu jich zasáhne míň.' },
+  flank: { label: 'Křídla', hint: 'Dvě stejně silné skupiny s mezerou uprostřed.' },
+}
+
+function formationItem(able: Entity[], formation: Exclude<Formation, 'none'>): CardItem {
+  const n = able.filter((e) => e.formation === formation).length
+  const all = n === able.length
+  return {
+    ...NOTHING,
+    id: `formation:${formation}`,
+    icon: `formation:${formation}`,
+    ...FORMATION_TEXT[formation],
+    short: FORMATION_TEXT[formation].label,
+    facts: [all ? 'Teď platí. Dalším klikem ji zrušíš.' : n ? `Teď ji má ${n} z ${able.length} vybraných.` : 'Srovnají se hned a pak v cíli každé cesty.'],
+    ...(n && { held: all ? 'all' : 'some' }),
+    action: { type: 'formation', formation: all ? 'none' : formation },
   }
 }
 
@@ -206,8 +232,8 @@ export function trainPlan(selection: Entity[], unit: UnitKind, n: number): numbe
 
 type Card = (CardItem | null)[]
 
-/** Rozkazy mají ve spodní řadě pevná místa, ať je vybraný kdokoli. Postoje a doprovod mají vojáci v horní, tam jiní stavby nebo výcvik. Hlídka má místo listování stavbami, to potřebují jen vesničané. */
-const AT = { stance: 0, guard: 4, attackMove: OFFER, bell: OFFER, stop: OFFER + 1, hide: OFFER + 2, page: OFFER + 3, patrol: OFFER + 3, demolish: OFFER + 4 }
+/** Rozkazy mají ve spodní řadě pevná místa, ať je vybraný kdokoli. Postoje a doprovod mají vojáci v horní, formace a útok na zem v prostřední, tam jiní stavby nebo výcvik. Hlídka má místo listování stavbami, to potřebují jen vesničané. */
+const AT = { stance: 0, guard: 4, formation: OFFER / 2, attackGround: OFFER - 1, attackMove: OFFER, bell: OFFER, stop: OFFER + 1, hide: OFFER + 2, page: OFFER + 3, patrol: OFFER + 3, demolish: OFFER + 4 }
 
 function unitCard(state: GameState, me: number, selection: Entity[], page: number): Card {
   const card: Card = Array(CARD_SIZE).fill(null)
@@ -238,6 +264,9 @@ function unitCard(state: GameState, me: number, selection: Entity[], page: numbe
       const able = selection.filter((e) => hasStance(e.kind))
       STANCES.forEach((stance, i) => (card[AT.stance + i] = stanceItem(able, stance)))
       card[AT.guard] = GUARD
+      const troops = selection.filter((e) => canForm(e.kind))
+      if (troops.length) FORMATIONS.forEach((f, i) => f !== 'none' && (card[AT.formation + i - 1] = formationItem(troops, f)))
+      if (selection.some((e) => canBombard(e.kind))) card[AT.attackGround] = ATTACK_GROUND
     }
   }
   card[AT.stop] = STOP

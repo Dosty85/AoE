@@ -13,6 +13,7 @@ import { NEWS_KEPT } from './sim/customs'
 import { knownRelics } from './sim/relics'
 import { PlanStep, goalOf } from './sim/plan'
 import { Summary, noScore } from './sim/score'
+import { FORMATIONS } from './sim/formation'
 import { STANCES } from './sim/stance'
 import { blankFog, canSee, knownCleared, knownTo, seesTile } from './sim/sight'
 import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, entityById, isAnimal, isUnit, setBuildingBlocked } from './sim/state'
@@ -73,9 +74,10 @@ const FIELDS: readonly Field[] = [
   field<number>((e, mine) => (mine || isUnit(e.kind) ? e.relics : 0), (e, v) => (e.relics = v)), // u mnicha je vidět, v cizím klášteře ne
   field<number[]>((e, mine) => packGoal(mine ? goalOf(e) : null), (e, v) => (e.goal = unpackSteps(v)[0] ?? null)),
   field<number>((e, mine) => (mine ? STANCES.indexOf(e.stance) : 0), (e, v) => (e.stance = STANCES[v])),
+  field<number>((e, mine) => (mine ? FORMATIONS.indexOf(e.formation) : 0), (e, v) => (e.formation = FORMATIONS[v])),
 ]
 
-const STEPS: readonly PlanStep['type'][] = ['move', 'attackMove', 'patrol', 'unload', 'gather', 'attack', 'garrison', 'assist', 'guard', 'relic']
+const STEPS: readonly PlanStep['type'][] = ['move', 'attackMove', 'patrol', 'unload', 'gather', 'attack', 'garrison', 'assist', 'guard', 'relic', 'attackGround']
 
 /** Rozkaz jako trojice: druh a dlaždice, nebo druh, id cíle a nula. */
 function packStep(s: PlanStep): number[] {

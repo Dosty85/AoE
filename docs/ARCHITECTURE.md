@@ -64,6 +64,9 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
   jen bez `ids`. `planSystem` (v `commands.ts`) dá volné jednotce další krok, nejvýš třiceti jednotkám hráče za krok hry. `mayOrder` rozhoduje, jestli
   hráč takový rozkaz smí dát: ptá se server při zadání i fronta ve chvíli, kdy na krok dojde. `clearOrders` ruší jen to, co jednotka dělá, frontu maže příkaz bez `queue`.
 
+- **`formation.ts`** — formace. `formUp` rozdá skupině dlaždice podle tvaru a směru pochodu, `settleIn` přesune ty, kterým něco překáží. Volá je
+  `groupMove`, rozkazům ve frontě rozdá místa předem `spotsInFormation`, protože je každý plní sám. Bez formace se hledání míst nemění.
+- **`bombard.ts`** — útok na zem (úkol `bombard`, místo je v `dest`). Střela nemá cíl, poškození spočítá až dopad.
 - **`stance.ts`** — postoje. `takes` rozhoduje, jestli se jednotka smí do nepřítele pustit sama, `leashOf` jak daleko za ním smí. Boj, který určil hráč
   (`home` je `null`), se jich neptá. Obranný si své místo pamatuje v `post`. **`guard.ts`** — doprovod, do boje ho volá `alarm` v `combat.ts`.
 

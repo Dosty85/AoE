@@ -1,6 +1,7 @@
 import { BUILD_RANGE, GATHER_RANGE } from '../constants'
 import { ResourceKind } from '../types'
 import { FARM_RANGE, farmOf, loadOf } from './farm'
+import { inPlace } from './bombard'
 import { inReach } from './stance'
 import { Entity, GameState, entityById, footprintDist, isUnit } from './state'
 
@@ -18,6 +19,7 @@ function current(state: GameState, e: Entity): { act: Activity; to: { x: number;
   if (e.path.length) return { act: 'walk', to: e.path[0] }
   const foe = e.target === null ? undefined : entityById(state, e.target)
   if (foe && inReach(state, e, foe)) return { act: 'fight', to: foe }
+  if (inPlace(state, e)) return { act: 'fight', to: e.dest }
   const g = e.gather
   const farm = e.task === 'gather' && g ? farmOf(state, g) : undefined
   if (farm) return { act: farm.food > 0 && e.carry < loadOf(state, e) && footprintDist(farm, e.x, e.y) <= FARM_RANGE ? 'forage' : 'idle', to: null }
@@ -35,5 +37,6 @@ export function activitySystem(state: GameState): void {
     const { act, to } = current(state, e)
     e.act = act
     if (to && (to.x !== e.x || to.y !== e.y)) e.face = facing(to.x - e.x, to.y - e.y)
+    else if (act === 'idle' && e.front !== null) e.face = e.front
   }
 }

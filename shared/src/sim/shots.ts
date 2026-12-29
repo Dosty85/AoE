@@ -11,6 +11,8 @@ const HIT = 0.5 // jak blízko dopadu musí cíl být
 const STRAY = 0.4 // koho cizího trefí střela, která minula
 const EDGE = 0.5 // díl poškození na kraji plochy a pro další v řadě
 
+const NOBODY = 0 // střela na zem, takové id nikdo nemá
+
 export const dist = (a: Vec, b: Vec): number => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2)
 
 /** Brnění a třídy cíle. Rozložený trebuchet má jiné než složený. */
@@ -61,9 +63,28 @@ function beside(state: GameState, { x, y }: Vec): Vec {
   return { x: x + side(), y: y + side() }
 }
 
+const flightOf = (from: Vec, to: Vec, attack: Attack): number => Math.max(1, Math.round((dist(from, to) / SPEED[attack.shot!]) * SIM_HZ))
+
+/** Vystřelí na místo, na nikoho nemíří. Poškození spočítá až dopad, podle toho, kdo tam bude. */
+export function launchAt(state: GameState, e: Entity, { x, y }: Vec, attack: Attack): void {
+  state.shots.push({
+    id: state.nextId++,
+    kind: attack.shot!,
+    from: { x: e.x, y: e.y },
+    to: { x, y },
+    target: NOBODY,
+    start: state.tick,
+    land: state.tick + flightOf(e, { x, y }, attack),
+    damage: attack.damage,
+    by: e.id,
+    owner: e.owner,
+    unit: e.kind,
+  })
+}
+
 /** Vystřelí. Letí na místo, takže se dá uhnout, a poškození dopadne až se střelou. */
 export function launch(state: GameState, e: Entity, target: Entity, attack: Attack): void {
-  const flight = Math.max(1, Math.round((dist(e, target) / SPEED[attack.shot!]) * SIM_HZ))
+  const flight = flightOf(e, target, attack)
   let to: Vec = { x: target.x, y: target.y }
   if (isUnit(target.kind)) {
     if (attack.lead) to = ahead(state, target, flight / SIM_HZ)

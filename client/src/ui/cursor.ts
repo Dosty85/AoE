@@ -40,6 +40,10 @@ const SWORD_PATROL =
 const SHIELD =
   '<path d="M3 3l9 2-7 7z" fill="#8fe0c0" stroke="#222" stroke-width="1.5"/>' +
   '<path d="M19 8l9 3v7c0 6-4 9-9 12-5-3-9-6-9-12v-7z" fill="#8fe0c0" stroke="#222" stroke-width="1.5"/><path d="M19 12v13M14 17h10" stroke="#222" stroke-width="2"/>'
+// útok na zem: kámen letí do kráteru
+const CRATER =
+  '<path d="M3 3l9 2-7 7z" fill="#ff7a5c" stroke="#222" stroke-width="1.5"/>' +
+  '<ellipse cx="18" cy="24" rx="11" ry="5" fill="#5d4024" stroke="#222" stroke-width="1.5"/><circle cx="18" cy="17" r="5" fill="#c3cad2" stroke="#222" stroke-width="1.5"/>'
 const HAMMER =
   '<path d="M9 9l18 18" stroke="#222" stroke-width="6"/><path d="M9 9l18 18" stroke="#a9713b" stroke-width="3"/>' +
   '<path d="M3 11L11 3l6 6-8 8z" fill="#c3cad2" stroke="#222" stroke-width="1.5"/>'
@@ -70,6 +74,7 @@ const CSS: Record<CursorName, string> = {
   attackMove: svg(SWORD_MARCH, 'crosshair'),
   patrol: svg(SWORD_PATROL, 'crosshair'),
   guard: svg(SHIELD, 'crosshair'),
+  attackGround: svg(CRATER, 'crosshair'),
   assist: svg(HAMMER, 'grab'),
   rally: svg(FLAG, 'cell'),
   garrison: svg(HOUSE, 'pointer'),

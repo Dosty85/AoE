@@ -18,6 +18,7 @@ import { canSee, lostSight } from './sight'
 import { onFreeTile, spotFinder } from './spots'
 import { REACH_SLACK, goBack, inReach, leashOf, placeOf, returning, takes } from './stance'
 import { defFor } from './stats'
+import { bombard } from './bombard'
 import { afloat, groundFor } from './water'
 import { isCarcass, layDown, provoke } from './wildlife'
 
@@ -93,7 +94,7 @@ function alarm(state: GameState, victim: Entity, foe: Entity): void {
     if (helps && takes(state, o, foe, true)) engage(state, o, foe)
   }
   if (!isUnit(victim.kind) || victim.hp <= 0 || !defOf(victim.kind).attack) return
-  if (!takes(state, victim, foe, true)) return
+  if (victim.task === 'bombard' || !takes(state, victim, foe, true)) return
   if (isWorker(victim) && !isUnit(foe.kind)) return // na věže se s motykou nechodí
   const now = victim.target === null ? undefined : entityById(state, victim.target)
   // od budovy, kterou si vybral sám, se obrátí proti jednotce
@@ -202,6 +203,7 @@ function ready(e: Entity, def: UnitDef): boolean {
 }
 
 function unitFight(state: GameState, near: Nearby, e: Entity, def: UnitDef, weapon: Attack): void {
+  if (e.task === 'bombard') return bombard(state, e, def, weapon)
   let attack = weapon
   const sight = Math.max(def.sight, attack.range)
   let foe = e.target === null ? undefined : entityById(state, e.target)

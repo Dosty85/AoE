@@ -12,6 +12,7 @@ import type { Activity } from './activity'
 import type { Duty } from './bell'
 import type { PlanStep } from './plan'
 import type { Fog } from './sight'
+import type { Formation } from './formation'
 import type { Stance } from './stance'
 import { Mark, Sample, Score, Summary, Tally, freshTally, noScore } from './score'
 import { buildingDef, defFor, economyOf } from './stats'
@@ -37,7 +38,7 @@ export interface Vec {
  * Trvalý úkol jednotky. Boj na obranu ho jen přeruší (viz `target`), pak se k němu jednotka vrátí.
  * Obyčejný přesun je 'idle' s cestou.
  */
-export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow' | 'guard' | 'relic'
+export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow' | 'guard' | 'relic' | 'bombard'
 
 /** Trebuchet jezdí jen složený a střílí jen rozložený. */
 export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
@@ -83,11 +84,13 @@ export interface Entity {
   carryKind: ResourceKind | null
   site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, za kým jde ovce, nebo koho doprovází
   relics: number // relikvie, které nese mnich nebo má klášter, viz relics.ts
-  dest: Vec | null // kam jde útok za pochodu nebo hlídka, kde leží relikvie, nebo kde má loď vyložit
+  dest: Vec | null // kam jde útok za pochodu nebo hlídka, na které místo střílí stroj, kde leží relikvie, nebo kde má loď vyložit
   post: Vec | null // druhý konec trasy hlídky, nebo místo, na které se obranný voják vrací
   plan: PlanStep[] // další rozkazy, viz plan.ts
   duty: Duty | null // k čemu se vrátí, až dozvoní poplach, viz bell.ts
   goal: PlanStep | null // co právě plní; zná jen klient ze snapshotu, viz goalOf
+  formation: Formation // v jakém tvaru se skupina v cíli srovná, viz formation.ts
+  front: number | null // kam se srovnaný voják dívá, směr 0–7
   // --- boj ---
   stance: Stance // do čeho se pustí sama, viz stance.ts
   target: number | null // id zaměřeného nepřítele
@@ -328,6 +331,8 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     plan: [],
     duty: null,
     goal: null,
+    formation: 'none',
+    front: null,
     stance: 'aggressive',
     target: null,
     home: null,
@@ -391,5 +396,5 @@ export function entityById(state: GameState, id: number): Entity | undefined {
 
 /** Zruší, co jednotka dělá. Náklad v ruce a další rozkazy ve frontě zůstanou. */
 export function clearOrders(e: Entity): void {
-  Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, post: null, target: null, home: null, aim: null, path: [], pathCd: 0, pace: 0 })
+  Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, post: null, target: null, home: null, aim: null, path: [], pathCd: 0, pace: 0, front: null })
 }

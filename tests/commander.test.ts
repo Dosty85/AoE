@@ -107,6 +107,23 @@ describe('odmítnuté akce', () => {
     expect(sent.pop()).toEqual({ type: 'guard', ids: [m.id], targetId: vil.id })
   })
 
+  it('formaci dostanou jen ti, kdo ji umějí, útok na zem jen stroje a moc blízko se odmítne', () => {
+    const { state, sent, refused, commander, vil } = setup()
+    const [m, g] = [spawn(state, 0, 'soldier', 3, 2), spawn(state, 0, 'mangonel', 4, 4)]
+    const at = (gx: number, gy: number) => ({ own: null, enemy: null, resource: null, ground: { gx, gy } })
+    commander.select([m.id, g.id])
+    commander.runSlot(5, false)
+    expect(sent.pop()).toEqual({ type: 'formation', ids: [m.id, g.id], formation: 'line' })
+    commander.runSlot(9, false)
+    expect(commander.aim).toBe('attackGround')
+    commander.issue(at(5, 4))
+    expect(refused).toEqual(['Tak blízko stroj nedostřelí, zamiř dál nebo s ním popojeď'])
+    commander.runSlot(9, false)
+    commander.issue(at(12, 4))
+    expect(sent).toEqual([{ type: 'attackGround', ids: [g.id], tx: 12, ty: 4 }])
+    expect(vil.formation).toBe('none')
+  })
+
   it('stavba se Shiftem se zařadí, poslední bez něj ne', () => {
     const { sent, commander, vil } = setup()
     commander.select([vil.id])
