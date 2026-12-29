@@ -104,8 +104,8 @@ export const WILDFIRE = { least: 3, most: 6, hurts: 2, reach: 1.5, hall: 12 }
 export const RAINBOW = { after: 0.5, boost: 1.25 }
 /** Dary, které patří prvnímu: hledá se místo, kam to má nejvzdálenější hráč nejvýš `fair`krát dál než nejbližší. */
 export const GIFT = { fair: 1.25 }
-/** Meteorit: kolik zlata je v každé ze tří dlaždic a jak daleko od místa smí dopadnout, když na něm mezitím někdo postavil. */
-export const METEOR = { gold: 400, aside: 5 }
+/** Meteorit: kolik zlata je v každé ze tří dlaždic, jak daleko od místa smí dopadnout, když na něm mezitím někdo postavil, a kolik sekund před dopadem se to rozhodne. Klient ho kreslí padat až potom. */
+export const METEOR = { gold: 400, aside: 70, aim: 2 }
 /** Vrak: kolik hromádek je na břehu a kolik zlata je v každé. */
 export const WRECK = { piles: 3, each: 60 }
 

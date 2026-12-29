@@ -47,7 +47,7 @@ const NATURE_TEXT: Record<NatureKind, NatureText> = {
   mercenary: { name: 'žoldák', here: 'U ohně sedí žoldák.', far: 'Někde čeká žoldák.', hint: 'Za 80 zlata je tvůj.' },
   meteor: { name: 'meteorit', here: 'Padá meteorit.', far: 'Někde padá meteorit.', hint: 'Zůstane po něm zlato.' },
   wreck: { name: 'vrak lodi', here: 'Na břehu leží vrak.', far: 'Někde ztroskotala loď.', hint: 'Zlato z něj sebere první vesničan.' },
-  whale: { name: 'velryba', here: 'Na mělčině uvázla velryba.', far: 'Někde uvázla velryba.', hint: 'Je na ní spousta jídla, ale kazí se.' },
+  whale: { name: 'velryba', here: 'Na břehu uvázla velryba.', far: 'Někde uvázla velryba.', hint: 'Je na ní spousta jídla, ale kazí se.' },
   piper: { name: 'krysař', here: 'Píská krysař.', far: 'Někde píská krysař.', hint: 'Pošli k němu vojáka a uteče.' },
   giant: { name: 'obr', here: 'Třese se zem, jde obr.', far: 'Někde se třese zem.', hint: 'Kdo ho skolí, bere zlato.' },
 }

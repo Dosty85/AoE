@@ -32,7 +32,6 @@ export interface NatureEvent {
   marks?: { x: number; y: number; at: number }[]
   ids?: number[]
   to?: Vec // kam dojde, klient to neví
-  each?: Record<number, Vec> // na Ostrovech má každý hráč svoje místo a o cizím neví
   toll: Record<number, { units: number; buildings: number }> // co komu zničila, viz CAPS
 }
 
@@ -72,6 +71,7 @@ export type Place = Pick<NatureEvent, 'at' | 'radius'> & Partial<NatureEvent> & 
 /** Co událost dělá. `place` najde místo, null = nevejde se. */
 export interface Rule {
   place(state: GameState, target: number | null): Place | null
+  warn?(state: GameState, ev: NatureEvent): void // každý krok varování
   begin?(state: GameState, ev: NatureEvent): void
   tick?(state: GameState, ev: NatureEvent, dt: number): void
   end?(state: GameState, ev: NatureEvent): void
@@ -144,6 +144,7 @@ export function natureSystem(state: GameState, dt: number): void {
   for (const ev of [...nature.events]) {
     if (ev.start === state.tick) continue // spustil ji někdo v tomhle kroku, běží až od příštího
     const rule = RULES[ev.kind]
+    if (state.tick < ev.on) rule?.warn?.(state, ev)
     if (state.tick === ev.on) rule?.begin?.(state, ev)
     if (state.tick >= ev.on && state.tick < ev.until) rule?.tick?.(state, ev, dt)
     if (state.tick < ev.until) continue
