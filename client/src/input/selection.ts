@@ -74,13 +74,19 @@ export function idleIds(state: GameState, me: number, who: IdleWho): number[] {
     .map((e) => e.id)
 }
 
+/** Co jednotka těží, null když netěží nic. */
+export function workOf({ map }: GameState, { task, goal, carryKind }: Entity): ResourceKind | null {
+  if (task !== 'gather' || goal?.type !== 'gather') return null
+  // pole a zvíře na dlaždici surovinu nemají, vytěžené místo už taky ne
+  return tileAt(map, goal.gx, goal.gy)?.resource ?? carryKind ?? 'food'
+}
+
 /** Kolik mých jednotek těží kterou surovinu. */
-export function crewOf({ entities, map }: GameState, me: number): Record<ResourceKind, number> {
+export function crewOf(state: GameState, me: number): Record<ResourceKind, number> {
   const crew = { wood: 0, food: 0, gold: 0, stone: 0 }
-  for (const { owner, task, goal, carryKind } of entities) {
-    if (owner !== me || task !== 'gather' || goal?.type !== 'gather') continue
-    // pole a zvíře na dlaždici surovinu nemají, vytěžené místo už taky ne
-    crew[tileAt(map, goal.gx, goal.gy)?.resource ?? carryKind ?? 'food']++
+  for (const e of state.entities) {
+    const kind = e.owner === me && workOf(state, e)
+    if (kind) crew[kind]++
   }
   return crew
 }
