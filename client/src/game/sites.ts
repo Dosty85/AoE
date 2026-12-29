@@ -3,10 +3,10 @@ import { HORSE, SiteKind } from '@shared/data/nature'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import type { Entity } from '@shared/sim/state'
 import { SITE_COLOR } from '../palette'
-import { Point, RIM } from '../input/picking'
+import { Point, RIM, siteOrder } from '../input/picking'
 import { FogLevels, tintOf } from '../render/fogLevels'
 import { unitFrame } from '../render/frames'
-import { depth, tileToWorld } from '../render/iso'
+import { tileToWorld } from '../render/iso'
 import { drawnAs, SHADOW } from '../render/looks'
 import type { Sprites } from '../render/sprites'
 import { showSprite } from './spriteKit'
@@ -74,7 +74,7 @@ export class SiteLayer {
         g = this.objects.addChild(MODELS[kind] ? new Sprite() : picture(kind, radius))
         const w = tileToWorld(x, y)
         g.position.set(w.x, w.y)
-        g.zIndex = depth(x, y) * 100
+        g.zIndex = siteOrder(site)
         this.views.set(id, g)
       }
       if (g instanceof Sprite) {

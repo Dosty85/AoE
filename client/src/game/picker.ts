@@ -1,9 +1,9 @@
 import { hostile } from '@shared/sim/diplomacy'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
-import { Viewed, viewPick } from '../input/inspect'
+import { Viewed, pickSite, viewPick } from '../input/inspect'
 import { Hover, isAlly } from '../input/orders'
-import { PickTarget, Point, groundTarget, pickTarget } from '../input/picking'
+import { PickTarget, Point, fillGaps, groundTarget, pickTarget } from '../input/picking'
 import { tileToWorld, worldToTile } from '../render/iso'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
@@ -67,26 +67,29 @@ export class Picker {
   }
 
   hoverAt(p: Point): Hover {
+    const site = this.siteAt(p)
+    // když je místo vidět, jsou budovy a zdroje v tom bodě až za ním; jednotky mají přednost vždycky
+    const seen = (e: Entity | null): Entity | null => (site && e && !isUnit(e.kind) ? null : e)
     return {
-      own: this.ownAt(p),
-      enemy: this.entityAt(p, (e) => hostile(this.state, this.me, e.owner)),
-      ally: this.entityAt(p, (e) => isAlly(this.state, this.me, e)),
-      resource: this.resourceAt(p),
+      own: seen(this.ownAt(p)),
+      enemy: seen(this.entityAt(p, (e) => hostile(this.state, this.me, e.owner))),
+      ally: seen(this.entityAt(p, (e) => isAlly(this.state, this.me, e))),
+      resource: site ? null : this.resourceAt(p),
       relic: this.relicAt(p),
-      site: this.siteAt(p),
+      site,
       ground: this.tileAt(p),
     }
   }
 
-  /** Legendární místo, do jehož kruhu nebo obrázku míří. */
+  /** Legendární místo, do jehož kruhu nebo obrázku míří a nic ho tam nezakrývá. */
   private siteAt(p: Point): SeenSite | null {
     const w = this.toWorld(p)
-    const id = pickTarget(this.siteTargets(), w.x, w.y, 0)
+    const id = pickSite(this.siteTargets(), [...this.targets(() => true), ...this.resourceTargets()], w.x, w.y)
     return this.state.seenSites.find((s) => s.id === id) ?? null
   }
 
   private siteTargets(): PickTarget[] {
-    return this.state.seenSites.map((s) => ({ ...groundTarget(s), mask: this.art.mask(this.sites.frame(s)) }))
+    return this.state.seenSites.map((s) => ({ ...groundTarget(s), mask: fillGaps(this.art.mask(this.sites.frame(s))) }))
   }
 
   /** Relikvie pod kurzorem, i když míří na její vršek nad dlaždicí. */
