@@ -11,7 +11,8 @@ import { Entity, GameState, Vec, spawn } from '@shared/sim/state'
 import { growResource, knownTo, startFog } from '@shared/sim/sight'
 import { applyCommand } from '@shared/sim/step'
 import { knownGround } from '@shared/sim/ai/recall'
-import { flood, freeGame, run } from './helpers'
+import { FALL } from '../client/src/render/gifts'
+import { befriend, flood, freeGame, run } from './helpers'
 
 const MINUTE = 60 * SIM_HZ
 
@@ -115,7 +116,52 @@ describe('meteorit', () => {
     for (const t of gold) {
       expect(Math.max(Math.abs(t.x - house.x), Math.abs(t.y - house.y))).toBeGreaterThan(house.radius)
       expect(dist(t, ev.at)).toBeLessThan(1) // klient kreslí kráter tam, kam opravdu spadl
+      for (const h of halls(s)) expect(dist(t, h)).toBeGreaterThanOrEqual(14)
     }
+  })
+
+  it('palisáda na ohlášeném místě ho nezruší ani na plné mapě a dopadne aspoň 14 od Town Center tam, kam se dá dojít', () => {
+    for (const [mapType, size, players] of [['arabia', 48, 2], ['yucatan', 48, 2], ['rivers', 72, 4], ['arabia', 96, 8]] as const)
+      for (let seed = 1; seed <= 12; seed++) {
+        const s = real(mapType, size, players, seed)
+        const ev = startEvent(s, 'meteor')
+        if (!ev) continue // na malém Yucatánu se místo občas nenajde
+        const had = new Set(goldTiles(s).map((t) => t.y * size + t.x))
+        const reach = (at: Vec): number => s.map.starts.filter((_, p) => regionsFor(s, p, false)[Math.floor(at.y) * size + Math.floor(at.x)] === regionsFor(s, p, false)[halls(s)[p].y * size + halls(s)[p].x + 3]).length
+        const before = reach(ev.at)
+        spawn(s, 0, 'palisadeWall', Math.floor(ev.at.x), Math.floor(ev.at.y), 5)
+        s.tick = ev.on - 3 * SIM_HZ
+        run(s, 3.1)
+        const gold = goldTiles(s).filter((t) => !had.has(t.y * size + t.x))
+        const name = `${mapType} ${size} ${seed}`
+        expect(gold, name).toHaveLength(3)
+        for (const t of gold) for (const h of halls(s)) expect(dist(t, h), name).toBeGreaterThanOrEqual(14)
+        // roh čtverce, který zůstal volný, je dosažitelný stejně jako okolí
+        expect(reach({ x: ev.at.x + 0.5, y: ev.at.y + 0.5 }), name).toBeGreaterThanOrEqual(before)
+      }
+  }, 30_000)
+
+  it('Town Center postavené nebo jen založené během varování si drží odstup taky', () => {
+    for (const left of [0, 100]) {
+      const s = game({}, 60)
+      const ev = startEvent(s, 'meteor')!
+      const hall = spawn(s, 0, 'townCenter', Math.floor(ev.at.x) + 6, Math.floor(ev.at.y), left)
+      run(s, 12.1)
+      expect(goldTiles(s)).toHaveLength(3)
+      for (const t of goldTiles(s)) expect(dist(t, hall)).toBeGreaterThanOrEqual(14)
+    }
+  })
+
+  it('když opravdu není kam, zmizí dřív, než by ho klient kreslil padat', () => {
+    const s = game()
+    const ev = startEvent(s, 'meteor')!
+    flood(s.map, 0, 14, 59, 59)
+    flood(s.map, 14, 0, 45, 13)
+    run(s, 12 - FALL)
+    expect(eventsFor(s, 0)).toEqual([])
+    run(s, FALL + 0.1)
+    expect(goldTiles(s)).toEqual([])
+    expect(s.tick).toBeGreaterThan(ev.on)
   })
 
   it('na mapě bez místa se nekoná', () => {
@@ -167,6 +213,39 @@ describe('ložisko, o kterém hráč neví', () => {
     applyCommand(s, { type: 'build', ids: [man.id], player: 0, kind: 'house', gx: at.x, gy: at.y })
     expect(s.entities.some((e) => e.kind === 'house')).toBe(false)
     expect(man.path.length).toBeGreaterThan(0)
+  })
+
+  it('tažená zeď na něm nechá mezeru a stavitelé se tam jdou podívat', () => {
+    const wall = (known: boolean): { s: GameState; man: Entity } => {
+      const s = secret()
+      if (known) s.fog!.grown[0].knows = 1
+      Object.assign(s.players[0], { wood: 1000 })
+      const man = spawn(s, 0, 'villager', 20, 30)
+      applyCommand(s, { type: 'buildLine', player: 0, ids: [man.id], kind: 'palisadeWall', gx: at.x - 1, gy: at.y, tx: at.x + 1, ty: at.y })
+      return { s, man }
+    }
+    const { s, man } = wall(false)
+    expect(s.entities.filter((e) => e.kind === 'palisadeWall').map((e) => e.x)).toEqual([at.x - 1, at.x + 1])
+    expect(man.task).toBe('idle') // napřed se dívá, staví až potom
+    expect(man.path.length).toBeGreaterThan(0)
+    expect(man.plan).toMatchObject([{ type: 'assist' }])
+    expect(wall(true).man.task).toBe('build') // o známém ví předem, tam se dívat nemusí
+  })
+
+  it('nový důl k němu vesničana nepošle ani ho kvůli němu nenechá stát', () => {
+    const mine = (known: boolean): Entity => {
+      const s = secret()
+      if (known) s.fog!.grown[0].knows = 1
+      Object.assign(tile(s, { x: 15, y: 30 }), { resource: 'stone', amount: 250, blocked: true })
+      Object.assign(s.players[0], { wood: 1000 })
+      const man = spawn(s, 0, 'villager', 21, 30)
+      applyCommand(s, { type: 'build', ids: [man.id], player: 0, kind: 'miningCamp', gx: 23, gy: 30 })
+      expect(man.task).toBe('build')
+      for (let i = 0; i < 200 && man.task === 'build'; i++) run(s, 0.5)
+      return man
+    }
+    expect(mine(false).gather).toMatchObject({ gx: 15, gy: 30, kind: 'stone' })
+    expect(mine(true).gather).toMatchObject({ gx: at.x, gy: at.y, kind: 'gold' })
   })
 
   it('počítač ho v mapě nemá, dokud ho neuvidí, a vytěžené taky ne', () => {
@@ -252,6 +331,7 @@ describe('vrak', () => {
         const isles = s.items.map((i) => isleOf(s, i))
         for (let p = 0; p < players; p++) {
           expect(isles.filter((i) => i === p)).toHaveLength(3)
+          expect(eventsFor(s, p)).toHaveLength(1)
           const { at } = eventsFor(s, p)[0]
           expect(isleOf(s, at!)).toBe(p)
           const news = s.news.filter((n) => n.nature === 'wreck' && n.to!.includes(p))
@@ -259,6 +339,19 @@ describe('vrak', () => {
           expect(news[0]).toMatchObject(at!)
         }
       }
+  })
+
+  it('na Ostrovech vidí spojenec i vrak toho druhého a cizí, jen kdo k němu dojede', () => {
+    const s = real('islands', 96, 4, 1, { diplomacy: 'free' })
+    befriend(s, 0, 1)
+    startEvent(s, 'wreck')
+    const isles = (p: number): number[] => eventsFor(s, p).map((e) => isleOf(s, e.at!)).sort()
+    expect(isles(0)).toEqual([0, 1])
+    expect(isles(2)).toEqual([2])
+    const foreign = s.nature!.events.find((e) => isleOf(s, e.at) === 3)!
+    spawn(s, 2, 'scoutCavalry', foreign.at.x, foreign.at.y)
+    run(s, 0.2)
+    expect(isles(2)).toEqual([2, 3])
   })
 
   it('kdo už prohrál, na něj se nečeká', () => {
@@ -298,6 +391,17 @@ describe('velryba', () => {
     whale.food = 0.1
     run(s, 1)
     expect(whales(s)).toEqual([])
+  })
+
+  it('nelehne si na zlato z vraku ani vrak na ni', () => {
+    for (const [mapType, size, players] of [['coast', 48, 2], ['islands', 48, 2]] as const)
+      for (const [first, second] of [['wreck', 'whale'], ['whale', 'wreck']] as const)
+        for (let seed = 1; seed <= 20; seed++) {
+          const s = real(mapType, size, players, seed)
+          startEvent(s, first)
+          startEvent(s, second)
+          for (const w of whales(s)) for (const i of s.items) expect(dist(w, i), `${mapType} ${first} ${seed}`).toBeGreaterThanOrEqual(2)
+        }
   })
 
   it('na Ostrovech má každý svou', () => {

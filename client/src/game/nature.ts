@@ -16,6 +16,7 @@ import { Sprites } from '../render/sprites'
 import { meteorWarn } from '../render/gifts'
 import { DROPS, Flash, WeatherLook, boltLight, boltLines, clear, justFell, nearness, raindrops, scorch, skyEvents, warnLeft, weatherOf } from '../render/weather'
 import { settings } from '../settings'
+import { Countdown, CountdownShapes, INK, WARN, placeCountdown } from './countdown'
 import { showSprite } from './spriteKit'
 
 const REACH = STORM.reach * TILE_W * Math.SQRT1_2 // vodorovný poloměr kruhu v px, svislý je poloviční
@@ -35,8 +36,6 @@ const EASE = 3 // jak rychle počasí dojde za kamerou, víc = rychleji
 const LEAST = 0.004 // slabší počasí už není vidět
 
 const WET: ReadonlySet<TerrainKind | undefined> = new Set<TerrainKind | undefined>(['water', 'shallow']) // tam se nic nespálí
-const WARN = 0xffd21f
-const INK = 0x1d1209
 const KEYS = Object.keys(clear()) as (keyof WeatherLook)[]
 
 const wrap = (v: number, size: number): number => ((v % size) + size) % size
@@ -76,13 +75,9 @@ const rainbow = (): Texture =>
   })
 
 /** Co patří k jednomu blesku. */
-interface Strike {
+interface Strike extends Countdown {
   seed: number // který blesk je nakreslený
   scar: Sprite
-  ring: Graphics
-  timer: Graphics
-  rim: Graphics // týž kruh přes budovy a stromy, které by ho zakryly
-  hand: Graphics // a obrys odpočtu taky
   sign: Graphics
   glow: Sprite
   bolt: Graphics
@@ -102,9 +97,7 @@ export class NatureLayer {
   private splashes: Sprite[] = []
   private strikes: Strike[] = []
 
-  private ringShape = new GraphicsContext()
-  private timerShape = new GraphicsContext()
-  private handShape = new GraphicsContext()
+  private rings = new CountdownShapes(REACH)
   private signShape = new GraphicsContext().poly([5, -26, -11, 3, -1, 3, -6, 24, 12, -7, 2, -7, 10, -26]).fill(WARN).stroke({ width: 4, color: INK, join: 'round', alignment: 0 })
   private zoom = 0
 
@@ -255,7 +248,8 @@ export class NatureLayer {
   // ---------- blesky ----------
 
   private drawStrikes(events: readonly SeenEvent[], before: number, now: number): void {
-    this.fitRings()
+    this.zoom = this.scene.world.scale.x
+    this.rings.fit(this.zoom)
     let used = 0
     for (const e of events) {
       if (e.kind === 'meteor' && e.at) this.drawRing((this.strikes[used++] ??= this.strike()), e.at, meteorWarn(e, this.tick), false)
@@ -294,10 +288,7 @@ export class NatureLayer {
     s.ring.visible = s.timer.visible = s.rim.visible = s.hand.visible = left > 0
     s.sign.visible = left > 0 && harms
     if (!left) return
-    for (const g of [s.ring, s.timer, s.rim, s.hand]) g.position.set(x, y)
-    s.rim.alpha = 0.55
-    s.timer.scale.set(left)
-    s.hand.scale.set(left)
+    placeCountdown(s, x, y, left)
     const size = Math.max(1, 0.85 / this.zoom)
     s.sign.scale.set(size)
     s.sign.position.set(x, y - 74 * size + (this.still ? 0 : Math.sin(this.time * 7) * 5))
@@ -325,10 +316,7 @@ export class NatureLayer {
     const s: Strike = {
       seed: NaN,
       scar: spot(REACH * 1.5, 0x140d08),
-      ring: new Graphics(this.ringShape),
-      timer: new Graphics(this.timerShape),
-      rim: new Graphics(this.ringShape),
-      hand: new Graphics(this.handShape),
+      ...this.rings.make(),
       sign: new Graphics(this.signShape),
       glow: spot(REACH * 3, 0xd8e6ff),
       bolt: new Graphics(),
@@ -343,22 +331,12 @@ export class NatureLayer {
     s.scar.visible = s.ring.visible = s.timer.visible = s.rim.visible = s.hand.visible = s.sign.visible = s.glow.visible = s.bolt.visible = false
   }
 
-  /** Čáry kruhu jsou na obrazovce stejně silné při každém přiblížení. */
-  private fitRings(): void {
-    const zoom = this.scene.world.scale.x
-    if (zoom === this.zoom) return
-    this.zoom = zoom
-    const w = Math.max(2.5, 3 / zoom)
-    this.ringShape.clear().ellipse(0, 0, REACH, REACH / 2).fill({ color: WARN, alpha: 0.16 }).stroke({ width: w * 2.4, color: INK, alpha: 0.75 }).ellipse(0, 0, REACH, REACH / 2).stroke({ width: w, color: WARN })
-    this.timerShape.clear().ellipse(0, 0, REACH, REACH / 2).fill({ color: 0xffffff, alpha: 0.22 }).stroke({ width: w, color: 0xffffff, alpha: 0.9 })
-    this.handShape.clear().ellipse(0, 0, REACH, REACH / 2).stroke({ width: w * 2, color: INK, alpha: 0.5 }).ellipse(0, 0, REACH, REACH / 2).stroke({ width: w, color: 0xffffff, alpha: 0.9 })
-  }
-
   destroy(): void {
     this.bow?.texture.destroy(true)
     this.haze?.destroy()
     for (const c of [this.low, this.shade, this.high, this.sky]) c.destroy({ children: true })
-    for (const c of [this.ringShape, this.timerShape, this.handShape, this.signShape]) c.destroy()
+    this.rings.destroy()
+    this.signShape.destroy()
     this.spot?.destroy(true)
   }
 }

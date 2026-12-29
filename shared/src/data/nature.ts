@@ -1,10 +1,14 @@
 import type { Age } from './ages'
+import type { BuildingKind } from './buildings'
 import type { UnitKind } from './units'
 import type { MapSize, MapType, Mood, NatureLevel } from '../match'
 
 // Příroda: které události jsou, kdy a jak často chodí a kolik smí napáchat. Časy jsou v sekundách.
 
 export type NatureKind = 'storm' | 'fire' | 'fog' | 'pack' | 'raid' | 'tornado' | 'rainbow' | 'herd' | 'pilgrims' | 'merchant' | 'mercenary' | 'meteor' | 'wreck' | 'whale' | 'piper' | 'giant'
+
+/** O čem jsou zprávy přírody: události a chobotnice, ta událost není, hlídá pořád. */
+export type NatureTopic = NatureKind | 'kraken'
 
 const LAND = ['arabia', 'blackForest', 'goldRush', 'yucatan', 'coast', 'rivers', 'arena'] as const // všude, kde se dá mezi základnami dojít
 
@@ -33,6 +37,8 @@ export const AIMED: ReadonlySet<NatureKind> = new Set<NatureKind>(['storm', 'pac
 
 /** Místo znají všichni: dobré události a mlha. U ostatních jen cíl, jeho spojenci a kdo tam vidí. */
 export const OPEN: ReadonlySet<NatureKind> = new Set<NatureKind>(['fog', 'rainbow', 'meteor', 'herd', 'pilgrims', 'merchant', 'mercenary', 'wreck', 'whale'])
+/** Dráha neprozradí, kde má oběť základnu: škodí po celé délce a jen jde kolem. Z cesty ostatních mířených událostí cizí pozná jen kus, který vidí. */
+export const ACROSS: ReadonlySet<NatureKind> = new Set<NatureKind>(['tornado'])
 /** Po celé mapě, na místě nezáleží. */
 export const EVERYWHERE: ReadonlySet<NatureKind> = new Set<NatureKind>(['fog', 'rainbow'])
 export const MARK_AHEAD = 3 // tak dlouho předem klient pozná, kam udeří blesk
@@ -68,6 +74,50 @@ export const ARRIVE = 2 // takhle blízko bodu na cestě stačí dojít
 /** Smečka: kolik vlků, v jaké vzdálenosti od základny oběti projde a jak daleko od toho místa začíná a končí. */
 export const PACK = { wolves: 4, high: 6, edge: 20, legs: [10, 35], apart: 14, unseen: 8, radius: 4 } as const
 
+/**
+ * Nájezdníci: odměna za každého a za celou bandu, jak daleko od základny oběti vyrazí a kolik dlaždic od všech (na zastavěné
+ * mapě stačí míň, ale vždy víc, než kam kdo z nich dostřelí), z jaké blízkosti
+ * se pustí i do cizího, kdo jim stojí v cestě, a jak široký je pruh u kraje mapy, kde mizí. Kdo se do `stuck` sekund po odchodu
+ * na kraj nedostal, zmizí, jakmile ho nikdo nevidí, nejpozději za `gone`.
+ */
+export const RAID = { gold: 15, all: 60, from: [22, 36], unseen: [10, 8, 6], near: 3, band: 3, radius: 4, stuck: 60, gone: 90 } as const
+/** Co cestou plení: krajní budovy. Věže jen rozestavěné. */
+export const PLUNDER: ReadonlySet<string> = new Set<BuildingKind>(['house', 'mill', 'lumberCamp', 'miningCamp', 'farm'])
+export const UNFINISHED: ReadonlySet<string> = new Set<BuildingKind>(['watchTower', 'guardTower', 'keep', 'bombardTower'])
+
+type Look = 'desert' | 'bandits' | 'nomads' | 'jungle'
+/** Jak vypadají podle krajiny. Na Ostrovech nejsou. */
+export const RAIDERS: Record<Exclude<MapType, 'islands'>, Look> = {
+  arabia: 'desert', coast: 'desert', blackForest: 'bandits', rivers: 'bandits', goldRush: 'nomads', arena: 'nomads', yucatan: 'jungle',
+}
+/** Kdo přijde podle nejvyššího věku na mapě: 3, 4, 6 a 8. */
+export const RAID_TROOP: Record<Look, Record<Age, readonly UnitKind[]>> = {
+  desert: {
+    dark: ['scoutCavalry', 'soldier', 'soldier'],
+    feudal: ['scoutCavalry', 'scoutCavalry', 'manAtArms', 'archer'],
+    castle: ['camelRider', 'camelRider', 'camelRider', 'longSwordsman', 'longSwordsman', 'cavalryArcher'],
+    imperial: ['heavyCamelRider', 'heavyCamelRider', 'heavyCamelRider', 'mameluke', 'mameluke', 'longSwordsman', 'longSwordsman', 'longSwordsman'],
+  },
+  bandits: {
+    dark: ['soldier', 'soldier', 'soldier'],
+    feudal: ['manAtArms', 'manAtArms', 'archer', 'archer'],
+    castle: ['longSwordsman', 'longSwordsman', 'longSwordsman', 'crossbowman', 'crossbowman', 'lightCavalry'],
+    imperial: ['twoHandedSwordsman', 'twoHandedSwordsman', 'twoHandedSwordsman', 'arbalester', 'arbalester', 'hussar', 'hussar', 'hussar'],
+  },
+  nomads: {
+    dark: ['scoutCavalry', 'scoutCavalry', 'soldier'],
+    feudal: ['scoutCavalry', 'scoutCavalry', 'scoutCavalry', 'archer'],
+    castle: ['lightCavalry', 'lightCavalry', 'lightCavalry', 'mangudai', 'mangudai', 'longSwordsman'],
+    imperial: ['hussar', 'hussar', 'hussar', 'hussar', 'mangudai', 'mangudai', 'mangudai', 'longSwordsman'],
+  },
+  jungle: {
+    dark: ['eagleScout', 'eagleScout', 'soldier'],
+    feudal: ['eagleScout', 'eagleScout', 'eagleScout', 'archer'],
+    castle: ['eagleWarrior', 'eagleWarrior', 'eagleWarrior', 'eagleWarrior', 'plumedArcher', 'plumedArcher'],
+    imperial: ['eliteEagleWarrior', 'eliteEagleWarrior', 'eliteEagleWarrior', 'eliteEagleWarrior', 'eliteEagleWarrior', 'plumedArcher', 'plumedArcher', 'plumedArcher'],
+  },
+}
+
 /** Tah zvěře: kolik srn, jak rychle táhnou (vesničan jde 2,6), jak vyplašená nedbá na cestu a jak široký je pruh u kraje mapy. */
 export const HERD = { deer: 8, pace: 1.5, startle: 2, band: 5, radius: 4 }
 
@@ -100,12 +150,18 @@ export const STORM = {
 export const BLAZE = { hit: 0.2, burn: 0.15, lasts: 30, floor: 0.1 }
 /** Požár lesa: kolik stromů, kolik HP za sekundu bere vedle nich a jak daleko od Town Center nejmíň hoří. */
 export const WILDFIRE = { least: 3, most: 6, hurts: 2, reach: 1.5, hall: 12 }
+/**
+ * Tornádo: rychlost v dlaždicích za sekundu (vesničan jde 2,6), kam dosáhne, kolik HP vezme jednotce a jaký díl zdraví budově a lodi,
+ * jak daleko odhazuje a kolik sekund pak jednotka leží. Pak dráha: jak blízko projde kolem Town Center oběti, jak daleko se drží od každého,
+ * po kolika dlaždicích má bod a o kolik radiánů se nejvýš stočí na dlaždici.
+ */
+export const TORNADO = { speed: 2.6, reach: 1.5, hit: 15, building: 0.3, ship: 0.25, toss: [3, 5], stun: 2, pass: [8, 14], hall: 6, leg: 13, bend: 0.008 } as const
 /** Duha: jak často přijde po bouřce a kolikrát rychleji pak nesou pole. */
 export const RAINBOW = { after: 0.5, boost: 1.25 }
 /** Dary, které patří prvnímu: hledá se místo, kam to má nejvzdálenější hráč nejvýš `fair`krát dál než nejbližší. */
 export const GIFT = { fair: 1.25 }
-/** Meteorit: kolik zlata je v každé ze tří dlaždic a jak daleko od místa smí dopadnout, když na něm mezitím někdo postavil. */
-export const METEOR = { gold: 400, aside: 5 }
+/** Meteorit: kolik zlata je v každé ze tří dlaždic, jak daleko od místa smí dopadnout, když na něm mezitím někdo postavil, a kolik sekund před dopadem se to rozhodne. Klient ho kreslí padat až potom. */
+export const METEOR = { gold: 400, aside: 70, aim: 2 }
 /** Vrak: kolik hromádek je na břehu a kolik zlata je v každé. */
 export const WRECK = { piles: 3, each: 60 }
 
@@ -113,6 +169,31 @@ export const WRECK = { piles: 3, each: 60 }
 export const WHALE = { face: 2 }
 /** Mlha: jaký díl výhledu zbude a kolik dlaždic nejmíň. */
 export const FOG = { sight: 0.6, least: 3 }
+
+/**
+ * Chobotnice: od které mapy jsou dvě, na kolik dlaždic dosáhne, jak dlouho musí loď v dosahu být, než ji chytí, jak dlouho ji drží,
+ * kolik HP jí kdo musí ubrat, aby pustila, jak dlouho pak nic nechytá a za jak dlouho po posledním zásahu je zase zdravá.
+ * Pak zlato za zabití, za kolik sekund přijde nová, kolikrát dál to k ní smí mít nejvzdálenější hráč než nejbližší a nejmíň dlaždic od Town Center a mezi dvěma.
+ * Další číslo ve `fair` platí, jen když se podle předchozího nevejde. Když nestačí žádné, bere se nejspravedlivější místo.
+ */
+export const KRAKEN = {
+  from: 'medium',
+  maps: ['coast', 'islands'],
+  moods: ['both', 'harsh'],
+  big: 96,
+  reach: 4,
+  waits: 8,
+  holds: 20,
+  frees: 100,
+  rests: 20,
+  heals: 60,
+  gold: 200,
+  back: 4 * 60,
+  fair: [1.25, 1.6, 2.2],
+  hall: 14,
+  apart: 10,
+  face: 0, // kouká k divákovi, jinak vyfocená není
+} as const satisfies { from: NatureLevel; maps: readonly MapType[]; moods: readonly Mood[] } & Record<string, unknown>
 
 /** Co se dá přinést na obětiště. */
 export const OFFERINGS = ['food', 'wood', 'gold'] as const
@@ -148,3 +229,14 @@ export const HORSE = {
   knock: { every: 12, sway: 0.5, near: 4 }, // po kolika sekundách ťukají, o jaký díl rozestup kolísá a na kolik dlaždic je slyšet
   troop: { dark: 'soldier', feudal: 'manAtArms', castle: 'longSwordsman', imperial: 'twoHandedSwordsman' }, // podle věku toho, kdo ho rozbil
 } as const satisfies { troop: Record<Age, UnitKind> } & Record<string, unknown>
+
+/** Saň v jeskyni. */
+export const LAIR = {
+  face: 2, // jak leží, když spí, aby byla vidět z boku
+  near: 2, // kdo je do tolika dlaždic
+  patience: 3, // a takhle dlouho v sekundách, ten ji vzbudí
+  leash: 12, // nejdál od jeskyně, kam za někým jde
+  rest: 60, // s klidu doma, než se vyléčí a zase usne
+  piles: 4, // hromádek zlata, které po ní zůstanou
+  gold: 200, // v každé
+} as const

@@ -4,6 +4,7 @@ import { FARM_RANGE, farmOf, loadOf } from './farm'
 import { inPlace } from './bombard'
 import { inReach } from './stance'
 import { Entity, GameState, entityById, footprintDist, isUnit } from './state'
+import { isDown } from './wild'
 
 /** Co jednotka právě dělá, podle toho se vybírá animace. */
 export type Activity = 'idle' | 'walk' | 'chop' | 'mine' | 'forage' | 'fight'
@@ -16,10 +17,13 @@ export function facing(dx: number, dy: number): number {
 }
 
 function current(state: GameState, e: Entity): { act: Activity; to: { x: number; y: number } | null } {
-  if (e.path.length) return { act: 'walk', to: e.path[0] }
+  if (e.kind === 'kraken') return { act: e.target === null ? 'idle' : 'fight', to: null }
+  if (isDown(e)) return { act: 'idle', to: null }
+  if (e.path.length && e.heldBy === null) return { act: 'walk', to: e.path[0] }
   const foe = e.target === null ? undefined : entityById(state, e.target)
   if (foe && inReach(state, e, foe)) return { act: 'fight', to: foe }
   if (inPlace(state, e)) return { act: 'fight', to: e.dest }
+  if (e.heldBy !== null) return { act: 'idle', to: null } // v chapadlech smí jen střílet
   const g = e.gather
   const farm = e.task === 'gather' && g ? farmOf(state, g) : undefined
   if (farm) return { act: farm.food > 0 && e.carry < loadOf(state, e) && footprintDist(farm, e.x, e.y) <= FARM_RANGE ? 'forage' : 'idle', to: null }

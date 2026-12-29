@@ -2,11 +2,15 @@ import { SIM_HZ } from '../constants'
 import { AIMED, CROWD, DRAWS, GIFTS_FROM, NATURE, NatureKind, PACE, SHOWS, SWAY, TAMED } from '../data/nature'
 import { MapType, MatchSettings, Mood, NATURES, NatureLevel } from '../match'
 import { horseSystem } from './legends/horse'
+import { lairSystem } from './legends/lair'
 import type { SeenSite, Site } from './legends/sites'
+import type { Band } from './nature/band'
 import './nature/all'
 import { isShow, startEvent } from './nature/events'
 import { eligible, mayHarm } from './nature/fair'
+import { Den, densFor, krakenSystem } from './nature/kraken'
 import { chance, pick } from './nature/luck'
+import { raidSystem } from './nature/raid'
 import { RULES } from './nature/registry'
 import { smoulder } from './nature/storm'
 import type { GameState, Vec } from './state'
@@ -32,7 +36,6 @@ export interface NatureEvent {
   marks?: { x: number; y: number; at: number }[]
   ids?: number[]
   to?: Vec // kam dojde, klient to neví
-  each?: Record<number, Vec> // na Ostrovech má každý hráč svoje místo a o cizím neví
   toll: Record<number, { units: number; buildings: number }> // co komu zničila, viz CAPS
 }
 
@@ -63,7 +66,10 @@ export interface NatureState {
   burning: { id: number; ev: NatureEvent }[] // budovy zapálené bleskem, hoří i po bouřce
   sites: Site[] // legendární místa, viz legends/sites.ts
   known: SeenSite[][] // co z nich který hráč viděl naposledy
+  dens: Den[] // co hlídají chobotnice, viz nature/kraken.ts
+  bubbles: Vec[][] // o kterých z těch míst který hráč ví
   wanted: number | null // kdo okradl kupce, na toho půjdou příští nájezdníci
+  bands: Band[] // nájezdníci na mapě, na útěku jsou i po své události
 }
 
 /** Kde událost je a co se o ní ví předem. Každé místo v `others` je hned další událost téhož druhu, třeba pro každý ostrov jedna. */
@@ -72,6 +78,7 @@ export type Place = Pick<NatureEvent, 'at' | 'radius'> & Partial<NatureEvent> & 
 /** Co událost dělá. `place` najde místo, null = nevejde se. */
 export interface Rule {
   place(state: GameState, target: number | null): Place | null
+  warn?(state: GameState, ev: NatureEvent): void // každý krok varování
   begin?(state: GameState, ev: NatureEvent): void
   tick?(state: GameState, ev: NatureEvent, dt: number): void
   end?(state: GameState, ev: NatureEvent): void
@@ -82,7 +89,7 @@ export function startNature(state: GameState, s: MatchSettings, secret: number):
   const { nature: level = 'off', legends = false, mood = 'both', mapType } = s
   if (level === 'off' && !legends) return
   const hits = s.players.map(() => ({ count: 0, calmUntil: 0 }))
-  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], wanted: null }
+  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], dens: densFor(s), bubbles: [], wanted: null, bands: [] }
   plan(state)
 }
 
@@ -140,10 +147,16 @@ export function natureSystem(state: GameState, dt: number): void {
   const { nature } = state
   if (!nature) return
   if (nature.burning.length) smoulder(state, dt)
-  if (nature.sites.length) horseSystem(state)
+  if (nature.bands.length) raidSystem(state)
+  if (nature.sites.length) {
+    horseSystem(state)
+    lairSystem(state)
+  }
+  if (nature.dens.length) krakenSystem(state)
   for (const ev of [...nature.events]) {
     if (ev.start === state.tick) continue // spustil ji někdo v tomhle kroku, běží až od příštího
     const rule = RULES[ev.kind]
+    if (state.tick < ev.on) rule?.warn?.(state, ev)
     if (state.tick === ev.on) rule?.begin?.(state, ev)
     if (state.tick >= ev.on && state.tick < ev.until) rule?.tick?.(state, ev, dt)
     if (state.tick < ev.until) continue

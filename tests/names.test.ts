@@ -4,7 +4,7 @@ import { TECH_IDS } from '@shared/data/techs'
 import { UNIT_KINDS } from '@shared/data/units'
 import { WILD_KINDS } from '@shared/data/wild'
 import { spawn } from '@shared/sim/state'
-import { KIND_TEXT, TECH_TEXT, itemName, textOf } from '../client/src/ui/names'
+import { KIND_TEXT, SITE_TEXT, TECH_TEXT, itemName, siteHint, textOf } from '../client/src/ui/names'
 import { emptyGame } from './helpers'
 
 describe('texty ke všemu, co hráč ve hře potká', () => {
@@ -18,6 +18,17 @@ describe('texty ke všemu, co hráč ve hře potká', () => {
       expect(hint, id).toMatch(/\.$/)
       expect(name + hint, id).not.toMatch(/[—–]/)
     }
+  })
+
+  it('jeskyně mluví o chrápání, jen když saň opravdu spí', () => {
+    expect(siteHint('lair')).toBe(SITE_TEXT.lair.hint)
+    expect(siteHint('lair', { awake: true })).toContain('vzhůru')
+    expect(siteHint('lair', { taken: true })).toContain('mrtvá')
+    expect(siteHint('henge', { taken: true })).toBe(SITE_TEXT.henge.hint)
+  })
+
+  it('u saně se hráč dočte, že zdálky jí nic neudělá', () => {
+    expect(KIND_TEXT.san.hint).toContain('u její jeskyně')
   })
 
   it('výzkum linie jmenuje oba stupně', () => {

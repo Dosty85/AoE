@@ -5,7 +5,7 @@ import { BUILDINGS, STYLES, buildingsOf, frameBox, frameName, framesOf, spots } 
 import { DIRS } from './buildings/pieces.js'
 import { creatures, FLAMES, flame, puff } from './life.js'
 import { relic } from './relic.js'
-import { campfire, crater, meteor, wreck } from './sites.js'
+import { campfire, crater, meteor, wreck } from './gifts.js'
 import { ANIMALS } from './units/animals.js'
 import { ARCHERS } from './units/archers.js'
 import { PROJECTILES, UNITS } from './units/index.js'
@@ -20,7 +20,7 @@ const RED = 0xc4261d
 const NATION_RES = 1.5
 const UNIT_RES = 1.5
 const HUGE_RES = 1.0 // vozy, stroje a lodě
-const resOf = ({ box }) => (box.x1 - box.x0 > 380 ? HUGE_RES : UNIT_RES)
+const resOf = ({ box, res }) => res ?? (box.x1 - box.x0 > 380 ? HUGE_RES : UNIT_RES)
 const url = (c, q = 0.9) => c.toDataURL('image/webp', q)
 
 const ALPHA_STEP = 12
@@ -124,7 +124,7 @@ for (const civ of [undefined, ...Object.keys(STYLES)])
 for (const [kind, u] of Object.entries(UNITS))
   ATLASES[kind] = ['units', { team: true, resolution: resOf(u) }, () => {
     const f = {}
-    for (const anim of Object.keys(u.anims)) for (const d of u.faces ?? [0, 1, 2, 3, 4, 5, 6, 7]) for (let i = 0; i < u.anims[anim].frames; i++) f[`${kind}_${anim}_${d}_${i}`] = frame(u, anim, i, d)
+    for (const anim of Object.keys(u.anims)) for (const d of u.anims[anim].faces ?? u.faces ?? [0, 1, 2, 3, 4, 5, 6, 7]) for (let i = 0; i < u.anims[anim].frames; i++) f[`${kind}_${anim}_${d}_${i}`] = frame(u, anim, i, d)
     return f
   }]
 // střely letí doprava, hra je natočí: shot_arrow_0
@@ -141,9 +141,11 @@ const PORTRAIT = 96 // px
 /** Portrét do panelu: u pěšáka hlava a trup, u jezdce i kůň, stroj, loď a zvíře celé. */
 function portrait(kind, u) {
   const foot = PEDESTRIANS.includes(kind)
-  const model = u.build(KEY, 'idle', 0, foot ? 0 : (u.faces?.[0] ?? 7))
+  const lurks = kind === 'kraken' // v klidu je pod hladinou
+  const model = u.build(KEY, lurks ? 'fight' : 'idle', 0, foot || lurks ? 0 : (u.faces?.[0] ?? 7))
   let view = kind === 'golem' ? square(0, -66, 38) : foot ? square(1, -47, 26) : square(4, -56, 50)
-  if (resOf(u) === HUGE_RES || kind in ANIMALS || kind === 'merchant') {
+  if (lurks) view = square(0, -58, 66)
+  else if (resOf(u) <= HUGE_RES || kind in ANIMALS || kind === 'merchant') {
     const { canvas, anchorX, anchorY } = trim(shoot(model, u.box, { passes: 1, ground: false, res: 1 }), 200)
     view = square(canvas.width / 2 - anchorX, canvas.height / 2 - anchorY, Math.max(canvas.width, canvas.height) * 0.52)
   }

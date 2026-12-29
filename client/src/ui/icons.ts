@@ -1,6 +1,8 @@
 import { BUILDINGS } from '@shared/data/buildings'
-import { BuildingKind, EntityKind } from '@shared/sim/state'
+import { BuildingKind, EntityKind, isAnimal, isUnit } from '@shared/sim/state'
 import { ResourceKind } from '@shared/types'
+import { WILD_COLOR } from '../palette'
+import { WILD } from '../render/frames'
 import { Sprites } from '../render/sprites'
 import { spriteUrl } from '../render/spriteUrl'
 import { recolor } from '../render/teamColor'
@@ -92,9 +94,9 @@ export class Icons {
     private player: number,
   ) {}
 
-  /** `owner` = čí barva a národ. */
+  /** `owner` = čí barva a národ. Příroda žádné nemá, kdo nikomu nepatří, je hnědý. */
   src(name: string, owner = this.player): string {
-    return DRAWN[name] ?? this.portrait(name as EntityKind, owner)
+    return DRAWN[name] ?? this.portrait(name as EntityKind, owner >= 0 ? owner : isUnit(name as EntityKind) && !isAnimal(name as EntityKind) ? WILD : this.player)
   }
 
   /** Strom nebo ložisko podle jména jeho obrázku, hejno ryb má portrét. */
@@ -143,7 +145,7 @@ export class Icons {
       this.fit(ctx, parts, base)
     }
     const image = ctx.getImageData(0, 0, 128, 128)
-    recolor(image.data, this.art.colorOf(owner))
+    recolor(image.data, this.art.colors[owner] ?? WILD_COLOR)
     ctx.putImageData(image, 0, 0)
     return c.toDataURL()
   }

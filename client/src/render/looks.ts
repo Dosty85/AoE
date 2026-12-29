@@ -32,9 +32,7 @@ const ALIAS: Record<string, string> = {
 
 /** Kdo zastupuje postavy bez hráče, než dostanou vlastní model. S modelem řádek zmizí. */
 export const WILD_STANDIN: Partial<Record<WildKind, string>> = {
-  kraken: 'fishingShip',
   giant: 'golem',
-  san: 'brnoDragon',
   piper: 'villager',
 }
 const artName = (kind: string): string => ALIAS[kind] ?? WILD_STANDIN[kind as WildKind] ?? kind
@@ -125,10 +123,11 @@ const INSTEAD: Record<string, string[]> = {
 const LOAD: Record<string, string> = { wood: 'carryWood', food: 'carryFood', gold: 'carryGold', stone: 'carryStone' }
 
 /** Animace podle toho, co jednotka dělá a co nese. Neznámá činnost skončí u chůze nebo stání. */
-export function animOf(e: Pick<Entity, 'act' | 'task' | 'carry' | 'carryKind'> & Partial<Pick<Entity, 'relics'>>, anims: Record<string, Anim>): string {
+export function animOf(e: Pick<Entity, 'act' | 'task' | 'carry' | 'carryKind'> & Partial<Pick<Entity, 'relics' | 'neutral'>>, anims: Record<string, Anim>): string {
   const act: string = e.act
   const loaded = act === 'walk' && e.carry >= 1 && e.carryKind
   if (e.relics) return act === 'walk' ? 'relic' : 'relicIdle'
+  if (e.neutral && act === 'idle' && 'sleep' in anims) return 'sleep' // saň, dokud ji nikdo nevzbudí
   const want = loaded ? LOAD[e.carryKind!] : act === 'chop' && e.task === 'build' ? 'build' : act
   if (want in anims) return want
   if (loaded && 'walk' in anims) return 'walk'

@@ -39,6 +39,12 @@ function picture(kind: SiteKind, radius: number): Graphics {
   return g
 }
 
+/** Místa s vlastním modelem: pod jakým jménem je v sadě a jak je natočený. */
+const MODELS: Partial<Record<SiteKind, { unit: string; face: number }>> = {
+  horse: { unit: 'trojanHorse', face: HORSE.face },
+  lair: { unit: 'lair', face: 0 },
+}
+
 /** Legendární místa, o kterých hráč ví. V mlze jsou ztlumená. Kůň je postava, tady se kreslí, jen když na něj není vidět. */
 export class SiteLayer {
   private views = new Map<number, Graphics | Sprite>()
@@ -49,27 +55,30 @@ export class SiteLayer {
     private fog: FogLevels,
   ) {}
 
-  private horse(): string {
-    const unit = drawnAs(this.art, 'trojanHorse')
-    return unit ? unitFrame(unit, -1, 'idle', HORSE.face, 0) : SHADOW
+  /** Jméno obrázku místa, které už svůj model má. */
+  private frame({ kind, taken }: SeenSite): string {
+    const { unit, face } = MODELS[kind]!
+    const ready = drawnAs(this.art, unit)
+    return ready ? unitFrame(ready, -1, kind === 'lair' && taken ? 'empty' : 'idle', face, 0) : SHADOW
   }
 
   update(sites: readonly SeenSite[], entities: readonly Entity[]): void {
     const lost = new Set(this.views.keys())
-    for (const { id, kind, x, y, radius } of sites) {
+    for (const site of sites) {
+      const { id, kind, x, y, radius } = site
       lost.delete(id)
       let g = this.views.get(id)
       if (!g) {
-        g = this.objects.addChild(kind === 'horse' ? new Sprite() : picture(kind, radius))
+        g = this.objects.addChild(MODELS[kind] ? new Sprite() : picture(kind, radius))
         const w = tileToWorld(x, y)
         g.position.set(w.x, w.y)
         g.zIndex = depth(x, y) * 100
         this.views.set(id, g)
       }
       if (g instanceof Sprite) {
-        this.art.need(['trojanHorse'])
-        showSprite(this.art, g, this.horse())
-        g.visible = !entities.some((e) => e.kind === 'trojanHorse')
+        this.art.need([MODELS[kind]!.unit])
+        showSprite(this.art, g, this.frame(site))
+        g.visible = kind !== 'horse' || !entities.some((e) => e.kind === 'trojanHorse')
       }
       g.tint = this.fog.on ? tintOf(this.fog.light(x, y)) : 0xffffff
     }

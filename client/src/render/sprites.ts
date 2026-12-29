@@ -2,7 +2,8 @@ import { ImageSource, Rectangle, Texture } from 'pixi.js'
 import { BUILDINGS, BuildingKind } from '@shared/data/buildings'
 import { GameMap } from '@shared/types'
 import { HitMask } from '../input/picking'
-import { Atlas, baseFace, coreAtlases, Manifest, MatchArt, NEXT_UNITS, ownerNo, teamFrame, unitAtlases, unitFrame } from './frames'
+import { WILD_COLOR } from '../palette'
+import { Atlas, baseFace, coreAtlases, Manifest, MatchArt, NEXT_UNITS, teamFrame, unitAtlases, unitFrame, WILD } from './frames'
 import { animOf, atlasFor, buildingLook, Catalog, drawnAs, isWall, Look, portraitOf, SHADOW } from './looks'
 import { Sheet, Sheets } from './sheets'
 import { installTeamBatcher, TeamTexture } from './teamBatcher'
@@ -150,7 +151,7 @@ export class Sprites implements Catalog {
     const [x, y, w, h, ax, ay] = atlas.frames[frame]
     const options = { source, frame: new Rectangle(x, y, w, h) }
     const piece = {
-      texture: atlas.team && player !== undefined ? new TeamTexture(options, this.colorOf(player)) : new Texture(options),
+      texture: atlas.team && player !== undefined ? new TeamTexture(options, this.colors[player] ?? (player === WILD ? WILD_COLOR : 0x808080)) : new Texture(options),
       anchorX: ax / w,
       anchorY: ay / h,
       scale: 1 / atlas.resolution,
@@ -179,14 +180,9 @@ export class Sprites implements Catalog {
     return found?.atlas[what]?.[found.frame] ?? []
   }
 
-  /** Příroda je šedá. */
-  colorOf(player: number): number {
-    return this.colors[player] ?? 0x808080
-  }
-
   /** Jméno obrázku do panelu, null = jednotka v sadě není. */
   portrait(kind: string, player: number): string | null {
-    return portraitOf(this, kind)?.replace('_', `_${ownerNo(player)}_`) ?? null
+    return portraitOf(this, kind)?.replace('_', `_${player}_`) ?? null
   }
 }
 

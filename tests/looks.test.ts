@@ -145,6 +145,14 @@ describe('podoba jednotky', () => {
     expect(animOf(e('chop', { task: 'build' }), anims)).toBe('build')
   })
 
+  it('spící saň leží, vzbuzená stojí', () => {
+    const { anims } = UNITS.san as { anims: Manifest['units'][string] }
+    const san = { act: 'idle' as const, task: 'idle' as const, carry: 0, carryKind: null }
+    expect(animOf({ ...san, neutral: true }, anims)).toBe('sleep')
+    expect(animOf({ ...san, neutral: false }, anims)).toBe('idle')
+    expect(animOf({ ...san, neutral: true }, UNITS.trojanHorse.anims as typeof anims)).toBe('idle')
+  })
+
   it('činnost, kterou jednotka neumí, skončí u nejbližší podobné, chůze nebo stání', () => {
     const { idle, walk, fight, die } = UNITS.militia.anims as Manifest['units'][string]
     const e = (act: string) => ({ act: act as Entity['act'], task: 'idle' as const, carry: 5, carryKind: 'wood' as const })

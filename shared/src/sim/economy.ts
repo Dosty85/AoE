@@ -15,6 +15,7 @@ import { isExplored, secretlyGrown } from './sight'
 import { buildingDef, economyOf } from './stats'
 import { gainTech } from './research'
 import { afloat, groundFor, onShore } from './water'
+import { isDown } from './wild'
 
 const SEARCH_RADIUS = 12 // jak daleko od původního zdroje hledat náhradu
 
@@ -144,7 +145,7 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
 
 export function gatherSystem(state: GameState, dt: number): void {
   for (const e of state.entities) {
-    if (e.task === 'gather' && e.target === null) villagerGather(state, e, dt)
+    if (e.task === 'gather' && e.target === null && e.heldBy === null && !isDown(e)) villagerGather(state, e, dt)
   }
 }
 

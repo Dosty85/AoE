@@ -50,6 +50,15 @@ describe('nové ložisko na mapě', () => {
     expect(litter.children).toHaveLength(1)
     expect(decor.update()).toBe(false)
   })
+
+  it('kráter má po návratu do hry i ten, komu už je zlato vytěžené', () => {
+    const { map, objects, litter, decor } = layer()
+    map.grown = [8 * 20 + 8]
+    decor.update()
+    expect(litter.children).toHaveLength(1)
+    expect(objects.children).toHaveLength(1)
+    expect(decor.update()).toBe(false)
+  })
 })
 
 describe('meteorit na obloze', () => {
@@ -133,6 +142,10 @@ describe('velryba v panelu', () => {
     const s = emptyGame()
     const info = unitInfo(s, spawn(s, -1, 'whale', 5, 5), 0)
     expect(info).toMatchObject({ name: 'Velryba', hp: 0, maxHp: 0 })
-    expect(info.stats[0]).toEqual({ label: 'Jídlo', value: '600' })
+    expect(info.stats).toEqual([{ label: 'Jídlo', value: '600' }]) // mršina brnění nemá
+    const deer = spawn(s, -1, 'deer', 5, 5)
+    expect(unitInfo(s, deer, 0).stats.map((x) => x.label)).toContain('Brnění')
+    deer.hp = 0
+    expect(unitInfo(s, deer, 0).stats.map((x) => x.label)).not.toContain('Brnění')
   })
 })

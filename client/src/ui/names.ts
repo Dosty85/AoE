@@ -163,7 +163,7 @@ const ANIMAL_HINT: Record<AnimalKind, string> = {
 const WILD_HINT: Record<WildKind, string> = {
   kraken: 'Číhá v hloubce a stahuje lodě pod hladinu.',
   giant: 'Pomalý obr, jehož rána zasáhne všechny kolem. Na jednoho je moc silný.',
-  san: 'Dračice, která plive oheň. Dokud spí, nech ji být.',
+  san: 'Dračice, která plive oheň. Dokud spí, nech ji být. Bojuj s ní u její jeskyně, zdálky jí nic neuděláš.',
   trojanHorse: 'Dřevěný kůň, kterého tu někdo nechal. Kdo ví, co je uvnitř. Útokem ho rozbiješ.',
   merchant: `Kdo má do ${MERCHANT.guard} dlaždic od něj vojáka, dostává 1 zlato za sekundu. S Altem ho vojáci okradou o ${MERCHANT.gold} zlata.`,
   piper: 'Hraje na píšťalu a nikomu nepatří.',
@@ -199,6 +199,11 @@ export const SITE_TEXT: Record<SiteKind, Text> = {
   henge: { name: 'Stonehenge', hint: 'Kruh prastarých kamenů, ze kterého je prý vidět daleko.' },
   lair: { name: 'Dračí jeskyně', hint: 'Z hloubky se ozývá chrápání. Radši potichu.' },
 }
+/** A co se o něm řekne, když je tam zrovna živo, a když už je po všem. */
+const AWAKE_HINT: Partial<Record<SiteKind, string>> = { lair: 'Saň je vzhůru a plive oheň. Až bude mít klid, zase usne.' }
+const TAKEN_HINT: Partial<Record<SiteKind, string>> = { lair: 'Saň je mrtvá a jiná už nepřijde.' }
+export const siteHint = (kind: SiteKind, { taken, awake }: { taken?: boolean; awake?: boolean } = {}): string =>
+  (taken && TAKEN_HINT[kind]) || (awake && AWAKE_HINT[kind]) || SITE_TEXT[kind].hint
 
 const kindText = (k: EntityKind): Text => {
   const { name } = defOf(k)

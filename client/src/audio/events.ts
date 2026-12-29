@@ -5,11 +5,13 @@ import { UNITS } from '@shared/data/units'
 import type { SeenEvent } from '@shared/sim/nature'
 import { allied } from '@shared/sim/diplomacy'
 import { unspoiled } from '@shared/sim/nature/harm'
+import { funnelAt } from '@shared/sim/nature/tornado'
 import { seesTile } from '@shared/sim/sight'
 import { Entity, EntityKind, GameState, Shot, isAnimal, isDropoff, isGate, isUnit } from '@shared/sim/state'
 import { ResourceKind, tileAt } from '@shared/types'
 import { LEFT } from '@shared/shotView'
 import { insideIds } from '../game/entering'
+import { isTwister } from '../render/tornado'
 import type { SoundName } from './bank'
 import { AGE_SOUND, CRIES, Crier, FALLEN, TRAINED, Voice, collapseSound, impactSound, launchSound, voiceOf } from './kinds'
 import { Told, newsSound } from './news'
@@ -39,6 +41,7 @@ interface Seen {
   radius: number
   act: string
   chant: boolean
+  held: boolean // v chapadlech chobotnice
   relics: number // kolik jich nese, u budov vždy 0
   site: boolean
   e: Entity
@@ -70,7 +73,7 @@ export function capture(s: GameState, me = 0): Moment {
   const gates: Seen[] = []
   for (const e of s.entities) {
     const { id, owner, kind, x, y, hp, maxHp, radius, act } = e
-    const seen = { e, id, owner, kind, x, y, hp, unspoiled: unspoiled(e), maxHp, radius, act, chant: e.chant > 0, relics: isUnit(kind) ? e.relics : 0, site: e.buildLeft > 0 }
+    const seen = { e, id, owner, kind, x, y, hp, unspoiled: unspoiled(e), maxHp, radius, act, chant: e.chant > 0, held: e.heldBy !== null, relics: isUnit(kind) ? e.relics : 0, site: e.buildLeft > 0 }
     ents.set(id, seen)
     if (!seen.site && isGate(e)) gates.push(seen)
   }
@@ -135,6 +138,7 @@ function arrivals(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
     }
     if (old.site && !e.site && mine) say(out, 'built', e)
     if (old.owner !== e.owner) say(out, old.owner === me ? 'converted_lost' : 'converted', e)
+    if (e.held && !old.held) say(out, 'splash', e) // chapadla
     if (e.chant) say(out, 'chant_convert', e)
     if (e.relics > old.relics) say(out, 'relic_pickup', e)
     if (mine && next.open.has(e.id) !== prev.open.has(e.id)) say(out, next.open.has(e.id) ? 'gate_open' : 'gate_close', e)
@@ -166,7 +170,7 @@ function healerOf(m: Moment, patient: Seen): Seen | undefined {
 
 /** Výstřel z mlhy ani dopad do ní slyšet není. */
 function shooting(prev: Moment, next: Moment, out: SoundEvent[]): void {
-  for (const [id, shot] of next.shots) if (!prev.shots.has(id) && shot.owner >= 0) say(out, launchSound(shot.kind, shot.unit), shot.from)
+  for (const [id, shot] of next.shots) if (!prev.shots.has(id) && shot.by) say(out, launchSound(shot.kind, shot.unit), shot.from)
   for (const [id, shot] of prev.shots) {
     if (next.shots.has(id) || shot.target === LEFT) continue
     const target = prev.ents.get(shot.target)
@@ -217,14 +221,17 @@ function progress(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
 }
 
 const ROLL = { first: 4, every: 5 } // s, kdy během varování hřmí z dálky
+const ROAR = 3 // s, po kolika hřmí tornádo tam, kde zrovna je
 
-/** Hrom při úderu blesku a dopadu meteoritu, před bouřkou jen z dálky. Bouřka bez místa je jinde a slyšet není. */
+/** Hrom při úderu blesku a dopadu meteoritu, před bouřkou a tornádem jen z dálky. Co je bez místa, je jinde a slyšet není. */
 function weather(prev: Moment, next: Moment, out: SoundEvent[]): void {
   const now = (tick: number): boolean => tick > prev.tick && tick <= next.tick
-  for (const { kind, at, start, on, marks } of next.events) {
+  for (const e of next.events) {
+    const { kind, at, start, on, until, marks } = e
     if (kind === 'meteor' && at && now(on)) say(out, 'thunder', at)
-    if (kind !== 'storm' || !at) continue
+    if ((kind !== 'storm' && kind !== 'tornado') || !at) continue
     for (let t = start + ROLL.first * SIM_HZ; t < on; t += ROLL.every * SIM_HZ) if (now(t)) out.push({ name: 'rumble' })
+    if (isTwister(e)) for (let t = on; t < until; t += ROAR * SIM_HZ) if (now(t)) say(out, 'rumble', funnelAt(e, t))
     for (const m of marks ?? []) if (now(m.at)) say(out, 'thunder', m)
   }
 }

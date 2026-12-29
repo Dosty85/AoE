@@ -28,7 +28,7 @@ export interface Profile {
   careful: boolean // útočí, až když mu to vychází, a prohranou vlnu stáhne
   gifts: 'home' | 'map' // pro které dary přírody si dojde: jen u základny, nebo po celé mapě
   trade: 'none' | 'hire' | 'all' // najímá žoldáky, a kdo umí všechno, i hlídá kupce
-  dodge: 'none' | 'workers' | 'all' // kdo uhne z místa, kam uhodí blesk
+  dodge: 'none' | 'workers' | 'all' // kdo uhne z místa, kam uhodí blesk, a z dráhy tornáda
 }
 
 export const PROFILES: Record<Difficulty, Profile> = {

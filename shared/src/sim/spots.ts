@@ -74,13 +74,14 @@ export function forgetSurvey(state: GameState): void {
 export const onFreeTile = (state: GameState, e: Entity): boolean => walkable(groundFor(state.map, e), Math.round(e.x), Math.round(e.y))
 
 /** Volné místo v dosahu cíle na jedné dlaždici, co nejblíž k cíli. Loď potřebuje celou dlaždici. */
-function freeSpot(map: GameMap, free: (spot: number) => boolean, goal: Goal, range: number, gx: number, gy: number, ship: boolean): Vec | null {
+function freeSpot(map: GameMap, free: (spot: number) => boolean, goal: Goal, range: number, gx: number, gy: number, ship: boolean, ring?: Vec & { within: number }): Vec | null {
   if (ship) return footprintDist(goal, gx, gy) <= range && spotsIn(gx, gy).every((s) => free(spotOf(map, s.x, s.y))) ? { x: gx, y: gy } : null
   let best: Vec | null = null
   let bd = range
   for (const s of spotsIn(gx, gy)) {
     const d = footprintDist(goal, s.x, s.y)
     if (d > bd || (best && d === bd) || !free(spotOf(map, s.x, s.y))) continue
+    if (ring && Math.hypot(s.x - ring.x, s.y - ring.y) > ring.within) continue
     bd = d
     best = s
   }
@@ -120,9 +121,9 @@ export type SpotFinder = (goal: Goal, range: number) => Vec[] | null
 
 /**
  * Hledá jednotce cestu na volné místo v dosahu cíle. Prázdná cesta = už tam stojí, null = nic volného nebo dostupného.
- * Nalezené místo si hned zabere. Jde zkusit víc cílů po sobě.
+ * Nalezené místo si hned zabere. Jde zkusit víc cílů po sobě. `ring` = kam nejdál smí.
  */
-export function spotFinder(state: GameState, e: Entity): SpotFinder {
+export function spotFinder(state: GameState, e: Entity, ring?: Vec & { within: number }): SpotFinder {
   const map = groundFor(state.map, e)
   const ship = afloat(e.kind)
   const survey = surveyOf(state)
@@ -144,7 +145,7 @@ export function spotFinder(state: GameState, e: Entity): SpotFinder {
     for (let gy = Math.max(0, cy - reach); gy <= Math.min(map.size - 1, cy + reach); gy++) {
       for (let gx = Math.max(0, cx - reach); gx <= Math.min(map.size - 1, cx + reach); gx++) {
         if (label[gy * map.size + gx] !== region) continue
-        const s = freeSpot(map, free, goal, range, gx, gy, ship)
+        const s = freeSpot(map, free, goal, range, gx, gy, ship, ring)
         if (s) spots.set(gy * map.size + gx, s)
       }
     }

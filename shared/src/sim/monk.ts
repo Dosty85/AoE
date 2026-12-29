@@ -1,6 +1,7 @@
 import { Entity, GameState, clearOrders, defOf, entityById, isAnimal, isUnit } from './state'
 import { UNITS, UnitKind } from '../data/units'
 import { allied, hostile } from './diplomacy'
+import { leaveBand } from './nature/band'
 import { letOut } from './garrison'
 import { isFree } from './plan'
 import { refresh } from './research'
@@ -9,7 +10,7 @@ import { countFall } from './score'
 import { dist } from './shots'
 import { canSee, lostSight } from './sight'
 import { spotFinder } from './spots'
-import { isWild } from './wild'
+import { isDown, isWild } from './wild'
 
 const HEAL_RANGE = 4
 const HEAL_RATE = 3 // zdraví za sekundu
@@ -47,6 +48,7 @@ function convert(state: GameState, monk: Entity, victim: Entity): void {
   countFall(state, victim, monk.owner)
   clearOrders(victim)
   delete victim.ambush
+  if (victim.raider) leaveBand(state, victim)
   Object.assign(victim, { owner: monk.owner, plan: [], duty: null, stance: 'aggressive', formation: 'none' })
   refresh(state, victim)
 }
@@ -79,7 +81,7 @@ function patient(state: GameState, e: Entity): Entity | null {
 
 export function monkSystem(state: GameState, dt: number): void {
   for (const e of state.entities) {
-    if (!isMonk(e) || e.relics) continue
+    if (!isMonk(e) || e.relics || isDown(e)) continue
     if (e.target === null) {
       if (isFree(e) && !e.plan.length && (state.tick + e.id) % SCAN_EVERY === 0) Object.assign(e, { target: patient(state, e)?.id ?? null, seenAt: state.tick })
       continue

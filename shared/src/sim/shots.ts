@@ -6,9 +6,9 @@ import { speedOf } from './movement'
 import { roll } from './rng'
 import { Entity, GameState, Shot, Vec, defOf, entityById, footprintDist, isUnit } from './state'
 import { civOf, defFor, defUnder } from './stats'
-import { leaveAlone } from './wild'
+import { isDown, leaveAlone } from './wild'
 
-const SPEED: Record<ShotKind, number> = { arrow: 18, bolt: 22, axe: 16, stone: 6, ball: 28 } // dlaždic za sekundu
+const SPEED: Record<ShotKind, number> = { arrow: 18, bolt: 22, axe: 16, stone: 6, ball: 28, fire: 10 } // dlaždic za sekundu
 const HIT = 0.5 // jak blízko dopadu musí cíl být
 const STRAY = 0.4 // koho cizího trefí střela, která minula
 const EDGE = 0.5 // díl poškození na kraji plochy a pro další v řadě
@@ -46,8 +46,9 @@ function damageBy(state: GameState, owner: number, unit: boolean, attack: Attack
 
 export type Hurt = (state: GameState, target: Entity, damage: number, owner: number, by: Entity | undefined) => void
 
-/** Kde cíl bude za danou dobu, když půjde dál svou cestou. */
+/** Kde cíl bude za danou dobu, když půjde dál svou cestou. Loď v chapadlech i ležící cestu mají, ale stojí. */
 function ahead(state: GameState, e: Entity, seconds: number): Vec {
+  if (e.heldBy !== null || isDown(e)) return { x: e.x, y: e.y }
   let left = speedOf(state, e) * seconds
   let at: Vec = { x: e.x, y: e.y }
   for (const p of e.path) {
@@ -111,15 +112,18 @@ export function launch(state: GameState, e: Entity, target: Entity, attack: Atta
 const foesOf = (state: GameState, owner: number, aim: number = NOBODY): Entity[] =>
   state.entities.filter((o) => hostile(state, owner, o.owner) && o.hp > 0 && (!o.neutral || o.id === aim))
 
-/** Plošný zásah: uprostřed naplno, ke kraji slábne na polovinu. Kámen zraní i vlastní a spojence, neutrála jen když mířil na něj (`aim`). */
+/** Plošný zásah: uprostřed naplno, ke kraji slábne na polovinu. S pevným `splash` dostane naplno jen zasažený cíl a ostatní všichni stejně. Kámen zraní i vlastní a spojence, neutrála jen když mířil na něj (`aim`). */
 export function blast(state: GameState, at: Vec, owner: number, attack: Attack, hurt: Hurt, by: Entity | undefined, skip?: Entity, aim: number = NOBODY): void {
-  const radius = attack.blast!
+  const { blast: radius = 0, splash } = attack
+  const around = splash === undefined ? attack : { ...attack, damage: splash }
   for (const o of [...state.entities]) {
     if (o === skip || o === by || o.hp <= 0 || (o.neutral && o.id !== aim)) continue
     if (!hostile(state, owner, o.owner) && (!attack.friendlyFire || !isUnit(o.kind))) continue
     const d = footprintDist(o, at.x, at.y)
     if (d > radius) continue
-    hurt(state, o, damageBy(state, owner, true, attack, o) * (1 - (1 - EDGE) * (d / radius)), owner, by)
+    const full = o.id === aim && d <= HIT
+    const fade = splash === undefined ? 1 - (1 - EDGE) * (d / radius) : 1
+    hurt(state, o, damageBy(state, owner, true, full ? attack : around, o) * fade, owner, by)
   }
 }
 
@@ -170,8 +174,8 @@ export function landShots(state: GameState, hurt: Hurt): void {
   for (const s of done) land(state, s, hurt)
 }
 
-/** Úder zblízka i s plochou u beranidel. */
+/** Úder zblízka i s plochou u beranidel. Pevné poškození okolí má střed v cíli. */
 export function smash(state: GameState, e: Entity, target: Entity, attack: Attack, hurt: Hurt): void {
   hurt(state, target, damageBy(state, e.owner, isUnit(e.kind), attack, target), e.owner, e)
-  if (attack.blast) blast(state, e, e.owner, attack, hurt, e, target)
+  if (attack.blast) blast(state, attack.splash === undefined ? e : target, e.owner, attack, hurt, e, target)
 }

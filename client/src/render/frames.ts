@@ -1,6 +1,7 @@
 // Popis sady spritů. Bez PixiJS, aby šel testovat mimo prohlížeč.
 import { HORSE, WHALE } from '@shared/data/nature'
 import { Biome, NatureLevel } from '@shared/match'
+import { EntityKind, isAnimal } from '@shared/sim/state'
 
 /** x, y, šířka, výška, kotva x, kotva y v pixelech atlasu. */
 type Frame = [number, number, number, number, number, number]
@@ -51,12 +52,14 @@ export const coreAtlases = (m: Manifest, { biome, civs, nature = 'off' }: MatchA
 export const unitAtlases = (m: Manifest, kind: string): Atlas[] => Object.values(m.atlases).filter((a) => a.job === kind)
 
 const NATURE = 99 // zvíře bez majitele, žádnou barvu hráče nedostane
+/** Voják nebo pocestný bez majitele, místo barvy hráče dostane WILD_COLOR. */
+export const WILD = 98
 
 /** Číslo majitele ve jméně snímku. */
 export const ownerNo = (player: number): number => (player < 0 ? NATURE : player)
 
 export const unitFrame = (kind: string, player: number, anim: string, dir: number, frame: number): string =>
-  `${kind}_${ownerNo(player)}_${anim}_${dir}_${frame}`
+  `${kind}_${player >= 0 ? player : isAnimal(kind as EntityKind) ? NATURE : WILD}_${anim}_${dir}_${frame}`
 
 /** Směr, podle kterého se jednotka měří a kliká. Trojský kůň a velryba jsou vyfocení jen z jedné strany. */
 export const baseFace = (kind: string): number => (kind === 'trojanHorse' ? HORSE.face : kind === 'whale' ? WHALE.face : 0)
