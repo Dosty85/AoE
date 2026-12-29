@@ -13,6 +13,7 @@ import { customsSystem } from './customs'
 import { diplomacySystem } from './diplomacy'
 import { monkSystem } from './monk'
 import { natureSystem } from './nature'
+import { rememberBubbles } from './nature/kraken'
 import { rememberSites } from './legends/sites'
 import { relicSystem, rememberRelics } from './relics'
 import { scoreSystem } from './score'
@@ -98,4 +99,5 @@ export function step(state: GameState, dt: number): void {
   sightSystem(state)
   rememberRelics(state)
   rememberSites(state)
+  rememberBubbles(state)
 }

@@ -36,6 +36,20 @@ describe('zprávy ze hry', () => {
     }
   })
 
+  it('chobotnice řekne, komu loď drží, jak ji zachránit a co za ni je', () => {
+    const s = emptyGame()
+    const say = (kind: NewsKind, player: number) => newsText({ id: 1, tick: 1, kind, player, nature: 'kraken', x: 3, y: 3 }, s, 0, null)!
+    expect(say('omen', 0)).toMatchObject({ title: 'Chobotnice drží tvoji loď!', bad: true })
+    expect(say('omen', 0).text).toMatch(/100 HP.*20 s/)
+    expect(say('lost', 0).bad).toBe(true)
+    expect(say('prize', 0)).toMatchObject({ bad: false })
+    expect(say('prize', 0).text).toContain('200 zlata')
+    for (const kind of ['omen', 'lost', 'prize'] as const) {
+      expect(say(kind, 1).title).toContain('Hráč 2')
+      expect(say(kind, 1).title + say(kind, 1).text).not.toMatch(/[—–]/)
+    }
+  })
+
   it('odměnu i ztrátu na každém legendárním místě umí říct, i když pro ni nemá vlastní větu', () => {
     const s = emptyGame()
     for (const legend of Object.keys(SITES) as SiteKind[]) {
@@ -89,6 +103,7 @@ describe('zprávy ze hry', () => {
     expect(pings({ ...at, kind: 'omen', nature: 'pilgrims' })).toBe(false)
     expect(pings({ ...at, kind: 'omen', nature: 'fog' })).toBe(false) // je po celé mapě
     expect(pings({ ...at, kind: 'harmless', nature: 'storm' })).toBe(false)
+    expect((['omen', 'prize', 'lost'] as const).map((kind) => pings({ ...at, kind, nature: 'kraken' }))).toEqual([true, false, true])
     expect((['knock', 'prize', 'lost'] as const).map((kind) => pings({ ...at, kind, legend: 'horse' }))).toEqual([false, false, true])
   })
 

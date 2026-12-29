@@ -1,11 +1,11 @@
 import { AGES, Age } from '@shared/data/ages'
-import { NATURE, NatureKind, SiteKind } from '@shared/data/nature'
+import { KRAKEN, NATURE, NatureKind, SiteKind } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
 import { MatchSettings } from '@shared/match'
 import { hostile } from '@shared/sim/diplomacy'
 import { FogLook, fogLook } from '@shared/sim/nature/fog'
-import { BuildingKind, Entity, EntityKind, GameState, News } from '@shared/sim/state'
+import { BuildingKind, Entity, EntityKind, GameState, News, NewsKind } from '@shared/sim/state'
 import type { ResourceKind } from '@shared/types'
 import type { CardItem } from '../input/commandCard'
 import { AGE_TEXT, KIND_TEXT, SITE_TEXT, TECH_TEXT } from './names'
@@ -71,6 +71,16 @@ const LEGEND_TEXT: Partial<Record<SiteKind, Record<'prize' | 'lost', { mine: [st
   },
 }
 
+/** Co říká chobotnice: majiteli lodi nebo tomu, kdo ji zabil, a jeho spojencům. */
+const KRAKEN_TEXT: Partial<Record<NewsKind, { mine: [string, string]; theirs: [string, string] }>> = {
+  omen: {
+    mine: ['Chobotnice drží tvoji loď!', `Uber jí ${KRAKEN.frees} HP do ${KRAKEN.holds} s, jinak loď stáhne pod hladinu.`],
+    theirs: ['loď drží chobotnice.', 'Pomoz ji zachránit.'],
+  },
+  lost: { mine: ['Chobotnice stáhla tvoji loď.', 'Kde jdou z hloubky bubliny, tam se nezdržuj.'], theirs: ['loď stáhla chobotnice.', ''] },
+  prize: { mine: ['Chobotnice je mrtvá.', `Bereš za ni ${KRAKEN.gold} zlata.`], theirs: [`za chobotnici bere ${KRAKEN.gold} zlata.`, ''] },
+}
+
 /** Nadpis a text na jednom řádku. */
 export const newsLine = ({ title, text }: Pick<Told, 'title' | 'text'>): string =>
   text ? `${title}${/[.!?:]$/.test(title) ? '' : '.'} ${text}` : title
@@ -92,6 +102,12 @@ export function newsText({ kind, player, other: second, to, goods, amount, total
   const who = playerName(settings, player)
   const site = legend && (kind === 'prize' || kind === 'lost') && LEGEND_TEXT[legend]?.[kind]
   if (site) return mine ? line(...site.mine, kind === 'lost') : line(`${who}: ${site.theirs}`)
+  if (nature === 'kraken') {
+    const says = KRAKEN_TEXT[kind]
+    if (!says) return null
+    const [title, text] = mine ? says.mine : says.theirs
+    return line(mine ? title : `${who}: ${title}`, text, mine && kind !== 'prize')
+  }
   switch (kind) {
     case 'relic': {
       const has = amount === total ? 'Všechny relikvie jsou pohromadě.' : `${mine ? 'Máš' : 'Má'} už ${amount} z ${total}.`

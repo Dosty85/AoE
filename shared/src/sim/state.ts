@@ -10,7 +10,7 @@ import { STOCKS } from '../match'
 import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
 import type { Duty } from './bell'
-import type { Gift, NatureKind, SiteKind } from '../data/nature'
+import type { Gift, NatureTopic, SiteKind } from '../data/nature'
 import type { SeenSite } from './legends/sites'
 import type { NatureState, SeenEvent } from './nature'
 import type { PlanStep } from './plan'
@@ -129,6 +129,8 @@ export interface Entity {
   ejectAt: number // tick, od kdy smí znovu někoho vyhodit z budovy
   garrison: Entity[] // schovaní uvnitř, v `entities` nejsou
   burnUntil: number // tick, do kdy hoří po zásahu bleskem, 0 = nehoří
+  heldBy: number | null // chobotnice, která loď drží, viz nature/kraken.ts
+  heldUntil: number // tick, kdy ji stáhne pod hladinu, 0 = nikdo ji nedrží
   spoiled: number // kolik HP zatím vzaly události přírody, vlci ne; podle toho majitel pozná škodu od útoku
 }
 
@@ -184,7 +186,7 @@ export interface News {
   goods?: ResourceKind // co přišlo darem
   amount?: number // u relikvie kolik jich má
   total?: number // a kolik jich v zápase je
-  nature?: NatureKind // která událost
+  nature?: NatureTopic // která událost, nebo chobotnice
   legend?: SiteKind // které legendární místo
 }
 
@@ -234,6 +236,7 @@ export interface GameState {
   nature: NatureState | null // null = vypnutá i s Legendami; klient ji nezná, viz nature.ts
   seenEvents: SeenEvent[] // běžící události; zná jen klient ze snapshotu
   seenSites: SeenSite[] // legendární místa, o kterých hráč ví; zná jen klient ze snapshotu
+  bubbles: Vec[] // místa, o kterých hráč ví, že je hlídá chobotnice; zná jen klient ze snapshotu
   // --- vztahy ---
   teams: (number | null)[] // týmy ze začátku zápasu
   diplomacy: NonNullable<MatchSettings['diplomacy']>
@@ -256,7 +259,7 @@ export interface GameState {
 export function createState(map: GameMap, seed = 1): GameState {
   const prices = { wood: 100, food: 100, stone: 130 }
   return {
-    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, maxPop: 200, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed, nature: null, seenEvents: [], seenSites: [],
+    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, maxPop: 200, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed, nature: null, seenEvents: [], seenSites: [], bubbles: [],
     teams: [], diplomacy: 'locked', victory: 'shared', pacts: [], offers: [], fog: null,
     tallies: [], scores: [], timeline: [], marks: [],
     over: false, winners: [], truce: false, summary: null,
@@ -382,6 +385,8 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     ejectAt: 0,
     garrison: [],
     burnUntil: 0,
+    heldBy: null,
+    heldUntil: 0,
     spoiled: 0,
   }
 }

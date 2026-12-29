@@ -32,7 +32,6 @@ const ALIAS: Record<string, string> = {
 
 /** Kdo zastupuje postavy bez hráče, než dostanou vlastní model. S modelem řádek zmizí. */
 export const WILD_STANDIN: Partial<Record<WildKind, string>> = {
-  kraken: 'fishingShip',
   giant: 'golem',
   san: 'brnoDragon',
   merchant: 'monk',

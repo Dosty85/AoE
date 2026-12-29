@@ -22,13 +22,17 @@ export function natureOrder(map: GameMap, units: Entity[], { enemy, own, resourc
     if (beast.hp <= 0 || beast === own) return { kind: 'move', commands: move(units) }
     return null
   }
-  if (enemy) return null
-
-  const at = resource ?? ground
-  const shoal = tileAt(map, at.gx, at.gy)
   const fishers = units.filter(fishes)
+  // chobotnice hejno zakrývá, kdo umí jen lovit, míří na ně
+  const lurks = enemy?.kind === 'kraken' && fishers.length === units.length
+  if (enemy && !lurks) return null
+
+  const at = lurks ? { gx: enemy.x, gy: enemy.y } : (resource ?? ground)
+  const shoal = tileAt(map, at.gx, at.gy)
   if (fishers.length && shoal?.terrain === 'water' && shoal.resource)
     return { kind: 'gather', commands: [{ type: 'gather', ids: idsOf(fishers), gx: at.gx, gy: at.gy }, ...move(units.filter((e) => !fishes(e)))] }
+
+  if (enemy) return null
 
   const loaded = units.filter((e) => carries(e) && e.garrison.length)
   if (loaded.length && tile && tile.terrain !== 'water')

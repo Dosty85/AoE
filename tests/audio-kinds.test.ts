@@ -103,6 +103,7 @@ describe('zprávy ze hry', () => {
 
   it('trojský kůň ťuká každému, komu zpráva přišla, a rozbíjí se jako dřevo', () => {
     expect([0, 1].map((me) => hear(me, { kind: 'knock', player: -1, legend: 'horse' }))).toEqual(['knock', 'knock'])
+    expect([matterOf('kraken'), FALLEN[voiceOf('kraken') as 'dragon']]).toEqual(['flesh', 'dragon_roar'])
     expect([matterOf('trojanHorse'), FALLEN[voiceOf('trojanHorse') as 'siege']]).toEqual(['wood', 'death_siege'])
   })
 

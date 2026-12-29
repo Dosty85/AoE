@@ -41,6 +41,7 @@ import { EntityLayer } from './entities'
 import { FireLayer } from './fires'
 import { Ghost } from './ghost'
 import { OutlineLayer } from './outline'
+import { KrakenLayer } from './kraken'
 import { NatureLayer } from './nature'
 import { Overlays, footprint } from './overlays'
 import { Picker } from './picker'
@@ -64,6 +65,7 @@ export class GameView {
   private fires: FireLayer
   private relics: RelicLayer
   private nature: NatureLayer
+  private kraken: KrakenLayer
   private piles: RelicLayer
   private sites: SiteLayer
   private outline: OutlineLayer
@@ -109,6 +111,7 @@ export class GameView {
     this.fires = new FireLayer(art, this.entities, scene.objects)
     this.relics = new RelicLayer(art, scene.objects, this.levels)
     this.nature = new NatureLayer(scene, art, state.map, this.fog, fogLook(match.mapType))
+    this.kraken = new KrakenLayer(scene, art, this.entities, this.levels)
     this.piles = new RelicLayer(art, scene.objects, this.levels, 'goldPile')
     this.sites = new SiteLayer(art, scene.objects, this.levels)
     this.shots = new ShotLayer(art, this.entities)
@@ -258,6 +261,7 @@ export class GameView {
     this.relics.update(this.state.relics)
     this.piles.update(this.state.items.filter((i) => i.kind === 'gold'))
     this.sites.update(this.state.seenSites, this.state.entities)
+    this.kraken.update(this.state, simDt)
     this.commander.prune()
     const dt = Math.min(frame, 0.05) // kamera a animace po záseku neskočí
     const animDt = Math.min(simDt, dt * rate)
@@ -479,6 +483,7 @@ export class GameView {
     this.overlays.destroy()
     this.outline.destroy()
     this.nature.destroy()
+    this.kraken.destroy()
     this.ground.mesh.destroy()
     this.fog.destroy()
     delete (window as { __aoe?: unknown }).__aoe

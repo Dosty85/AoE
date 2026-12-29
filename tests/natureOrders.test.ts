@@ -37,6 +37,16 @@ describe('rozkazy pro lov a lodě', () => {
     expect(order([boat], hover(16, 5)).kind).toBe('move')
   })
 
+  it('rybářská loď loví i na hejnu, na kterém sedí chobotnice, válečná na ni útočí', () => {
+    const { s, hover, order } = scene()
+    Object.assign(s.map.tiles[5 * 30 + 15], { resource: 'food', amount: 200 })
+    const [boat, galley, kraken] = [spawn(s, 0, 'fishingShip', 12, 5), spawn(s, 0, 'galley', 12, 7), spawn(s, -1, 'kraken', 15, 5)]
+    expect(order([boat], hover(14, 4, { enemy: kraken }))).toEqual({ kind: 'gather', commands: [{ type: 'gather', ids: [boat.id], gx: 15, gy: 5 }] })
+    expect(order([boat, galley], hover(14, 4, { enemy: kraken }))).toEqual({ kind: 'attack', commands: [{ type: 'attack', ids: [galley.id], targetId: kraken.id }] })
+    s.map.tiles[5 * 30 + 15].resource = null
+    expect(order([boat], hover(14, 4, { enemy: kraken })).kind).toBe('none')
+  })
+
   it('klik na transport naloží, klik na břeh s nákladem vyloží', () => {
     const { s, hover, order } = scene()
     const [ship, man] = [spawn(s, 0, 'transportShip', 11, 5), spawn(s, 0, 'knight', 5, 5)]

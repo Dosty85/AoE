@@ -1,3 +1,4 @@
+import { SIM_HZ } from '@shared/constants'
 import { ANIMALS } from '@shared/data/animals'
 import { UNITS } from '@shared/data/units'
 import { needsWork } from '@shared/sim/build'
@@ -50,6 +51,7 @@ function statsOf(state: GameState, e: Entity): UnitInfo['stats'] {
 /** Co jednotka zrovna dělá. Vychází jen z toho, co klient ví i po síti. */
 function doing(state: GameState, e: Entity): string {
   if (e.stun > 0) return `Stojí jako socha: ${Math.ceil(e.stun)} s`
+  if (e.heldBy !== null) return `Drží ji chobotnice, stáhne ji za ${Math.max(0, Math.ceil((e.heldUntil - state.tick) / SIM_HZ))} s`
   if (e.relics) return e.task === 'garrison' ? 'Nese relikvii do kláštera' : 'Nese relikvii'
   if (e.task === 'relic') return 'Jde pro relikvii'
   if (e.task === 'garrison') return 'Jde se schovat'

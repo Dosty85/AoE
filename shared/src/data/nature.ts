@@ -6,6 +6,9 @@ import type { MapSize, MapType, Mood, NatureLevel } from '../match'
 
 export type NatureKind = 'storm' | 'fire' | 'fog' | 'pack' | 'raid' | 'tornado' | 'rainbow' | 'herd' | 'pilgrims' | 'merchant' | 'mercenary' | 'meteor' | 'wreck' | 'whale' | 'piper' | 'giant'
 
+/** O čem jsou zprávy přírody: události a chobotnice, ta událost není, hlídá pořád. */
+export type NatureTopic = NatureKind | 'kraken'
+
 const LAND = ['arabia', 'blackForest', 'goldRush', 'yucatan', 'coast', 'rivers', 'arena'] as const // všude, kde se dá mezi základnami dojít
 
 /** `from` = od které úrovně chodí, null = neplánuje se, spouští ho něco jiného. `warn` = varování předem, `lasts` = jak dlouho pak trvá. */
@@ -104,6 +107,29 @@ export const WILDFIRE = { least: 3, most: 6, hurts: 2, reach: 1.5, hall: 12 }
 export const RAINBOW = { after: 0.5, boost: 1.25 }
 /** Mlha: jaký díl výhledu zbude a kolik dlaždic nejmíň. */
 export const FOG = { sight: 0.6, least: 3 }
+
+/**
+ * Chobotnice: od které mapy jsou dvě, na kolik dlaždic dosáhne, jak dlouho musí loď v dosahu být, než ji chytí, jak dlouho ji drží,
+ * kolik HP jí kdo musí ubrat, aby pustila, jak dlouho pak nic nechytá a za jak dlouho po posledním zásahu je zase zdravá.
+ * Pak zlato za zabití, za kolik sekund přijde nová, kolikrát dál to k ní smí mít nejvzdálenější hráč než nejbližší a nejmíň dlaždic mezi dvěma.
+ */
+export const KRAKEN = {
+  from: 'medium',
+  maps: ['coast', 'islands'],
+  moods: ['both', 'harsh'],
+  big: 96,
+  reach: 4,
+  waits: 8,
+  holds: 20,
+  frees: 100,
+  rests: 20,
+  heals: 60,
+  gold: 200,
+  back: 4 * 60,
+  fair: 1.25,
+  apart: 10,
+  face: 0, // kouká k divákovi, jinak vyfocená není
+} as const satisfies { from: NatureLevel; maps: readonly MapType[]; moods: readonly Mood[] } & Record<string, unknown>
 
 /** Co se dá přinést na obětiště. */
 export const OFFERINGS = ['food', 'wood', 'gold'] as const

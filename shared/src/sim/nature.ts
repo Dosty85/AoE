@@ -6,6 +6,7 @@ import type { SeenSite, Site } from './legends/sites'
 import './nature/all'
 import { isShow, startEvent } from './nature/events'
 import { eligible, mayHarm } from './nature/fair'
+import { Den, densFor, krakenSystem } from './nature/kraken'
 import { chance, pick } from './nature/luck'
 import { RULES } from './nature/registry'
 import { smoulder } from './nature/storm'
@@ -61,6 +62,8 @@ export interface NatureState {
   burning: { id: number; ev: NatureEvent }[] // budovy zapálené bleskem, hoří i po bouřce
   sites: Site[] // legendární místa, viz legends/sites.ts
   known: SeenSite[][] // co z nich který hráč viděl naposledy
+  dens: Den[] // co hlídají chobotnice, viz nature/kraken.ts
+  bubbles: Vec[][] // o kterých z těch míst který hráč ví
   wanted: number | null // kdo okradl kupce, na toho půjdou příští nájezdníci
 }
 
@@ -80,7 +83,7 @@ export function startNature(state: GameState, s: MatchSettings, secret: number):
   const { nature: level = 'off', legends = false, mood = 'both', mapType } = s
   if (level === 'off' && !legends) return
   const hits = s.players.map(() => ({ count: 0, calmUntil: 0 }))
-  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], wanted: null }
+  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], dens: densFor(s), bubbles: [], wanted: null }
   plan(state)
 }
 
@@ -139,6 +142,7 @@ export function natureSystem(state: GameState, dt: number): void {
   if (!nature) return
   if (nature.burning.length) smoulder(state, dt)
   if (nature.sites.length) horseSystem(state)
+  if (nature.dens.length) krakenSystem(state)
   for (const ev of [...nature.events]) {
     if (ev.start === state.tick) continue // spustil ji někdo v tomhle kroku, běží až od příštího
     const rule = RULES[ev.kind]

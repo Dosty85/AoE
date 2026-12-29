@@ -134,9 +134,11 @@ const PORTRAIT = 96 // px
 /** Portrét do panelu: u pěšáka hlava a trup, u jezdce i kůň, stroj, loď a zvíře celé. */
 function portrait(kind, u) {
   const foot = PEDESTRIANS.includes(kind)
-  const model = u.build(KEY, 'idle', 0, foot ? 0 : 7)
+  const lurks = kind === 'kraken' // v klidu je pod hladinou
+  const model = u.build(KEY, lurks ? 'fight' : 'idle', 0, foot || lurks ? 0 : 7)
   let view = kind === 'golem' ? square(0, -66, 38) : foot ? square(1, -47, 26) : square(4, -56, 50)
-  if (resOf(u) === HUGE_RES || kind in ANIMALS) {
+  if (lurks) view = square(0, -58, 66)
+  else if (resOf(u) === HUGE_RES || kind in ANIMALS) {
     const { canvas, anchorX, anchorY } = trim(shoot(model, u.box, { passes: 1, ground: false, res: 1 }), 200)
     view = square(canvas.width / 2 - anchorX, canvas.height / 2 - anchorY, Math.max(canvas.width, canvas.height) * 0.52)
   }
