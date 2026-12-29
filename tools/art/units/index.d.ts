@@ -6,11 +6,13 @@ export interface Anim {
   frames: number
   time: number // délka cyklu v sekundách
   once?: boolean // zůstane na posledním snímku
+  faces?: number[] // ve kterých směrech se fotí, chybí = jako celá jednotka
   hit?: number // v kolikátině cyklu dopadne úder nebo vyletí střela
 }
 export interface UnitModel {
   anims: Record<string, Anim>
   box: { x0: number; x1: number; y0: number; y1: number } // výřez pro shoot(), px při zoomu 1
+  res?: number // kolik px obrázku na px hry, chybí = podle velikosti výřezu
   reach: number // dosah stínu pro shoot()
   faces?: number[] // ve kterých směrech se fotí, chybí = ve všech osmi
   ground?: boolean // false = bez stínu na zemi

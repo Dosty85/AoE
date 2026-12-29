@@ -14,7 +14,7 @@ export type Voice = 'villager' | 'soldier' | 'archer' | 'horse' | 'camel' | 'sie
 export type Matter = 'flesh' | 'armour' | 'wood' | 'stone'
 
 /** První stupeň řady, vyšší stupně znějí stejně. */
-const ODD: Record<string, Voice> = { salina: 'tram', brnoDragon: 'dragon', golem: 'golem', trojanHorse: 'siege', kraken: 'dragon' }
+const ODD: Record<string, Voice> = { salina: 'tram', brnoDragon: 'dragon', san: 'dragon', golem: 'golem', trojanHorse: 'siege', kraken: 'dragon' }
 const CROSSBOWS = new Set<string>(['crossbowman', 'arbalester'])
 
 const BY_CLASS: [ClassTag, Voice][] = [
@@ -194,6 +194,8 @@ export function launchSound(shot: ShotKind, by: EntityKind): SoundName {
       return isTrebuchet(by) ? 'trebuchet' : 'mangonel'
     case 'ball':
       return isCannon(by) ? 'cannon' : 'gun'
+    case 'fire':
+      return 'fire'
     default:
       if (has(by, 'skirmisher')) return 'javelin'
       return CROSSBOWS.has(by) ? 'crossbow' : 'arrow_shot'
@@ -204,6 +206,7 @@ const ARROW: Record<Matter, SoundName> = { flesh: 'arrow_flesh', armour: 'arrow_
 
 /** Dopad střely. Bez cíle skončila v zemi, nebo ve vodě. */
 export function impactSound(shot: ShotKind, by: EntityKind, into: EntityKind | null, water = false): SoundName {
+  if (shot === 'fire') return 'fire'
   const heavy = shot === 'stone' || (shot === 'ball' && isCannon(by))
   if (!into && water && heavy) return 'splash'
   if (shot === 'stone') return isTrebuchet(by) ? 'boulder_hit' : 'stone_hit'

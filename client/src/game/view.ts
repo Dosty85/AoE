@@ -404,7 +404,9 @@ export class GameView {
     const { viewed } = this.commander
     if (viewed && 'tile' in viewed) return { ...viewed, picture: this.decor.resources.get(viewed.tile)?.name ?? '' }
     const site = this.viewedSite()
-    return site ? { legend: site.kind } : this.commander.viewedEntity()
+    if (!site) return this.commander.viewedEntity()
+    const awake = site.kind === 'lair' && this.state.entities.some((e) => e.kind === 'san' && !e.neutral)
+    return { legend: site.kind, taken: site.taken, awake }
   }
 
   private viewedSite(): SeenSite | undefined {

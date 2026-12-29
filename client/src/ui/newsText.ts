@@ -1,5 +1,5 @@
 import { AGES, Age } from '@shared/data/ages'
-import { KRAKEN, NATURE, NatureKind, SiteKind } from '@shared/data/nature'
+import { KRAKEN, LAIR, NATURE, NatureKind, SiteKind } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
 import { MatchSettings } from '@shared/match'
@@ -64,11 +64,19 @@ function natureText(kind: NatureKind, settings: MatchSettings | null): NatureTex
 }
 
 /** Co místo komu dalo nebo provedlo. Které tu není, řekne jen svoje jméno. */
-const LEGEND_TEXT: Partial<Record<SiteKind, Record<'prize' | 'lost', { mine: [string, string]; theirs: string }>>> = {
+const LEGEND_TEXT: Partial<Record<SiteKind, Partial<Record<'prize' | 'lost', { mine: [string, string]; theirs: string }>>>> = {
   horse: {
     prize: { mine: ['V koni bylo zlato.', 'Pošli pro něj vesničana.'], theirs: 'v trojském koni bylo zlato.' },
     lost: { mine: ['V koni byli vojáci!', 'Ubraň se jim, leží pod nimi zlato.'], theirs: 'z trojského koně vyskočili vojáci.' },
   },
+  lair: {
+    prize: { mine: ['Saň je mrtvá.', 'Pošli do jeskyně vesničany pro zlato.'], theirs: 'saň je mrtvá, v jeskyni zůstalo zlato.' },
+  },
+}
+
+/** Před čím které místo varuje. */
+const LEGEND_OMEN: Partial<Record<SiteKind, [string, string]>> = {
+  lair: ['Saň se vzbudila!', `Plive oheň, ale dál než ${LAIR.leash} dlaždic od jeskyně nejde.`],
 }
 
 /** Co říká chobotnice: majiteli lodi nebo tomu, kdo ji zabil, a jeho spojencům. */
@@ -168,6 +176,7 @@ export function newsText({ kind, player, other: second, to, goods, amount, total
     case 'wonderLost':
       return mine ? line('Tvůj div padl.', 'Odpočet se ruší.', true) : line(`${who}: div padl, hraje se dál.`)
     case 'omen': {
+      if (legend) return line(...(LEGEND_OMEN[legend] ?? [`Pozor: ${SITE_TEXT[legend].name}.`, '']), true)
       const { here, far, hint } = natureText(nature!, settings)
       return x === undefined ? line(far) : line(here, hint, mine && NATURE[nature!].harm)
     }

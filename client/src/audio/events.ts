@@ -168,7 +168,7 @@ function healerOf(m: Moment, patient: Seen): Seen | undefined {
 
 /** Výstřel z mlhy ani dopad do ní slyšet není. */
 function shooting(prev: Moment, next: Moment, out: SoundEvent[]): void {
-  for (const [id, shot] of next.shots) if (!prev.shots.has(id) && shot.owner >= 0) say(out, launchSound(shot.kind, shot.unit), shot.from)
+  for (const [id, shot] of next.shots) if (!prev.shots.has(id) && shot.by) say(out, launchSound(shot.kind, shot.unit), shot.from)
   for (const [id, shot] of prev.shots) {
     if (next.shots.has(id) || shot.target === LEFT) continue
     const target = prev.ents.get(shot.target)

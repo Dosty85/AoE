@@ -1,124 +1,72 @@
 import * as THREE from 'three'
-import { Kit } from './kit.js'
-import { RES, rng, shoot } from './studio.js'
-import { ball, cylY, finish, joint, kit, mix, PI, put, sheet, sin, cos, max } from './units/rig.js'
+import { ball, box, cone, cos, cylY, finish, H, joint, kit, PI, put, sin } from './units/rig.js'
+import { crop } from './units/unit.js'
 
-// Co přinese příroda: vrak na břehu, meteorit a kráter po něm.
+// Legendární místa. Fotí se jako jednotky, ať se stahují, až když je někdo uvidí. Rozměry jsou v dlaždicích, +z míří ke kameře.
 
-const [OAK, DARK, PALE, SAIL] = [0x96693f, 0x4a3120, 0xb48a58, 0xe6dcc2]
-const { pow } = Math
+const [ROCK, GREY, PALE, SHADE, MOSS] = [0x7d766a, 0x8d877b, 0xa19a8c, 0x5f594f, 0x6f7a3a]
+const GOLD = [0xf4bd2c, 0xffd34d, 0xe09a12, 0xffe27a]
 
-const LEN = 3.1
-const HALF = 0.56
-const N = 20 // žeber na délku
-const ROWS = 7
+/** Balvan se sraženými hranami. */
+const rock = (k, x, y, z, s, color) => k.add('stone', x, y, z, s * k.r(0.95, 1.25), s * k.r(0.8, 1.05), s * k.r(0.85, 1.1), color, { rot: [k.r.around(0.35), k.r(3), k.r.around(0.35)], vary: 0.1 })
 
-const width = (u) => HALF * (u < 0.45 ? mix(0.55, 1, pow(sin((u / 0.45) * PI * 0.5), 0.8)) : pow(max(0, cos(((u - 0.45) / 0.55) * PI * 0.5)), 0.7))
-const height = (u) => 0.72 + (u < 0.35 ? 0.42 * pow(1 - u / 0.35, 1.6) : 0.4 * pow((u - 0.35) / 0.65, 2.4))
-/** Bod na boku: `u` od zádi k přídi, `v` od kýlu k zábradlí. */
-const side = (s, u, v) => [s * width(u) * pow(sin(v * PI * 0.5), 0.55), height(u) * pow(v, 1.15), (u - 0.5) * LEN + (u > 0.5 ? 0.3 * pow((u - 0.5) * 2, 3) * v : 0)]
-
-/** Prorezaná loď položená na bok: v boku díra, kterou jsou vidět žebra, zlomený stěžeň a cár plachty. */
-export function wreck() {
-  const g = new THREE.Group()
-  const hull = joint(g, 0, 0.0, 0)
-  hull.rotation.set(-0.1, 0, 0.42)
-  const r = rng(41)
-  // čím blíž k díře, tím spíš prkno chybí, a u zábradlí je okraj ulámaný
-  const torn = (s, i, j) => {
-    const hole = Math.hypot((i - 9) / 4.6, (j - 4.6) / 2.6)
-    return (s < 0 && hole + r.around(0.22) < 1) || (j === ROWS - 1 && r() < 0.34)
-  }
-  const wood = [OAK, 0x835a37, 0xa3764a, 0x8c6340]
-  for (const s of [-1, 1])
-    sheet(hull, N, ROWS, (i, j) => side(s, i / N, j / ROWS), (i, j) => (torn(s, i, j) ? null : j === ROWS - 2 ? DARK : wood[(j + (i >> 2)) % 4]), { amount: 0.16, seed: 9 + s })
-  // zrcadlo zádi
-  sheet(hull, 1, ROWS, (i, j) => side(i ? 1 : -1, 0, j / ROWS), (_, j) => wood[j % 4], { amount: 0.16, seed: 4 })
-  kit(hull, 12, (k) => {
-    for (let i = 1; i < N; i += 2)
-      for (const s of [-1, 1])
-        for (let j = 0; j < 6; j++) {
-          const [a, b] = [side(s, i / N, j / 6), side(s, i / N, (j + 1) / 6)]
-          k.beam(a[0] * 0.95, a[1] + 0.01, a[2], b[0] * 0.95, b[1] + (j === 5 ? 0.09 * r() : 0), b[2], 0.06, PALE, { vary: 0.12 })
-        }
-    // zbytky paluby, příčné trámy a příďový vaz
-    for (const u of [0.12, 0.24, 0.62, 0.74, 0.84]) k.beam(-width(u) * 0.95, height(u) * 0.8, (u - 0.5) * LEN, width(u) * 0.95, height(u) * 0.8, (u - 0.5) * LEN, 0.07, DARK)
-    for (let i = 0; i < 9; i++) k.add('box', (i / 8 - 0.5) * 0.72, 0.8, -1.2 + r.around(0.05), 0.075, 0.03, 0.62 + r.around(0.14), r.pick([OAK, PALE, 0x86684a]), { vary: 0.14 })
-    for (let i = 0; i < 6; i++) k.add('box', (i / 5 - 0.5) * 0.46, 0.76, 0.86 + r.around(0.05), 0.075, 0.03, 0.42 + r.around(0.12), r.pick([OAK, PALE]), { vary: 0.14 })
-    const tip = side(1, 1, 1)
-    k.beam(0, 0, LEN * 0.46, 0, tip[1] + 0.16, tip[2] + 0.05, 0.1, DARK)
-    k.beam(0, tip[1] - 0.05, tip[2] - 0.1, 0, tip[1] + 0.3, tip[2] + 0.62, 0.06, PALE)
+/** Skála s tlamou jeskyně. Vpředu je volno, tam leží saň. */
+function cave(gold) {
+  const g = joint(new THREE.Group())
+  // tma uvnitř
+  put(g, ball(1, 1, 1, 0.3), 0x17100d, 0, 0.05, -1.12, 0.12, 0, 0).scale.set(1.12, 1.3, 1)
+  kit(g, 7, (k) => {
+    const { r } = k
+    const stone = () => r.pick([ROCK, GREY, GREY, PALE, SHADE])
+    // oblouk kolem vchodu a za ním větší a větší kopec
+    for (const [radius, high, z, size, n] of [[1.22, 1.38, -0.92, 0.42, 11], [1.5, 1.72, -1.2, 0.62, 10], [1.3, 1.55, -1.75, 0.8, 8], [0.7, 1.2, -2.05, 0.9, 5]])
+      for (let i = 0; i < n; i++) {
+        const a = (i / (n - 1)) * PI
+        rock(k, cos(a) * radius + r.around(0.05), sin(a) * high + 0.12, z + r.around(0.08), size, stone())
+      }
+    // mech na hřebeni a trsy pod ním
+    for (let i = 0; i < 60; i++) {
+      const a = r(0.12, 0.88) * PI
+      const size = r(0.12, 0.34)
+      k.add('ball', cos(a) * 1.72, sin(a) * 2.05 + 0.1, -1.2 - r(0.6), size * 1.2, 0.1, size, r.pick([MOSS, 0x5f6b30, 0x7d8746]), { rot: [0.35, r(3), -cos(a) * 0.9], vary: 0.1 })
+    }
+    // balvany po stranách a suť
+    for (const s of [-1, 1]) for (const [x, z, size] of [[1.75, -0.75, 0.6], [2.0, -0.35, 0.42], [1.7, -0.2, 0.26], [2.1, -0.95, 0.5]]) rock(k, s * x, size * 0.3, z, size, stone())
+    for (let i = 0; i < 40; i++) {
+      const s = r(0.05, 0.13)
+      k.add('stone', r.around(1.95), s * 0.3, r(-0.85, 0.9), s * 1.2, s * 0.8, s, stone(), { rot: [0, r(3), 0], vary: 0.14 })
+    }
+    if (!gold) return
+    // zlato, na kterém spí
+    for (let i = 0; i < 620; i++) {
+      const a = r(PI * 2)
+      const q = Math.sqrt(r())
+      k.add('cyl', cos(a) * q * 1.75, 0.02 + (1 - q) * r(0.34), sin(a) * q * 0.95 + 0.12, 0.13, 0.026, 0.13, r.pick(GOLD), { rot: [r.around(0.6), r(6), r.around(0.6)], vary: 0.1 })
+    }
+    for (const [x, z, c] of [[-1.15, 0.72, 0xc8301a], [0.95, 0.86, 0x2f6fd0], [1.35, 0.45, 0x2f9a4c]]) k.add('ball', x, 0.1, z, 0.1, 0.1, 0.1, c)
   })
-  // pahýl stěžně a spadlá ráhna s plachtou
-  put(hull, cylY(0.06, 0.07, 1.15, 9), PALE, 0, 0.95, 0.1, 0.05, 0, 0.04)
-  kit(hull, 15, (k) => { for (let i = 0; i < 5; i++) k.beam(r.around(0.03), 1.48, 0.12 + r.around(0.03), r.around(0.07), 1.62 + r(0.12), 0.14 + r.around(0.07), 0.028, 0xc9a673) })
-  const yard = joint(hull, -0.1, 1.32, 0.2)
-  yard.rotation.set(0, PI / 2 + 0.12, -0.42)
-  put(yard, cylY(0.028, 0.035, 1.5, 7), DARK, 0, 0, 0, 0, 0, PI / 2)
-  sheet(yard, 9, 7, (i, j) => [(i / 9 - 0.5) * 1.3, -0.03 - (j / 7) * (0.62 + 0.18 * sin(i * 1.9)), sin(i * 0.8) * 0.07 + (j / 7) * 0.12], (i, j) => ((j > 4 && (i * 7 + j * 3) % 5 < 2) || (i === 3 && j > 2) ? null : i % 3 === 1 ? 0xa8503c : SAIL), { amount: 0.08, seed: 22 })
-  // prkna, sud a bedna kolem
-  kit(g, 19, (k) => {
-    for (let i = 0; i < 12; i++) k.add('box', -0.75 + r.around(0.5), 0.03, r.around(1.5), 0.08, 0.03, 0.4 + r(0.35), r.pick([OAK, PALE, DARK]), { rot: [r.around(0.12), r(6), r.around(0.1)], vary: 0.14 })
-  })
-  for (const [x, z, a] of [[-0.98, 0.55, 0.5], [0.85, -0.95, 1.9]]) {
-    const keg = joint(g, x, 0.15, z)
-    keg.rotation.set(PI / 2, 0, a)
-    put(keg, cylY(0.13, 0.13, 0.34, 12), OAK)
-    put(keg, ball(0.155, 1, 0.8, 1), 0x8a6643)
-    for (const y of [-0.12, 0.12]) put(keg, cylY(0.142, 0.142, 0.03, 12), 0x3f4347, 0, y, 0)
+  // krápníky ve vchodu
+  for (const [x, l] of [[-0.62, 0.34], [-0.3, 0.5], [0.12, 0.3], [0.42, 0.46], [0.72, 0.26]]) put(g, cone(0.075, l, 6), SHADE, x, 1.3 - Math.abs(x) * 0.42 - l / 2, -0.8, PI, 0, 0)
+  // kosti těch, kdo sem přišli dřív
+  const skull = joint(g, -1.55, 0.1, 0.55)
+  skull.rotation.y = 0.5
+  put(skull, ball(0.1, 1, 0.95, 1.15), 0xe9e0c8)
+  put(skull, box(0.1, 0.06, 0.08), 0xe0d6bb, 0, -0.06, 0.09)
+  for (const s of [-1, 1]) put(skull, ball(0.028), 0x1c1510, s * 0.04, 0.01, 0.1)
+  for (const [x, z, a] of [[-1.35, 0.8, 0.4], [-1.7, 0.85, -0.7], [1.6, 0.75, 1.1]]) {
+    put(g, cylY(0.024, 0.024, 0.34, 6), 0xe9e0c8, x, 0.03, z, PI / 2, 0, a)
+    for (const e of [-1, 1]) put(g, ball(0.042), 0xe9e0c8, x - sin(a) * -0.17 * e, 0.035, z + cos(a) * 0.17 * e)
   }
-  return finish(g, 6, 0.84)
+  return g.parent
 }
 
-/** Padající kus skály se žhavými žilami zlata. */
-export function meteor() {
-  const k = new Kit(77)
-  const { r } = k
-  for (let i = 0; i < 160; i++) {
-    const [a, y] = [r(PI * 2), r(-1, 1)]
-    const q = Math.sqrt(1 - y * y) * 0.2
-    const s = r(0.08, 0.15)
-    k.add('stone', cos(a) * q, 0.3 + y * 0.2, sin(a) * q, s, s, s, r.pick([0x6b5040, 0x7d5c44, 0x544034]), { rot: [r(3), r(3), r(3)], vary: 0.14 })
-  }
-  for (let i = 0; i < 90; i++) {
-    const [a, y] = [r(PI * 2), r(-1, 1)]
-    const q = Math.sqrt(1 - y * y) * 0.27
-    const s = r(0.02, 0.055)
-    k.add(i % 2 ? 'glow' : 'stone', cos(a) * q, 0.3 + y * 0.27, sin(a) * q, s, s, s, r.pick([0xffb01e, 0xffd75a, 0xff7a18]), { rot: [r(3), r(3), r(3)], vary: 0.06 })
-  }
-  return k.build()
-}
-
-const EDGE = 96 // px od středu ke kraji kráteru
-
-/** Spálená zem pod ložiskem s hroudami kolem. Kreslí se rovnou do obrázku, měkký okraj model neumí. */
-export function crater() {
-  const canvas = document.createElement('canvas')
-  canvas.width = EDGE * 2 * RES
-  canvas.height = EDGE * RES
-  const c = canvas.getContext('2d')
-  const r = rng(31)
-  c.save()
-  c.scale(RES, RES / 2)
-  const spot = (x, y, size, color, alpha) => {
-    const s = c.createRadialGradient(x, y, 0, x, y, size)
-    s.addColorStop(0, `rgba(${color},${alpha})`)
-    for (let i = 1; i <= 8; i++) s.addColorStop(i / 8, `rgba(${color},${alpha * cos((i / 8) * PI * 0.5) ** 2})`) // do ztracena
-    c.fillStyle = s
-    c.fillRect(0, 0, EDGE * 2, EDGE * 2)
-  }
-  spot(EDGE, EDGE, EDGE * 0.9, '52,36,24', 1)
-  for (let i = 0; i < 26; i++) {
-    const [a, q] = [r(PI * 2), r(0.2, 0.62) * EDGE]
-    spot(EDGE + cos(a) * q, EDGE + sin(a) * q, r(9, 26), i % 3 ? '30,20,14' : '104,74,46', 0.5)
-  }
-  c.restore()
-  const k = new Kit(32)
-  for (let i = 0; i < 130; i++) {
-    const [a, q, s] = [r(PI * 2), 0.5 + r.around(0.17), r(0.025, 0.085)]
-    k.add('stone', cos(a) * q, s * 0.25, sin(a) * q, s, s * 0.8, s, r.pick([0x5a4230, 0x74573c, 0x463428, 0x8a6a48]), { rot: [r(3), r(3), r(3)], vary: 0.1 })
-  }
-  const box = { x0: -EDGE, x1: EDGE, y0: -EDGE / 2, y1: EDGE / 2 }
-  c.drawImage(shoot(k.build(), box, { reach: 1 }).canvas, 0, 0)
-  return { canvas, anchorX: EDGE * RES, anchorY: (EDGE / 2) * RES }
+/** Místa: jméno z dat → podoby, výřez a stavba modelu. */
+export const PLACES = {
+  lair: {
+    anims: { idle: { frames: 1, time: 1 }, empty: { frames: 1, time: 1 } }, // empty = zlato je pryč
+    box: crop(260, 420, 270, 130),
+    reach: 4,
+    faces: [0],
+    build: (_team, anim, _t, dir) => finish(cave(anim !== 'empty'), dir, 1 / H),
+  },
 }

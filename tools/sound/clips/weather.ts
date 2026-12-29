@@ -1,6 +1,6 @@
 // Příroda: hrom, déšť a výstrahy před událostmi. Pás se stahuje, jen když se hraje s přírodou.
 import { Rng, Wave, between, brown, burst, env, filter, horn, map, midi, mix, noise, thump } from '../synth'
-import { Layer, Recipes, bell, choir, one, open } from '../parts'
+import { Layer, Recipes, bell, choir, growl, one, open } from '../parts'
 import { howl } from './animals'
 
 /** Dunění, které se převaluje: hluboký hluk v několika vlnách, každá slabší. */
@@ -19,6 +19,11 @@ export const OMENS: Recipes = {
   omen: one((r) => open(mix(2.9, [0, 0.9, bell(2.6, 98, r, 0.8)], [0, 0.7, horn(1, midi(45), r, 0.8)], [0.9, 0.8, horn(1.6, midi(51), r, 1)], [0.9, 0.5, horn(1.6, midi(44), r, 0.6)], [0.2, 0.4, choir(2.3, [45, 51], r, 0.2)]), 131, 0.5, 0.9)),
   // smečka: jeden začne, další se přidají
   howl: one((r) => open(mix(3, [0, 1, howl(r, 330)], [0.35, 0.8, howl(r, 415)], [0.9, 0.7, howl(r, 370)], [1.2, 0.5, howl(r, 550)]), 132, 0.6, 1)),
+  // spící saň: chraplavý nádech a dlouhé syčivé vydechnutí
+  snore: one((r) => {
+    const out = map(filter(brown(1.2, r), 'band', (t) => 420 - 180 * t, 0.8), (v, t) => v * Math.sin((Math.PI * t) / 1.2) ** 0.8)
+    return filter(mix(2.3, [0, 1, growl(1, r, 38, 0.18)], [1.05, 0.9, out], [1.05, 0.35, growl(1.1, r, 30, -0.1)]), 'low', 1300)
+  }),
 }
 
 export const WEATHER: Recipes = {
