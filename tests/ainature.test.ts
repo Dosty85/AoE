@@ -7,10 +7,12 @@ import { runBots } from '@shared/sim/ai'
 import { defend, launch, leadWaves, threats } from '@shared/sim/ai/army'
 import { findSite, unsafe } from '@shared/sim/ai/ground'
 import { forecast } from '@shared/sim/ai/forecast'
+import { fendOff, toll } from '@shared/sim/ai/giant'
 import { tiptoe } from '@shared/sim/ai/legends'
 import { dodge, mend } from '@shared/sim/ai/nature'
 import { PROFILES } from '@shared/sim/ai/profile'
 import { scout } from '@shared/sim/ai/scout'
+import { protectWorkers } from '@shared/sim/ai/villagers'
 import { View, look } from '@shared/sim/ai/view'
 import { placeHorse } from '@shared/sim/legends/horse'
 import { placeLair } from '@shared/sim/legends/lair'
@@ -906,5 +908,157 @@ describe('počítač a legendy', () => {
     })
     expect(least).toBeLessThan(3) // bránili se
     expect(most).toBeLessThanOrEqual(20)
+  })
+})
+
+describe('počítač a obr', () => {
+  const LEVELS = ['beginner', 'easy', 'medium', 'hard'] as const
+  const HALL = { x: 3, y: 3 }
+  const gapTo = (e: Vec, at: Vec): number => Math.hypot(e.x - at.x, e.y - at.y)
+
+  /** Obr jde na počítač a stojí na `at`. */
+  function strides(s: GameState, at: Vec): { giant: Entity; ev: NatureEvent } {
+    s.nature!.sites.push({ id: s.nextId++, kind: 'altar', x: 50, y: 50, radius: 1, readyAt: 0, tries: { 0: 1 } })
+    const ev = startEvent(s, 'giant', 0)!
+    ev.on = s.tick + 1
+    step(s, SIM_DT)
+    const giant = s.entities.find((e) => e.kind === 'giant')!
+    Object.assign(giant, at, { path: [], target: null })
+    return { giant, ev }
+  }
+  const men = (s: GameState, n: number, kind: UnitKind, x = 7, y = 6): Entity[] => Array.from({ length: n }, (_, i) => spawn(s, 0, kind, x + (i % 5), y + Math.floor(i / 5)))
+  const dead = (es: Entity[]): number => es.filter((e) => e.hp <= 0).length
+
+  it('obrovi se brání jako útoku a vojsko od Town Center neodejde dál než 20 dlaždic', () => {
+    const s = game()
+    spawn(s, 0, 'house', 14, 4)
+    const { giant } = strides(s, { x: 16, y: 6 })
+    expect(threats(look(s, 0, 'hard', () => {}, 'balanced', 'arabia', true))).toEqual([giant])
+    const army = men(s, 16, 'knight')
+    play(s, 'hard', 25)
+    expect(giant.hp).toBeLessThanOrEqual(0)
+    expect(dead(army)).toBeLessThan(8)
+
+    const t = game()
+    spawn(t, 0, 'miningCamp', 3, 21)
+    const far = strides(t, { x: 6, y: 14 }).giant
+    const chase = men(t, 16, 'knight')
+    let least = Infinity
+    let most = 0
+    play(t, 'hard', 40, () => {
+      far.hp = far.maxHp
+      far.x = 6
+      far.y = Math.min(40, 14 + (t.tick % 4000) * 0.03)
+      for (const e of chase) {
+        e.hp = e.maxHp // ať je zastaví vzdálenost, a ne ztráty
+        ;[least, most] = [Math.min(least, gapTo(e, far)), Math.max(most, gapTo(e, HALL))]
+      }
+    })
+    expect(least).toBeLessThan(3)
+    expect(most).toBeLessThanOrEqual(20)
+  })
+
+  it.each(LEVELS)('%s: když na něj vojsko nestačí, vyhne se mu, a pak se zase smí bít', (bot) => {
+    const s = game()
+    spawn(s, 0, 'house', 14, 4)
+    const { giant, ev } = strides(s, { x: 17, y: 6 })
+    const army = men(s, 10, 'soldier')
+    const sent = play(s, bot, 40)
+    expect(sent.filter((c) => c.type === 'attack' && c.targetId === giant.id)).toEqual([])
+    expect(dead(army)).toBe(0)
+    ev.until = s.tick
+    s.entities = s.entities.filter((e) => e !== giant)
+    play(s, bot, 4)
+    expect(army.every((e) => e.stance === 'aggressive')).toBe(true)
+  })
+
+  it.each(LEVELS)('%s: jde na něj pohromadě, ne po jednom', (bot) => {
+    const s = game()
+    spawn(s, 0, 'house', 12, 14)
+    const { giant } = strides(s, { x: 14, y: 17 })
+    const army = [...men(s, 3, 'knight', 9, 9), ...men(s, 15, 'knight', 26, 3)]
+    let first = 0
+    play(s, bot, 40, () => {
+      if (first || giant.hp === giant.maxHp) return
+      first = army.filter((e) => gapTo(e, giant) < 9).length
+    })
+    expect(first).toBeGreaterThanOrEqual(8)
+    expect(giant.hp).toBeLessThanOrEqual(0)
+  })
+
+  it('síla věží i střelců se počítá a rána do okolí taky', () => {
+    const s = game()
+    const { giant } = strides(s, { x: 14, y: 8 })
+    const v = look(s, 0, 'hard', () => {}, 'balanced', 'arabia', true)
+    const losses = (n: number, kind: UnitKind, towers = 0): number => toll(v, men(s, n, kind), Array.from({ length: towers }, (_, i) => spawn(s, 0, 'castle', 40, 5 + 6 * i)), giant)
+    // změřeno v opravdových bojích: 15 rytířů neztratí nikoho, 30 kušníků tři, 20 vojáků a 20 mužů ve zbroji ho nezastaví
+    expect(losses(15, 'knight')).toBeLessThan(8)
+    expect(losses(20, 'soldier')).toBeGreaterThan(8)
+    expect(losses(20, 'manAtArms')).toBeGreaterThan(8)
+    expect(losses(30, 'crossbowman')).toBeLessThan(losses(20, 'crossbowman'))
+    expect(losses(20, 'crossbowman', 3)).toBeLessThan(losses(20, 'crossbowman'))
+  })
+
+  it.each(LEVELS)('%s: vesničané před ním utíkají, i když vidí jen ohlášené místo, a nebrání se', (bot) => {
+    const s = game()
+    startFog(s, 'explored')
+    spawn(s, 0, 'lumberCamp', 12, 16)
+    for (let y = 14; y < 20; y++) putResource(s.map, 16, y, 'wood', 900)
+    const folk = Array.from({ length: 5 }, (_, i) => spawn(s, 0, 'villager', 15, 14 + i))
+    for (const m of folk) applyCommand(s, { type: 'gather', ids: [m.id], gx: 16, gy: m.y })
+    const { giant } = strides(s, { x: 22, y: 16 })
+    let least = Infinity
+    const sent = play(s, bot, 20, () => (least = Math.min(least, ...folk.map((m) => gapTo(m, giant)))))
+    expect(sent.filter((c) => c.type === 'attack' && c.targetId === giant.id)).toEqual([])
+    expect(dead(folk)).toBe(0)
+    if (bot === 'medium' || bot === 'hard') expect(least).toBeGreaterThan(4.5) // dál, než sami dohlédnou; ostatní reagují pomaleji
+  })
+
+  it('jeden cizí zvěd u základny vojsko na obra nepustí', () => {
+    const s = game()
+    spawn(s, 0, 'house', 14, 4)
+    strides(s, { x: 17, y: 6 })
+    const army = men(s, 10, 'soldier')
+    const spy = spawn(s, 1, 'scoutCavalry', 3, 11)
+    play(s, 'hard', 40, () => void Object.assign(spy, { hp: spy.maxHp, x: 3, y: 11, stance: 'passive' }))
+    expect(dead(army)).toBe(0)
+  })
+
+  it('kdo se mu vyhýbá, ten u Town Center stojí a nepřechází', () => {
+    const s = game()
+    const { giant } = strides(s, { x: 14, y: 12 })
+    const stay = (): void => void Object.assign(giant, { x: 14, y: 12 })
+    const army = men(s, 6, 'soldier')
+    play(s, 'hard', 8, stay)
+    const sent = play(s, 'hard', 12, stay)
+    expect(army.every((e) => gapTo(e, giant) > 10)).toBe(true)
+    expect(sent.filter((c) => c.type === 'move' || c.type === 'attackMove')).toEqual([])
+  })
+
+  it('odcházejícího už se nikdo nebojí', () => {
+    const s = game()
+    const { giant, ev } = strides(s, { x: 12, y: 8 })
+    ev.until = s.tick
+    step(s, SIM_DT)
+    const v = (): View => look(s, 0, 'hard', (c) => sent.push(c), 'balanced', 'arabia', true)
+    const sent: Command[] = []
+    spawn(s, 0, 'villager', 12, 10)
+    const army = men(s, 4, 'soldier')
+    protectWorkers(v(), threats(v()))
+    expect(sent).toEqual([])
+    fendOff(v(), threats(v()))
+    expect(sent).toMatchObject([{ type: 'attack', ids: army.map((e) => e.id), targetId: giant.id }])
+  })
+
+  it('dokud řádí doma, vlna nevyrazí', () => {
+    for (const comes of [false, true]) {
+      const s = game()
+      s.tick = 20 * 60 * SIM_HZ
+      spawn(s, 0, 'house', 14, 4)
+      if (comes) strides(s, { x: 16, y: 6 })
+      men(s, 28, 'soldier')
+      play(s, 'hard', 3)
+      expect(look(s, 0, 'hard', () => {}).mem.waves.length).toBe(comes ? 0 : 1)
+    }
   })
 })

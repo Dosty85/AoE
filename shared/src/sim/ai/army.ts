@@ -21,7 +21,7 @@ import { View, dist, dodges, isFree, middle, once, queued, seconds } from './vie
 
 const GUARD = 9 // jak daleko od budovy už nepřítel ohrožuje základnu
 const OUTING = 15 // dál od budov se na nájezdníky a vlky nechodí
-const HALL = 18 // za saní a obrem ani dál od Town Center, než přijde další rozhodnutí, popojdou ještě kousek
+export const HALL = 18 // za saní a obrem ani dál od Town Center, než přijde další rozhodnutí, popojdou ještě kousek
 const STAGE = 14 // kolik dlaždic před cílem se vlna seřadí
 export const CLOSE = 10 // co je takhle blízko vlny, s tím bojuje
 export const PATIENCE = 20 // s, jak dlouho se čeká na opozdilce
@@ -77,14 +77,14 @@ export function musterPoint(v: View): Vec {
   return { x: Math.round(v.home.x + (c - v.home.x) * k), y: Math.round(v.home.y + (c - v.home.y) * k) }
 }
 
-const shooters = (v: View, near: Vec): Entity[] =>
+export const shooters = (v: View, near: Vec): Entity[] =>
   v.built.filter((b) => {
     const range = defFor(v.state, b).attack?.range
     return range !== undefined && footprintDist(b, near.x, near.y) <= range + 2
   })
 
 /** Nejbližší Town Center, bez něj domov. */
-const hall = (v: View, at: Vec): Vec => v.centers.reduce<Vec>((a, b) => (dist(b, at) < dist(a, at) ? b : a), v.centers[0] ?? v.home)
+export const hall = (v: View, at: Vec): Vec => v.centers.reduce<Vec>((a, b) => (dist(b, at) < dist(a, at) ? b : a), v.centers[0] ?? v.home)
 
 /** Obrana základny. Vojáci jdou proti nepříteli, a když je silnější, počkají na něj u střílející budovy. */
 export function defend(v: View, foes: Entity[]): void {
@@ -93,7 +93,7 @@ export function defend(v: View, foes: Entity[]): void {
   const far = (f: Entity): boolean => isBrute(f.kind) && dist(f, hall(v, f)) > HALL
   const strays = home.filter((e) => v.wild.some((f) => f.id === e.target && far(f)))
   if (strays.length) v.send({ type: 'move', ids: ids(strays), tx: Math.round(v.home.x), ty: Math.round(v.home.y) })
-  const close = foes.filter((f) => f.owner >= 0 || (!far(f) && v.built.some((b) => footprintDist(b, f.x, f.y) < OUTING)))
+  const close = foes.filter((f) => f.owner >= 0 || (f.kind !== 'giant' && !far(f) && v.built.some((b) => footprintDist(b, f.x, f.y) < OUTING)))
   if (!close.length || !home.length) return
   const near = close.sort((a, b) => dist(a, v.home) - dist(b, v.home) || a.id - b.id)[0]
   const pack = [...v.foes.filter((f) => isFighter(f.kind)), ...v.wild.filter((f) => !afloat(f.kind))].filter((f) => dist(f, near) < CLOSE + 4)
@@ -106,7 +106,7 @@ export function defend(v: View, foes: Entity[]): void {
 /** Volní vojáci čekají pohromadě. */
 export function muster(v: View): void {
   const at = musterPoint(v)
-  const lost = guards(v).filter((e) => isFree(e) && dist(e, at) > 7)
+  const lost = guards(v).filter((e) => isFree(e) && !v.mem.quiet.has(e.id) && dist(e, at) > 7)
   if (lost.length) v.send({ type: 'attackMove', ids: ids(lost), tx: at.x, ty: at.y })
 }
 

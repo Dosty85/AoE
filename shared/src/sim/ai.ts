@@ -11,6 +11,7 @@ import { assignWorkers } from './ai/economy'
 import { wishes } from './ai/plan'
 import { barter, spend, tendBuildings } from './ai/production'
 import { comeBack, dodge, mend, shoo } from './ai/nature'
+import { fendOff } from './ai/giant'
 import { fetchGifts } from './ai/gifts'
 import { clearDen, seekLair, stepAside, tiptoe } from './ai/legends'
 import { fetchRelics } from './ai/relics'
@@ -57,14 +58,15 @@ function fight(v: View): void {
   protectWorkers(v, foes)
   noteAttack(v, foes)
   defend(v, foes)
+  fendOff(v, foes)
   shoo(v)
   bless(v)
   fetchRelics(v)
   leadVoyage(v)
   leadWaves(v)
   patrol(v)
-  // pár otravů u základny útok nezdrží
-  if (foes.length * 4 <= guards(v).length) launch(v)
+  // pár otravů u základny útok nezdrží, obr ano
+  if (!foes.some((f) => f.kind === 'giant') && foes.length * 4 <= guards(v).length) launch(v)
   seekLair(v, foes)
   if (foes.length) return
   help(v)

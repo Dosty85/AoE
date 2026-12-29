@@ -107,11 +107,12 @@ export interface BotMemory {
   offered: number // kolikrát už obětoval
   blest: boolean // žehnal mu bůh při posledním rozhodnutí?
   lairAt: number // tick, dřív na saň nejde
+  quiet: Set<number> // kdo se teď sám do nikoho nepouští, protože by padl obrovi
   cutOff: Set<string> // kdo se ke které hořící budově nedostane, „vesničan budova“
   shiftAt: number // tick, od kdy smí zase přesouvat vesničany mezi surovinami
 }
 
-const blank = (): BotMemory => ({ sea: { shoals: null, isles: null, main: null, port: null, voyage: null, scout: null, sites: new Map(), looked: [] }, waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, income: { sum: 0, at: 0 }, choice: null, met: new Map(), scout: null, scoutAt: 0, tried: [], attacked: [], courted: { next: 0, asked: new Map() }, herd: null, dodging: new Map(), gifts: new Map(), offered: 0, blest: false, lairAt: 0, cutOff: new Set(), shiftAt: 0 })
+const blank = (): BotMemory => ({ sea: { shoals: null, isles: null, main: null, port: null, voyage: null, scout: null, sites: new Map(), looked: [] }, waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, income: { sum: 0, at: 0 }, choice: null, met: new Map(), scout: null, scoutAt: 0, tried: [], attacked: [], courted: { next: 0, asked: new Map() }, herd: null, dodging: new Map(), gifts: new Map(), offered: 0, blest: false, lairAt: 0, quiet: new Set(), cutOff: new Set(), shiftAt: 0 })
 
 // Paměť visí na stavu zápasu: víc místností ani odveta se nepletou a se zápasem zmizí i ona.
 const memories = new WeakMap<GameState, Map<number, BotMemory>>()

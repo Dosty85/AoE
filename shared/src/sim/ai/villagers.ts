@@ -5,6 +5,7 @@ import { afloat } from '../water'
 import { pickSource } from './economy'
 import { forecast } from './forecast'
 import { ambushed } from './gifts'
+import { menace } from './giant'
 import { RESOURCES, isBrute } from './roles'
 import { View, dist, dodges, middle } from './view'
 
@@ -25,7 +26,8 @@ export function protectWorkers(v: View, foes: Entity[]): void {
   const met = mem.gifts.size ? [...v.foes, ...v.wild].filter((f) => isUnit(f.kind) && !afloat(f.kind) && !foes.includes(f) && workers.some((w) => dist(w, f) < ALERT)) : []
   const outside = workers.filter((w) => w.task !== 'garrison')
   // se saní a obrem se nepere nikdo
-  for (const f of v.wild.filter((e) => isBrute(e.kind))) escape(v, outside.filter((w) => dist(w, f) < AFRAID), f, away)
+  const giant = menace(v)
+  for (const at of [...v.wild.filter((e) => e.kind === 'san'), ...(giant ? [giant] : [])]) escape(v, outside.filter((w) => dist(w, at) < AFRAID), at, away)
   const raiders = [...foes, ...met].filter((f) => !isBrute(f.kind) && (!isWorker(f) || f.act === 'fight'))
   const scared = outside.filter((w) => raiders.some((f) => dist(w, f) < ALERT))
   if (!scared.length) return
