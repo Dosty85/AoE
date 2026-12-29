@@ -64,6 +64,9 @@ function maskHit(m: HitMask, dx: number, dy: number): boolean {
   return c >= 0 && r >= 0 && c < m.cols && r < m.rows && m.solid[r * m.cols + c] === 1
 }
 
+/** Trefí bod přímo obrázek? */
+export const hits = (t: PickTarget, wx: number, wy: number): boolean => maskHit(t.mask, wx - t.x, wy - t.y)
+
 function distToBounds(m: HitMask, dx: number, dy: number): number {
   const b = m.bounds
   return Math.hypot(Math.max(b.x0 - dx, 0, dx - b.x1), Math.max(b.y0 - dy, 0, dy - b.y1))
@@ -81,7 +84,7 @@ function inFootprint(t: PickTarget, wx: number, wy: number): boolean {
 export function pickTarget(targets: PickTarget[], wx: number, wy: number, slack: number): number | null {
   let hit: PickTarget | null = null
   for (const t of targets) {
-    if ((!hit || t.order > hit.order) && maskHit(t.mask, wx - t.x, wy - t.y)) hit = t
+    if ((!hit || t.order > hit.order) && hits(t, wx, wy)) hit = t
   }
   if (hit) return hit.id
 

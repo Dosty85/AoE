@@ -3,6 +3,7 @@ import { siteKnown } from '@shared/sim/step'
 import { CardAction, CardItem, commandCard, trainPlan } from '../input/commandCard'
 import { ControlGroups } from '../input/groups'
 import { KeyAction, ViewAction } from '../input/hotkeys'
+import { Viewed, stillThere } from '../input/inspect'
 import { Hover, Order, resolveAttackMove, resolveHide, resolveOrder } from '../input/orders'
 import { Placement } from '../input/placement'
 import { IdleWho, demolishPlan, idleIds, nextIdle } from '../input/selection'
@@ -26,6 +27,8 @@ export class Commander {
   /** Jeden objekt po celou hru, mění se jen obsah. */
   readonly selected = new Set<number>()
   readonly placement = new Placement()
+  /** Cizí věc nebo zdroj, který si hráč jen prohlíží. Rozkazy nedostává, proto není ve výběru. */
+  viewed: Viewed | null = null
   /** Rozkaz, který dostane cíl dalším levým klikem do mapy. */
   aim: 'attackMove' | 'garrison' | null = null
 
@@ -49,13 +52,28 @@ export class Commander {
   select(ids: number[]): void {
     this.selected.clear()
     for (const id of ids) this.selected.add(id)
+    this.viewed = null
     this.page = 0
     this.stopAiming()
   }
 
-  /** Mrtví z výběru zmizí a rozdělané míření s nimi. */
+  /** Ukáže cizí věc v panelu. */
+  inspect(what: Viewed): void {
+    this.select([])
+    this.viewed = what
+  }
+
+  viewedEntity(): Entity | null {
+    return this.viewed && 'id' in this.viewed ? (entityById(this.state, this.viewed.id) ?? null) : null
+  }
+
+  /** Mrtví a přemluvení z výběru zmizí a rozdělané míření s nimi. */
   prune(): void {
-    for (const id of this.selected) if (!entityById(this.state, id)) this.selected.delete(id)
+    const { me } = this.driver
+    for (const id of this.selected) if (entityById(this.state, id)?.owner !== me) this.selected.delete(id)
+    if (this.viewed && !stillThere(this.state, me, this.viewed)) this.viewed = null
+    const joined = this.viewedEntity()
+    if (joined?.owner === me) this.select([joined.id])
     if (this.placement.kind && !this.builders().length) this.placement.cancel()
     if (!this.selected.size) this.aim = null
   }

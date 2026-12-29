@@ -22,6 +22,8 @@ const MARK_COLOR: Record<OrderKind, number> = {
   none: 0xffffff,
 }
 
+const NEUTRAL = 0xffd24a // příroda, stejná jako značka těžby
+
 /** Obrys půdorysu budovy. */
 export function footprint(g: Graphics, gx: number, gy: number, radius: number): Graphics {
   const w = tileToWorld(gx, gy)
@@ -55,15 +57,29 @@ export class Overlays {
     this.flags.clear()
     for (const e of selected) {
       if (e.rally) this.drawRally(e, e.rally)
-      if (isUnit(e.kind)) {
-        const at = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
-        const { x0, x1 } = this.art.mask(this.entities.baseOf(e)).bounds
-        const rx = Math.max(19, (x1 - x0) * 0.42) // vůz a loď mají větší kruh než člověk
-        this.ground.ellipse(at.x, at.y, rx, rx / 2).stroke({ width: 2, color: 0xffffff, alpha: 0.95 })
-      } else {
-        footprint(this.ground, e.x, e.y, e.radius).stroke({ width: 2, color: 0xffffff, alpha: 0.95 })
-      }
+      this.ring(e, 0xffffff)
     }
+  }
+
+  /** Kruh nebo obrys kolem toho, co si hráč jen prohlíží: barva řekne, čí to je. */
+  drawViewed(state: GameState, e: Entity | null, tile: Point | null): void {
+    const color = !e || e.owner < 0 ? NEUTRAL : healthColor(hostile(state, this.me, e.owner) ? 'foe' : 'ally')
+    if (e) this.ring(e, color)
+    if (!tile) return
+    const { x, y } = tileToWorld(tile.x, tile.y)
+    // nad předměty: ložisko i jeho sousedé by kruh na zemi zakryli
+    this.flags.ellipse(x, y, 46, 23).stroke({ width: 2, color, alpha: 0.95 })
+  }
+
+  private ring(e: Entity, color: number): void {
+    if (!isUnit(e.kind)) {
+      footprint(this.ground, e.x, e.y, e.radius).stroke({ width: 2, color, alpha: 0.95 })
+      return
+    }
+    const at = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
+    const { x0, x1 } = this.art.mask(this.entities.baseOf(e)).bounds
+    const rx = Math.max(19, (x1 - x0) * 0.42) // vůz a loď mají větší kruh než člověk
+    this.ground.ellipse(at.x, at.y, rx, rx / 2).stroke({ width: 2, color, alpha: 0.95 })
   }
 
   /** Praporek na shromaždišti a čára k němu od budovy. */
@@ -77,11 +93,11 @@ export class Overlays {
     this.flags.poly([x + 1, y - 52, x + 30, y - 43, x + 1, y - 33]).fill(this.color).stroke({ width: 1.5, color: 0x1d1209 })
   }
 
-  drawHealth(state: GameState, selected: ReadonlySet<number>): void {
+  drawHealth(state: GameState, selected: ReadonlySet<number>, viewed: Entity | null): void {
     this.hp.clear()
     const { healthBars } = settings.get()
     for (const e of state.entities) {
-      if (e.hp <= 0 || !showsHealth(healthBars, e.hp < e.maxHp, selected.has(e.id)) || !canSee(state, this.me, e)) continue // nulu má zabité zvíře
+      if (e.hp <= 0 || !showsHealth(healthBars, e.hp < e.maxHp, e === viewed || selected.has(e.id)) || !canSee(state, this.me, e)) continue // nulu má zabité zvíře
       const w = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
       const bw = isUnit(e.kind) ? 30 : 60 + e.radius * 60
       const oy = this.art.get(this.entities.baseOf(e)).top + 8

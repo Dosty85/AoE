@@ -246,10 +246,14 @@ export class GameView {
     this.showAlerts()
 
     this.overlays.drawSelection(this.commander.selection())
+    const { viewed } = this.commander
+    const seen = this.commander.viewedEntity()
+    const { size } = this.state.map
+    this.overlays.drawViewed(this.state, seen, viewed && 'tile' in viewed ? { x: viewed.tile % size, y: Math.floor(viewed.tile / size) } : null)
     this.drawMarbles()
     this.updateGhost()
     this.overlays.drawOrders(dt)
-    this.overlays.drawHealth(this.state, this.commander.selected)
+    this.overlays.drawHealth(this.state, this.commander.selected, seen)
     this.overlays.drawBox(this.controls.box)
     const w = this.scene.world
     this.minimap.update(this.state.entities, { x: w.x, y: w.y, scale: w.scale.x }, this.scene.app.screen, dt)
@@ -313,7 +317,8 @@ export class GameView {
     if (!player) return
     const active = commander.aim ?? (commander.placement.kind && `build:${commander.placement.kind}`)
     // stisk musí být vidět hned, zbytek stačí desetkrát za sekundu
-    const key = `${[...commander.selected]}|${active}|${this.paused}`
+    const { viewed } = commander
+    const key = `${[...commander.selected]}|${JSON.stringify(viewed)}|${active}|${this.paused}`
     this.hudAge += dt
     if (key === this.hudKey && this.hudAge < HUD_STEP) return
     this.hudKey = key
@@ -328,6 +333,7 @@ export class GameView {
       cap: popCap(state, me),
       idle: idleIds(state, me, 'villager').length,
       selection: commander.selection(),
+      viewed: viewed && 'tile' in viewed ? { ...viewed, picture: this.decor.resources.get(viewed.tile)?.name ?? '' } : commander.viewedEntity(),
       card: commander.card(),
       active,
       hint: this.hint(),
