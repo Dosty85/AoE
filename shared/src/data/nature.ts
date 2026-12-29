@@ -60,6 +60,7 @@ export const CAPS: Partial<Record<NatureKind, { units: number; buildings: number
 
 /** Tak daleko od každého Town Center zvířata z událostí chodí a usazují se. */
 export const CLEAR = 14
+export const ARRIVE = 2 // takhle blízko bodu na cestě stačí dojít
 /** Smečka: kolik vlků, v jaké vzdálenosti od základny oběti projde a jak daleko od toho místa začíná a končí. */
 export const PACK = { wolves: 4, high: 6, edge: 20, legs: [10, 35], apart: 14, unseen: 8, radius: 4 } as const
 
