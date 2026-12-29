@@ -3,7 +3,8 @@ import { defaultSettings } from '@shared/match'
 import { createMatch } from '@shared/sim/setup'
 import { Entity, GameState, isUnit, spawn } from '@shared/sim/state'
 import { applyCommand, siteFree } from '@shared/sim/step'
-import { labelRegions } from '@shared/sim/pathfinding'
+import { generateMap } from '@shared/sim/mapgen'
+import { groundOf, labelRegions } from '@shared/sim/pathfinding'
 import { afloat } from '@shared/sim/water'
 import { tileAt } from '@shared/types'
 import { run } from './helpers'
@@ -34,6 +35,12 @@ describe('Ostrovy', () => {
             expect(have.stone).toBeGreaterThanOrEqual(1700)
           }
         }
+  })
+
+  it('voda je jedno moře, z rohové louže by loď nevyplula', () => {
+    for (const size of [48, 72, 96])
+      for (const players of [2, 3, 4])
+        for (let seed = 1; seed <= 25; seed++) expect(new Set(labelRegions(groundOf(generateMap(seed, size, 'islands', players), -1, true)).filter(Boolean)).size).toBe(1)
   })
 
   it('zápas jde dohrát: přístav, transport, výsadek a zbořené Town Center', () => {

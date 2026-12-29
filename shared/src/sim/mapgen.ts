@@ -1,7 +1,7 @@
 import { GameMap, MapTile, ResourceKind, StartSpot, tileAt } from '../types'
 import { MAPS, MapType } from '../match'
 import { FISH, FISH_AMOUNT, MapRecipe, RECIPES, TILE_AMOUNT } from '../data/maps'
-import { Heap, labelRegions } from './pathfinding'
+import { groundOf, Heap, labelRegions } from './pathfinding'
 import { RNG } from './rng'
 
 // Mapu skládá server i každý klient zvlášť, proto jen +, -, *, / a sqrt: sinus a spol. dávají
@@ -205,6 +205,7 @@ class Painter {
       if ((x - c) ** 2 + (y - c) ** 2 < 100) return // střed patří sporným ložiskům
       this.disc(...image(x, y), rng.int(3, 4), (a, b) => this.water(a, b))
     })
+    if (type === 'islands') this.drain()
     if (recipe.beach) this.beaches()
     for (const { x: sx, y: sy } of this.map.starts) {
       this.each((x, y) => (x - sx) ** 2 + (y - sy) ** 2 <= BASE_CLEAR ** 2 && this.land(x, y))
@@ -235,6 +236,19 @@ class Painter {
     })
     const c = (size - 1) / 2
     this.each((x, y) => (x - c) ** 2 + (y - c) ** 2 <= 11 && this.land(x, y))
+  }
+
+  /** Vysuší vodu odříznutou od moře. Přístav na ní by byl k ničemu, loď by z ní nevyplula. */
+  private drain(): void {
+    const { size } = this
+    const label = labelRegions(groundOf(this.map, -1, true))
+    const area = new Map<number, number>()
+    for (const l of label) if (l) area.set(l, (area.get(l) ?? 0) + 1)
+    const largest = Math.max(...area.values())
+    this.each((x, y) => {
+      const l = label[y * size + x]
+      if (l && area.get(l)! < largest) this.land(x, y)
+    })
   }
 
   /** Dva hráče dělí jedna řeka napříč, víc hráčů kříž. Brody jsou na obou stranách stejně. */
