@@ -55,7 +55,7 @@ describe('N-12: změnový snapshot', () => {
     foe.sync()
     const [b, w] = own.state.entities
     expect(b.queue).toEqual([{ kind: 'villager', left: 3, total: 6 }])
-    expect(b.rally).toEqual({ x: 10, y: 5, resource: 'gold' })
+    expect(b.rally).toEqual({ x: 10, y: 5, resource: null }) // co je pod praporkem, se neposílá
     expect([w.task, w.carryKind, w.carry]).toEqual(['gather', 'gold', Math.floor(v.carry)])
     expect(own.state.players[0].food).toBe(150)
     const [fb, fw] = foe.state.entities
@@ -74,7 +74,7 @@ describe('N-12: změnový snapshot', () => {
     const [own, foe] = [client(s, 0), client(s, 1)]
     own.sync()
     foe.sync()
-    expect(foe.state.entities[2].maxHp).toBe(120)
+    expect(foe.state.entities[2].maxHp).toBe(115)
     s.players[0].age = 'imperial'
     Object.assign(s.players[0], { food: 999, gold: 999 })
     applyCommand(s, { type: 'research', buildingId: b.id, tech: 'up:cavalier' })

@@ -40,6 +40,7 @@ describe('panel příkazů', () => {
     const s = emptyGame()
     const card = commandCard(s, 0, [spawn(s, 0, 'soldier', 2, 2)], 0)
     expect(ids(card)).toContain('attackMove')
+    expect(card[13]).toMatchObject({ id: 'patrol', action: { type: 'patrol' } })
     expect(ids(card).some((i) => i?.startsWith('build'))).toBe(false)
   })
 
@@ -193,5 +194,35 @@ describe('tržiště, posádka a zvláštní jednotky', () => {
   it('mnich nemá útok za pochodu', () => {
     const s = rich('franks')
     expect(ids(card(s, spawn(s, 0, 'monk', 2, 2)))).not.toContain('attackMove')
+  })
+})
+
+describe('postoje v panelu', () => {
+  const held = (c: (CardItem | null)[]) => c.slice(0, 4).map((i) => i?.held ?? null)
+
+  it('voják má v horní řadě čtyři postoje a doprovod, platný je vyznačený', () => {
+    const s = emptyGame()
+    const m = spawn(s, 0, 'soldier', 2, 2)
+    m.stance = 'stand'
+    const c = card(s, m)
+    expect(ids(c).slice(0, 5)).toEqual(['stance:aggressive', 'stance:defensive', 'stance:stand', 'stance:passive', 'guard'])
+    expect(held(c)).toEqual([null, null, 'all', null])
+    expect(c[2]?.action).toEqual({ type: 'stance', stance: 'stand' })
+  })
+
+  it('různé postoje ve výběru se vyznačí jen zčásti a mnich se nepočítá', () => {
+    const s = emptyGame()
+    const all = [spawn(s, 0, 'soldier', 2, 2), spawn(s, 0, 'archer', 3, 2), spawn(s, 0, 'archer', 4, 2), spawn(s, 0, 'monk', 5, 2)]
+    all[1].stance = 'defensive'
+    const c = commandCard(s, 0, all, 0)
+    expect(held(c)).toEqual(['some', 'some', null, null])
+    expect(c[0]?.facts).toEqual(['Teď ho má 2 z 3 vybraných.'])
+  })
+
+  it('mnich, vesničan a transport postoje nemají, loď a stroj ano', () => {
+    const s = emptyGame()
+    const has = (['monk', 'villager', 'transportShip', 'galley', 'mangonel'] as const).map((k, i) => ids(card(s, spawn(s, 0, k, 2 + i, 5))).includes('stance:stand'))
+    expect(has).toEqual([false, false, false, true, true])
+    expect(ids(commandCard(s, 0, [spawn(s, 0, 'villager', 9, 9), spawn(s, 0, 'soldier', 10, 9)], 0))[0]).toBe('build:house')
   })
 })

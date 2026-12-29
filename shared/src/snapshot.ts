@@ -1,3 +1,4 @@
+import { AmountsEncoder, applyAmounts } from './amounts'
 import { BUILDING_KINDS } from './data/buildings'
 import { ANIMAL_KINDS } from './data/animals'
 import { ShotKind } from './data/defs'
@@ -7,10 +8,14 @@ import { UNIT_KINDS } from './data/units'
 import { CivId, FogMode } from './match'
 import { shotFor } from './shotView'
 import { allied, openGates } from './sim/diplomacy'
+import { bellRings } from './sim/bell'
 import { NEWS_KEPT } from './sim/customs'
+import { knownRelics } from './sim/relics'
+import { PlanStep, goalOf } from './sim/plan'
 import { Summary, noScore } from './sim/score'
+import { STANCES } from './sim/stance'
 import { blankFog, canSee, knownCleared, knownTo, seesTile } from './sim/sight'
-import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, entityById, isAnimal, setBuildingBlocked } from './sim/state'
+import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, entityById, isAnimal, isUnit, setBuildingBlocked } from './sim/state'
 
 // Server drží pro každého klienta, co mu naposledy poslal, a posílá jen rozdíly. Spojení zachovává pořadí,
 // takže potvrzování není potřeba.
@@ -57,12 +62,42 @@ const FIELDS: readonly Field[] = [
     (e, mine) => (mine ? e.garrison.flatMap((g) => [g.id, KINDS.indexOf(g.kind)]) : []),
     (e, v) => (e.garrison = v.flatMap((id, i) => (i % 2 ? [] : [createEntity(id, e.owner, KINDS[v[i + 1]], e.x, e.y)]))),
   ),
-  field<(string | number | null)[] | null>(
-    (e, mine) => (mine && e.rally ? [e.rally.x, e.rally.y, e.rally.resource] : null),
-    (e, v) => (e.rally = v && { x: v[0] as number, y: v[1] as number, resource: v[2] as Rally['resource'] }),
+  // na jaké surovině praporek stojí, klient nepotřebuje, a mohlo by to prozradit, co je v mlze
+  field<number[] | null>(
+    (e, mine) => (mine && e.rally ? [e.rally.x, e.rally.y] : null),
+    (e, v) => (e.rally = v && { x: v[0] as number, y: v[1] as number, resource: null }),
   ),
   field<number>((e) => (e.chant > 0 ? 1 : 0), (e, v) => (e.chant = v)), // jen jestli mnich zpívá, kvůli zvuku
+  // rozkazy ve frontě a ten, který se právě plní, opět jen pro majitele
+  field<number[]>((e, mine) => (mine ? e.plan.flatMap(packStep) : []), (e, v) => (e.plan = unpackSteps(v))),
+  field<number>((e, mine) => (mine || isUnit(e.kind) ? e.relics : 0), (e, v) => (e.relics = v)), // u mnicha je vidět, v cizím klášteře ne
+  field<number[]>((e, mine) => packGoal(mine ? goalOf(e) : null), (e, v) => (e.goal = unpackSteps(v)[0] ?? null)),
+  field<number>((e, mine) => (mine ? STANCES.indexOf(e.stance) : 0), (e, v) => (e.stance = STANCES[v])),
 ]
+
+const STEPS: readonly PlanStep['type'][] = ['move', 'attackMove', 'patrol', 'unload', 'gather', 'attack', 'garrison', 'assist', 'guard', 'relic']
+
+/** Rozkaz jako trojice: druh a dlaždice, nebo druh, id cíle a nula. */
+function packStep(s: PlanStep): number[] {
+  const [a, b] = 'tx' in s ? [s.tx, s.ty] : 'gx' in s ? [s.gx, s.gy] : ['targetId' in s ? s.targetId : s.buildingId, 0]
+  return [STEPS.indexOf(s.type), round(a, 10), round(b, 10)]
+}
+
+function packGoal(goal: PlanStep | null): number[] {
+  return goal ? packStep(goal) : []
+}
+
+function unpackSteps(v: readonly number[]): PlanStep[] {
+  const out: PlanStep[] = []
+  for (let i = 0; i < v.length; i += 3) {
+    const [type, a, b] = [STEPS[v[i]], v[i + 1], v[i + 2]]
+    if (type === 'gather' || type === 'relic') out.push({ type, gx: a, gy: b })
+    else if (type === 'assist') out.push({ type, buildingId: a })
+    else if (type === 'attack' || type === 'garrison' || type === 'guard') out.push({ type, targetId: a })
+    else out.push({ type, tx: a, ty: b })
+  }
+  return out
+}
 
 function unpackQueue(v: readonly (string | number)[]): TrainItem[] {
   const out: TrainItem[] = []
@@ -135,9 +170,12 @@ export interface SnapMsg {
   sight?: number[] // dlaždice, u kterých se změnilo, jestli na ně vidím
   shots?: ShotRow[] // nově vystřelené
   wonder?: GameState['wonder'] // odpočet divu, když se změní
+  bell?: boolean // můj zvon začal nebo přestal zvonit
+  relics?: number[] // relikvie na zemi, o kterých vím, dvojice x a y, všechny, když se něco změní
   items?: Item[] // všechny věci na zemi, když se něco změní
   news?: News[] // nové zprávy
   depleted?: number[] // nově vytěžené dlaždice
+  amounts?: number[] // kolik zbývá na viditelných dlaždicích, dvojice dlaždice a množství, viz amounts.ts
   over?: { winners: number[]; truce: boolean; summary: Summary }
 }
 
@@ -179,11 +217,22 @@ export class SnapshotEncoder {
   private lastShot = 0
   private lastNews = 0
   private items = ''
+  private relics = ''
   private wonder: GameState['wonder'] = null
+  private bell = false
   private seen: Partial<Record<'pacts' | 'offers' | 'scores', string>> = {}
   private started = false
 
-  constructor(private readonly me: number) {}
+  private stock: AmountsEncoder
+
+  /** `amounts` = co hráč viděl v ložiskách, než vypadl. */
+  constructor(private readonly me: number, amounts?: Map<number, number>) {
+    this.stock = new AmountsEncoder(me, amounts)
+  }
+
+  get amounts(): Map<number, number> {
+    return this.stock.seen
+  }
 
   encode(state: GameState): SnapMsg {
     const msg: SnapMsg = { t: 'snap', tick: state.tick }
@@ -253,10 +302,16 @@ export class SnapshotEncoder {
 
     if (state.wonder !== this.wonder) msg.wonder = state.wonder && { ...state.wonder, id: alive.has(state.wonder.id) ? state.wonder.id : 0 }
     this.wonder = state.wonder
+    const bell = bellRings(state, this.me)
+    if (bell !== this.bell) msg.bell = bell
+    this.bell = bell
     const onSight = state.items.filter((i) => seesTile(state, this.me, Math.round(i.x), Math.round(i.y)))
     const items = JSON.stringify(onSight)
     if (items !== (this.items || '[]')) msg.items = onSight
     this.items = items
+    const relics = knownRelics(state, this.me).flatMap((r) => [r.x, r.y])
+    if (relics.join() !== this.relics) msg.relics = relics
+    this.relics = relics.join()
     const news = state.news.filter((n) => n.id > this.lastNews && (!n.to || n.to.includes(this.me))).map((n) => this.place(state, n))
     if (news.length) this.lastNews = news[news.length - 1].id
     const depleted = knownCleared(state, this.me).filter((i) => !this.cleared.has(i))
@@ -269,6 +324,8 @@ export class SnapshotEncoder {
     if (hid.length) msg.hid = hid
     if (flying.length) msg.shots = flying.map(packShot)
     if (depleted.length) msg.depleted = depleted
+    const amounts = this.stock.encode(state)
+    if (amounts) msg.amounts = amounts
     if (state.over && state.summary) msg.over = { winners: state.winners, truce: state.truce, summary: state.summary }
     return msg
   }
@@ -329,6 +386,7 @@ export class SnapshotDecoder {
       const t = state.map.tiles[i]
       if (t) Object.assign(t, { resource: null, amount: 0, blocked: t.terrain === 'water' })
     }
+    if (msg.amounts) applyAmounts(state, msg.amounts)
     if (msg.full) {
       state.wonders = !!msg.wonders
       for (const id of this.byId.keys()) this.block(state, id, false)
@@ -338,6 +396,8 @@ export class SnapshotDecoder {
       state.news = []
       state.offers = []
       state.fog = null
+      state.ringing = false
+      state.relics = []
       Object.assign(state, msg.rules)
     }
     state.tick = msg.tick
@@ -369,6 +429,8 @@ export class SnapshotDecoder {
     }
     if (msg.techs) state.players[this.me].techs = msg.techs
     if (msg.wonder !== undefined) state.wonder = msg.wonder
+    if (msg.bell !== undefined) state.ringing = msg.bell
+    if (msg.relics) state.relics = msg.relics.flatMap((x, i, all) => (i % 2 ? [] : [{ x, y: all[i + 1] }]))
     if (msg.items) state.items = msg.items
     // rozhraní čte zprávy, až když kreslí, mezitím jich mohlo přijít víc
     if (msg.news) state.news = [...state.news, ...msg.news].filter((n) => state.tick - n.tick < NEWS_KEPT)

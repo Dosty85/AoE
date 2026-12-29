@@ -1,3 +1,4 @@
+import type { Speed } from '@shared/match'
 import { randomInt } from 'node:crypto'
 import { ClientMsg, PROTOCOL, RoomInfo } from '@shared/protocol'
 import { Bucket } from './limit'
@@ -174,11 +175,11 @@ export class Gateway {
     }
   }
 
-  /** Jeden krok všech zápasů. Chyba v jednom nesmí shodit ostatní. */
-  tick(): void {
+  /** Jeden krok všech zápasů dané rychlosti. Chyba v jednom nesmí shodit ostatní. */
+  tick(speed: Speed = 'normal'): void {
     for (const [code, { room }] of this.rooms) {
       try {
-        room.tick()
+        room.tick(speed)
       } catch (err) {
         console.error(`[server] místnost ${code} spadla:`, err)
         this.close(code, room)
@@ -186,6 +187,7 @@ export class Gateway {
       }
       if (room.dead) this.close(code, room)
     }
+    if (speed !== 'normal') return
     for (const [ip, bucket] of this.starts) if (bucket.full) this.starts.delete(ip)
     for (const s of this.sessions.values()) {
       if (!s.hello && this.now() - s.since > LIMITS.helloMs) s.ws.close()

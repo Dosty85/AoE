@@ -24,3 +24,10 @@ dialog.opt-dialog { width: 860px; max-width: calc(100% - 40px); max-height: calc
 .opt-dialog::backdrop { background: rgba(8, 5, 2, 0.62); }
 .opt-dialog .panel { display: flex; flex-direction: column; gap: 14px; }
 .opt-dialog .btn { align-self: flex-end; margin-top: -48px; }
+.opt-dialog .btn.plain { margin-top: 0; }
+
+/* Přehled kláves */
+.keys { display: grid; grid-template-columns: 9.5em 1fr; gap: 0.45em 0.8em; margin: 0; align-items: baseline; }
+.keys dt { display: flex; flex-wrap: wrap; gap: 0.25em; }
+.keys dd { margin: 0; }
+.keys kbd { padding: 0.1em 0.45em; border: 1px solid #1d1209; border-radius: 0.3em; background: #ecdcb4; color: #2f1f10; font: inherit; font-size: 0.88em; font-weight: 600; text-shadow: none; white-space: nowrap; }

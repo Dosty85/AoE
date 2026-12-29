@@ -1,6 +1,6 @@
 import { ResourceKind, tileAt } from '../types'
 import { GATHER_RANGE, DROP_RANGE } from '../constants'
-import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isGatherer, isUnit, spawn } from './state'
+import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isGatherer, isUnit, isWorker, spawn } from './state'
 import { TECHS } from '../data/techs'
 import { tell, welcomeMigrants, zeal } from './customs'
 import { exitOf } from './exits'
@@ -46,7 +46,8 @@ function startFarming(state: GameState, e: Entity, want: GatherTarget): void {
     Object.assign(e, { task: 'gather', gather: fieldTarget(farm), path })
     return
   }
-  rest(e)
+  // všechna pole mají svého sedláka, jde se na keře nebo jiné jídlo poblíž
+  startGathering(state, e, { gx: want.gx, gy: want.gy, kind: 'food' })
 }
 
 /**
@@ -86,7 +87,8 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
   const farm = farmOf(state, tgt)
   const prey = preyOf(state, tgt)
   const tile = tgt.animal === undefined ? tileAt(state.map, tgt.gx, tgt.gy) : undefined
-  const gone = tgt.animal !== undefined ? !prey : tgt.farm !== undefined ? !farm : !tile || tile.resource !== tgt.kind || tile.amount <= 0
+  const waits = e.plan.length > 0 // má další rozkaz, za vytěžené už náhradu nehledá
+  const gone = tgt.animal !== undefined ? !prey : tgt.farm !== undefined ? !farm || (waits && farm.food <= 0) : !tile || tile.resource !== tgt.kind || tile.amount <= 0
   const load = loadOf(state, e)
 
   // plný náklad nebo zdroj došel a něco nesu → odnést do dropoffu
@@ -97,7 +99,8 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
       state.players[e.owner][kind] += Math.floor(e.carry)
       countGathered(state, e.owner, kind, Math.floor(e.carry))
       e.carry = 0
-      startGathering(state, e, tgt)
+      if (gone && waits) rest(e)
+      else startGathering(state, e, tgt)
       return
     }
     const path = pathToDropoff(state, e, kind)
@@ -107,7 +110,8 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
   }
 
   if (gone) {
-    startGathering(state, e, tgt)
+    if (waits) rest(e)
+    else startGathering(state, e, tgt)
     return
   }
 
@@ -146,10 +150,11 @@ function release(state: GameState, b: Entity, kind: UnitKind): void {
   const { x, y } = exitOf(state, b, b.rally ?? undefined, afloat(kind))
   const e = spawn(state, b.owner, kind, x, y)
   if (!b.rally) return
-  const { x: gx, y: gy, resource } = b.rally
+  const { x: gx, y: gy, resource, beast } = b.rally
   const field = resource ? { gx, gy, kind: resource } : gatherAt(state, b.owner, gx, gy)
-  if (field && isGatherer(e)) startGathering(state, e, field)
-  else groupMove(state, [e], gx, gy)
+  if (field && isGatherer(e)) return startGathering(state, e, field)
+  if (beast && isWorker(e)) keepHunting(state, e, { gx, gy, kind: 'food', animal: -1, beast })
+  if (e.task === 'idle') groupMove(state, [e], gx, gy)
 }
 
 export function trainSystem(state: GameState, dt: number): void {

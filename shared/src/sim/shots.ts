@@ -1,7 +1,7 @@
 import { SIM_HZ } from '../constants'
 import { Attack, EntityDef, ShotKind } from '../data/defs'
-import type { UnitDef } from '../data/units'
 import { hostile } from './diplomacy'
+import { speedOf } from './movement'
 import { roll } from './rng'
 import { Entity, GameState, Shot, Vec, defOf, entityById, footprintDist, isAnimal, isUnit } from './state'
 import { buildingDef, civOf, defFor, unitDef } from './stats'
@@ -44,7 +44,7 @@ export type Hurt = (state: GameState, target: Entity, damage: number, owner: num
 
 /** Kde cíl bude za danou dobu, když půjde dál svou cestou. */
 function ahead(state: GameState, e: Entity, seconds: number): Vec {
-  let left = (defFor(state, e) as UnitDef).speed * seconds
+  let left = speedOf(state, e) * seconds
   let at: Vec = { x: e.x, y: e.y }
   for (const p of e.path) {
     const d = dist(at, p)

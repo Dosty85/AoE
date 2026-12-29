@@ -15,8 +15,13 @@ stub ssh <<'S'
 #!/usr/bin/env bash
 while [ "$1" != "root@test" ]; do shift; done
 shift
+export PATH="$FAKE/server:$PATH"
 exec bash -c "$*"
 S
+# server curl nemá, spolehnout se jde jen na Node.js
+mkdir "$T/server"
+printf '#!/bin/sh\nexit 127\n' >"$T/server/curl"
+chmod +x "$T/server/curl"
 stub systemctl <<'S'
 #!/usr/bin/env bash
 [ "$1" = restart ] || exit 0

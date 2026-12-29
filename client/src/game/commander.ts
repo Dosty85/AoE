@@ -1,9 +1,12 @@
+import { hasStance } from '@shared/sim/stance'
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
-import { siteKnown } from '@shared/sim/step'
+import { NEXT_FARM, gatherAt, isFarm } from '@shared/sim/farm'
+import { Command, siteKnown } from '@shared/sim/step'
 import { CardAction, CardItem, commandCard, trainPlan } from '../input/commandCard'
 import { ControlGroups } from '../input/groups'
 import { KeyAction, ViewAction } from '../input/hotkeys'
-import { Hover, Order, resolveAttackMove, resolveHide, resolveOrder } from '../input/orders'
+import { Viewed, stillThere } from '../input/inspect'
+import { Hover, Order, resolveAttackMove, resolveGuard, resolveHide, resolveOrder, resolvePatrol } from '../input/orders'
 import { Placement } from '../input/placement'
 import { IdleWho, demolishPlan, idleIds, nextIdle } from '../input/selection'
 import { settings } from '../settings'
@@ -21,16 +24,22 @@ export interface CommanderUi {
   centerOn(gx: number, gy: number): void
 }
 
+/** Rozkaz jednotkám do fronty, ostatní příkazy beze změny. */
+const queued = (c: Command): Command => ('ids' in c && c.type !== 'stop' && c.type !== 'stance' ? { ...c, queue: true } : c)
+
 /** Výběr hráče a příkazy, které z něj vzniknou. Neví nic o myši ani o kreslení. */
 export class Commander {
   /** Jeden objekt po celou hru, mění se jen obsah. */
   readonly selected = new Set<number>()
   readonly placement = new Placement()
+  /** Cizí věc nebo zdroj, který si hráč jen prohlíží. Rozkazy nedostává, proto není ve výběru. */
+  viewed: Viewed | null = null
   /** Rozkaz, který dostane cíl dalším levým klikem do mapy. */
-  aim: 'attackMove' | 'garrison' | null = null
+  aim: 'attackMove' | 'patrol' | 'guard' | 'garrison' | null = null
 
   private groups = new ControlGroups()
   private page = 0
+  private aimed = false // zamířený rozkaz už se Shiftem něco dostal
   private lastIdle: Record<IdleWho, number | null> = { villager: null, military: null }
 
   constructor(
@@ -49,13 +58,28 @@ export class Commander {
   select(ids: number[]): void {
     this.selected.clear()
     for (const id of ids) this.selected.add(id)
+    this.viewed = null
     this.page = 0
     this.stopAiming()
   }
 
-  /** Mrtví z výběru zmizí a rozdělané míření s nimi. */
+  /** Ukáže cizí věc v panelu. */
+  inspect(what: Viewed): void {
+    this.select([])
+    this.viewed = what
+  }
+
+  viewedEntity(): Entity | null {
+    return this.viewed && 'id' in this.viewed ? (entityById(this.state, this.viewed.id) ?? null) : null
+  }
+
+  /** Mrtví a přemluvení z výběru zmizí a rozdělané míření s nimi. */
   prune(): void {
-    for (const id of this.selected) if (!entityById(this.state, id)) this.selected.delete(id)
+    const { me } = this.driver
+    for (const id of this.selected) if (entityById(this.state, id)?.owner !== me) this.selected.delete(id)
+    if (this.viewed && !stillThere(this.state, me, this.viewed)) this.viewed = null
+    const joined = this.viewedEntity()
+    if (joined?.owner === me) this.select([joined.id])
     if (this.placement.kind && !this.builders().length) this.placement.cancel()
     if (!this.selected.size) this.aim = null
   }
@@ -66,6 +90,7 @@ export class Commander {
 
   stopAiming(): void {
     this.aim = null
+    this.aimed = false
     this.placement.cancel()
   }
 
@@ -102,12 +127,21 @@ export class Commander {
         }
         break
       case 'attackMove':
+      case 'patrol':
+      case 'guard':
       case 'garrison':
         this.stopAiming()
         this.aim = action.type
         break
       case 'ungarrison':
         this.letOut()
+        break
+      case 'stance':
+        this.driver.command({ type: 'stance', ids: this.selection().filter((e) => hasStance(e.kind)).map((e) => e.id), stance: action.stance })
+        break
+      case 'bell':
+      case 'bellOff':
+        this.driver.command({ type: 'bell', player: this.driver.me, on: action.type === 'bell' })
         break
       case 'stop':
         this.stopAiming()
@@ -124,6 +158,11 @@ export class Commander {
   /** Vypustí posádky všech vybraných budov a vozů. */
   letOut(): void {
     for (const e of this.selection()) if (e.garrison.length) this.driver.command({ type: 'ungarrison', id: e.id })
+  }
+
+  /** Vypustí z budovy jen vybrané. */
+  letOutOnly(id: number, who: number[]): void {
+    this.driver.command({ type: 'ungarrison', id, who })
   }
 
   runKey(action: Exclude<KeyAction, ViewAction>): void {
@@ -192,16 +231,41 @@ export class Commander {
   orderFor(hover: Hover, hide = false): Order {
     const selection = this.selection()
     if (this.aim === 'attackMove') return resolveAttackMove(this.state, selection, hover)
+    if (this.aim === 'patrol') return resolvePatrol(this.state, selection, hover)
+    if (this.aim === 'guard') return resolveGuard(selection, hover)
     if (this.aim === 'garrison') return resolveHide(this.state, selection, hover)
     return resolveOrder(this.state, selection, hover, hide)
   }
 
-  issue(hover: Hover, hide = false): Order {
+  /** Vydá rozkaz. `queue` = drží se Shift: zařadí se za ostatní a zamířit jde rovnou znovu. */
+  issue(hover: Hover, hide = false, queue = false): Order {
     const order = this.orderFor(hover, hide)
-    for (const c of order.commands) this.driver.command(c)
+    for (const c of order.commands) this.driver.command(queue ? queued(c) : c)
+    this.countFields(order)
     if (order.kind === 'none' && (hide || this.aim === 'garrison')) this.ui.refuse('Tam se schovat nejde')
-    this.aim = null
+    if (order.kind === 'none' && this.aim === 'guard') this.ui.refuse('Doprovodit jde jen vlastní nebo spojenecká jednotka či budova')
+    if (queue) this.aimed = true
+    else this.aim = null
     return order
+  }
+
+  /** Na poli pracuje jen jeden. Když jich hráč pošle víc, než je kolem volných polí, má to vědět. */
+  private countFields({ commands }: Order): void {
+    const c = commands.find((x) => x.type === 'gather')
+    const target = c && gatherAt(this.state, this.driver.me, c.gx, c.gy)
+    if (!c || target?.farm === undefined) return
+    const sent = this.builders().filter((id) => c.ids.includes(id))
+    const taken = new Set(this.state.entities.flatMap((e) => (e.goal?.type === 'gather' && !sent.includes(e.id) ? [`${e.goal.gx},${e.goal.gy}`] : [])))
+    const free = this.state.entities.filter(
+      (f) => isFarm(f) && f.owner === this.driver.me && f.buildLeft <= 0 && !taken.has(`${f.x},${f.y}`) && Math.hypot(f.x - target.gx, f.y - target.gy) <= NEXT_FARM,
+    )
+    if (sent.length > free.length) this.ui.refuse('Na každém poli pracuje jen jeden, pro další postav nové')
+  }
+
+  /** Shift se pustil: kdo s ním už kliknul, ten domířil. */
+  shiftUp(): void {
+    if (this.aimed) this.aim = null
+    this.aimed = false
   }
 
   place(gx: number, gy: number, keep: boolean): void {
@@ -209,7 +273,7 @@ export class Commander {
     if (!kind) return
     const { short, tiles } = this.placement.plan(this.state, this.driver.me, { gx, gy })
     const cmd = this.placement.confirm(this.state, this.driver.me, gx, gy, keep, this.builders())
-    if (cmd) this.driver.command(cmd)
+    if (cmd) this.driver.command(keep ? queued(cmd) : cmd)
     else if (tiles.some((t) => !siteKnown(this.state, this.driver.me, kind, t.gx, t.gy))) this.ui.refuse('Tohle místo neznáš, napřed ho prozkoumej')
     else this.ui.refuse(short ? 'Na zeď nejsou suroviny' : 'Tady stavět nejde')
   }

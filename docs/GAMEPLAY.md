@@ -57,7 +57,7 @@ Zblízka se na budovu dosáhne na 1.3 dlaždice. Kde se čísla liší od dokume
 - Na cizí jednotku se stavět nedá, vlastní uhnou. Komu vede cesta přes novou budovu, ten ji obejde.
 
 ### Pole, zdi, brány a posádka
-- Pole je průchozí a pracuje na něm jeden vesničan. Prázdné se oseje samo, bez dřeva sedlák počká.
+- Pole je průchozí a pracuje na něm jeden vesničan. Prázdné se oseje samo, bez dřeva sedlák počká. Kdo se na pole nevejde, jde na jiné volné pole nebo na keře poblíž.
 - Zeď se staví po řadě, i šikmá je neprůchozí. Brána je 1×1, pustí jen majitele a dá se postavit místo dílku vlastní zdi.
 - Do budov s posádkou se schová kdokoli kromě strojů, do beranidla a šaliny jen pěší. Každý schovaný přidá věži, hradu
   nebo Town Center jeden šíp. Po zboření všichni vyjdou ven.
@@ -74,6 +74,46 @@ Zblízka se na budovu dosáhne na 1.3 dlaždice. Kde se čísla liší od dokume
 - **Srna** před vojákem a po zásahu utíká. **Kanec** se brání a samotného vesničana zabije. **Vlci** útočí ve smečce, když je někdo blízko.
 - Vesničan divokou zvěř loví lukem ze tří dlaždic a maso pak nosí do mlýna nebo Town Center.
 - Zvířata se nepočítají do populace, skóre ani do vítězství.
+
+## Rozkazy za sebou a hlídka
+- Se Shiftem se rozkaz zařadí za ty, které jednotka už má, nejvýš 20 (`MAX_PLAN`). Kdo nic nedělá, začne hned. Rozkaz bez Shiftu a stop frontu zruší.
+- Zařadit jde všechno, co jde zadat pravým klikem, útok za pochodu, hlídka i stavby. Dokud se Shift drží, je trasa vybraných jednotek vidět.
+- Co mezitím přestalo platit, to se přeskočí: mrtvý nebo neviditelný cíl, vytěžený zdroj, hotová stavba, nepřítel, který je už spojenec.
+- Těžba, za kterou něco čeká, skončí vytěžením vybraného zdroje (pole jednou sklizní) a odnesením nákladu. Stavba se Shiftem na těžbu nečeká.
+- Zeď se dostaví celá, teprve pak se jde na další rozkaz. Kdo se schová, pokračuje ve frontě, až vyjde ven.
+- **Hlídka** chodí mezi místem, kde stála, a cílem. Cestou bojuje jako útok za pochodu a pak se vrátí na trasu. S dalším rozkazem ve frontě skončí na nejbližším konci trasy.
+- **Skupina jde pohromadě:** na přesunu, útoku za pochodu i hlídce drží všichni tempo nejpomalejšího. Do boje vyrazí každý naplno.
+
+## Postoje a doprovod
+Postoj říká, do čeho se voják pustí sám. Rozkaz hráče k útoku platí vždycky a pronásleduje se při něm v každém postoji.
+Mají ho všichni, kdo umějí bojovat, i lodě a stroje. Vesničanů, mnichů a budov se netýká, mnich sám nikdy nepřemlouvá.
+
+| Postoj | Klávesa | Co dělá |
+|---|---|---|
+| Útočný | `Q` | výchozí, vyběhne za každým v dohledu, nejvýš 12 dlaždic |
+| Obranný | `W` | napadne, kdo přijde do 5 dlaždic (střelec na dostřel), jde za ním nejvýš 6 a pak se vrátí na své místo |
+| Stát na místě | `E` | nepohne se, bije jen toho, na koho dosáhne, střelec ani katapult neustupuje |
+| Neútočit | `R` | sám nezaútočí ani se nebrání |
+
+- Postoj platí i cestou na útoku za pochodu a na hlídce, při obraně a při pomoci ostatním. Nová i přemluvená jednotka začíná útočným.
+- Změna postoje přeruší jen boj, který si jednotka vybrala sama. Soupeř ani spojenec ho nevidí.
+- **Doprovod** (`T`): jednotka se drží do 2 dlaždic od vlastní nebo spojenecké jednotky či budovy a pustí se do toho, kdo na ni zaútočí. Pak se vrátí.
+  Skončí, když chráněný padne nebo se schová, nebo když na jednotku čeká další rozkaz a došla k němu.
+- Skupina nedrží tvar, každý jde svou rychlostí.
+
+## Zvon
+- Tlačítko `Z` v hotovém Town Center pošle všechny vesničany do nejbližšího Town Center, věže nebo hradu, kde je místo. Na koho nezbylo,
+  čeká u nejbližšího. Vojáků a lodí se netýká, každý hráč má svůj.
+- Druhé zazvonění pustí ven ty, které zvon schoval, a vrátí je k práci i s rozkazy ve frontě. Když je původní zdroj pryč, najdou nejbližší stejný.
+- Kdo mezitím dostane vlastní rozkaz, toho se druhé zazvonění už netýká.
+
+## Relikvie
+- Leží na mapě od začátku: na velikosti 48 tři, na 72 čtyři a na 96 pět, pro tři a čtyři hráče nejmíň tolik, kolik má mapa souměrných rohů.
+  Všichni to k nim mají podobně daleko, nejblíž 12 dlaždic od Town Center. Na Ostrovech má každý hráč svoje na vlastním ostrově.
+- Zvedne je jen mnich. S relikvií jde o čtvrtinu pomaleji (`RELIC_SLOW`), neléčí, nepřemlouvá a do ničeho jiného než lodi se neschová. Když padne, zůstane ležet.
+- V klášteře vydělává každá 0,5 zlata za sekundu (`RELIC_GOLD`), asi jako 40 % vesničana u zlata. Zbořený klášter své relikvie pustí na zem.
+- Uložení a ztrátu se dozví všichni. V mlze zůstane relikvie tam, kde ji hráč viděl naposledy, i kdyby ji už někdo odnesl.
+- Do skóre jde zlato z nich a 25 bodů aktivity za každou, nejvíc kolik jich hráč měl naráz. Vyhrát se jimi nedá.
 
 ## Populace
 5 základ + 5 za každý hotový dům, strop `MAX_POP = 200`. Počítají se i jednotky ve frontě a schované.
@@ -94,6 +134,10 @@ Zrušení výcviku vrátí celou cenu.
 - **Mnich** léčí kolem sebe a přetahuje cizí jednotky na 9 dlaždic: od 4. sekundy čtvrtinová šance každou sekundu, v 10. jistě.
 - **Town Center střílí**: šíp za 5 poškození každou sekundu na 6 dlaždic. Poškození dopadne až se šípem.
 - Pět úvodních jednotek ho nezboří. Osmnáct vojáků, které slušný hráč nacvičí kolem 5. minuty, už ano.
+
+## Rychlost hry
+Vybírá ji zakladatel před zápasem: velmi pomalá (0,5×), pomalá (0,75×), běžná, rychlá (1,5×) a velmi rychlá (2×). Mění jen, jak rychle plyne
+čas, pravidla a výsledky zůstávají stejné. Hodiny nahoře ukazují herní čas.
 
 ## Mlha války
 V místnosti se volí mapa na začátku: **neznámá** (výchozí), **známý terén** (krajina je vidět, soupeř ne), nebo **všechno odkryté**.
@@ -145,9 +189,14 @@ rozkopaný štatl, turisté, náplava, apoštolové každých 10 minut, vyhazov�
 - Těžký posílá válečné lodě i na cizí přístavy.
 - Na pobřeží staví přístav, jen když blízko zná dost ryb, vojsko posílá po souši. Na mapách bez moře lodě nestaví.
 - Kdo na ostrově nemá suroviny ani loď a pět minut nemůže nic změnit, vzdá se, pokud nemá spojence.
-- Střední vycvičí jednoho mnicha, těžký až tři: léčí a přetahují drahé jednotky, přes moře nejezdí.
+- Střední vycvičí jednoho mnicha, těžký až tři: léčí a přetahují drahé jednotky. S velkým výsadkem plují nejvýš dva a drží se za vojskem.
+- Mnichy posílá i pro relikvie, o kterých ví, když u nich není nepřátelský voják ani dostřel cizí budovy a nejsou blíž k nepříteli.
 - Těžký postaví až dvě věže tam, kde na něj někdo útočil.
+- Střední a těžký loví srny a ke stádu si postaví mlýn. Kance u skladu složí pět vojáků, vesničany na něj neposílají.
+- Těžký hledá místo na hrad až 24 dlaždic od základny. Hradby nestaví.
 - Nabídku spojenectví posuzuje podle toho, co viděl. Zbytek cizí síly odhaduje.
+- Ve volné diplomacii střední a těžký sám nabídne spojenectví, když ho nejsilnější soupeř přerostl skoro o třetinu
+  a je silnější i než ten, komu nabízí. Témuž hráči jednou za šest minut a nejvýš třikrát za zápas.
 
 ## Mapy
 Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čtyři hráči. Recepty jsou v `shared/src/data/maps.ts`.
@@ -159,28 +208,47 @@ Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čty�
 - Ostrovy nejsou propojené, vojsko se vozí transportní lodí.
 - Temný les pro víc než dva hráče chce aspoň mapu 72 (`minSize`).
 
+## První zápas a průvodce
+
+Tlačítko **První zápas** v menu spustí hned hru na malé Arábii proti jednomu počítači pro začátečníky. Kdo ještě nikdy nevyhrál, má ho jako hlavní tlačítko. Po první výhře se přesune dolů a průvodce se vypne.
+
+Průvodce je panel vpravo nahoře. Ukazuje jeden cíl, jak na něj, kolik zbývá a kolik surovin chybí. Na mapě označí, koho vybrat nebo kam kliknout, a v panelu příkazů rozsvítí správné tlačítko. Nic nezamyká: cíl je splněný, jakmile to platí ve hře, a kdo je napřed, hotové přeskočí. Panel jde sbalit (−), vypnout (×) a zapnout v nastavení. Po síti není.
+
+Cílů je 19: ovce, 6 vesničanů, dům, sklad dřeva, 4 lidi na dřevo, 10 vesničanů, mlýn, feudální věk, farma, 3 lidi na zlato, 5 vojáků, 8 farem, 20 vesničanů, střelnice, zbrojnoši, průzkum, 25 vojáků, útok a zboření Town Center. Když vojsko padne pod 10, průvodce se vrátí k jeho stavění.
+
+Vedle cílů občas poradí: někdo přes 20 s stojí, není místo pro další lidi, přes 800 jedné suroviny leží ladem, útočí soupeř, poblízku je kanec. Každá rada zazní nejvýš dvakrát.
+
+Ceny, klávesy a jména berou texty z tabulek (`client/src/guide/goals.ts`). `tests/guidePlay.test.ts` podle průvodce odehraje celý zápas. Kdo přidá cíl nebo změní začátek hry, ať ho pustí.
+
 ## Ovládání
 | Akce | Ovládání |
 |------|----------|
 | Výběr | levý klik na jednotku nebo budovu / tažení rámečkem (jen vlastní jednotky), Shift přidá nebo ubere. Dvojklik nebo Ctrl + klik vezme všechny stejné na obrazovce, rámeček dá přednost vojsku |
+| Prohlížení | levý klik na cizí jednotku, budovu, zvíře, strom nebo ložisko ukáže, co o nich víš. Rozkazy nedostávají, u soupeře jsou čísla bez jeho vylepšení |
 | Skupiny | Ctrl nebo Alt + 1–9 uloží, Shift + číslo přidá, číslo vybere, dvakrát rychle přesune kameru |
-| Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V B` pole panelu, `Delete` smazat, mezerník poslední událost, `P` pauza (jen proti počítači), `F2` přehled národů, `F4` diplomacie, `F10` nabídka, `Esc` zrušit |
+| Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V` pole panelu, `Delete` rozpustit nebo zbořit, mezerník poslední událost, `P` pauza (jen proti počítači), `F2` přehled národů, `F4` diplomacie, `F10` nabídka, `Esc` zrušit |
 | Pohyb | pravý klik na zem |
 | Těžba | pravý klik vesničanem na zdroj nebo vlastní pole |
 | Lov, porážka ovce | pravý klik vesničanem na zvíře |
 | Transport | pravý klik vojskem na loď naloží, pravý klik naloženou lodí na břeh vyloží |
 | Útok | pravý klik na nepřítele |
-| Výcvik, výzkum, stavba | panel vlevo dole, každá věc má pevné pole. `V` listuje stavbami: hospodářské, vojenské, hradby. Shift + klik staví další, `Esc` nebo pravý klik zruší |
+| Výcvik, výzkum, stavba | panel vlevo dole, každá věc má pevné pole. `V` listuje stavbami: hospodářské, vojenské, hradby. S vojskem je na `V` hlídka. Shift + klik staví další po řadě, `Esc` nebo pravý klik zruší |
 | Zdi | tah myší odkud kam, náhled ukáže počet dílků a cenu. Brána jde postavit do vlastní zdi, pole se samo přisune k mlýnu |
 | Kamera | šipky (WASD jde zapnout v nastavení) / okraje obrazovky / prostřední tlačítko |
 | Zoom | kolečko |
 | Kurzor | ukazuje, co udělá pravý klik (těžit, útočit, opravit, schovat, léčit, přemluvit, nelze) |
 | Minimapa | klik nebo tažení = přesun kamery, pravý klik = rozkaz |
 | Útok za pochodu, stop | `Z` a klik na cíl, `X` |
-| Shromaždiště | pravý klik s vybranou budovou, která cvičí |
+| Hlídka | `V` s vybraným vojskem a klik na druhý konec trasy |
+| Postoje, doprovod | s vybraným vojskem `Q` útočný, `W` obranný, `E` stát na místě, `R` neútočit, `T` a klik na chráněného. Platný postoj je v panelu zelený, u smíšeného výběru čárkovaně |
+| Rozkazy za sebou | Shift + pravý klik, u útoku za pochodu a hlídky Shift + levý klik, i na minimapě |
+| Shromaždiště | pravý klik s vybranou budovou, která cvičí. Na surovině, vlastní ovci, srně nebo zabitém zvířeti se vesničani rovnou pustí do práce, k živému kanci jen dojdou |
 | Pomoc se stavbou, oprava | pravý klik vesničanem na vlastní rozestavěnou nebo poškozenou budovu nebo na Golema |
 | Posádka | pravý klik na Town Center, věž, hrad nebo vůz, do ostatních budov Alt + pravý klik. `C` zamíří schování nebo vypustí všechny ven |
+| Vypustit jednoho | klik na jeho obrázek v panelu budovy, se Shiftem všechny stejné |
+| Zvon | `Z` s vybraným Town Center, podruhé zpátky do práce |
 | Mnich | pravý klik na vlastního zraněného léčí, na cizí jednotku přemlouvá |
+| Relikvie | pravý klik mnichem na relikvii ji zvedne, pravý klik na vlastní klášter ji uloží |
 | Tržiště | horní řada kupuje, prostřední prodává po stovce, se Shiftem pětkrát |
 | Věk | tlačítko nahoře ukazuje postup, klik vybere Town Center |
 | Fronta | jednotky i výzkumy, Shift = pět jednotek najednou, klik na obrázek zruší a vrátí cenu |

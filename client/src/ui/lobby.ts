@@ -1,6 +1,6 @@
 import { CIVS } from '@shared/civs'
 import { LobbyAction, LobbyState, matchSettings, nextColor, picksTeam, randomSeed, sidesNote, Slot, startBlock, teamOf } from '@shared/lobby'
-import { Difficulty, FogMode, FOGS, MAP_SIZES, MapSize, MAPS, MapType, MAX_NAME, Mode, MODES, TEAMS, Victory } from '@shared/match'
+import { Difficulty, FogMode, FOGS, MAP_SIZES, MapSize, MAPS, MapType, MAX_NAME, Mode, MODES, Speed, SPEEDS, TEAMS, Victory } from '@shared/match'
 import { teamColorName } from '../palette'
 import { Chat } from './chat'
 import { button, cssColor, h, options, setText } from './elements'
@@ -16,7 +16,7 @@ export interface LobbyActions {
 }
 
 const EXAMPLE_SEED = 7 // krajina na ukázku, když je mapa neznámá
-const LEVELS: Record<Difficulty, string> = { easy: 'lehký', medium: 'střední', hard: 'těžký' }
+const LEVELS: Record<Difficulty, string> = { beginner: 'pro začátečníky', easy: 'lehký', medium: 'střední', hard: 'těžký' }
 
 function describeSeat(s: Slot): string {
   if (s.type === 'open') return 'Volné místo'
@@ -159,6 +159,7 @@ export class LobbyScreen {
   private victory = h('select', 'field')
   private victoryBox = h('label', '', 'Vyhrává', this.victory)
   private fog = h('select', 'field')
+  private speed = h('select', 'field')
   private listed = h('input')
   private wonders = h('input')
   private civName = h('b')
@@ -202,6 +203,8 @@ export class LobbyScreen {
     this.fog.append(...options(Object.entries(FOGS).map(([id, f]) => [id, f.name])))
     this.fog.setAttribute('aria-label', 'Mapa na začátku')
     this.fog.onchange = () => on.act({ t: 'map', fog: this.fog.value as FogMode })
+    this.speed.append(...options(Object.entries(SPEEDS).map(([id, s]) => [id, s.name])))
+    this.speed.onchange = () => on.act({ t: 'map', speed: this.speed.value as Speed })
     this.paper = h('div', 'paper', ...this.rows.map((r) => r.root))
     const top = h('div', 'mode-row', h('h2', '', 'Hráči'), this.victoryBox, this.mode, civs)
     const left = h('div', 'lobby-left', h('section', 'panel', top, this.modeHint, this.paper, h('p', 'civ-hint', this.civName, this.civHint)))
@@ -219,7 +222,7 @@ export class LobbyScreen {
     this.canvas.setAttribute('aria-label', 'Náhled mapy')
     this.go = button('', 'btn primary wide', () => this.pressGo())
     const right = h('section', 'panel lobby-map', this.canvas, h('div', 'row seed-row', this.seed, this.shuffle))
-    right.append(this.types.root, this.hint, this.sizes.root, h('div', 'fog-row', this.wondersBox(), this.fog), this.reason, this.go)
+    right.append(this.types.root, this.hint, this.sizes.root, h('div', 'fog-row', this.wondersBox(), this.fog), h('label', 'fog-row', 'Rychlost hry', this.speed), this.reason, this.go)
     this.root.append(head, h('div', 'lobby-columns', left, right))
     this.update(lobby, me)
   }
@@ -285,7 +288,8 @@ export class LobbyScreen {
     this.victory.value = lobby.victory
     this.victoryBox.hidden = lobby.mode !== 'free'
     this.fog.value = lobby.fog
-    this.mode.disabled = this.victory.disabled = this.fog.disabled = !host
+    this.speed.value = lobby.speed
+    this.mode.disabled = this.victory.disabled = this.fog.disabled = this.speed.disabled = !host
     this.fog.title = FOGS[lobby.fog].hint
     setText(this.modeHint, MODES[lobby.mode].hint)
     this.listed.checked = lobby.listed

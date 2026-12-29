@@ -13,7 +13,7 @@ prohlížeč ──HTTP+WS──> Node (port 80) ── servíruje dist/ + míst
   `AmbientCapabilities=CAP_NET_BIND_SERVICE` (bind portu 80 bez rootu). Env `PORT`.
 
 ## Předpoklady na serveru
-- Linux se **systemd**, **curl** a **Node.js 18+** (na Debianu: `apt-get install -y nodejs curl`).
+- Linux se **systemd** a **Node.js 18+** (na Debianu: `apt-get install -y nodejs`).
 - Volný **port 80** (jinak uprav `PORT` v unitu a dej před něj reverzní proxy).
 - SSH přístup klíčem (deploy skript používá `~/.ssh/aoe_deploy`).
 

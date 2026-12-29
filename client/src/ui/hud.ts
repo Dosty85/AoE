@@ -9,7 +9,7 @@ import { Icons } from './icons'
 import { Menu, MenuCallbacks } from './menu'
 import { RESOURCE_TEXT } from './names'
 import { AgeState, clock } from './newsText'
-import { SelectionCallbacks, SelectionPanel } from './selectionPanel'
+import { SelectionCallbacks, SelectionPanel, ViewedModel } from './selectionPanel'
 
 const RESOURCES = ['wood', 'food', 'gold', 'stone'] as const
 const NEWS_TIME = 4000 // ms
@@ -25,14 +25,18 @@ export interface HudCallbacks extends SelectionCallbacks, MenuCallbacks {
 export interface HudModel {
   state: GameState
   player: Player
+  crew: Record<(typeof RESOURCES)[number], number> // kolik lidí co těží
+  time: number // s od začátku zápasu
   age: AgeState
   wonder: string | null // odpočet do výhry divem
   pop: number
   cap: number
   idle: number
   selection: Entity[]
+  viewed: ViewedModel // co si hráč jen prohlíží
   card: (CardItem | null)[]
   active: string | null // příkaz, který čeká na klik do mapy
+  pointed: string | null // příkaz, na který ukazuje průvodce
   hint: string
   wasd: boolean
 }
@@ -48,11 +52,13 @@ export class Hud {
   readonly root = el('div', 'hud')
   readonly menu: Menu
   private values = Object.fromEntries(RESOURCES.map((k) => [k, el('span')])) as Record<(typeof RESOURCES)[number], HTMLElement>
+  private crews = Object.fromEntries(RESOURCES.map((k) => [k, el('small', 'crew')])) as Record<(typeof RESOURCES)[number], HTMLElement>
   private pop = el('span')
   private popBox: HTMLElement
   private idle = el('span')
   private idleButton: HTMLButtonElement
   private age = el('span')
+  private clock = el('span', 'clock')
   private ageBar = el('b')
   private ageButton = el('button', 'plate age', this.age, el('i', '', this.ageBar))
   private wonder = el('div', 'wonder')
@@ -62,7 +68,7 @@ export class Hud {
   private mutes: { button: HTMLButtonElement; img: HTMLImageElement; icon: string; label: string; on: () => boolean }[]
   private bottom = el('div', 'bottom wood')
   private selection: SelectionPanel
-  private card: CardPanel
+  readonly card: CardPanel
   private news = el('div', 'news')
   private hint = el('div', 'hint')
   private paused = el('div', 'paused', 'Pozastaveno')
@@ -81,6 +87,7 @@ export class Hud {
     this.idleButton.title = 'Nečinní vesničané, klik vybere dalšího ( . )'
     this.idleButton.onclick = () => cb.idle()
     this.ageButton.onclick = () => cb.age()
+    this.clock.title = 'Délka zápasu'
     const menu = el('button', 'plate icon', image(icons.src('menu')))
     menu.title = 'Nabídka (F10)'
     menu.onclick = () => this.menu.showMain()
@@ -95,8 +102,12 @@ export class Hud {
     ]
 
     const top = el('div', 'top wood')
-    top.append(...RESOURCES.map((k) => counter(icons.resource(k), this.values[k], RESOURCE_TEXT[k])))
-    top.append(this.popBox, this.idleButton, el('div', 'gap'), this.ageButton, el('div', 'gap'), ...this.mutes.map((m) => m.button), pause, menu)
+    top.append(...RESOURCES.map((k) => {
+      const box = counter(icons.resource(k), this.values[k], `${RESOURCE_TEXT[k]}, malé číslo říká, kolik lidí ji těží`)
+      box.append(this.crews[k])
+      return box
+    }))
+    top.append(this.popBox, this.idleButton, el('div', 'gap'), this.ageButton, this.clock, el('div', 'gap'), ...this.mutes.map((m) => m.button), pause, menu)
     this.bottom.append(this.selection.root, this.card.root)
     this.root.append(top, this.bottom, this.hint, this.paused, this.wonder, this.big, this.news, this.menu.root)
     this.big.hidden = true
@@ -127,17 +138,22 @@ export class Hud {
 
   update(m: HudModel): void {
     this.showMutes()
-    for (const k of RESOURCES) setText(this.values[k], String(Math.floor(m.player[k])))
+    for (const k of RESOURCES) {
+      setText(this.values[k], String(Math.floor(m.player[k])))
+      setText(this.crews[k], String(m.crew[k]))
+      this.crews[k].classList.toggle('nobody', !m.crew[k])
+    }
     setText(this.pop, `${m.pop}/${m.cap}`)
     this.popBox.classList.toggle('full', m.pop >= m.cap)
     setText(this.idle, String(m.idle))
     this.idleButton.classList.toggle('quiet', m.idle === 0)
     this.showAge(m.age)
+    setText(this.clock, clock(m.time))
     this.wonder.hidden = !m.wonder
     setText(this.wonder, m.wonder ?? '')
-    this.bottom.hidden = m.selection.length === 0
-    this.selection.update(m.state, m.selection)
-    this.card.update(m.card, m.active, m.wasd)
+    this.bottom.hidden = m.selection.length === 0 && !m.viewed
+    this.selection.update(m.state, m.selection, m.viewed, m.player.id)
+    this.card.update(m.card, m.active, m.pointed, m.wasd)
     setText(this.hint, m.hint)
     this.hint.hidden = !m.hint
     this.paused.hidden = !this.cb.isPaused()

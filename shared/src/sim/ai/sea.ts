@@ -27,6 +27,7 @@ export interface SeaProfile {
 }
 
 const SEA: Record<Difficulty, SeaProfile> = {
+  beginner: { dockAt: 9, docks: 1, fishers: 1, navy: 0, transports: 1, scoutAt: 600, raids: false },
   easy: { dockAt: 12, docks: 1, fishers: 2, navy: 1, transports: 1, scoutAt: 330, raids: false },
   medium: { dockAt: 12, docks: 1, fishers: 5, navy: 4, transports: 2, scoutAt: 210, raids: false },
   hard: { dockAt: 10, docks: 2, fishers: 10, navy: 8, transports: 2, scoutAt: 150, raids: true },
@@ -121,6 +122,13 @@ export const bases = (v: View): Base[] =>
       const owner = v.foes.find((f) => !isUnit(f.kind) && near(s)(f))?.owner ?? -1
       if (owner >= 0 || lost(v)) out.push({ at: { x: s.x, y: s.y }, foe: owner })
     })
+    // hlavní budova padla nebo stojí jinde: pluje se k nejbližší budově, o které ví
+    for (const foe of new Set(v.foes.map((f) => f.owner))) {
+      const left = v.foes.filter((f) => f.owner === foe && !isUnit(f.kind))
+      if (!left.length || out.some((b) => b.foe === foe)) continue
+      const { x, y } = left.reduce((a, b) => (dist(b, v.home) < dist(a, v.home) ? b : a))
+      out.push({ at: { x, y }, foe })
+    }
     return out
   })
 

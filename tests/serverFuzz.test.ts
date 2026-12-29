@@ -6,8 +6,11 @@ import { UNIT_KINDS } from '@shared/data/units'
 import type { MapType } from '@shared/match'
 import { PROTOCOL, ServerMsg } from '@shared/protocol'
 import { groundFor } from '@shared/sim/water'
+import { MAX_PLAN } from '@shared/sim/plan'
 import { nearestWalkable } from '@shared/sim/pathfinding'
+import { relicsAll } from '@shared/sim/relics'
 import { RNG } from '@shared/sim/rng'
+import { STANCES, hasStance } from '@shared/sim/stance'
 import { Entity, GameState, entityById, isAnimal, isUnit, popCap, spawn } from '@shared/sim/state'
 import { SnapshotEncoder } from '@shared/snapshot'
 import { Gateway } from '../server/src/gateway'
@@ -18,7 +21,7 @@ import { parseMessage } from '../server/src/messages'
 
 type Pick = <T>(list: readonly T[]) => T
 
-const TYPES = ['move', 'attackMove', 'gather', 'attack', 'stop', 'assist', 'train', 'train', 'research', 'cancelTrain', 'build', 'build', 'buildLine', 'garrison', 'garrison', 'ungarrison', 'unload', 'trade', 'rally', 'demolish', 'diplomacy', 'gift'] as const
+const TYPES = ['move', 'attackMove', 'patrol', 'gather', 'attack', 'guard', 'stance', 'stop', 'assist', 'train', 'train', 'research', 'cancelTrain', 'build', 'build', 'buildLine', 'garrison', 'garrison', 'ungarrison', 'ungarrison', 'bell', 'bell', 'relic', 'relic', 'unload', 'trade', 'rally', 'demolish', 'diplomacy', 'gift'] as const
 const BROKEN: readonly unknown[] = [null, true, '1', '', '__proto__', 'constructor', 'toString', [], {}, [[1]], -1, 0.5, 1e9, -1e9, 1e308, 2 ** 53, -0, 'x'.repeat(300)]
 
 const inside = (list: Entity[]): Entity[] => list.flatMap((e) => [e, ...inside(e.garrison)])
@@ -41,15 +44,23 @@ function randomCommand(state: GameState, me: number, rand: () => number, pick: P
     unit: pick(UNIT_KINDS),
     tech: pick(TECH_IDS),
     buildingId: some(type === 'assist' ? mine : houses),
-    targetId: some(type === 'garrison' ? mine : state.entities),
+    targetId: some(type === 'garrison' || type === 'guard' ? mine : state.entities),
     id: some(mine),
+    stance: pick(STANCES),
     index: Math.floor(rand() * 4) - 1,
     goods: pick(['wood', 'food', 'stone', 'gold']),
     buy: rand() < 0.5,
+    on: rand() < 0.6,
+    ...(rand() < 0.5 && { who: mine.flatMap((e) => e.garrison.map((g) => g.id)).filter(() => rand() < 0.5) }),
     to: Math.floor(rand() * 6) - 1,
     act: pick(['offer', 'accept', 'accept', 'decline', 'cancel']),
     amount: pick([100, 500, -100, 0.1, 1e9]),
   }
+  if (type === 'relic' && state.relics.length && rand() < 0.9) {
+    const { x, y } = pick(state.relics)
+    Object.assign(cmd, { ids: units.filter((e) => e.kind === 'monk').map((e) => e.id), gx: x, gy: y })
+  }
+  if (rand() < 0.4) cmd.queue = true
   if (rand() < 0.1) cmd[pick(Object.keys(cmd))] = pick(BROKEN)
   return cmd
 }
@@ -64,6 +75,11 @@ function enrich(state: GameState, pick: Pick): void {
       if (spot) spawn(state, p.id, kind, spot.x, spot.y)
     }
   }
+  // ke každé relikvii někdo blízko, sám by k ní nedošel
+  state.relics.forEach((r, i) => {
+    const spot = nearestWalkable(groundFor(state.map, { owner: i % 3, kind: 'monk' }), r.x + 2, r.y)
+    if (spot) spawn(state, i % 3, 'monk', spot.x, spot.y)
+  })
 }
 
 const tileOk = (state: GameState, v: number): boolean => v >= -0.5 && v <= state.map.size - 0.5
@@ -77,11 +93,13 @@ function check(state: GameState): void {
     if (!(e.owner >= -1 && e.owner < state.players.length) || (e.owner < 0 && !isAnimal(e.kind))) throw new Error(`${what} patří ${e.owner}`)
     if (!Number.isFinite(e.hp) || e.hp > e.maxHp + 1e-6 || !tileOk(state, e.x) || !tileOk(state, e.y)) throw new Error(`${what}: zdraví ${e.hp}/${e.maxHp}, místo ${e.x} ${e.y}`)
     if (!(e.buildLeft >= 0) || !(e.carry >= 0)) throw new Error(`${what}: stavba ${e.buildLeft}, náklad ${e.carry}`)
+    if (e.plan.length > MAX_PLAN || e.goal) throw new Error(`${what}: ve frontě ${e.plan.length} rozkazů`)
+    if (!STANCES.includes(e.stance) || (e.stance !== 'aggressive' && !hasStance(e.kind))) throw new Error(`${what} má postoj ${e.stance}`)
     for (const g of e.garrison) if (g.owner !== e.owner) throw new Error(`${g.kind} hráče ${g.owner} sedí v ${what} hráče ${e.owner}`)
   }
   for (let i = 1; i < state.entities.length; i++) if (state.entities[i - 1].id >= state.entities[i].id) throw new Error('entity nejsou seřazené')
   // co neumí JSON (NaN, nekonečno), by klient dostal jako null
-  JSON.stringify([state.players, state.entities, state.shots, state.pacts, state.offers, state.prices, state.news], (k, v) => {
+  JSON.stringify([state.players, state.entities, state.shots, state.pacts, state.offers, state.prices, state.news, state.relics], (k, v) => {
     if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`${k} je ${v}`)
     return v
   })
@@ -92,6 +110,7 @@ const people = (state: GameState, player: number): number =>
   inside(state.entities).filter((e) => e.owner === player).reduce((n, e) => n + (isUnit(e.kind) ? +!isAnimal(e.kind) : e.queue.filter((q) => isUnit(q.kind)).length), 0)
 
 describe('náhodné příkazy', () => {
+  let everCarried = 0
   const MAPS: MapType[] = ['arabia', 'islands', 'coast', 'arena']
   it.each(MAPS.map((mapType, i) => [mapType, 100 + i] as const))('mapa %s: pravidla vydrží cokoli', (mapType, seed) => {
     const rng = new RNG(seed)
@@ -104,7 +123,10 @@ describe('náhodné příkazy', () => {
     const seen = state.entities.map((e) => e.id) // i ti, kdo už padli nebo se schovali
     const encoders = players.map((_, i) => new SnapshotEncoder(i))
     const before = players.map((_, i) => ({ people: people(state, i), cap: popCap(state, i) }))
+    const relics = relicsAll(state)
     let passed = 0
+    let carried = 0
+    let queued = 0
     for (let tick = 0; tick < 700 && !state.over; tick++) {
       const owners = new Map(inside(state.entities).map((e) => [e.id, e.owner]))
       for (let n = Math.floor(rand() * 6); n > 0; n--) {
@@ -113,10 +135,15 @@ describe('náhodné příkazy', () => {
         // vlastní město si hráč nezboří, jinak by zápas hned skončil
         if (cmd.type === 'demolish' && entityById(state, cmd.id as number)?.kind === 'townCenter') continue
         const msg = parseMessage(JSON.stringify({ t: 'cmd', cmd }))
-        if (msg?.t === 'cmd' && match.command(me, msg.cmd)) passed++
+        if (msg?.t === 'cmd' && match.command(me, msg.cmd)) {
+          passed++
+          if ('queue' in msg.cmd && msg.cmd.queue) queued++
+        }
       }
       match.tick()
       check(state)
+      expect(relicsAll(state), `relikvií v kroku ${tick}`).toBe(relics)
+      if (state.entities.some((e) => e.relics)) carried++
       const now = inside(state.entities)
       for (const e of now) if (!owners.has(e.id)) seen.push(e.id)
       players.forEach((_, i) => {
@@ -129,7 +156,12 @@ describe('náhodné příkazy', () => {
       })
     }
     expect(passed).toBeGreaterThan(300)
+    expect(queued).toBeGreaterThan(50)
+    everCarried += carried
   }, 30_000)
+
+  // na jedné mapě to závisí na náhodě, na všech dohromady ne
+  it('při tom všem se relikvie i nosily', () => expect(everCarried).toBeGreaterThan(0))
 })
 
 /** Spojení, které posílá nesmysly. */

@@ -3,6 +3,7 @@ import { TECH_IDS } from '@shared/data/techs'
 import { UNIT_KINDS } from '@shared/data/units'
 import { GIFTS } from '@shared/sim/market'
 import { GOODS } from '@shared/sim/state'
+import { STANCES } from '@shared/sim/stance'
 import type { Command } from '@shared/sim/step'
 
 // Vše od klienta je nedůvěryhodné: typy v TypeScriptu tady nic nezaručují.
@@ -21,12 +22,20 @@ const oneOf = <T>(list: readonly T[], v: unknown): v is T => list.includes(v as 
 
 /** Příkaz složený jen ze známých a ověřených polí, nebo null. */
 export function parseCommand(c: unknown): Command | null {
-  if (!isRaw(c)) return null
+  const cmd = isRaw(c) ? parse(c) : null
+  if (!cmd || (c as Raw).queue === undefined) return cmd
+  // zařadit do fronty jde jen rozkaz jednotkám
+  return (c as Raw).queue === true && 'ids' in cmd && cmd.type !== 'stop' && cmd.type !== 'stance' ? { ...cmd, queue: true } : null
+}
+
+function parse(c: Raw): Command | null {
   switch (c.type) {
     case 'move':
       return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'move', ids: c.ids, tx: c.tx, ty: c.ty } : null
     case 'gather':
       return isIds(c.ids) && isCoord(c.gx) && isCoord(c.gy) ? { type: 'gather', ids: c.ids, gx: c.gx, gy: c.gy } : null
+    case 'relic':
+      return isIds(c.ids) && isCoord(c.gx) && isCoord(c.gy) ? { type: 'relic', ids: c.ids, gx: c.gx, gy: c.gy } : null
     case 'attack':
       return isIds(c.ids) && isId(c.targetId) ? { type: 'attack', ids: c.ids, targetId: c.targetId } : null
     case 'train':
@@ -43,13 +52,22 @@ export function parseCommand(c: unknown): Command | null {
     case 'garrison':
       return isIds(c.ids) && isId(c.targetId) ? { type: 'garrison', ids: c.ids, targetId: c.targetId } : null
     case 'ungarrison':
-      return isId(c.id) ? { type: 'ungarrison', id: c.id } : null
+      if (!isId(c.id) || (c.who !== undefined && !isIds(c.who))) return null
+      return { type: 'ungarrison', id: c.id, ...(c.who && { who: c.who }) }
+    case 'bell':
+      return typeof c.on === 'boolean' ? { type: 'bell', player: -1, on: c.on } : null
     case 'unload':
       return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'unload', ids: c.ids, tx: c.tx, ty: c.ty } : null
     case 'trade':
       return oneOf(GOODS, c.goods) && typeof c.buy === 'boolean' ? { type: 'trade', player: -1, goods: c.goods, buy: c.buy } : null
     case 'attackMove':
       return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'attackMove', ids: c.ids, tx: c.tx, ty: c.ty } : null
+    case 'patrol':
+      return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'patrol', ids: c.ids, tx: c.tx, ty: c.ty } : null
+    case 'guard':
+      return isIds(c.ids) && isId(c.targetId) ? { type: 'guard', ids: c.ids, targetId: c.targetId } : null
+    case 'stance':
+      return isIds(c.ids) && oneOf(STANCES, c.stance) ? { type: 'stance', ids: c.ids, stance: c.stance } : null
     case 'stop':
       return isIds(c.ids) ? { type: 'stop', ids: c.ids } : null
     case 'assist':

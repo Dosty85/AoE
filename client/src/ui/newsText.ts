@@ -3,10 +3,10 @@ import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
 import { MatchSettings } from '@shared/match'
 import { hostile } from '@shared/sim/diplomacy'
-import { Entity, GameState, News } from '@shared/sim/state'
+import { Entity, EntityKind, GameState, News } from '@shared/sim/state'
 import type { ResourceKind } from '@shared/types'
 import type { CardItem } from '../input/commandCard'
-import { AGE_TEXT, TECH_TEXT } from './names'
+import { AGE_TEXT, KIND_TEXT, TECH_TEXT } from './names'
 import { playerName } from './players'
 
 export interface Told {
@@ -23,17 +23,34 @@ const talk = (title: string, bad = false): Told => ({ title, text: '', big: fals
 
 const GOODS: Record<ResourceKind, string> = { wood: 'dřeva', food: 'jídla', gold: 'zlata', stone: 'kamene' }
 
+/** Nadpis a text na jednom řádku. */
+export const newsLine = ({ title, text }: Pick<Told, 'title' | 'text'>): string =>
+  text ? `${title}${/[.!?:]$/.test(title) ? '' : '.'} ${text}` : title
+
+export const attackText = (target: EntityKind, beast: boolean): string =>
+  `${beast ? 'Napadlo tě zvíře!' : 'Útočí na tebe!'} Cíl: ${KIND_TEXT[target].name}. Mezerník tě tam přenese.`
+
 /** Který výzkum vede do věku. */
 const ageTech = (age: Age): TechId | undefined => (Object.keys(TECHS) as TechId[]).find((t) => TECHS[t].advances === age)
 
 /** Co hráči říct ke zprávě ze simulace, null = nemá o ní vědět. */
-export function newsText({ kind, player, other: second, to, goods, amount }: News, state: GameState, me: number, settings: MatchSettings | null): Told | null {
+export function newsText({ kind, player, other: second, to, goods, amount, total }: News, state: GameState, me: number, settings: MatchSettings | null): Told | null {
   if (to && !to.includes(me)) return null
   const mine = player === me
   const forMe = mine || second === me
   const other = second === undefined ? '' : playerName(settings, second)
   const who = playerName(settings, player)
   switch (kind) {
+    case 'relic': {
+      const has = amount === total ? 'Všechny relikvie jsou pohromadě.' : `${mine ? 'Máš' : 'Má'} už ${amount} z ${total}.`
+      return mine ? line('Relikvie je v klášteře.', `Bude z ní zlato. ${has}`) : line(`${who} má relikvii.`, has, hostile(state, me, player))
+    }
+    case 'relicLost':
+      return line(mine ? 'Tvůj klášter padl.' : `${who}: klášter padl.`, 'Relikvie z něj leží na zemi.', mine)
+    case 'alarm':
+      return line('Zvoní na poplach!', 'Vesničané běží do úkrytu. Druhé zazvonění je pošle zpátky.')
+    case 'calm':
+      return line('Je po poplachu.', 'Vesničané se vracejí do práce.')
     case 'offer':
       return talk(mine ? `Nabízíš spojenectví: ${other}.` : `${who} ti nabízí spojenectví.`)
     case 'declined':

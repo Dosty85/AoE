@@ -1,5 +1,6 @@
 import { UNITS } from '@shared/data/units'
 import { Entity, EntityKind, GameState, defOf, entityById, isAnimal, isUnit } from '@shared/sim/state'
+import { ResourceKind, tileAt } from '@shared/types'
 import { KIND_TEXT } from '../ui/names'
 
 const DOUBLE_CLICK = 400 // ms
@@ -69,8 +70,25 @@ export type IdleWho = 'villager' | 'military'
 
 export function idleIds(state: GameState, me: number, who: IdleWho): number[] {
   return state.entities
-    .filter((e) => e.owner === me && e.task === 'idle' && e.act === 'idle' && (who === 'villager' ? e.kind === 'villager' : isMilitary(e.kind)))
+    .filter((e) => e.owner === me && e.task === 'idle' && e.act === 'idle' && !e.plan.length && (who === 'villager' ? e.kind === 'villager' : isMilitary(e.kind)))
     .map((e) => e.id)
+}
+
+/** Co jednotka těží, null když netěží nic. */
+export function workOf({ map }: GameState, { task, goal, carryKind }: Entity): ResourceKind | null {
+  if (task !== 'gather' || goal?.type !== 'gather') return null
+  // pole a zvíře na dlaždici surovinu nemají, vytěžené místo už taky ne
+  return tileAt(map, goal.gx, goal.gy)?.resource ?? carryKind ?? 'food'
+}
+
+/** Kolik mých jednotek těží kterou surovinu. */
+export function crewOf(state: GameState, me: number): Record<ResourceKind, number> {
+  const crew = { wood: 0, food: 0, gold: 0, stone: 0 }
+  for (const e of state.entities) {
+    const kind = e.owner === me && workOf(state, e)
+    if (kind) crew[kind]++
+  }
+  return crew
 }
 
 /** Další v pořadí po `after`, po posledním zase první. `ids` jsou vzestupně. */

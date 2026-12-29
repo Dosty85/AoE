@@ -4,6 +4,8 @@ import { canSee } from '@shared/sim/sight'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
 import { OrderKind } from '../input/orders'
 import { Point } from '../input/picking'
+import { routes } from '../input/route'
+import { Rect } from '../render/fauna'
 import { tileToWorld } from '../render/iso'
 import { OrderMarks } from '../render/orderMarks'
 import { Scene } from '../render/scene'
@@ -17,10 +19,15 @@ const MARK_COLOR: Record<OrderKind, number> = {
   gather: 0xffd24a,
   attack: 0xff4433,
   attackMove: 0xff9a2e,
+  patrol: 0x8fe0c0,
+  guard: 0x8fe0c0,
   assist: 0x7fd0ff,
   rally: 0x7fd0ff,
   none: 0xffffff,
 }
+
+const GUIDE = 0x6ff0ff // jinou barvu nic na mapě nemá
+const NEUTRAL = 0xffd24a // příroda, stejná jako značka těžby
 
 /** Obrys půdorysu budovy. */
 export function footprint(g: Graphics, gx: number, gy: number, radius: number): Graphics {
@@ -55,33 +62,102 @@ export class Overlays {
     this.flags.clear()
     for (const e of selected) {
       if (e.rally) this.drawRally(e, e.rally)
-      if (isUnit(e.kind)) {
-        const at = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
-        const { x0, x1 } = this.art.mask(this.entities.baseOf(e)).bounds
-        const rx = Math.max(19, (x1 - x0) * 0.42) // vůz a loď mají větší kruh než člověk
-        this.ground.ellipse(at.x, at.y, rx, rx / 2).stroke({ width: 2, color: 0xffffff, alpha: 0.95 })
-      } else {
-        footprint(this.ground, e.x, e.y, e.radius).stroke({ width: 2, color: 0xffffff, alpha: 0.95 })
-      }
+      this.ring(e, 0xffffff)
     }
+  }
+
+  /** Zlatý kosočtverec nad mnichem s relikvií. V rukou mu ji zezadu není vidět. */
+  drawCarriers(state: GameState): void {
+    for (const e of state.entities) {
+      const s = e.relics && isUnit(e.kind) ? this.entities.spriteOf(e.id) : undefined
+      if (!s) continue
+      const y = s.y - 92
+      this.flags.poly([s.x, y - 9, s.x + 8, y, s.x, y + 9, s.x - 8, y]).fill(0xffd84a).stroke({ width: 2, color: 0x1d1209 })
+    }
+  }
+
+  /** Kruh nebo obrys kolem toho, co si hráč jen prohlíží: barva řekne, čí to je. */
+  drawViewed(state: GameState, e: Entity | null, tile: Point | null): void {
+    const color = !e || e.owner < 0 ? NEUTRAL : healthColor(hostile(state, this.me, e.owner) ? 'foe' : 'ally')
+    if (e) this.ring(e, color)
+    if (!tile) return
+    const { x, y } = tileToWorld(tile.x, tile.y)
+    // nad předměty: ložisko i jeho sousedé by kruh na zemi zakryli
+    this.flags.ellipse(x, y, 46, 23).stroke({ width: 2, color, alpha: 0.95 })
+  }
+
+  private ring(e: Entity, color: number): void {
+    if (!isUnit(e.kind)) {
+      footprint(this.ground, e.x, e.y, e.radius).stroke({ width: 2, color, alpha: 0.95 })
+      return
+    }
+    const at = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
+    const { x0, x1 } = this.art.mask(this.entities.baseOf(e)).bounds
+    const rx = Math.max(19, (x1 - x0) * 0.42) // vůz a loď mají větší kruh než člověk
+    this.ground.ellipse(at.x, at.y, rx, rx / 2).stroke({ width: 2, color, alpha: 0.95 })
   }
 
   /** Praporek na shromaždišti a čára k němu od budovy. */
   private drawRally(from: Entity, rally: Point): void {
+    this.drawLine(from, rally)
+    this.drawFlag(rally)
+  }
+
+  /** Kam vybrané jednotky jdou a co mají ve frontě. */
+  drawRoutes(state: GameState, selected: Entity[]): void {
+    const { flags, lines } = routes(state, selected)
+    for (const [a, b] of lines) this.drawLine(a, b)
+    for (const p of flags) this.drawFlag(p)
+  }
+
+  /** Sem ukazuje průvodce: pulzující kruh a šipka nad ním. Co není vidět, k tomu míří šipka z kraje. */
+  drawPointer(to: Entity | Point, time: number, view: Rect): void {
+    const e = 'id' in to ? to : null
+    const at = (e && this.entities.spriteOf(e.id)) ?? tileToWorld(to.x, to.y)
+    const [w, h] = [view.x1 - view.x0, view.y1 - view.y0]
+    const [cx, cy] = [view.x0 + w / 2, view.y0 + h * 0.42] // dole je panel
+    const [dx, dy] = [(at.x - cx) / (w * 0.4), (at.y - cy) / (h * 0.3)]
+    const bounce = Math.sin(time * 5)
+    const tip = at.y - (e ? this.art.get(this.entities.baseOf(e)).top : 90) - 24
+    // celá šipka se musí vejít pod horní lištu a nad panel
+    if (Math.abs(at.x - cx) > w * 0.47 || tip - 60 < view.y0 + h * 0.06 || at.y > view.y0 + h * 0.75) {
+      const push = Math.min(1, 1 / Math.hypot(dx, dy)) * (1 + bounce * 0.03)
+      this.drawArrow({ x: cx + dx * w * 0.4 * push, y: cy + dy * h * 0.3 * push }, Math.atan2(at.y - cy, at.x - cx), 1.6)
+      return
+    }
+    const rx = (e && !isUnit(e.kind) ? 70 + e.radius * 110 : 40) + bounce * 5
+    this.flags.ellipse(at.x, at.y, rx, rx / 2).stroke({ width: 7, color: 0x1d1209, alpha: 0.5 })
+    this.flags.ellipse(at.x, at.y, rx, rx / 2).stroke({ width: 4, color: GUIDE })
+    this.drawArrow({ x: at.x, y: tip + bounce * 8 }, Math.PI / 2, 1)
+  }
+
+  /** Šipka špičkou v bodě, úhel říká, kam míří. */
+  private drawArrow(tip: Point, angle: number, size: number): void {
+    const [c, s] = [Math.cos(angle) * size, Math.sin(angle) * size]
+    const shape = [0, 0, -26, -22, -26, -9, -52, -9, -52, 9, -26, 9, -26, 22]
+    const points = shape.map((_, i) => (i % 2 ? tip.y + shape[i - 1] * s + shape[i] * c : tip.x + shape[i] * c - shape[i + 1] * s))
+    this.flags.poly(points).fill(GUIDE).stroke({ width: 3, color: 0x1d1209, join: 'round' })
+  }
+
+  private drawLine(from: Point, to: Point): void {
     const a = tileToWorld(from.x, from.y)
-    const { x, y } = tileToWorld(rally.x, rally.y)
-    this.ground.moveTo(a.x, a.y).lineTo(x, y).stroke({ width: 2, color: 0xffffff, alpha: 0.45 })
+    const b = tileToWorld(to.x, to.y)
+    this.ground.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 2, color: 0xffffff, alpha: 0.45 })
+  }
+
+  private drawFlag(at: Point): void {
+    const { x, y } = tileToWorld(at.x, at.y)
     this.ground.ellipse(x, y, 14, 7).stroke({ width: 2, color: 0xffffff, alpha: 0.8 })
     this.flags.moveTo(x, y).lineTo(x, y - 52).stroke({ width: 5, color: 0x1d1209 })
     this.flags.moveTo(x, y).lineTo(x, y - 52).stroke({ width: 2.5, color: 0xd9c08a })
     this.flags.poly([x + 1, y - 52, x + 30, y - 43, x + 1, y - 33]).fill(this.color).stroke({ width: 1.5, color: 0x1d1209 })
   }
 
-  drawHealth(state: GameState, selected: ReadonlySet<number>): void {
+  drawHealth(state: GameState, selected: ReadonlySet<number>, viewed: Entity | null): void {
     this.hp.clear()
     const { healthBars } = settings.get()
     for (const e of state.entities) {
-      if (e.hp <= 0 || !showsHealth(healthBars, e.hp < e.maxHp, selected.has(e.id)) || !canSee(state, this.me, e)) continue // nulu má zabité zvíře
+      if (e.hp <= 0 || !showsHealth(healthBars, e.hp < e.maxHp, e === viewed || selected.has(e.id)) || !canSee(state, this.me, e)) continue // nulu má zabité zvíře
       const w = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
       const bw = isUnit(e.kind) ? 30 : 60 + e.radius * 60
       const oy = this.art.get(this.entities.baseOf(e)).top + 8

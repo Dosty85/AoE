@@ -8,6 +8,9 @@ interface Air {
   every: number // průměrná pauza mezi ptáky v sekundách
 }
 
+/** Při takové vřavě ptáci i zvířata mlčí. */
+export const LOUD = 0.3
+
 const AIR: Record<Biome, Air> = {
   temperate: { loops: { wind: 0.6 }, bird: 'bird', every: 6 },
   autumn: { loops: { wind: 0.9 }, bird: 'bird', every: 15 },
@@ -46,7 +49,7 @@ export class Ambience {
     const now = this.out.context.currentTime
     this.sea.gain.setTargetAtTime(water * 1.1, now, 0.8)
     this.din.gain.setTargetAtTime(battle * 0.8, now, 0.6)
-    if (battle > 0.3 || !this.air.bird || now < this.birdAt) return null
+    if (battle > LOUD || !this.air.bird || now < this.birdAt) return null
     this.birdAt = now + this.air.every * (0.4 + Math.random() * 1.2)
     return this.air.bird
   }

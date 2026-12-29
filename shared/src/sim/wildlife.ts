@@ -27,7 +27,7 @@ export const isCarcass = (e: Entity): boolean => e.hp <= 0 && e.food > 0 && isAn
 /** Zabité zvíře zůstane ležet a nepatří nikomu. */
 export function layDown(e: Entity): void {
   clearOrders(e)
-  Object.assign(e, { owner: -1, hp: 0 })
+  Object.assign(e, { owner: -1, hp: 0, plan: [] })
 }
 
 /** Nejbližší člověk nebo loď v dohledu. */
@@ -73,7 +73,7 @@ function herd(state: GameState, e: Entity): void {
     const kept = e.owner >= 0 && state.entities.some((o) => o.owner === e.owner && o.hp > 0 && !isAnimal(o.kind) && dist(o, e) <= FIND + o.radius)
     if (!kept) {
       clearOrders(e)
-      Object.assign(e, { owner: near.owner, task: 'follow', site: near.id })
+      Object.assign(e, { owner: near.owner, task: 'follow', site: near.id, plan: [] })
     }
   }
   if (e.owner < 0) {

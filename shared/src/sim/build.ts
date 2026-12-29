@@ -2,7 +2,7 @@ import { BUILD_RANGE, Cost, EXTRA_BUILDER, REPAIR_COST, REPAIR_SLOWDOWN } from '
 import { BUILDINGS } from '../data/buildings'
 import { UNITS } from '../data/units'
 import { ResourceKind, tileAt } from '../types'
-import { Entity, GameState, Player, buildHpRate, entityById, footprintDist, isUnit } from './state'
+import { Entity, GameState, Player, buildHpRate, defOf, entityById, footprintDist, isUnit } from './state'
 import { zeal } from './customs'
 import { allied } from './diplomacy'
 import { startGathering } from './economy'
@@ -48,15 +48,19 @@ function resourceNear(state: GameState, b: Entity): { gx: number; gy: number; ki
   return best
 }
 
-/** Po dokončení: další staveniště, práce u nového skladu, původní těžba, nebo volno. */
+const isWall = (b: Entity | undefined): boolean => !!b && defOf(b.kind).classes.includes('wall')
+
+/** Po dokončení: další staveniště, práce u nového skladu, původní těžba, nebo volno. Na koho čeká další rozkaz, ten dostaví jen celou zeď. */
 function nextJob(state: GameState, e: Entity, done: Entity | undefined): void {
   Object.assign(e, { task: 'idle', site: null, path: [] })
+  const waits = e.plan.length > 0
+  if (waits && !isWall(done)) return
   const sites = state.entities
-    .filter((b) => b.owner === e.owner && b.buildLeft > 0 && b.hp > 0)
+    .filter((b) => b.owner === e.owner && b.buildLeft > 0 && b.hp > 0 && (!waits || isWall(b)))
     .map((b) => ({ b, d: footprintDist(b, e.x, e.y) }))
     .filter(({ d }) => d <= NEXT_SITE)
     .sort((p, q) => p.d - q.d)
-  if (sites.some(({ b }) => startBuilding(state, e, b))) return
+  if (sites.some(({ b }) => startBuilding(state, e, b)) || waits) return
   const job = (done && (isFarm(done) ? fieldTarget(done) : resourceNear(state, done))) ?? e.gather
   if (job) startGathering(state, e, job)
 }

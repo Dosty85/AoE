@@ -65,6 +65,8 @@ export const summaryTabs = (state: GameState): Tab[] => [
       ...AGES.slice(1).map((age): Tab['columns'][number] => [AGE_NAME[age], (p) => (p.ages[age] === undefined ? '–' : clock(p.ages[age] / SIM_HZ))]),
       ['Technologie', (p) => num(p.techs)],
       ['Postavené budovy', (p) => num(p.built)],
+      ['Relikvie', (p) => num(p.relics)],
+      ['Zlato z relikvií', (p) => num(p.relicGold)],
     ],
   },
 ]

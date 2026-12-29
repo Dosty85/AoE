@@ -139,10 +139,119 @@ Nová semínka: těžký porazil středního 46 ze 48, střední lehkého 46 ze 
   a couvají každý sám.
 - **Meče proti jízdě.** Malá skupina rytířů prohraje s mečíři, velká je zhruba nerozhodně. U paladina a šampiona
   rozhoduje velikost skupiny: malá prohraje, velká vyhraje.
-- **Vlastní jednotky** se objeví v 45 % případů, kdy má národ na hradní věk dost času. Hrad stojí 650 kamene a počítač pro něj
-  někdy nenajde místo do 14 dlaždic od základny, i když kámen má (`ai/plan.ts`, `ai/ground.ts`).
-- **Ručničkáře, kanon, draka a golema** počítač v lize nepostavil ani jednou. Mamlúk a dlouholučištník jsou vzácní.
+- **Drak a golem** se v lize neobjevili ani jednou. Počítač je umí, ale potřebují hrad, imperiální věk a k tomu výzkum za
+  700 jídla a 500 zlata, a zápas dvou těžkých bývá rozhodnutý dřív. Kanon, mamlúk a dlouholučištník jsou vzácní ze stejného důvodu.
 - **Jízdní lučištníci** jsou za stejnou cenu slabí, i mangudaj. Bez ručního ovládání neumějí využít rychlost.
 - **Odhad střetu počítače** (`ai/forecast.ts`) o couvání neví a střelce podceňuje.
-- **Pat na hodinu:** v posledních ladicích sadách 7 ze 180 zápasů, z toho 6 na Ostrovech, v závěrečné sadě 1 ze 180.
+- **Pat na hodinu** je vzácný, viz níž a třetí kolo.
 - Měří se hra počítačů. Živý hráč umí couvat i obcházet líp, hlavně s jízdními lučištníky.
+
+## Paty na Ostrovech
+
+Zápas dvou těžkých se zasekl, když oběma došlo dřevo a zlato. Příčiny podle paměti počítačů v zaseknutých zápasech:
+
+| Co bylo vidět | Příčina | Kde se opravilo |
+|---|---|---|
+| Poslední útok nikdy nezačal | sedlák na prázdném poli má pořád úkol těžit, takže se zdálo, že se pracuje | `stalled` v `ai/sources.ts`: za minutu nepřibylo ani 100 surovin |
+| Ve skladu zbývalo na pár vojáků, nikdo se necvičil | budova čekala na druh, na který chybělo dřevo nebo zlato | `spareFighter` v `ai/choice.ts` |
+| 42 tisíc jídla a 117 zlata leželo | přebytek se prodával, až když zlata bylo pod 100 | `barter` v `ai/production.ts` |
+| 150 vojáků stálo doma | po zboření Town Center nevěděl, kam plout, i když znal desítky budov | `bases` v `ai/sea.ts` |
+| Čekal s lodí, která se nepočítala | loď pod třetinou zdraví nevyplouvala, ani když jinou už nešlo postavit | `embark` v `ai/landing.ts` |
+
+| Těžký proti těžkému | Paty před | Paty po | Průměrná délka před | po |
+|---|---|---|---|---|
+| Ostrovy, `SEED=94000`, 32 zápasů | 7 | 0 | 29.6 min | 22.5 min |
+| Ostrovy, `SEED=95000`, 32 zápasů (na zápasu 23 se ladilo) | 2 | 0 | 25.8 min | 22.0 min |
+| Ostrovy, `SEED=98000`, 32 zápasů, na ničem z nich se neladilo | neměřeno | 0 | neměřeno | 25.5 min |
+| Arábie, `SEED=96000`, 16 zápasů | 0 | 0 | 17.1 min | 16.1 min |
+| Yucatán, `SEED=96000`, 16 zápasů | 0 | 0 | 16.3 min | 16.1 min |
+
+Těžký porazil středního 62krát ze 64 (Ostrovy a Arábie, `SEED=97000` a `98000`), střední lehkého 32krát ze 32.
+
+## Třetí kolo: počítač využívá, co má
+
+Napřed se opravoval počítač, čísla národů až potom.
+
+### Příčiny
+
+| Co bylo vidět | Příčina | Kde se opravilo |
+|---|---|---|
+| Kámen na hrad ležel, hrad nestál | místo se hledalo jen do 14 dlaždic a každé, co zužovalo průchod, se zahodilo | `castle` v `ai/plan.ts`, `passable` v `ai/ground.ts` |
+| Nikdy ručničkář, drak ani golem | výzkum se cenil jen podle toho, co zlepší, ne podle toho, co odemkne | `opens` v `ai/progress.ts` |
+| Nikdy kanon | beranidla a kanony čekaly na prázdnou frontu dílny, kterou plnily katapulty | `trainBreakers` v `ai/production.ts` |
+| Nikdy univerzita | nebyla v plánu staveb | `extras` v `ai/plan.ts` |
+| Málo jízdních lučištníků a mangudajů | odhad nevěděl, že je pomalejší soupeř nedohoní | `caught` v `ai/choice.ts` |
+| Mniši zůstávali na břehu | do výsadku se nepočítali | `ai/landing.ts`, `ai/support.ts` |
+| Mongolům byl bonus k lovu k ničemu | počítač nelovil, jedl jen ovce | `ai/hunting.ts` |
+| Pat, i když obě hospodářství stála | pár sedláků na posledních polích vypadalo jako práce, strom na druhém konci mapy jako zásoba dřeva | `stalled` v `ai/sources.ts`, `barter` v `ai/production.ts` |
+
+### Co se vyzkoušelo a nechalo být
+
+Nový počítač s úpravou proti témuž bez ní, těžký proti těžkému, všechny národy.
+
+| Úprava | Výhry | Zápasů | Závěr |
+|---|---|---|---|
+| Hotová palisáda s branami kolem základny od 3:20, **zadarmo** | 53 ± 8 % | 160 | Ani v nejlepším případě se nepozná, a stála by průměrně 51 dílků a práci. Počítač hradby nestaví. |
+| Zvon místo vlastního schovávání vesničanů | 47 ± 7 % | 200 | zůstalo schovávání, které nechá pracovat ty, komu nic nehrozí |
+| Obranný postoj vojáků doma | 49 ± 7 % | 200 | zůstal útočný |
+| Lov srn a kanců | **60 ± 6 %** | 240 | přidáno |
+
+Tempo nejpomalejšího platí ve vlnách samo, protože jdou útokem za pochodu.
+
+### Čísla národů
+
+| | Bylo | Je |
+|---|---|---|
+| Frankové, bobule | +15 % | +5 % |
+| Frankové, zdraví jízdy | +20 % od feudálního věku | +10 / 15 / 20 % podle věku |
+| Saracéni, těžba zlata | nic | +20 % |
+| Saracéni, tržiště | 175 dřeva | 75 dřeva |
+| Mayové, pěší lučištníci v hradním a imperiálním věku | −20 / −30 % | −15 / −25 % |
+| Pražáci, cena domu | +20 % | +10 % |
+
+Frankům nejvíc pomáhaly bobule: se 72 zápasy na variantu vyhrávali 74 %, bez bobulí 58 % a bez levnějšího hradu 67 %.
+Saracéni jako jediní neměli na souši bonus, který by platil dřív než s velbloudy. Kupci se zlatem k nim sedí, levnější tržiště mají i v AoE2.
+Jejich jízdní lučištníci za to nemohli: s vyšším i nižším oceněním vyhrávali stejně (51 ± 8 %, 144 zápasů).
+
+### Výsledky
+
+Liga těžkých, každý s každým na všech mapách. „Po“ je na semínkách, na kterých se nic neladilo (`SEED=600000`).
+
+| Národ | Starý počítač, 72 zápasů (± 12) | Nový počítač bez lovu, stará čísla, 144 (± 8) | Po, 144 (± 8) |
+|---|---|---|---|
+| Čechové | 51 % | 55 % | 58 % |
+| Mayové | 50 % | 60 % | 57 % |
+| Frankové | 67 % | 67 % | 55 % |
+| Pražáci | 43 % | 41 % | 52 % |
+| Byzantinci | 42 % | 50 % | 51 % |
+| Brňané | 54 % | 54 % | 51 % |
+| Britoni | 47 % | 49 % | 47 % |
+| Vikingové | 60 % | 54 % | 47 % |
+| Saracéni | 44 % | 31 % | 42 % |
+| Mongolové | 40 % | 39 % | 40 % |
+
+Všechny naměřené hodnoty jsou mezi 40 a 58 %. S nejistotou ± 8 to u krajních národů neznamená, že tam leží i skutečná úspěšnost.
+Mongolové jsou i po přidání lovu nejslabší, za tři ligy od té doby mají 43 ± 6 % z 288 zápasů. Dál se neladili, ať se nepřizpůsobí
+zrovna ověřovacím semínkům.
+
+| Těžký proti těžkému | Starý počítač, 360 zápasů | Po, 720 |
+|---|---|---|
+| Jízdní lučištníci a mangudajové | 1.2 % | 3.9 % |
+| Ručničkáři | 0 | 0.8 % |
+| Dlouholučištníci | 0.3 % | 0.5 % |
+| Kanony | 0 | 0.1 % |
+| Drak, golem | 0 | 0 |
+| Medián délky, 10 % a 90 % | 16.6 (12.7 a 24.5) min | 16.3 (12.3 a 23.9) min |
+| Paty | 1 | 0 |
+
+| Kdo proti komu, nová semínka | Výsledek |
+|---|---|
+| Těžký × střední | 46 : 2 |
+| Střední × lehký | 48 : 0 |
+| Těžký × těžký na Ostrovech | 48 zápasů, 0 patů, nejdelší 46.6 min |
+| Nový těžký × starý těžký, stejná čísla národů | 56 ± 8 %, 160 zápasů, 1 pat |
+| Nový střední × starý střední | 48 ± 13 %, 60 zápasů |
+| Nový lehký × starý lehký | 49 ± 10 %, 96 zápasů |
+
+Dva lehcí se do hodiny neporazí v 7 z 96 zápasů, starým se to stalo v 6 z 96. Dva soupeři pro začátečníky skoro nikdy, na to jsou moc slabí.
+Přemýšlení těžkého zdražilo v průměru asi o 7 % (0.34 → 0.37 ms na krok, stejné čtyři mapy), nejdražší kroky zůstaly.

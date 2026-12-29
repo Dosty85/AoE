@@ -6,8 +6,10 @@ import { forecast } from './forecast'
 import { navy } from './fleet'
 import { waveLand } from './ground'
 import { Voyage, Wave } from './memory'
+import { isMonk } from '../monk'
 import { isRam } from './roles'
 import { Base, abroad, bases, byIsle, isTransport, landingSite, nearestDock, pirates, ships } from './sea'
+import { monks } from './support'
 import { View, dist, isFree } from './view'
 
 // Výsadek: vojsko se nalodí, přepluje a vylodí kousek od cizí základny. Tam ho převezme obyčejná vlna.
@@ -19,6 +21,8 @@ const GIVE_UP = 90 * SIM_HZ // po téhle době se nalodění zruší
 const SAIL = 120 * SIM_HZ // déle plavba netrvá
 const CALM = 120 // s, po kterých začne slevovat
 const DONE = 300 // s bez surovin i bez lodi, pak už se nic nezmění
+const CLERGY = 2 // kolik mnichů jede s výsadkem
+const ESCORT = 8 // s menším vojskem mniši nejezdí
 const FEW = 4 // menší skupinu z cizího ostrova odveze domů
 
 const ids = (es: readonly Entity[]): number[] => es.map((e) => e.id)
@@ -31,7 +35,8 @@ export function embark(v: View): void {
   if (sea.voyage) return
   const waiting = mem.dry === null ? 0 : state.tick - mem.dry
   if (lostCause(v, waiting / SIM_HZ)) return v.send({ type: 'resign', player: v.me })
-  const fleet = ships(v, isTransport).filter((s) => !s.garrison.length && s.id !== sea.scout?.id && s.hp > s.maxHp / 3)
+  // děravou loď neriskuje, ledaže už jinou nepostaví
+  const fleet = ships(v, isTransport).filter((s) => !s.garrison.length && s.id !== sea.scout?.id && (s.hp > s.maxHp / 3 || mem.dry !== null))
   const room = fleet.length * capacity(v)
   if (!room || fetchBack(v, fleet)) return
   const last = waiting > LAST_WAIT * SIM_HZ
@@ -48,9 +53,13 @@ export function embark(v: View): void {
   const full = men.length >= Math.min(room, profile.wave.max) || last
   if (profile.careful && !full && base.odds < WINNING - urge * 0.3) return
   if (profile.careful && !last && urge < 1 && pirates(v).length && forecast(state, navy(v), pirates(v)) < -0.2) return
-  start(v, fleet.slice(0, Math.ceil(men.length / capacity(v))), men, base.at, base.site)
+  const all = [...men.slice(0, room - (men.length < ESCORT ? 0 : CLERGY)), ...(men.length < ESCORT ? [] : clergy(v))]
+  start(v, fleet.slice(0, Math.ceil(all.length / capacity(v))), all, base.at, base.site)
   mem.sent++
 }
+
+/** Mniši, kteří jsou doma a nic nenesou. */
+const clergy = (v: View): Entity[] => monks(v).filter((m) => !m.relics && m.task !== 'relic' && !abroad(v, m)).slice(0, CLERGY)
 
 /** Nemá nikoho, nebo se nemá čím dostat z ostrova a nic nepřibude. Kdo má spojence, hraje dál. */
 function lostCause(v: View, waiting: number): boolean {
@@ -79,7 +88,8 @@ function start(v: View, fleet: Entity[], men: Entity[], to: Vec, at: Vec, back =
 /** Kdo zbyl na cizím ostrově bez práce: velká skupina jde dál, malá domů. */
 function fetchBack(v: View, fleet: Entity[]): boolean {
   const away = inWave(v)
-  const [men] = byIsle(v, v.army.filter((e) => !away.has(e.id) && abroad(v, e)))
+  // mniši sami jedou domů, až když je tam vojsko nechá
+  const [men] = byIsle(v, [...v.army, ...monks(v)].filter((e) => !away.has(e.id) && abroad(v, e) && !(isMonk(e) && v.mem.waves.length)))
   if (!men) return false
   const next = men.length > FEW ? pickBase(v, men) : null
   const load = men.slice(0, fleet.length * capacity(v))
@@ -113,7 +123,8 @@ export function leadVoyage(v: View): void {
 function board(v: View, trip: Voyage, fleet: Entity[], ashore: Entity[], aboard: number): void {
   const waited = v.state.tick - trip.since
   const all = aboard + ashore.length
-  if (!ashore.length || aboard >= all * READY || (aboard >= all / 2 && waited > PATIENCE) || (aboard && waited > GIVE_UP)) {
+  // na mnicha se chvíli počká, chodí pomalu
+  if (!ashore.length || (aboard >= all * READY && !ashore.some(isMonk)) || (aboard >= all / 2 && waited > PATIENCE) || (aboard && waited > GIVE_UP)) {
     // kdo to nestihl, zůstává doma
     trip.ids = fleet.flatMap((s) => ids(s.garrison))
     Object.assign(trip, { phase: 'sail', since: v.state.tick })
@@ -136,10 +147,11 @@ function finish(v: View, trip: Voyage, men: Entity[]): void {
   const { mem, state } = v
   mem.sea.voyage = null
   mem.nextWave = state.tick + (trip.back ? 0 : v.profile.waveGap * SIM_HZ)
-  if (men.length && !trip.back) {
+  const troops = men.filter((e) => !isMonk(e)) // mniši jdou za nimi, viz bless()
+  if (troops.length && !trip.back) {
     const near = v.foes.filter((f) => !isUnit(f.kind) && dist(f, trip.to) < state.map.size * 0.3)
     const foe = near.length ? near.reduce((a, b) => (dist(b, trip.to) < dist(a, trip.to) ? b : a)).owner : -1
-    mem.waves.push({ ids: ids(men), foe, phase: 'march', stage: trip.at, since: state.tick, search: trip.to })
+    mem.waves.push({ ids: ids(troops), foe, phase: 'march', stage: trip.at, since: state.tick, search: trip.to })
   }
   const fleet = mine(v, trip.ships).filter((s) => !s.garrison.length)
   const base = nearestDock(v, v.home)

@@ -30,7 +30,10 @@ button.plate:active { filter: brightness(0.9); }
 /* horní lišta */
 .top { display: flex; align-items: center; gap: 0.4em; height: 3em; padding: 0 0.8em; border-bottom: 2px solid #1d1209; font-weight: 600; }
 .counter { display: flex; align-items: center; gap: 0.4em; min-width: 5.4em; font-size: 1.15em; }
+.counter .crew { min-width: 1.5em; padding: 0.05em 0.3em; border-radius: 0.8em; background: rgba(0, 0, 0, 0.4); text-align: center; font-size: 0.72em; color: #ffd24a; }
+.counter .crew.nobody { opacity: 0.4; }
 .counter img { width: 1.9em; height: 1.9em; }
+.top .clock { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; color: #e8cf8a; }
 .counter.full { color: #ffb08a; }
 .top .plate { display: flex; align-items: center; gap: 0.4em; height: 2.3em; padding: 0 0.6em 0 0.3em; }
 .top .plate img { width: 1.8em; height: 1.8em; }
@@ -98,6 +101,16 @@ button.plate:active { filter: brightness(0.9); }
 .key button[aria-disabled='true'] { cursor: not-allowed; }
 .key button[aria-disabled='true'] img { filter: grayscale(0.85) brightness(0.6); }
 .key button.active { outline: 2px solid #ffd24a; }
+.key button.held { box-shadow: inset 0 0 0 0.16em #7be27f, inset 0 0 0.9em rgba(123, 226, 127, 0.55); }
+.key button.part { outline: 2px dashed #7be27f; outline-offset: -3px; }
+.key button.pointed { animation: pointed 0.9s ease-in-out infinite alternate; }
+@keyframes pointed {
+  from { box-shadow: 0 0 0 2px #6ff0ff; }
+  to { box-shadow: 0 0 0 4px #6ff0ff, 0 0 1em 0.3em #6ff0ff; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .key button.pointed { animation: none; box-shadow: 0 0 0 4px #6ff0ff; }
+}
 
 .key button .word { padding-bottom: 0.9em; box-sizing: border-box; }
 .key button[aria-disabled='true'] .word { opacity: 0.5; }
@@ -131,6 +144,10 @@ button.plate:active { filter: brightness(0.9); }
 .big p { margin: 0.2em 0 0; font-size: 1.1em; }
 .hint { position: absolute; bottom: 15.5em; left: 50%; transform: translateX(-50%); padding: 0.4em 1em; border-radius: 0.4em; background: rgba(38, 25, 13, 0.88); white-space: nowrap; }
 .paused { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-size: 3em; font-weight: 600; color: #e8cf8a; }
+
+/* odkud začíná pravý horní roh, když v něm už něco je */
+.hud:has(.wonder:not([hidden])) { --corner: 6.6em; }
+.hud:has(.dip-card) { --corner: 11em; }
 
 /* okna */
 .shade { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.45); pointer-events: auto; }

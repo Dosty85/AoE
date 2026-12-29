@@ -34,8 +34,8 @@ export const CIV_DEFS: Record<string, CivDef> = {
     disabledTechs: ['bloodlines', 'twoManSaw', 'stoneShaftMining', 'ringArcherArmor', 'bracer', 'keepTech', 'bombardTowerTech'],
     disabledBuildings: ['keep', 'bombardTower'],
     effects: [
-      { stat: 'gatherRate', op: 'mul', value: 1.15, resource: 'berries' },
-      { stat: 'hp', op: 'mul', value: 1.2, groups: ['mounted'], fromAge: 'feudal' },
+      { stat: 'gatherRate', op: 'mul', value: 1.05, resource: 'berries' },
+      { stat: 'hp', op: 'mul', groups: ['mounted'], byAge: { feudal: 1.1, castle: 1.15, imperial: 1.2 } },
       { stat: 'cost', op: 'mul', buildings: ['castle'], byAge: { castle: 0.85, imperial: 0.75 } },
     ],
   },
@@ -68,6 +68,8 @@ export const CIV_DEFS: Record<string, CivDef> = {
     disabledTechs: ['cropRotation', 'stoneShaftMining', 'architecture', 'bombardTowerTech'],
     disabledBuildings: ['bombardTower'],
     effects: [
+      { stat: 'gatherRate', op: 'mul', value: 1.2, resource: 'gold' },
+      { stat: 'cost.wood', op: 'add', value: -100, buildings: ['market'] },
       { stat: 'attackSpeed', op: 'mul', value: 1.25, groups: ['galleyLine'] },
       { stat: 'hp', op: 'mul', value: 2, units: ['transportShip'] },
       { stat: 'garrison', op: 'add', value: 20, units: ['transportShip'] },
@@ -93,7 +95,7 @@ export const CIV_DEFS: Record<string, CivDef> = {
     effects: [
       { stat: 'startVillagers', op: 'add', value: 1 },
       { stat: 'startFood', op: 'add', value: -50 },
-      { stat: 'cost', op: 'mul', groups: ['footArcher'], byAge: { feudal: 0.9, castle: 0.8, imperial: 0.7 } },
+      { stat: 'cost', op: 'mul', groups: ['footArcher'], byAge: { feudal: 0.9, castle: 0.85, imperial: 0.75 } },
       { stat: 'resourceAmount', op: 'mul', value: 1.15 },
     ],
   },
@@ -129,7 +131,7 @@ export const CIV_DEFS: Record<string, CivDef> = {
     disabledBuildings: [],
     effects: [
       { stat: 'cost', op: 'mul', value: 0.8, buildings: ['watchTower'] },
-      { stat: 'cost', op: 'mul', value: 1.2, buildings: ['house'] },
+      { stat: 'cost', op: 'mul', value: 1.1, buildings: ['house'] },
     ],
     income: { gold: 1, every: 4, from: ['castle', 'monastery', 'orlojPraha'], max: 5 },
     migrants: 2,

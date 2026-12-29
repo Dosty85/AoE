@@ -1,10 +1,12 @@
 import { MAPS, MAX_NAME } from '@shared/match'
 import { RoomInfo } from '@shared/protocol'
+import { openControls } from './controlsPanel'
 import { button, h, setText } from './elements'
 import { openSettings } from './settingsPanel'
 
 export interface MenuActions {
   name(name: string): void
+  first(): void // zápas s průvodcem, začne hned
   single(): void
   create(): void
   join(code: string): void
@@ -21,6 +23,7 @@ export class Menu {
 
   constructor(
     name: string,
+    newcomer: boolean, // ještě nevyhrál, první zápas je hlavní tlačítko
     private on: MenuActions,
   ) {
     const who = h('input', 'field')
@@ -39,7 +42,10 @@ export class Menu {
       'panel menu-main',
       label,
       who,
-      button('Hrát proti počítači', 'btn primary wide', on.single),
+      ...(newcomer
+        ? [button('První zápas', 'btn primary wide', on.first), h('p', 'note', 'Začne hned. Lehký soupeř a průvodce, který ti řekne, co dělat.')]
+        : []),
+      button('Hrát proti počítači', newcomer ? 'btn wide' : 'btn primary wide', on.single),
       h('p', 'note', 'Bez připojení. Mapu i soupeře si vybereš.'),
       create,
       h('p', 'note', 'Pro 2 až 4 hráče, ostatním pošleš odkaz.'),
@@ -59,7 +65,8 @@ export class Menu {
     }
     this.online.push(create, enter)
     const rooms = [h('h2', '', 'Připojit se ke hře'), form, h('h3', '', 'Veřejné místnosti'), this.list, this.status]
-    const more = h('div', 'row', button('Přehled národů', 'btn', on.civs), button('Nastavení', 'btn', () => openSettings(this.root)))
+    const again = newcomer ? [] : [button('První zápas', 'btn', on.first)]
+    const more = h('div', 'row', ...again, button('Přehled národů', 'btn', on.civs), button('Ovládání', 'btn', () => openControls(this.root)), button('Nastavení', 'btn', () => openSettings(this.root)))
     const title = h('header', 'title', h('h1', '', 'AoE RTS'), h('p', '', 'Postav osadu, vycvič armádu a dobyj soupeřovo město'))
     this.root.append(title, h('div', 'menu-columns', left, h('section', 'panel menu-rooms', ...rooms)), more)
     this.setRooms([])

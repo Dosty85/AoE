@@ -71,16 +71,19 @@ export interface BotMemory {
   sources: Partial<Record<ResourceKind, Survey>>
   land: { until: number; field: Uint16Array } | null // kam se dá z domova dojít
   dry: number | null // tick, od kdy už nejde nikoho vycvičit
+  income: { sum: number; at: number } // kolik měl nanošeno, když naposledy znatelně přibylo
   choice: Choice | null
   met: Map<number, { unit: Entity; at: number }> // cizí jednotky, jak je naposledy viděl
   scout: { id: number; goal: Vec; since: number; back?: boolean } | null // back = už se vrací
   scoutAt: number // tick, dřív dalšího zvěda nepošle
   tried: Vec[] // kam se zvěd ani vlna nedostali
   attacked: (Vec & { tick: number })[] // kde na základnu někdo útočil
+  courted: { next: number; asked: Map<number, { at: number; times: number }> } // komu už nabídl spojenectví a kdy o tom zas bude přemýšlet
+  herd: Vec | null // kde naposledy viděl srny, ke kterým nemá sklad
   shiftAt: number // tick, od kdy smí zase přesouvat vesničany mezi surovinami
 }
 
-const blank = (): BotMemory => ({ sea: { shoals: null, isles: null, main: null, port: null, voyage: null, scout: null, sites: new Map(), looked: [] }, waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, choice: null, met: new Map(), scout: null, scoutAt: 0, tried: [], attacked: [], shiftAt: 0 })
+const blank = (): BotMemory => ({ sea: { shoals: null, isles: null, main: null, port: null, voyage: null, scout: null, sites: new Map(), looked: [] }, waves: [], sent: 0, nextWave: 0, danger: [], sources: {}, land: null, dry: null, income: { sum: 0, at: 0 }, choice: null, met: new Map(), scout: null, scoutAt: 0, tried: [], attacked: [], courted: { next: 0, asked: new Map() }, herd: null, shiftAt: 0 })
 
 // Paměť visí na stavu zápasu: víc místností ani odveta se nepletou a se zápasem zmizí i ona.
 const memories = new WeakMap<GameState, Map<number, BotMemory>>()

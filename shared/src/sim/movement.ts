@@ -2,11 +2,26 @@ import { UNITS, UnitDef } from '../data/units'
 import { Entity, GameState, UnitKind, Vec, isUnit } from './state'
 import { Ground, explore, findPath, nearestWalkable, straightPath, walkable } from './pathfinding'
 import { slowZones, slowed } from './customs'
+import { RELIC_SLOW } from './relics'
 import { onFreeTile } from './spots'
 import { defFor } from './stats'
 import { afloat, groundFor } from './water'
 
-const speedOf = (state: GameState, e: Entity): number => (defFor(state, e) as UnitDef).speed
+const ownSpeed = (state: GameState, e: Entity): number => (defFor(state, e) as UnitDef).speed * (e.relics ? RELIC_SLOW : 1)
+
+/** Jak rychle právě jde. Na společném pochodu drží krok se skupinou, za nepřítelem běží naplno. */
+export const speedOf = (state: GameState, e: Entity): number =>
+  e.pace && e.target === null ? Math.min(e.pace, ownSpeed(state, e)) : ownSpeed(state, e)
+
+/** Skupina půjde pohromadě podle nejpomalejšího, lodě a pěší zvlášť. */
+export function keepPace(state: GameState, units: Entity[]): void {
+  for (const water of [false, true]) {
+    const group = units.filter((e) => afloat(e.kind) === water)
+    if (group.length < 2) continue
+    const pace = Math.min(...group.map((e) => ownSpeed(state, e)))
+    for (const e of group) e.pace = pace
+  }
+}
 const bodyOf = (e: Entity): number => UNITS[e.kind as UnitKind].body
 
 /** Trebuchet se před cestou složí. False = teď jet nemůže. */
@@ -220,7 +235,7 @@ export function rerouteAround(state: GameState, sites: readonly { x: number; y: 
     const end = e.path[e.path.length - 1]
     // pracující a bojující si cestu najdou samy, ví, kam potřebují
     if (e.target !== null || e.task === 'gather' || e.task === 'build' || e.task === 'garrison') halt(state, e)
-    else if (e.task === 'idle' || e.task === 'attackMove') lost.push({ e, end })
+    else if (e.task === 'idle' || e.task === 'attackMove' || e.task === 'patrol') lost.push({ e, end })
     else e.path = findPath(groundFor(state.map, e), e.x, e.y, end.x, end.y)
   }
   while (lost.length) {

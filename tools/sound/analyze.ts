@@ -86,3 +86,40 @@ export function print(w: Wave): Float64Array {
 export function apart(a: Float64Array, b: Float64Array): number {
   return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length
 }
+
+const LONG = 16384 // okno, které rozliší sousední půltóny i v hloubce
+
+/** Kolik energie má která z dvanácti výšek, 0 = C. Jen spodní pásmo, výš už zní alikvóty. */
+export function chroma(w: Wave, lo = 120, hi = 700): Float64Array {
+  const out = new Float64Array(12)
+  for (let at = 0; at < w.length; at += LONG / 2) {
+    spectrum(w, at, LONG).forEach((p, i) => {
+      const hz = (i * SR) / LONG
+      if (hz >= lo && hz <= hi) out[Math.round(12 * Math.log2(hz / 440) + 69) % 12] += p
+    })
+  }
+  return out
+}
+
+/** Nejsilnější výška (MIDI) po čtvrtinách délky, ukáže, kam melodie míří. */
+export function line(w: Wave, lo = 120, hi = 1200): number[] {
+  return [0, 1, 2, 3].map((q) => {
+    const sum = new Float64Array(LONG / 2)
+    for (let at = (q * w.length) / 4; at < ((q + 1) * w.length) / 4; at += LONG / 2) spectrum(w, Math.floor(at), LONG).forEach((p, i) => (sum[i] += p))
+    const from = Math.ceil((lo * LONG) / SR)
+    const band = sum.slice(from, Math.floor((hi * LONG) / SR))
+    return 12 * Math.log2(((from + band.indexOf(Math.max(...band))) * SR) / LONG / 440) + 69
+  })
+}
+
+/** Časy nasazení: kde hlasitost za 40 ms vyskočí o 3 dB. */
+export function strikes(w: Wave): number[] {
+  const hop = Math.round(0.01 * SR)
+  const level = Array.from({ length: Math.floor(w.length / hop) }, (_, i) => db(Math.sqrt(w.slice(i * hop, (i + 2) * hop).reduce((s, v) => s + v * v, 0) / (2 * hop))))
+  const out: number[] = []
+  level.forEach((v, i) => {
+    const before = Math.min(...level.slice(Math.max(0, i - 4), i), i ? Infinity : -90)
+    if (v > -40 && v - before > 3 && i * 0.01 - (out.at(-1) ?? -1) > 0.1) out.push(i * 0.01)
+  })
+  return out
+}

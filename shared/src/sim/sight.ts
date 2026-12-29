@@ -1,7 +1,7 @@
 import { SIM_HZ } from '../constants'
 import type { FogMode } from '../match'
 import { sharesSight } from './diplomacy'
-import { Entity, GameState, createEntity, entityById, isUnit } from './state'
+import { Entity, GameState, Vec, createEntity, entityById, isUnit } from './state'
 import { defFor } from './stats'
 
 // Mlha války. Kdo co vidí, rozhoduje jen tenhle soubor: simulace, filtr snapshotů i klient se ptají stejných funkcí.
@@ -18,6 +18,8 @@ export interface Fog {
   share: number[]
   /** Cizí budovy, které hráč viděl a teď na ně nevidí, tak jak vypadaly naposledy. */
   memory: Map<number, Entity>[]
+  /** Kde na zemi hráč viděl relikvie, viz relics.ts. */
+  relics: (readonly Vec[])[]
   /** Kdo smí vidět všechno od začátku. */
   seers: readonly number[]
   resources: number[] // dlaždice, na kterých ještě je surovina
@@ -40,6 +42,7 @@ export function blankFog({ map, players }: GameState, mode: FogMode, seers: read
     explored: new Uint8Array(n),
     share: players.map((p) => 1 << p.id),
     memory: players.map(() => new Map()),
+    relics: players.map(() => []),
     seers,
     resources: map.tiles.flatMap((t, i) => (t.resource ? [i] : [])),
     cleared: [],
@@ -107,6 +110,12 @@ export function knownById(state: GameState, player: number, id: number): Entity 
 export function knownCleared({ fog }: GameState, player: number): number[] {
   if (!fog) return []
   return fog.share[player] === ALL ? fog.cleared : fog.cleared.filter((i) => (fog.knows[i] >> player) & 1)
+}
+
+/** Byla na dlaždici surovina, kterou někdo vytěžil, a hráč o tom neví? */
+export function secretlyCleared(state: GameState, player: number, gx: number, gy: number): boolean {
+  const i = gy * state.map.size + gx
+  return !!state.fog?.cleared.includes(i) && isExplored(state, player, gx, gy) && !knownCleared(state, player).includes(i)
 }
 
 /** Kolik procent mapy hráč viděl. Počítá se i na odkryté mapě. */

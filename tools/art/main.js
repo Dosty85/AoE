@@ -4,6 +4,7 @@ import { foodBasket, goldPile, stonePile, woodPile } from './icons.js'
 import { BUILDINGS, STYLES, buildingsOf, frameBox, frameName, framesOf, spots } from './buildings/index.js'
 import { DIRS } from './buildings/pieces.js'
 import { creatures, FLAMES, flame, puff } from './life.js'
+import { relic } from './relic.js'
 import { ANIMALS } from './units/animals.js'
 import { ARCHERS } from './units/archers.js'
 import { PROJECTILES, UNITS } from './units/index.js'
@@ -87,6 +88,7 @@ const ATLASES = {
     for (let i = 0; i < FLAMES; i++) f[`flame_${i}`] = flame(i)
     return f
   }],
+  relic: ['relic', {}, () => ({ relic: snap(relic(), { x0: -60, x1: 90, y0: -80, y1: 50 }) })],
 }
 for (const biome of BIOMES)
   ATLASES[`nature_${biome}`] = ['nature', { biome }, () => {

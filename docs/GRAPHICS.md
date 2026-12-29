@@ -31,6 +31,7 @@ Zbytek sady zůstane, jak byl. Naráz běží dva prohlížeče, `ART_JOBS=6` ji
 | `icons.js` | předměty na ikony v panelu |
 | `nature.js` | krajiny (`LANDS`): stromy, zlato, kámen, keře, podrost |
 | `life.js` | ptáci, ryby, motýli, listí a vločky, plameny a kouř |
+| `relic.js` | relikvie na zemi, atlas `relic` |
 | `units/` | jednotky, zvířata, lodě a střely, seznam je v `units/index.js` |
 | `ground.js` | navazující povrchy každé krajiny: tráva, louka, les, hlína, písek |
 | `render.mjs` | spustí všechno a zapíše sadu |
@@ -129,6 +130,9 @@ leží sníh.
 - **Oheň a kouř** (`render/smoke.ts`, `game/fires.ts`): od tří čtvrtin zdraví dolů přibývají ohně, z komínů se kouří.
   Při omezených animacích plamen stojí a kouř není.
 
+- **Obrys zakrytých jednotek** (`game/outline.ts`, `render/cover.ts`, `render/outlineMesh.ts`): kde jednotku kryje strom nebo
+  budova, nakreslí se kraj její postavy v barvě hráče. Pro každou takovou dvojici je jeden čtyřúhelník v jejich průniku a
+  shader v něm čte oba obrázky, takže obrys je jen tam, kde je to vpředu opravdu neprůhledné. Zvířata bez majitele obrys nemají.
 - **Povrch** (`render/ground.ts`) je jedna plocha se shaderem: přechody, břehy, voda v pohybu,
   vyšlapaná hlína kolem budov. Okraje dlaždic nejsou vidět.
 - **Animace** řídí činnost ze simulace (`sim/activity.ts`): `idle`, `walk`, `chop`, `mine`, `forage`,

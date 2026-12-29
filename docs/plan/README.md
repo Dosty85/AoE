@@ -1,6 +1,6 @@
 # Plán: aby se to hrálo jako Age of Empires II
 
-> **Co se řeší teď, je v [08-ZADANI.md](08-ZADANI.md).** Zjištění níž popisují hru před opravami.
+> **Současný stav a další kroky jsou v [15-ROZBOR-A-NAVRHY.md](15-ROZBOR-A-NAVRHY.md).** Zjištění níž popisují hru před opravami.
 
 Stav k 28. 12. 2026, commit `e89e5ef`. Priorita je **ovladatelnost a grafika**. Hratelnost je popsaná,
 ale jde až potom.
@@ -34,6 +34,7 @@ ale jde až potom.
 | [12-PRAZACI.md](12-PRAZACI.md) | Pražáci: soupeř Brňanů |
 | [13-DIPLOMACIE-SKORE-PREHLED.md](13-DIPLOMACIE-SKORE-PREHLED.md) | Rešerše a zadání: diplomacie, skóre, přehled národů, nastavení, chat, soupeř, vyvážení |
 | [14-VYVAZENI.md](14-VYVAZENI.md) | Vyvážení jednotek a národů: změny, příčiny, měření |
+| [15-ROZBOR-A-NAVRHY.md](15-ROZBOR-A-NAVRHY.md) | Kde hra je, co projít, co rozhodnout a co přidat |
 
 ## Pravidla pro každou změnu
 

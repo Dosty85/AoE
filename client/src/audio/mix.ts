@@ -25,6 +25,10 @@ const reply = rule('ui', 0.6, 7, 2, 0.12)
 const house = rule('ui', 0.5, 7, 1, 0.12)
 const ui = rule('ui', 0.5, 8, 2, 0.05)
 const own = rule('place', 0.6, 6, 2, 0.2)
+const call = rule('work', 0.35, 1, 1, 2) // zvíře samo od sebe
+const hurt = rule('fight', 0.45, 3, 2, 0.6)
+const fallen = rule('fight', 0.6, 4, 2, 0.25, 0.3)
+const warn = rule('fight', 0.8, 6, 1, 2.5) // smečka zavrčí jednou
 const news = (vol: number): Rule => rule('alert', vol, 9, 1, 3)
 const age = rule('alert', 0.9, 10, 1, 3)
 /** Smyčky a nástroje nejdou přes hlasy, hlasitost si řídí krajina a hudba. */
@@ -54,6 +58,10 @@ export const MIX: Record<SoundName, Rule> = {
   order_roll: reply,
   order_monk: reply,
   order_sail: reply,
+
+  order_stance: reply,
+  select_sheep: reply,
+  select_turkey: reply,
 
   select_hall: house,
   select_farm: house,
@@ -88,6 +96,8 @@ export const MIX: Record<SoundName, Rule> = {
   farm: work(0.25, 3),
   hammer: work(0.4, 3),
   repair: work(0.35, 3),
+  fish_cast: work(0.3, 2),
+  fish_haul: work(0.25, 2),
   tree_fall: rule('work', 0.55, 4, 2, 0.4),
   deliver: rule('work', 0.4, 4, 2, 0.15),
 
@@ -126,6 +136,24 @@ export const MIX: Record<SoundName, Rule> = {
   converted: rule('big', 0.8, 7, 1, 0.5),
   converted_lost: rule('big', 0.8, 8, 1, 0.5),
 
+  sheep: call,
+  turkey: call,
+  deer: call,
+  boar: call,
+  wolf: call,
+  sheep_hurt: hurt,
+  turkey_hurt: hurt,
+  deer_hurt: hurt,
+  boar_hurt: hurt,
+  wolf_hurt: hurt,
+  sheep_die: fallen,
+  turkey_die: fallen,
+  deer_die: fallen,
+  boar_die: fallen,
+  wolf_die: fallen,
+  boar_attack: warn,
+  wolf_attack: warn,
+
   arrow_shot: shot(0.55, 4),
   crossbow: shot(0.55),
   javelin: shot(0.5),
@@ -162,6 +190,10 @@ export const MIX: Record<SoundName, Rule> = {
   age_castle: age,
   age_imperial: age,
   age_foe: news(0.6),
+  town_bell: news(0.85),
+  town_bell_clear: news(0.65),
+  relic_pickup: rule('place', 0.6, 7, 1, 0.5),
+  relic_placed: rule('place', 0.75, 7, 1, 0.5),
   bells_brno: news(0.8),
   orloj: news(0.75),
   marble: news(0.6),

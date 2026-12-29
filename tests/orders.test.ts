@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addPlayer, createEntity, spawn } from '@shared/sim/state'
-import { Hover, hoverOnTile, resolveAttackMove, resolveOrder } from '../client/src/input/orders'
+import { Hover, hoverOnTile, resolveAttackMove, resolveOrder, resolvePatrol } from '../client/src/input/orders'
 import { OrderMarks } from '../client/src/render/orderMarks'
 import { emptyGame, putResource } from './helpers'
 
@@ -185,6 +185,20 @@ describe('shromaždiště', () => {
 })
 
 describe('útok za pochodu', () => {
+  it('hlídka vede na zem pod kurzorem, i když tam zrovna někdo stojí', () => {
+    const { s, sol, foe, hover } = setup()
+    const order = { kind: 'patrol', commands: [{ type: 'patrol', ids: [sol.id], tx: 5, ty: 5 }] }
+    expect(resolvePatrol(s, [sol], hover({ enemy: foe }))).toEqual(order)
+    expect(resolvePatrol(s, [sol], hover({ ground: { gx: -1, gy: 5 } })).kind).toBe('none')
+  })
+
+  it('shromaždiště na zvířeti stojí tam, kde stojí zvíře, ne kam sahá obrázek', () => {
+    const { s, hover } = setup()
+    const tc = spawn(s, 0, 'townCenter', 12, 12)
+    const sheep = spawn(s, 0, 'sheep', 6.8, 8.1)
+    expect(resolveOrder(s, [tc], hover({ own: sheep })).commands).toEqual([{ type: 'rally', buildingId: tc.id, gx: 7, gy: 8 }])
+  })
+
   it('na zem = attackMove, přímo na nepřítele = útok', () => {
     const { s, sol, foe, hover } = setup()
     expect(resolveAttackMove(s, [sol], hover({}))).toEqual({
@@ -203,7 +217,7 @@ describe('příkaz přes minimapu', () => {
     const theirs = spawn(s, 1, 'barracks', 16, 12)
     expect(hoverOnTile(s, 0, { gx: 13, gy: 13 })).toMatchObject({ own: mine, enemy: null })
     expect(hoverOnTile(s, 0, { gx: 16, gy: 12 })).toMatchObject({ own: null, enemy: theirs })
-    expect(hoverOnTile(s, 0, { gx: 1, gy: 1 })).toEqual({ own: null, ally: null, enemy: null, resource: null, ground: { gx: 1, gy: 1 } })
+    expect(hoverOnTile(s, 0, { gx: 1, gy: 1 })).toEqual({ own: null, ally: null, enemy: null, resource: null, relic: null, ground: { gx: 1, gy: 1 } })
   })
 })
 

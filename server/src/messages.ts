@@ -1,6 +1,6 @@
 import { CIVS } from '@shared/civs'
 import { MAX_SEED } from '@shared/lobby'
-import { FOGS, MAP_SIZES, MAPS, MAX_PLAYERS, MODES, PLAYER_COLORS, TEAMS } from '@shared/match'
+import { FOGS, MAP_SIZES, MAPS, MAX_PLAYERS, MODES, PLAYER_COLORS, SPEEDS, TEAMS } from '@shared/match'
 import { CHANNELS, ClientMsg } from '@shared/protocol'
 import { parseCommand } from './validate'
 
@@ -40,11 +40,12 @@ const SHAPES: Record<Exclude<ClientMsg['t'], 'cmd'>, Shape> = {
     mode: maybe(keyOf(MODES)),
     victory: maybe(oneOf('shared', 'single')),
     fog: maybe(keyOf(FOGS)),
+    speed: maybe(keyOf(SPEEDS)),
   },
   slot: {
     index: whole(MAX_PLAYERS - 1),
     type: oneOf('open', 'closed', 'bot'),
-    level: maybe(oneOf('easy', 'medium', 'hard')),
+    level: maybe(oneOf('beginner', 'easy', 'medium', 'hard')),
     civ,
     color,
     team,

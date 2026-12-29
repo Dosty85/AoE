@@ -19,11 +19,27 @@ const NOTE =
   outlined('M18 35V11l20-4v24', '#fbeecb', 4) +
   '<ellipse cx="13" cy="36" rx="6" ry="5" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/><ellipse cx="33" cy="32" rx="6" ry="5" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/>'
 
+const SHIELD = '<path d="M24 5l16 5v12c0 11-7 17-16 21C15 39 8 33 8 22V10z" fill="#4c86c6" stroke="#1d1209" stroke-width="2"/>'
+const BLADE = '<path d="M41 5l-4 11-15 15-6-6L31 10z" fill="#e8edf2" stroke="#1d1209" stroke-width="2"/>' + outlined('M13 22l13 13M18 31l-6 6', '#c9803b', 4)
+
 const DRAWN: Record<string, string> = {
+  'stance:aggressive': svg(
+    '<path d="M7 5l4 11 15 15 6-6L17 10z" fill="#e8edf2" stroke="#1d1209" stroke-width="2"/>' + outlined('M35 22L22 35M30 31l6 6', '#d2452f', 4) + BLADE.replace('#c9803b', '#d2452f'),
+  ),
+  'stance:defensive': svg(SHIELD + outlined('M24 13v21M15 21h18', '#fbeecb', 4)),
+  'stance:stand': svg(SHIELD + outlined('M24 11v15M17 20l7 7 7-7M14 33h20', '#ffd24a', 4)),
+  'stance:passive': svg(BLADE + outlined('M8 8l32 32', '#ff7a5c', 5)),
+  guard: svg(
+    '<circle cx="15" cy="14" r="7" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/><path d="M4 41c0-11 4-17 11-17s11 6 11 17z" fill="#fbeecb" stroke="#1d1209" stroke-width="2"/>' +
+      '<path d="M33 16l11 4v8c0 8-5 12-11 15-6-3-11-7-11-15v-8z" fill="#8fe0c0" stroke="#1d1209" stroke-width="2"/>',
+  ),
   attackMove: svg(
     outlined('M6 34h9M4 26h7M10 42h9', '#ffb347', 3) +
       '<path d="M41 5l-4 11-15 15-6-6L31 10z" fill="#e8edf2" stroke="#1d1209" stroke-width="2"/>' +
       outlined('M13 22l13 13M18 31l-6 6', '#c9803b', 4),
+  ),
+  patrol: svg(
+    outlined('M9 17h27M29 9l8 8-8 8', '#8fe0c0', 4) + outlined('M39 33H12M19 25l-8 8 8 8', '#fbeecb', 4),
   ),
   stop: svg(
     '<path d="M16 4h16l12 12v16L32 44H16L4 32V16z" fill="#b8392a" stroke="#1d1209" stroke-width="2"/>' +
@@ -47,6 +63,13 @@ const DRAWN: Record<string, string> = {
   ),
 }
 
+function canvas(): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  c.getContext('2d')!.imageSmoothingQuality = 'high'
+  return c
+}
+
 /** Obrázky pro panely v barvě hráče. Jednotky mají v sadě portréty, budovy se berou z atlasu národa. */
 export class Icons {
   private portraits = new Map<string, string>()
@@ -56,8 +79,19 @@ export class Icons {
     private player: number,
   ) {}
 
-  src(name: string): string {
-    return DRAWN[name] ?? this.portrait(name as EntityKind)
+  /** `owner` = čí barva a národ, příroda žádné nemá. */
+  src(name: string, owner = this.player): string {
+    return DRAWN[name] ?? this.portrait(name as EntityKind, owner < 0 ? this.player : owner)
+  }
+
+  /** Strom nebo ložisko podle jména jeho obrázku, hejno ryb má portrét. */
+  nature(name: string): string {
+    if (!this.art.has(name)) return this.src('fish')
+    return this.cached(name, () => {
+      const c = canvas()
+      this.fit(c.getContext('2d')!, [name], name)
+      return c.toDataURL()
+    })
   }
 
   /** Surovina z balíku ikon. Když obrázek chybí, zastoupí ho kreslený. */
@@ -70,22 +104,21 @@ export class Icons {
     return i
   }
 
-  private portrait(kind: EntityKind): string {
-    let src = this.portraits.get(kind)
-    if (src === undefined) {
-      src = this.draw(kind)
-      this.portraits.set(kind, src)
-    }
+  private portrait(kind: EntityKind, owner: number): string {
+    return this.cached(`${kind} ${owner}`, () => this.draw(kind, owner))
+  }
+
+  private cached(key: string, draw: () => string): string {
+    let src = this.portraits.get(key)
+    if (src === undefined) this.portraits.set(key, (src = draw()))
     return src
   }
 
   /** Jednotka má hotový portrét, budova se vejde celá. Neznámé jméno je bez obrázku. */
-  private draw(kind: EntityKind): string {
-    const c = document.createElement('canvas')
-    c.width = c.height = 128
+  private draw(kind: EntityKind, owner: number): string {
+    const c = canvas()
     const ctx = c.getContext('2d')!
-    ctx.imageSmoothingQuality = 'high'
-    const unit = this.art.portrait(kind, this.player)
+    const unit = this.art.portrait(kind, owner)
     if (unit) {
       const { texture } = this.art.get(unit)
       const { x, y, width, height } = texture.frame
@@ -93,21 +126,26 @@ export class Icons {
       ctx.drawImage(texture.source.resource as ImageBitmap, x * px, y * px, width * px, height * px, 0, 0, 128, 128)
     } else {
       if (!(kind in BUILDINGS)) return ''
-      const { parts, base } = this.art.building(kind as BuildingKind, this.player)
-      const { bounds: b } = this.art.mask(base)
-      const k = 128 / (Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1.04)
-      for (const name of parts) {
-        const { texture, scale, anchorX, anchorY } = this.art.get(name)
-        const { x, y, width, height } = texture.frame
-        const [w, h] = [width * scale * k, height * scale * k]
-        const [cx, cy] = [64 - ((b.x0 + b.x1) / 2) * k, 64 - ((b.y0 + b.y1) / 2) * k]
-        const px = texture.source.resolution
-        ctx.drawImage(texture.source.resource as ImageBitmap, x * px, y * px, width * px, height * px, cx - anchorX * w, cy - anchorY * h, w, h)
-      }
+      const { parts, base } = this.art.building(kind as BuildingKind, owner)
+      this.fit(ctx, parts, base)
     }
     const image = ctx.getImageData(0, 0, 128, 128)
-    recolor(image.data, this.art.colors[this.player])
+    recolor(image.data, this.art.colors[owner])
     ctx.putImageData(image, 0, 0)
     return c.toDataURL()
+  }
+
+  /** Složí dílky doprostřed čtverce tak velké, aby se vešly celé. */
+  private fit(ctx: CanvasRenderingContext2D, parts: string[], base: string): void {
+    const { bounds: b } = this.art.mask(base)
+    const k = 128 / (Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1.04)
+    for (const name of parts) {
+      const { texture, scale, anchorX, anchorY } = this.art.get(name)
+      const { x, y, width, height } = texture.frame
+      const [w, h] = [width * scale * k, height * scale * k]
+      const [cx, cy] = [64 - ((b.x0 + b.x1) / 2) * k, 64 - ((b.y0 + b.y1) / 2) * k]
+      const px = texture.source.resolution
+      ctx.drawImage(texture.source.resource as ImageBitmap, x * px, y * px, width * px, height * px, cx - anchorX * w, cy - anchorY * h, w, h)
+    }
   }
 }

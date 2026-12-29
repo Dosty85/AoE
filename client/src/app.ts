@@ -8,7 +8,8 @@ import { GameSession } from './game/session'
 import { Connection, Status } from './net/connection'
 import { settings } from './settings'
 import { preload } from './render/sprites'
-import { loadProfile, loadTicket, saveProfile, saveTicket } from './player'
+import { firstMatch } from './guide/firstMatch'
+import { hasWon, loadProfile, loadTicket, rememberWin, saveProfile, saveTicket } from './player'
 import { GameChat, channelsFor } from './ui/chat'
 import { h } from './ui/elements'
 import { LobbyScreen } from './ui/lobby'
@@ -65,6 +66,10 @@ export class App {
     // pozvánka do jiné místnosti má přednost před návratem do staré
     if (ticket && (!this.invite || this.invite === ticket.code)) this.conn.token = ticket.token
     this.showMenu()
+    // zápas proti počítači nikde uložený není, obnovením stránky by zmizel
+    window.addEventListener('beforeunload', (e) => {
+      if (this.local && this.game && !this.game.driver.state.over) e.preventDefault()
+    })
     setInterval(() => this.menu && this.conn.send({ t: 'rooms' }), POLL_MS)
   }
 
@@ -83,8 +88,9 @@ export class App {
     this.room = this.lobbyUi = null
     this.banner.show(null)
     this.setAddress(this.invite)
-    this.menu = new Menu(this.profile.name, {
+    this.menu = new Menu(this.profile.name, !hasWon(), {
       name: (name) => this.remember({ name }),
+      first: () => this.playFirst(),
       single: () => this.playLocal(),
       create: () => this.conn.send({ t: 'create', ...this.profile }),
       civs: () => this.showCivs(),
@@ -170,6 +176,16 @@ export class App {
     this.showLobby()
   }
 
+  /** První zápas začne rovnou, bez místnosti, a vždycky s průvodcem. */
+  private playFirst(): void {
+    this.conn.close()
+    this.online = false
+    this.room = firstMatch(this.profile, randomSeed())
+    this.you = this.room.host
+    settings.set('guide', true)
+    this.startLocal()
+  }
+
   private startLocal(): void {
     if (!startBlock(this.room!)) this.startGame(new LocalDriver(matchSettings(this.room!)))
   }
@@ -237,11 +253,17 @@ export class App {
   }
 
   private showResult(): void {
-    const { state, settings, me } = this.game!.driver
-    if (this.local) afterMatch(this.room!, randomSeed())
+    const { state, settings: match, me } = this.game!.driver
+    if (this.local) {
+      afterMatch(this.room!, randomSeed())
+      if (state.winners.includes(me)) {
+        rememberWin()
+        settings.set('guide', false) // kdo vyhrál, ten už vést nepotřebuje
+      }
+    }
     this.conn.expectTraffic(false)
     const actions = { rematch: () => this.rematch(), room: () => this.showLobby() }
-    this.cover.replaceChildren(summaryScreen(state, settings, me, actions))
+    this.cover.replaceChildren(summaryScreen(state, match, me, actions))
   }
 
   /** Odveta: zpátky v místnosti a rovnou připravený. Když už není na koho čekat, hra hned začne. */
@@ -267,7 +289,7 @@ export class App {
     }
     const { phase, slots } = this.room!
     const missing = phase === 'match' ? slots.filter((s) => s.type === 'human' && !s.online).map((s) => s.name) : []
-    this.banner.show(missing.length ? `${missing.join(', ')}: výpadek spojení, čeká se na návrat` : null)
+    this.banner.show(missing.length ? `${missing.join(', ')}: výpadek spojení, může se vrátit. Hra běží dál.` : null)
   }
 
   private receive(msg: ServerMsg): void {

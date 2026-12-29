@@ -24,9 +24,10 @@ const VIEW_ACTIONS: readonly string[] = ['lastEvent', 'pause', 'menu', 'diplomac
 
 export const isViewAction = (a: KeyAction): a is ViewAction => VIEW_ACTIONS.includes(a.type)
 
-const SLOTS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB']
+const SLOTS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyZ', 'KeyX', 'KeyC', 'KeyV']
+const REMOVE = 14 // rozpuštění a zboření: písmeno vedle ostatních by se snadno zmáčklo omylem
 
-const FIXED: Record<string, KeyAction> = {
+export const FIXED: Record<string, KeyAction> = {
   KeyH: { type: 'townCenter' },
   Period: { type: 'idle', who: 'villager' },
   Comma: { type: 'idle', who: 'military' },
@@ -46,7 +47,7 @@ export const cameraKey = (code: string, wasd: boolean): PanKey | null => ARROWS[
 
 /** Klávesa pole v panelu příkazů, null když ji zabrala kamera. */
 export const slotKey = (index: number, wasd: boolean): string | null =>
-  wasd && SLOTS[index] in WASD ? null : SLOTS[index]
+  index === REMOVE ? 'Delete' : wasd && SLOTS[index] in WASD ? null : SLOTS[index]
 
 export function keyAction(k: KeyPress, wasd: boolean): KeyAction | null {
   if (k.meta) return null
@@ -66,4 +67,4 @@ export function keyAction(k: KeyPress, wasd: boolean): KeyAction | null {
 export type KeyLayout = { get(code: string): string | undefined } | null
 
 export const keyLabel = (code: string, layout: KeyLayout): string =>
-  (layout?.get(code) ?? code.replace(/^Key/, '')).toUpperCase()
+  code === 'Delete' ? 'DEL' : (layout?.get(code) ?? code.replace(/^Key/, '')).toUpperCase()

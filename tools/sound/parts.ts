@@ -1,6 +1,6 @@
 // Materiály, ze kterých se skládají zvuky hry: dřevo, kov, kůže, zvon, hlas bez slov, skřípání, výbuch.
 import {
-  Rng, SR, Wave, between, brown, burst, env, filter, gen, horn, map, midi, mix, modes, noise, pluck, room, silence, thump,
+  Rng, SR, Wave, between, brown, burst, env, filter, gen, map, midi, mix, modes, noise, pluck, room, silence, thump,
 } from './synth'
 
 export type Layer = [number, number, Wave]
@@ -153,20 +153,6 @@ export function growl(sec: number, r: Rng, f = 46, lift = 0.3): Wave {
 /** Hučení ohně. */
 export const flames = (sec: number, r: Rng): Wave =>
   mix(sec, [0, 1, map(filter(noise(sec, r), 'band', (t) => 500 + 500 * Math.sin((Math.PI * t) / sec), 0.5), (v, t) => v * Math.sin((Math.PI * t) / sec) ** 0.7)], [0, 0.5, grains(sec, Math.round(sec * 40), r, (q) => burst(0.03, between(q, 1800, 5000), 1, 0.004, q))])
-
-export function fanfare(sec: number, seedR: Rng, notes: [number, number, number][], low: [number, number, number][], beats: number[]): Wave {
-  return room(
-    mix(
-      sec,
-      ...notes.map(([at, len, n]): Layer => [at, 0.6, horn(len, midi(n), seedR, 1.1)]),
-      ...low.map(([at, len, n]): Layer => [at, 0.45, horn(len, midi(n), seedR, 0.7)]),
-      ...beats.map((at): Layer => [at, 0.7, drum(seedR, 70, 0.2)]),
-    ),
-    0.5,
-    0.7,
-    7,
-  )
-}
 
 /** Ptačí zpěv: slabiky, které klouzají mezi dvěma výškami. */
 export function chirps(sec: number, parts: [number, number, number, number][]): Wave {

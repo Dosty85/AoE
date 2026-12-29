@@ -62,6 +62,15 @@ export class EntityLayer {
     return this.views.get(id)?.sprite
   }
 
+  /** Všechny dílky budov, které stojí nad zemí. */
+  eachBuilding(fn: (s: Sprite) => void): void {
+    for (const { look, sprite, extra } of this.views.values()) {
+      if (!look || look.flat) continue
+      fn(sprite)
+      for (let i = 0; i < look.parts.length - 1; i++) fn(extra[i])
+    }
+  }
+
   /** Obrázek, podle kterého se do entity kliká a měří její výška. */
   baseOf(e: Entity): string {
     return isUnit(e.kind) ? this.art.unitBase(e.kind, e.owner, e.id) : (this.views.get(e.id)?.look?.base ?? SHADOW)

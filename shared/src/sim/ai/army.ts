@@ -12,11 +12,11 @@ import { Wave, memoryOf } from './memory'
 import { reachable, terrain, waveLand } from './ground'
 import { embark, explores } from './landing'
 import { statsOf, usualArmy } from './recall'
-import { FIGHTERS, RESOURCES, WORKERS, isCenter, isFighter, isRam, isWall } from './roles'
+import { FIGHTERS, RESOURCES, WORKERS, isBreaker, isCenter, isFighter, isRam, isWall } from './roles'
 import { lair, unchecked } from './scout'
 import { abroad } from './sea'
-import { supply } from './sources'
-import { View, dist, isFree, middle, once, seconds } from './view'
+import { stalled, supply } from './sources'
+import { View, dist, isFree, middle, once, queued, seconds } from './view'
 
 const GUARD = 9 // jak daleko od budovy už nepřítel ohrožuje základnu
 const STAGE = 14 // kolik dlaždic před cílem se vlna seřadí
@@ -114,6 +114,9 @@ function canRaise(v: View, n: number): boolean {
   })
 }
 
+/** Nic nepřibývá a nic se necvičí, takže odhad zásob nesedí. */
+const spent = (v: View): boolean => stalled(v) && !queued(v, () => true)
+
 /** Vojáci, které opatrný soupeř ještě neviděl, ale počítá s nimi. */
 function unseen(v: View, foe: number, met: number): Entity[] {
   if (!v.profile.careful) return []
@@ -158,7 +161,7 @@ export function mainTarget(v: View, foe: number, from: Vec = v.home, land?: Uint
 export function launch(v: View): void {
   const { mem, profile, state } = v
   if (seconds(state) < profile.firstAttack || state.tick < mem.nextWave) return
-  if (canRaise(v, 1)) mem.dry = null
+  if (canRaise(v, 1) && !spent(v)) mem.dry = null
   else mem.dry ??= state.tick
   if (v.apart) return embark(v)
   if (mem.dry !== null) return lastWave(v, mem.dry)
@@ -278,12 +281,12 @@ function search(v: View, w: Wave, men: Entity[]): boolean {
   return true
 }
 
-/** Napřed vojáci poblíž, pak hlavní budova. Beranidla se nerozptylují a buší. */
+/** Napřed vojáci poblíž, pak hlavní budova. Beranidla a kanony se nerozptylují a buší. */
 function assault(v: View, men: Entity[], goal: Entity, fighters: Entity[]): void {
   const ordered = (e: Entity): boolean => e.target === goal.id
-  const rams = men.filter((e) => isRam(e.kind) && !ordered(e))
-  if (rams.length && !isUnit(goal.kind)) v.send({ type: 'attack', ids: ids(rams), targetId: goal.id })
-  const troops = men.filter((e) => !isRam(e.kind))
+  const breakers = men.filter((e) => isBreaker(e.kind) && !ordered(e))
+  if (breakers.length && !isUnit(goal.kind)) v.send({ type: 'attack', ids: ids(breakers), targetId: goal.id })
+  const troops = men.filter((e) => !isBreaker(e.kind))
   if (fighters.length) {
     // kdo buší do budovy, otočí se proti vojákům
     const busy = troops.filter((e) => {

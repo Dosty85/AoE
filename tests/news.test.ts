@@ -5,10 +5,10 @@ import { NewsKind, spawn } from '@shared/sim/state'
 import { capture, soundEvents } from '../client/src/audio/events'
 import { Alerts } from '../client/src/game/alerts'
 import type { CardItem } from '../client/src/input/commandCard'
-import { ageState, clock, newsText, refusal, wonderText } from '../client/src/ui/newsText'
+import { ageState, attackText, clock, newsLine, newsText, refusal, wonderText } from '../client/src/ui/newsText'
 import { emptyGame } from './helpers'
 
-const KINDS: NewsKind[] = ['bells', 'apostles', 'marble', 'marbleTaken', 'bounty', 'migrants', 'derby', 'age', 'wonder', 'wonderLost']
+const KINDS: NewsKind[] = ['relic', 'relicLost', 'alarm', 'calm', 'bells', 'apostles', 'marble', 'marbleTaken', 'bounty', 'migrants', 'derby', 'age', 'wonder', 'wonderLost']
 
 describe('zprávy ze hry', () => {
   it('každá má text pro mě i pro ostatní, bez dlouhých pomlček', () => {
@@ -29,6 +29,18 @@ describe('zprávy ze hry', () => {
     expect(newsText(news, s, 0, null)).toMatchObject({ title: 'Feudální věk', big: true })
     expect(newsText(news, s, 0, null)!.text).toContain('střelnici')
     expect(newsText(news, s, 1, null)).toMatchObject({ title: 'Hráč 1: feudální věk', big: false })
+  })
+
+  it('nadpis a text jsou na řádku dvě věty', () => {
+    expect(newsLine({ title: 'Feudální věk', text: 'Otevře střelnici.' })).toBe('Feudální věk. Otevře střelnici.')
+    expect(newsLine({ title: 'Poledne! Je jedenáct.', text: 'Pracují rychleji.' })).toBe('Poledne! Je jedenáct. Pracují rychleji.')
+    expect(newsLine({ title: 'Hráč 1: feudální věk', text: '' })).toBe('Hráč 1: feudální věk')
+  })
+
+  it('útok řekne, na koho a jestli to není jen zvíře', () => {
+    expect(attackText('villager', false)).toContain('Vesničan')
+    expect(attackText('villager', true)).toContain('zvíře')
+    expect(attackText('townCenter', false)).not.toContain('zvíře')
   })
 
   it('každou zprávu ohlásí jednou a mezerník skočí na její místo', () => {

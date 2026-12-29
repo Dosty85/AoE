@@ -1,5 +1,5 @@
 import { CIVS, DEFAULT_CIV } from './civs'
-import { CivId, Difficulty, FogMode, MAPS, MapSize, MapType, MatchSettings, MAX_NAME, MAX_PLAYERS, minSize, Mode, PLAYER_COLORS, TEAMS, Victory } from './match'
+import { CivId, Difficulty, FogMode, MAPS, MapSize, MapType, MatchSettings, MAX_NAME, MAX_PLAYERS, minSize, Mode, PLAYER_COLORS, TEAMS, Speed, Victory } from './match'
 
 // Místnost před zápasem. Stejná pravidla platí na serveru i pro hru na jednom počítači.
 
@@ -31,12 +31,13 @@ export interface LobbyState {
   wonders: boolean // dá se vyhrát divem světa
   victory: Victory // jen ve volné diplomacii
   fog: FogMode
+  speed: Speed
   slots: Slot[]
 }
 
 export type LobbyAction =
   | { t: 'me'; name?: string; civ?: CivId; color?: number; team?: number | null; ready?: boolean }
-  | { t: 'map'; mapType?: MapType; size?: MapSize; seed?: number; listed?: boolean; mode?: Mode; victory?: Victory; wonders?: boolean; fog?: FogMode }
+  | { t: 'map'; mapType?: MapType; size?: MapSize; seed?: number; listed?: boolean; mode?: Mode; victory?: Victory; wonders?: boolean; fog?: FogMode; speed?: Speed }
   | { t: 'slot'; index: number; type: 'open' | 'closed' | 'bot'; level?: Difficulty; civ?: CivId; color?: number; team?: number | null }
 
 export interface Newcomer {
@@ -73,7 +74,7 @@ const freeSlot = (type: SlotType): Slot => ({
 
 export function newLobby(code: string, seed: number): LobbyState {
   const slots = Array.from({ length: MAX_PLAYERS }, () => freeSlot('open'))
-  return { code, phase: 'lobby', listed: true, host: 0, mapType: 'arabia', size: 48, seed, mode: 'ffa', victory: 'shared', wonders: true, fog: 'hidden', slots }
+  return { code, phase: 'lobby', listed: true, host: 0, mapType: 'arabia', size: 48, seed, mode: 'ffa', victory: 'shared', wonders: true, fog: 'hidden', speed: 'normal', slots }
 }
 
 /** Dá si v tomhle režimu každý vybrat tým sám? */
@@ -177,8 +178,9 @@ function editMap(l: LobbyState, a: Extract<LobbyAction, { t: 'map' }>): boolean 
   l.victory = a.victory ?? l.victory
   l.wonders = a.wonders ?? l.wonders
   l.fog = a.fog ?? l.fog
+  l.speed = a.speed ?? l.speed
   // kdo souhlasil s jinou hrou, ať se rozhodne znovu
-  if (a.mapType || a.size || a.seed !== undefined || a.mode || a.victory || a.wonders !== undefined || a.fog) unready(l)
+  if (a.mapType || a.size || a.seed !== undefined || a.mode || a.victory || a.wonders !== undefined || a.fog || a.speed) unready(l)
   return true
 }
 
@@ -253,6 +255,7 @@ export function matchSettings(l: LobbyState): MatchSettings {
   })
   const settings: MatchSettings = { seed: l.seed, mapType: l.mapType, size: l.size, players, wonders: l.wonders }
   if (l.fog !== 'hidden') settings.fog = l.fog
+  if (l.speed !== 'normal') settings.speed = l.speed
   if (l.mode !== 'ffa') settings.teams = playerSlots(l).map((i) => teamOf(l, i))
   return l.mode === 'free' ? { ...settings, diplomacy: 'free', victory: l.victory } : settings
 }

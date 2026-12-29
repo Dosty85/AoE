@@ -3,7 +3,7 @@
 export type MapType = 'arabia' | 'blackForest' | 'goldRush' | 'yucatan' | 'coast' | 'rivers' | 'arena' | 'islands'
 export type MapSize = 48 | 72 | 96
 export type Biome = 'temperate' | 'autumn' | 'mediterranean' | 'jungle' | 'snow'
-export type Difficulty = 'easy' | 'medium' | 'hard'
+export type Difficulty = 'beginner' | 'easy' | 'medium' | 'hard'
 export type CivId = string // seznam národů je v civs.ts
 
 export const MAX_PLAYERS = 4
@@ -48,6 +48,17 @@ export const FOGS = {
 } as const
 export type FogMode = keyof typeof FOGS
 
+/** Kolik herních sekund uběhne za skutečnou. Pravidla ani výsledek se tím nemění. */
+export const SPEEDS = {
+  calm: { name: 'Velmi pomalá', rate: 0.5 },
+  slow: { name: 'Pomalá', rate: 0.75 },
+  normal: { name: 'Běžná', rate: 1 },
+  fast: { name: 'Rychlá', rate: 1.5 },
+  turbo: { name: 'Velmi rychlá', rate: 2 },
+} as const
+export type Speed = keyof typeof SPEEDS
+export const rateOf = ({ speed = 'normal' }: MatchSettings): number => SPEEDS[speed].rate
+
 export interface PlayerSetup {
   name: string
   civ: CivId
@@ -65,6 +76,7 @@ export interface MatchSettings {
   diplomacy?: 'locked' | 'free' // mění se vztahy za hry? Chybí = ne
   victory?: 'shared' | 'single' // vyhrají i spojenci? Chybí = ano
   fog?: FogMode // chybí = neznámá mapa
+  speed?: Speed // chybí = běžná
 }
 
 export const PLAYER_COLORS = [0x2456c8, 0xc4261d, 0x2f9e44, 0xe8c11c, 0x18a5a5, 0x8e3bb8, 0x8a8f98, 0xe8751a] as const

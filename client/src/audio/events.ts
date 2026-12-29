@@ -1,20 +1,22 @@
 import { DROP_RANGE } from '@shared/constants'
 import type { Age } from '@shared/data/ages'
+import type { AnimalKind } from '@shared/data/animals'
 import { TECHS, TechId } from '@shared/data/techs'
 import { UNITS } from '@shared/data/units'
 import { allied } from '@shared/sim/diplomacy'
 import { seesTile } from '@shared/sim/sight'
-import { Entity, EntityKind, GameState, Shot, isDropoff, isGate, isUnit } from '@shared/sim/state'
+import { Entity, EntityKind, GameState, Shot, isAnimal, isDropoff, isGate, isUnit } from '@shared/sim/state'
 import { ResourceKind, tileAt } from '@shared/types'
 import { LEFT } from '@shared/shotView'
 import { insideIds } from '../game/entering'
 import type { SoundName } from './bank'
-import { AGE_SOUND, FALLEN, TRAINED, collapseSound, impactSound, launchSound, voiceOf } from './kinds'
+import { AGE_SOUND, CRIES, FALLEN, TRAINED, Voice, collapseSound, impactSound, launchSound, voiceOf } from './kinds'
 import { Told, newsSound } from './news'
 
 const STOCK: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 const GATE_REACH = 1.6 // jako v game/entities.ts, ať brána vrzne, když se otevře
 const HEAL_REACH = 4.5
+const WARN = 7 // jak blízko musí být člověk, aby na něj rozběhnuté zvíře zavrčelo
 const HIT = 0.8 // jak daleko od místa dopadu ještě stojí zasažený
 
 /** Zvuk na mapě (v dlaždicích). Bez souřadnic zní všude stejně. */
@@ -35,6 +37,7 @@ interface Seen {
   radius: number
   act: string
   chant: boolean
+  relics: number // kolik jich nese, u budov vždy 0
   site: boolean
   e: Entity
 }
@@ -63,7 +66,7 @@ export function capture(s: GameState, me = 0): Moment {
   const gates: Seen[] = []
   for (const e of s.entities) {
     const { id, owner, kind, x, y, hp, maxHp, radius, act } = e
-    const seen = { e, id, owner, kind, x, y, hp, maxHp, radius, act, chant: e.chant > 0, site: e.buildLeft > 0 }
+    const seen = { e, id, owner, kind, x, y, hp, maxHp, radius, act, chant: e.chant > 0, relics: isUnit(kind) ? e.relics : 0, site: e.buildLeft > 0 }
     ents.set(id, seen)
     if (!seen.site && isGate(e)) gates.push(seen)
   }
@@ -113,24 +116,36 @@ function arrivals(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
   for (const e of next.ents.values()) {
     const old = prev.ents.get(e.id)
     const mine = e.owner === me
+    if (isAnimal(e.kind)) {
+      cry(next, old, e, out)
+      continue
+    }
     if (!old) {
       if (!mine || prev.inside.has(e.id)) continue // vyšel z úkrytu
       if (e.site) say(out, 'place', e)
-      else if (isUnit(e.kind)) {
-        const voice = voiceOf(e.kind)
-        if (voice !== 'beast') say(out, TRAINED[voice], e) // nalezená ovce se necvičila
-      }
+      else if (isUnit(e.kind)) say(out, TRAINED[voiceOf(e.kind) as Exclude<Voice, 'beast'>], e)
       continue
     }
     if (old.site && !e.site && mine) say(out, 'built', e)
-    if (old.owner !== e.owner && !(isUnit(e.kind) && voiceOf(e.kind) === 'beast')) say(out, old.owner === me ? 'converted_lost' : 'converted', e)
+    if (old.owner !== e.owner) say(out, old.owner === me ? 'converted_lost' : 'converted', e)
     if (e.chant) say(out, 'chant_convert', e)
+    if (e.relics > old.relics) say(out, 'relic_pickup', e)
     if (mine && next.open.has(e.id) !== prev.open.has(e.id)) say(out, next.open.has(e.id) ? 'gate_open' : 'gate_close', e)
     if (e.hp > old.hp && e.maxHp === old.maxHp && isUnit(e.kind)) {
       const healer = healerOf(next, e)
       if (healer) say(out, 'chant_heal', healer)
     }
     if (e.hp < old.hp && mine && (e.kind === 'villager' || !isUnit(e.kind))) out.push({ name: 'horn' })
+  }
+}
+
+/** Zvíře se ozve, když dostane ránu, když padne a když se rozběhne na člověka. */
+function cry(m: Moment, old: Seen | undefined, e: Seen, out: SoundEvent[]): void {
+  const { hurt, die, attack } = CRIES[e.kind as AnimalKind]
+  if (old && old.hp > 0 && e.hp < old.hp) say(out, e.hp > 0 ? hurt : die, e)
+  if (!attack || e.hp <= 0 || !old || old.act !== 'idle' || e.act === 'idle') return
+  for (const o of m.ents.values()) {
+    if (o.owner >= 0 && isUnit(o.kind) && !isAnimal(o.kind) && Math.hypot(o.x - e.x, o.y - e.y) < WARN) return void say(out, attack, e)
   }
 }
 
@@ -157,8 +172,8 @@ function departures(prev: Moment, next: Moment, out: SoundEvent[]): void {
     // kdo padl, má na posledním objektu nulu; ostatní se schovali nebo odešli do mlhy. Zabité zvíře umřelo už dřív.
     if (next.ents.has(e.id) || e.e.hp > 0 || e.hp <= 0) continue
     if (isUnit(e.kind) && UNITS[e.kind].attack?.selfDestruct && e.act === 'fight') say(out, 'cannon_hit', e) // zápalná loď se trefila
-    const voice = isUnit(e.kind) ? voiceOf(e.kind) : null
-    if (voice !== 'beast') say(out, voice ? FALLEN[voice] : collapseSound(e.kind), e)
+    if (isAnimal(e.kind)) say(out, CRIES[e.kind as AnimalKind].die, e) // vlk po sobě mršinu nenechá
+    else say(out, isUnit(e.kind) ? FALLEN[voiceOf(e.kind) as Exclude<Voice, 'beast'>] : collapseSound(e.kind), e)
   }
 }
 

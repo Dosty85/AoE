@@ -32,6 +32,14 @@ const AXE =
 const SWORD_MARCH =
   SWORD.replace('#e8edf2', '#ffb347') +
   '<path d="M3 17l6 6M3 25l3 3" stroke="#222" stroke-width="5"/><path d="M3 17l6 6M3 25l3 3" stroke="#ffb347" stroke-width="2.5"/>'
+// hlídka: meč a šipky tam a zpátky
+const SWORD_PATROL =
+  SWORD.replace('#e8edf2', '#8fe0c0') +
+  '<path d="M3 20h9M9 17l3 3-3 3M12 28H3M6 25l-3 3 3 3" fill="none" stroke="#222" stroke-width="4.5"/><path d="M3 20h9M9 17l3 3-3 3M12 28H3M6 25l-3 3 3 3" fill="none" stroke="#8fe0c0" stroke-width="2"/>'
+// doprovod: štít s hrotem vlevo nahoře
+const SHIELD =
+  '<path d="M3 3l9 2-7 7z" fill="#8fe0c0" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M19 8l9 3v7c0 6-4 9-9 12-5-3-9-6-9-12v-7z" fill="#8fe0c0" stroke="#222" stroke-width="1.5"/><path d="M19 12v13M14 17h10" stroke="#222" stroke-width="2"/>'
 const HAMMER =
   '<path d="M9 9l18 18" stroke="#222" stroke-width="6"/><path d="M9 9l18 18" stroke="#a9713b" stroke-width="3"/>' +
   '<path d="M3 11L11 3l6 6-8 8z" fill="#c3cad2" stroke="#222" stroke-width="1.5"/>'
@@ -49,6 +57,9 @@ const STAFF =
   '<path d="M3 3l9 2-7 7z" fill="#d79bff" stroke="#222" stroke-width="1.5"/>' +
   '<path d="M12 28l9-13" stroke="#222" stroke-width="5"/><path d="M12 28l9-13" stroke="#a9713b" stroke-width="2.5"/>' +
   '<circle cx="23" cy="12" r="4.5" fill="#d79bff" stroke="#222" stroke-width="1.5"/>'
+const RELIC =
+  '<path d="M3 3l9 2-7 7z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M9 17l10-6 10 6v11H9z" fill="#f4bd2c" stroke="#222" stroke-width="1.5"/><path d="M9 17h20M19 4v7M16 6.5h6" fill="none" stroke="#222" stroke-width="1.5"/><circle cx="19" cy="22" r="2.5" fill="#c8301a"/>'
 
 const CSS: Record<CursorName, string> = {
   default: 'default',
@@ -57,11 +68,14 @@ const CSS: Record<CursorName, string> = {
   gather: svg(AXE, 'grab'),
   attack: svg(SWORD, 'crosshair'),
   attackMove: svg(SWORD_MARCH, 'crosshair'),
+  patrol: svg(SWORD_PATROL, 'crosshair'),
+  guard: svg(SHIELD, 'crosshair'),
   assist: svg(HAMMER, 'grab'),
   rally: svg(FLAG, 'cell'),
   garrison: svg(HOUSE, 'pointer'),
   heal: svg(CROSS, 'help'),
   convert: svg(STAFF, 'help'),
+  relic: svg(RELIC, 'grab'),
   build: 'copy',
   forbidden: 'not-allowed',
 }

@@ -1,12 +1,14 @@
+import type { AnimalKind } from '@shared/data/animals'
 import { Entity, isUnit } from '@shared/sim/state'
 import type { Command } from '@shared/sim/step'
 import type { SoundName } from './bank'
-import { MOVE, SELECT, Voice, buildingSound, voiceOf } from './kinds'
+import { CRIES, MOVE, SELECT, Voice, buildingSound, voiceOf } from './kinds'
 
-/** Koho je ve skupině nejvíc. Vojáci mají přednost před vesničany. */
+/** Koho je ve skupině nejvíc. Lidé mají přednost před zvířaty a vojáci před vesničany. */
 function lead(units: Entity[]): Voice {
   const count = new Map<Voice, number>()
   for (const e of units) count.set(voiceOf(e.kind), (count.get(voiceOf(e.kind)) ?? 0) + 1)
+  if (count.size > 1) count.delete('beast')
   if (count.size > 1) count.delete('villager')
   return [...count].reduce((a, b) => (b[1] > a[1] ? b : a))[0]
 }
@@ -15,7 +17,11 @@ function lead(units: Entity[]): Voice {
 export function selectSound(chosen: Entity[]): SoundName | null {
   if (!chosen.length) return null
   const units = chosen.filter((e) => isUnit(e.kind))
-  if (units.length) return SELECT[lead(units)]
+  if (units.length) {
+    const voice = lead(units)
+    const own = voice === 'beast' && units.find((e) => e.owner >= 0 && e.hp > 0)
+    return (own && CRIES[own.kind as AnimalKind].select) || SELECT[voice]
+  }
   return chosen[0].buildLeft > 0 ? 'click' : buildingSound(chosen[0].kind)
 }
 
@@ -31,7 +37,10 @@ export function orderSound(c: Command, entities: readonly Entity[]): SoundName |
     case 'stop':
     case 'garrison':
     case 'unload':
+    case 'guard':
       return MOVE[voice() ?? 'soldier']
+    case 'stance':
+      return 'order_stance'
     case 'rally':
     case 'ungarrison':
       return 'order_move'
@@ -41,6 +50,7 @@ export function orderSound(c: Command, entities: readonly Entity[]): SoundName |
       return voice() === 'monk' ? 'order_monk' : 'order_gather'
     case 'attack':
     case 'attackMove':
+    case 'patrol':
       return voice() === 'monk' ? 'order_monk' : 'order_attack'
     case 'trade':
       return 'coins'

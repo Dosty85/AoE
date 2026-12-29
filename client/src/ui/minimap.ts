@@ -1,6 +1,6 @@
 import { Biome } from '@shared/match'
 import { GameMap, TerrainKind } from '@shared/types'
-import { Entity, isUnit } from '@shared/sim/state'
+import { Entity, Vec, isUnit } from '@shared/sim/state'
 import { FogLevels } from '../render/fogLevels'
 import { el } from './dom'
 import { miniToTile, tileToMini, viewOnMini } from './minimapView'
@@ -30,7 +30,7 @@ export interface MinimapCallbacks {
   /** Levý klik nebo tažení. */
   jump(gx: number, gy: number): void
   /** Pravý klik, nebo levý, když příkaz čeká na cíl. */
-  order(gx: number, gy: number): void
+  order(gx: number, gy: number, queue: boolean): void
   wantsTarget(): boolean
 }
 
@@ -62,7 +62,7 @@ export class Minimap {
 
   private press(e: PointerEvent): void {
     const t = this.tileAt(e)
-    if (e.button === 2 || (e.button === 0 && this.cb.wantsTarget())) return this.cb.order(t.gx, t.gy)
+    if (e.button === 2 || (e.button === 0 && this.cb.wantsTarget())) return this.cb.order(t.gx, t.gy, e.shiftKey)
     if (e.button !== 0) return
     this.dragging = true
     this.canvas.setPointerCapture(e.pointerId)
@@ -104,6 +104,7 @@ export class Minimap {
 
   update(
     entities: Entity[],
+    relics: readonly Vec[],
     world: { x: number; y: number; scale: number },
     screen: { width: number; height: number },
     dt: number,
@@ -141,6 +142,8 @@ export class Minimap {
       ctx.fillRect(p.x - r / 2, p.y - r / 2, r, r)
     }
 
+    for (const r of relics) this.drawRelic(tileToMini(r.x, r.y, size, width), unit * 1.6)
+
     const v = viewOnMini(world, screen, size, width)
     // tmavý okraj, ať je rámeček vidět i na sněhu
     for (const [color, w] of [['rgba(0,0,0,.6)', 3.25], ['#fff', 1.25]] as const) {
@@ -149,6 +152,19 @@ export class Minimap {
       ctx.strokeRect(v.x + 0.6, v.y + 0.6, v.w - 1.2, v.h - 1.2)
     }
     this.drawPings(dt, width)
+  }
+
+  /** Zlatý kosočtverec, ať se neplete s jednotkou. */
+  private drawRelic({ x, y }: { x: number; y: number }, r: number): void {
+    const { ctx } = this
+    ctx.beginPath()
+    for (const [dx, dy] of [[0, -r], [r, 0], [0, r], [-r, 0]]) ctx.lineTo(x + dx, y + dy)
+    ctx.closePath()
+    ctx.fillStyle = '#ffd84a'
+    ctx.strokeStyle = 'rgba(0,0,0,.85)'
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+    ctx.fill()
   }
 
   private drawPings(dt: number, width: number): void {

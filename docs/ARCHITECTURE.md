@@ -50,14 +50,26 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 - **`victory.ts`** — kdo vypadl, kdo vyhrál (`winners`), smír. **`score.ts`** — počítadla, vzorec skóre a souhrn po zápase.
 - **`ai.ts`** + **`ai/`** — počítačový soupeř. Posílá stejné příkazy jako člověk a o cizích ví jen to, co `knownTo`.
   Voda je v `sea.ts` (ostrovy, místo k vylodění, tabulka podle obtížnosti), `harbor.ts` (přístav, ryby, stavba lodí),
-  `fleet.ts` (průzkum a hlídky) a `landing.ts` (plavba s vojskem), mniši a věže v `support.ts`.
-- **`botDiplomacy.ts`** — jak počítač odpovídá na nabídky spojenectví. Sílu ostatních odhaduje z toho, co viděl.
+  `fleet.ts` (průzkum a hlídky) a `landing.ts` (plavba s vojskem i s mnichy), mniši a věže v `support.ts`, lov v `hunting.ts`.
+  Koho cvičit, vybírá `choice.ts`, co zkoumat, `progress.ts`. Výzkum, který jen odemkne jednotku, cení `opens` podle její síly.
+  Kanony a beranidla (`BREAKERS` v `roles.ts`) se cvičí zvlášť a jdou na budovy.
+- **`botDiplomacy.ts`** — jak počítač odpovídá na nabídky spojenectví a kdy je sám nabízí (`proposeTreaty`). Sílu ostatních odhaduje z toho, co viděl.
 - **`mapgen.ts`** + **`rng.ts`** — mapa ze seedu. Běží na serveru i v prohlížeči, proto jen základní aritmetika a `sqrt`.
 - **`setup.ts`** — `createMatch` (celý začátek) a `matchMap` (jen krajina, budovy dostane klient ze snapshotu).
+- **`bell.ts`** — zvon v Town Center. Co kdo dělal, si pamatuje `Entity.duty`, zvon zvoní, dokud ho aspoň jeden vesničan má.
+- **`relics.ts`** — kde která relikvie je: na zemi ve `state.relics`, u mnicha a v klášteře v `Entity.relics`. Co o nich hráč ví, vrací
+  `knownRelics`. **`relicSpots.ts`** je rozloží na začátku z vlastních náhodných čísel. Počítač je sbírá v `ai/relics.ts`.
+
+- **`plan.ts`** — rozkazy zadané se Shiftem (`queue: true` v příkazu). Každá jednotka má svou frontu `plan`, kroky jsou totéž co příkazy,
+  jen bez `ids`. `planSystem` (v `commands.ts`) dá volné jednotce další krok, nejvýš třiceti jednotkám hráče za krok hry. `mayOrder` rozhoduje, jestli
+  hráč takový rozkaz smí dát: ptá se server při zadání i fronta ve chvíli, kdy na krok dojde. `clearOrders` ruší jen to, co jednotka dělá, frontu maže příkaz bez `queue`.
+
+- **`stance.ts`** — postoje. `takes` rozhoduje, jestli se jednotka smí do nepřítele pustit sama, `leashOf` jak daleko za ním smí. Boj, který určil hráč
+  (`home` je `null`), se jich neptá. Obranný si své místo pamatuje v `post`. **`guard.ts`** — doprovod, do boje ho volá `alarm` v `combat.ts`.
 
 `task` je trvalý úkol jednotky, `target` boj, který ho jen přeruší. Nečinná jednotka má `task` i `act` rovné `idle`.
 
-Pořadí v `step`: diplomacie → pohyb a rozestupy → těžba → stavba → výcvik → boj a střely → útok za pochodu → `removeDead` →
+Pořadí v `step`: diplomacie → pohyb a rozestupy → těžba → stavba → výcvik → další rozkaz z fronty → boj a střely → útok za pochodu → doprovod → `removeDead` →
 činnost pro animace → skóre → `checkVictory` → výhled.
 
 ### Mlha války (`sight.ts`)
@@ -88,9 +100,9 @@ server odpoví `version` a hráč obnoví stránku. Otisky vkládá build (`tool
   postaví stejnou mapu) a `snap`.
 - **`snap`** nese 20× za sekundu změny od minulé zprávy (`shared/src/snapshot.ts`). Server má pro každého klienta `SnapshotEncoder`,
   klient `SnapshotDecoder`. Po návratu hráče začíná nový. První zpráva má `full` a nese všechno. Entita se posílá jako id, maska polí a jen změněné
-  hodnoty. Frontu, shromaždiště, úkol a zásoby dostane jen majitel, skóre majitel a spojenci,
-  nabídku spojenectví jen ti dva. Posílá se jen to, co vrátí `knownTo`: co je v mlze, k hráči vůbec nedorazí. Totéž platí pro
-  věci na zemi, vytěžené zdroje, místa ve zprávách a střely (`shotView.ts` nechá jen viditelný kus letu a zamlčí střelce).
+  hodnoty. Frontu budovy, shromaždiště, úkol, rozkazy ve frontě (`plan`), právě plněný rozkaz (`goal`), postoj (`stance`) a zásoby dostane jen majitel, skóre majitel a spojenci,
+  nabídku spojenectví jen ti dva, počet relikvií v klášteře jen majitel (u mnicha ho vidí každý). `bell` říká, jestli zvoní můj zvon, `relics` jsou známé relikvie na zemi. Posílá se jen to, co vrátí `knownTo`: co je v mlze, k hráči vůbec nedorazí. Totéž platí pro
+  věci na zemi, vytěžené zdroje, zbytky v načatých ložiskách (`amounts`, po desítkách, viz `amounts.ts`), místa ve zprávách a střely (`shotView.ts` nechá jen viditelný kus letu a zamlčí střelce).
   `del` jsou padlí, `hid` ti, kdo jen zmizeli z dohledu nebo se schovali. Podle toho klient pozná, kde má nechat mrtvolu. Čísla všech hráčů přijdou až s koncem zápasu (`over.summary`). 200 jednotek, z nichž 50 jde, je asi 0,13 Mb/s.
 
 Co mlha neskryje: seed mapy klient mít musí, takže upravený klient zná terén a výchozí suroviny. Z čísel id jde odhadnout, kolik věcí
@@ -125,6 +137,8 @@ Jeden Node proces:
 - **`gateway.ts`** — kdo je připojený, seznam místností, limity a rozdělení zpráv.
 - **`room.ts`** — jedna místnost: hráči, rozhovor, výpadky a návraty, začátek a konec zápasu.
 - **`match.ts`** — jeden zápas: fronta příkazů, krok simulace. O spojeních nic neví.
+- Každá rychlost hry (`SPEEDS`) má na serveru vlastní hodiny, simulace dělá pořád stejné kroky, jen častěji. Klient
+  násobí čas v `LocalDriver` a u animací.
 - **`static.ts`** — soubory z `dist/`. Co má otisk v adrese (`/assets/*`, `?v=`), smí prohlížeč držet napořád, zbytek
   ověří podle ETag. Texty posílá zabalené (br, gzip).
 
@@ -136,19 +150,22 @@ shared/src/
   protocol.ts         # síťové zprávy
   snapshot.ts         # změnové snapshoty, filtr podle mlhy
   shotView.ts         # střela očima hráče
+  amounts.ts          # kolik zbývá v ložiskách, na která hráč vidí
   data/{units,buildings,maps,defs}.ts
-  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,step,water,transport,herds,wildlife,hunt,sight}.ts
+  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,plan,stance,guard,step,water,transport,herds,wildlife,hunt,sight}.ts
   match.ts, lobby.ts, civs.ts   # nastavení zápasu, pravidla místnosti, národy
 client/
   index.html
   src/{main,app,player}.ts    # start, střídání obrazovek, zapamatované jméno a klíč
   src/net/connection.ts       # WebSocket s automatickým návratem
-  src/render/{iso,sprites,sheets,looks,smoke,ground,groundMap,fog,fogLevels,scatter,motion,scene,camera,orderMarks}.ts
+  src/render/{iso,sprites,sheets,looks,smoke,ground,groundMap,fog,fogLevels,scatter,motion,scene,camera,orderMarks,cover,outlineMesh}.ts
   src/settings.ts             # nastavení hráče v localStorage, subscribe pro změny
-  src/input/{picking,orders,placement,selection,groups,hotkeys,commandCard}.ts   # rozhodování o vstupu, bez PixiJS a testované
+  src/input/{picking,inspect,orders,placement,selection,groups,hotkeys,commandCard,route}.ts   # rozhodování o vstupu, bez PixiJS a testované
   src/game/{view,driver,session}.ts   # view jen skládá vrstvy a řídí smyčku
-  src/game/{entities,decor,overlays,ghost,spriteKit}.ts   # kreslení
+  src/game/{entities,decor,overlays,outline,ghost,spriteKit}.ts   # kreslení
   src/game/{controls,commander,picker,alerts,cleanup}.ts  # události, příkazy, upozornění, úklid
+  src/guide/{goals,pointer,guide,tips,firstMatch}.ts  # průvodce prvním zápasem: cíle, kam ukázat, rady, bez DOM
+  src/game/coach.ts, ui/guidePanel.ts, ui/guide.css   # průvodce ve hře a jeho panel
   src/ui/{hud,cardPanel,selectionPanel,menu,minimap}.ts, hud.css   # panely (DOM)
   src/ui/{names,players,selectionInfo,minimapView,cursor,blockText}.ts  # texty a výpočty bez DOM
   src/ui/settingsPanel.ts, settings.css  # nastavení, stejné v menu, v místnosti i ve hře
@@ -160,7 +177,7 @@ client/
   public/sprites/             # 3D-renderované PNG + manifest.json (commitnuté)
 server/src/{index,gateway,room,match,messages,validate,authorize,limit,static}.ts
 tools/art/   # vlastní 3D modely → sprity (npm run art)
-tools/sound/ # vlastní syntéza zvuků → pět MP3 pásů a client/src/audio/bank.ts (npm run sound)
+tools/sound/ # vlastní syntéza zvuků → sedm MP3 pásů a client/src/audio/bank.ts (npm run sound)
 deploy/{aoe.service, deploy.sh, activate.sh, test-deploy.sh}
 vite.config.ts, tsconfig.json, package.json           # v rootu
 ```
@@ -173,6 +190,8 @@ Viz též [GAMEPLAY.md](GAMEPLAY.md), [GRAPHICS.md](GRAPHICS.md), [DEVELOPMENT.m
 - **Kategorie, ne jednotky.** `audio/kinds.ts` odvodí z tabulek (třídy, druh střely, cena), jak druh zní. Nová jednotka nebo budova se ozve sama, jmenovitě jsou tam jen žerty a řemesla budov.
 - **Události z rozdílu stavů.** `events.ts` porovná dva otisky stavu, takže zvuk funguje stejně místně i po síti. `rhythm.ts` přidává údery, kroky a práci v rytmu animací.
 - **Zprávy a diplomacie.** Co přijde do `state.news`, ozve se podle tabulky `NEWS` v `news.ts`: druh zprávy → zvuk a kdo ho slyší (`all`, `mine` = `player`, `other` = druhý z dvojice). Nová zpráva potřebuje jen řádek tam. Z `game/view.ts` se ke zprávám nic nepřehrává, znělo by to dvakrát. Nový věk hlásí `players[].age`.
-- **Pásy.** `zaklad` se stáhne hned, `boj` a `krajina` se začátkem zápasu, `vzacne` a `hudba` až při prvním použití. Dohromady musí mít pod 3 MB (hlídá test).
+- **Pásy.** `zaklad` se stáhne hned, `boj`, `krajina`, `zver` a `rozkazy` se začátkem zápasu, `vzacne` a `hudba` až při prvním použití. Dohromady musí mít pod 3 MB (hlídá test).
+- **Zvířata a rybolov.** `CRIES` v `kinds.ts` říká, čím se které zvíře ozve. Ránu, smrt a varování před útokem (vlk nebo kanec se z klidu rozběhne a do 7 dlaždic je člověk) pozná `events.ts`, `wildlife.ts` občas ozve jedno ze zvířat na obrazovce. Lodě i rybáři na břehu mají `fish_cast` a `fish_haul` v rytmu animace.
+- **Zvuky rozkazů.** Pás `rozkazy` má `town_bell` a `town_bell_clear` (zprávy `alarm` a `calm`), `relic_placed` (zpráva `relic`), `relic_pickup` (mnich zvedl relikvii na dohled) a `order_stance`.
 - **Směs.** `mix.ts` drží hlasitost, přednost, strop a odstup každého zvuku, `voices.ts` rozhodne, co zazní (28 hlasů, strop na skupinu, opakování slábne). `mixer.ts` má sběrnice podle nastavení, pod poplachem ztlumí hudbu a na konci drží strop.
 - **Hudba.** `compose.ts` skládá takt po taktu, `mood.ts` určuje náladu (klid, napětí, bitva). Nálada jen přidává vrstvy, tempo a harmonie běží dál. Stupnice a nástroj melodie jsou podle slohu národa.

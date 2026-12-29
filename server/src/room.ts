@@ -1,3 +1,4 @@
+import type { Speed } from '@shared/match'
 import { randomBytes } from 'node:crypto'
 import { SIM_HZ } from '@shared/constants'
 import {
@@ -161,7 +162,10 @@ export class Room {
     this.match = new Match(matchSettings(this.lobby))
     this.lobby.phase = 'match'
     this.publish()
-    for (const m of this.members) this.enter(m, this.match)
+    for (const m of this.members) {
+      m.snapshots = null
+      this.enter(m, this.match)
+    }
     const civs = this.match.settings.players.map((p) => p.civ)
     if (civs.includes('brnane') && civs.includes('prazaci')) this.say('Derby. Hosté ať parkují na okraji.')
   }
@@ -169,7 +173,7 @@ export class Room {
   /** Pošle hráči začátek zápasu. Další zprávy nesou jen změny, po návratu se proto začíná znovu od všeho. */
   private enter(m: Member, match: Match): void {
     const player = this.seats.indexOf(m.slot)
-    m.snapshots = new SnapshotEncoder(player)
+    m.snapshots = new SnapshotEncoder(player, m.snapshots?.amounts)
     if (m.ws) send(m.ws, match.init(player))
   }
 
@@ -206,13 +210,14 @@ export class Room {
     if (ok && cmd.type === 'resign') this.say(`${this.nameOf(m)} se vzdává.`)
   }
 
-  tick(): void {
-    this.checkAway()
-    if (!this.members.some((m) => m.ws)) {
-      this.empty++ // bez lidí zápas stojí, do minuty se dá vrátit
-      return
+  /** Zápas se hýbe jen při tiku své rychlosti, výpadky hráčů počítá vždy ten běžný. */
+  tick(speed: Speed = 'normal'): void {
+    const deserted = !this.members.some((m) => m.ws)
+    if (speed === 'normal') {
+      this.checkAway()
+      if (deserted) this.empty++ // bez lidí zápas stojí, do minuty se dá vrátit
     }
-    if (!this.match) return
+    if (deserted || !this.match || (this.match.settings.speed ?? 'normal') !== speed) return
     this.match.tick()
     const { state } = this.match
     for (const { ws, snapshots } of this.members) {

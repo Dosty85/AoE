@@ -1,5 +1,6 @@
 import { ClassTag } from '../data/defs'
 import { doorOf, exitOf } from './exits'
+import { brings, storeRelic } from './relics'
 import { spotFinder } from './spots'
 import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, isAnimal, isUnit } from './state'
 import { defFor } from './stats'
@@ -8,28 +9,34 @@ import { afloat, onShore } from './water'
 
 // Schované jednotky nejsou v `state.entities`, takže je nic nezasáhne. Drží je budova nebo vůz v `garrison`.
 
-const ENTER_RANGE = 1.5
+export const ENTER_RANGE = 1.5
 const QUEUE = 4 // jak daleko od lodi se ještě čeká na místo u ní
 const RETRY = 0.5 // s, jak často hledá cestu k vozu, který mezitím odjel
 const MOUNTED: readonly ClassTag[] = ['cavalry', 'camel', 'mountedArcher']
 
-/** Smí jednotka tohohle druhu dovnitř? Stroje jen na loď, do vozu jen pěší, loď jen do přístavu a prázdná. */
+/** Smí jednotka tohohle druhu dovnitř? Stroje a mnich s relikvií jen na loď, do vozu jen pěší, loď jen do přístavu a prázdná. */
 export function canHide(e: Entity, host: Entity): boolean {
   if (e === host || !isUnit(e.kind) || isAnimal(e.kind) || !defOf(host.kind).garrison) return false
   const { classes } = defOf(e.kind)
   if (afloat(e.kind)) return onShore(host.kind) && !e.garrison.length
   if (afloat(host.kind)) return !e.garrison.length
+  if (e.relics) return false
   if (classes.includes('siege') || classes.includes('heavySiege')) return false
   return !isUnit(host.kind) || !classes.some((c) => MOUNTED.includes(c))
 }
 
-const hasRoom = (state: GameState, host: Entity): boolean =>
-  host.hp > 0 && host.buildLeft <= 0 && host.garrison.length < defFor(state, host).garrison
+/** Kolik lidí se ještě vejde dovnitř. */
+export const roomIn = (state: GameState, host: Entity): number =>
+  host.hp > 0 && host.buildLeft <= 0 ? defFor(state, host).garrison - host.garrison.length : 0
+
+const hasRoom = (state: GameState, host: Entity): boolean => roomIn(state, host) > 0
+
+/** Má jednotka v budově co dělat? Mnich do kláštera jen odevzdá relikvii. */
+const welcome = (state: GameState, e: Entity, host: Entity): boolean => brings(e, host) || (canHide(e, host) && hasRoom(state, host))
 
 /** Pošle jednotky dovnitř. Komu se dovnitř nesmí, ten zůstane při svém. */
 export function startHiding(state: GameState, units: Entity[], host: Entity): void {
-  if (!hasRoom(state, host)) return
-  const crew = units.filter((e) => e.owner === host.owner && canHide(e, host))
+  const crew = units.filter((e) => e.owner === host.owner && welcome(state, e, host))
   for (const e of crew) {
     clearOrders(e)
     Object.assign(e, { task: 'garrison', site: host.id })
@@ -43,10 +50,14 @@ export function garrisonSystem(state: GameState): void {
     if (e.task !== 'garrison' || e.target !== null) continue
     const host = entityById(state, e.site!)
     // cestou se mohlo změnit, čí je, kdo v něm sedí a jestli sám není uvnitř
-    if (!host || inside.has(host) || host.owner !== e.owner || !canHide(e, host) || !hasRoom(state, host)) {
+    if (!host || inside.has(host) || host.owner !== e.owner || !welcome(state, e, host)) {
       clearOrders(e)
     } else if (footprintDist(host, e.x, e.y) <= ENTER_RANGE) {
       clearOrders(e)
+      if (brings(e, host)) {
+        storeRelic(state, e, host)
+        continue
+      }
       host.garrison.push(e)
       inside.add(e)
     } else if (!e.path.length && e.pathCd <= 0) {

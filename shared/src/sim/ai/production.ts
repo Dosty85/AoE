@@ -6,12 +6,12 @@ import { LOT, quote, tradeBlock } from '../market'
 import { Entity, GOODS, popCap, popUsed } from '../state'
 import { defFor } from '../stats'
 import { stranded } from './army'
-import { countLine, fighterOf, nowDef, trainable } from './choice'
+import { countLine, fighterOf, nowDef, spareFighter, trainable } from './choice'
 import { unsafe } from './ground'
 import { armyAt, workerGoal } from './plan'
 import { usualArmy } from './recall'
-import { RAMS, RESOURCES, WORKERS, isFighter } from './roles'
-import { sources } from './sources'
+import { BREAKERS, RESOURCES, WORKERS, isFighter } from './roles'
+import { exhausted, scarce, stalled } from './sources'
 import { View, queued, workerCount } from './view'
 import { Wish, crew } from './wish'
 
@@ -46,7 +46,7 @@ export function spend(v: View, plan: readonly Wish[], threatened: boolean): void
   }
   // opatrný soupeř nenechá cizí vojsko přerůst to své, výzkum zatím počká
   const met = v.profile.careful ? strongest(v) : 0
-  const pressed = threatened || fighters < met * BEHIND
+  const pressed = threatened || stalled(v) || fighters < met * BEHIND
   // koho nevidí, u toho počítá s obvyklým vojskem
   const rival = v.profile.careful ? Math.max(met, usualArmy(v.state)) : 0
   const ready = plan.filter((w) => !pressed || !w.calm)
@@ -55,9 +55,10 @@ export function spend(v: View, plan: readonly Wish[], threatened: boolean): void
   const start = armyAt(v)
   const enough = Math.max(Math.max(0, n - start) * v.profile.armyShare, rival)
   if (n >= start && fighters < enough) trainFighters(v, purse, Math.min(Math.ceil(enough - fighters), room))
-  trainWorkers(v, purse)
-  if (n >= start) {
-    if (!idle) trainRams(v, purse)
+  const spent = exhausted(v)
+  if (!spent) trainWorkers(v, purse)
+  if (n >= start || spent) {
+    if (!idle) trainBreakers(v, purse)
     trainFighters(v, purse, room)
   }
   settle(ready.filter((w) => w.late))
@@ -84,13 +85,13 @@ function trainWorkers(v: View, purse: Purse): void {
   }
 }
 
-/** Beranidla na zbourání Town Center. Víc druhů se střídá. */
-function trainRams(v: View, purse: Purse): void {
-  const have = RAMS.reduce((n, k) => n + countLine(v, k), 0)
+/** Beranidla, trebuchety a kanony na zbourání Town Center. Víc druhů se střídá. */
+function trainBreakers(v: View, purse: Purse): void {
+  const have = BREAKERS.reduce((n, k) => n + countLine(v, k), 0)
   if (have >= v.profile.rams) return
   for (const b of v.built) {
-    if (b.queue.length) continue
-    const [kind] = trainable(v, b, RAMS).sort((a, c) => countLine(v, a) - countLine(v, c))
+    if (!free(v, b)) continue // čekat na prázdnou frontu nejde, vojáci ji drží plnou
+    const [kind] = trainable(v, b, BREAKERS).sort((a, c) => countLine(v, a) - countLine(v, c))
     if (kind) return void order(v, purse, b, kind)
   }
 }
@@ -100,7 +101,11 @@ function trainFighters(v: View, purse: Purse, limit: number): void {
     if (limit <= 0) return
     const kind = free(v, b) ? fighterOf(v, b) : null
     if (!kind) continue
-    if (!order(v, purse, b, kind)) return
+    if (!order(v, purse, b, kind)) {
+      // na vybraného šetří dál, z přebytku ale cvičí jiného. Lehký zůstává u jednoho druhu, dokud něco přibývá
+      const other = v.profile.kinds > 1 || stalled(v) ? spareFighter(v, b, purse) : null
+      if (!other || !order(v, purse, b, other)) return
+    }
     limit--
   }
 }
@@ -127,11 +132,13 @@ const GONE = 300 // co se už nedá těžit, toho drží víc: loď i přístav 
 /** Na tržišti vymění, čeho má moc, za to, co chybí. */
 export function barter(v: View): void {
   const { player, state, me } = v
-  const extra = GOODS.filter((g) => player[g] >= PLENTY + LOT).sort((a, b) => player[b] - player[a])[0]
-  // dřevo, které už nikde neroste, se kupuje za cokoli, bez něj není loď ani pole
-  const treeless = player.wood < GONE && !sources(v, 'wood').length
+  // dřevo, které už nikde blízko neroste, se kupuje za cokoli, bez něj není loď ani pole
+  const treeless = player.wood < GONE && scarce(v, 'wood')
   const lacking = treeless ? 'wood' : GOODS.find((g) => g !== 'stone' && player[g] < SHORT)
+  const extra = GOODS.filter((g) => g !== lacking && player[g] >= (treeless ? GONE : PLENTY) + LOT).sort((a, b) => player[b] - player[a])[0]
   const price = lacking ? quote(state, lacking, true) + (treeless ? 0 : PLENTY) : 0
-  if (extra && player.gold < (treeless ? price : SHORT) && !tradeBlock(state, me, extra, false)) return v.send({ type: 'trade', player: me, goods: extra, buy: false })
+  // zlato, které už nikde blízko není, se dá získat jen prodejem
+  const low = scarce(v, 'gold') ? PLENTY : SHORT
+  if (extra && player.gold < (treeless ? price : low) && !tradeBlock(state, me, extra, false)) return v.send({ type: 'trade', player: me, goods: extra, buy: false })
   if (lacking && player.gold >= price && !tradeBlock(state, me, lacking, true)) v.send({ type: 'trade', player: me, goods: lacking, buy: true })
 }
