@@ -7,7 +7,7 @@ import { homeWalk } from './ground'
 import { armyAt } from './plan'
 import { isRam } from './roles'
 import { scarce } from './sources'
-import { View, dist, isFoe, isFree, once, seconds } from './view'
+import { View, dist, dodges, isFoe, isFree, once, seconds } from './view'
 
 const AGAIN = 30 * SIM_HZ // kroků, než pošle dalšího, když se zvěd nevrátí
 const LONG = 120 * SIM_HZ // déle na jedno místo nejde
@@ -59,11 +59,11 @@ function target(v: View, from: Vec): Vec | null {
 
 /** Koho poslat: nejrychlejšího volného vojáka, dokud žádný není, tak vesničana. */
 function pickScout(v: View): Entity | undefined {
-  const men = guards(v).filter((e) => isFree(e) && !isRam(e.kind))
+  const men = guards(v).filter((e) => isFree(e) && !isRam(e.kind) && !dodges(v, e))
   const speed = (e: Entity): number => unitDef(v.player, e.kind as UnitKind).speed
   if (men.length) return men.reduce((a, b) => (speed(b) > speed(a) ? b : a))
   if (v.workers.length < armyAt(v) * 0.6) return undefined
-  const idle = v.workers.filter((w) => w.task !== 'build' && w.task !== 'garrison' && w.target === null)
+  const idle = v.workers.filter((w) => w.task !== 'build' && w.task !== 'garrison' && w.target === null && !dodges(v, w))
   return idle.sort((a, b) => a.carry - b.carry || a.id - b.id)[0]
 }
 
@@ -71,6 +71,7 @@ function pickScout(v: View): Entity | undefined {
 export function scout(v: View): void {
   const { mem, state } = v
   const trip = mem.scout
+  if (trip && mem.dodging.has(trip.id)) return // čeká, než uhodí blesk
   let man: Entity | undefined
   if (trip) {
     man = entityById(state, trip.id)

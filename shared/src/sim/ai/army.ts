@@ -16,7 +16,7 @@ import { FIGHTERS, RESOURCES, WORKERS, isBreaker, isCenter, isFighter, isRam, is
 import { lair, unchecked } from './scout'
 import { abroad } from './sea'
 import { stalled, supply } from './sources'
-import { View, dist, isFree, middle, once, queued, seconds } from './view'
+import { View, dist, dodges, isFree, middle, once, queued, seconds } from './view'
 
 const GUARD = 9 // jak daleko od budovy už nepřítel ohrožuje základnu
 const OUTING = 15 // dál od budov se na nájezdníky a vlky nechodí
@@ -272,7 +272,7 @@ function lead(v: View, w: Wave, men: Entity[]): void {
 function search(v: View, w: Wave, men: Entity[]): boolean {
   const at = lair(v, w.foe)
   if (!at) return false
-  if (w.search && dist(w.search, at) < 1 && men.every(isFree)) {
+  if (w.search && dist(w.search, at) < 1 && men.every((e) => isFree(e) && !dodges(v, e))) {
     v.mem.tried.push(at)
     w.search = undefined
     return false

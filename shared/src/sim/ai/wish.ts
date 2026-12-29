@@ -4,7 +4,7 @@ import { TechId } from '../../data/techs'
 import { buildBlock, researchBlock } from '../availability'
 import { Entity, Vec } from '../state'
 import { buildingDef, currentKind, techDef } from '../stats'
-import { View, dist } from './view'
+import { View, dist, dodges } from './view'
 
 /** Stavba nebo výzkum, který chce. Zařídí se, až když na něj má. */
 export interface Wish {
@@ -22,9 +22,9 @@ export function allowed(v: View, kind: BuildingKind): boolean {
   return !block || block.why === 'resources'
 }
 
-/** Nejbližší vesničané, kteří nestaví a nebojují. */
-export function crew(v: View, at: Vec, n: number): Entity[] {
-  const free = v.workers.filter((w) => w.task !== 'build' && w.target === null)
+/** Nejbližší vesničané, kteří nestaví, nebojují ani neuhýbají blesku. */
+export function crew(v: View, at: Vec, n: number, fits: (w: Entity) => boolean = () => true): Entity[] {
+  const free = v.workers.filter((w) => w.task !== 'build' && w.target === null && !dodges(v, w) && fits(w))
   return free.sort((a, b) => dist(a, at) - dist(b, at) || a.id - b.id).slice(0, Math.max(1, Math.min(n, Math.floor(free.length / 3))))
 }
 

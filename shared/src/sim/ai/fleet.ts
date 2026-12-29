@@ -3,7 +3,7 @@ import { Entity, Vec, entityById, footprintDist, isUnit } from '../state'
 import { afloat, onShore } from '../water'
 import { forecast } from './forecast'
 import { bases, docks, isFisher, isTransport, isWarship, landingSite, nearestDock, pirates, raided, seaProfile, ships, waterNear } from './sea'
-import { View, dist, isFree, seconds } from './view'
+import { View, dist, dodges, isFree, seconds } from './view'
 import { flee } from './villagers'
 
 // Válečné lodě a zvědové na moři.
@@ -80,6 +80,7 @@ export function seaScout(v: View): void {
   if (!v.apart || !docks(v).length) return
   const { sea } = v.mem
   const { tick } = v.state
+  if (sea.scout && v.mem.dodging.has(sea.scout.id)) return // čeká, než uhodí blesk
   let ship: Entity | undefined
   if (sea.scout) {
     ship = entityById(v.state, sea.scout.id)
@@ -101,6 +102,6 @@ export function seaScout(v: View): void {
 }
 
 function pickShip(v: View): Entity | undefined {
-  const free = (s: Entity): boolean => isUnit(s.kind) && s.target === null && !s.garrison.length && !raided(v, s)
+  const free = (s: Entity): boolean => isUnit(s.kind) && s.target === null && !s.garrison.length && !raided(v, s) && !dodges(v, s)
   return navy(v).find(free) ?? ships(v, isFisher).filter(free).sort((a, b) => a.carry - b.carry || a.id - b.id)[0] ?? ships(v, isTransport).find((s) => free(s) && !v.mem.sea.voyage)
 }
