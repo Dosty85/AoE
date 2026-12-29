@@ -27,6 +27,7 @@ import { ageState, attackText, newsLine, newsText, wonderText } from '../ui/news
 import { playerColor } from '../ui/players'
 import { Alerts } from './alerts'
 import { Cleanup } from './cleanup'
+import { Coach } from './coach'
 import { Commander } from './commander'
 import { Controls } from './controls'
 import { DecorLayer } from './decor'
@@ -65,6 +66,7 @@ export class GameView {
   private hud: Hud
   private minimap: Minimap
   private diplomacy: DiplomacyPanel
+  private coach: Coach | null = null // jen proti počítači
 
   private me: number
   private time = 0
@@ -169,6 +171,10 @@ export class GameView {
     this.minimap.root.prepend(this.diplomacy.bar)
     this.hud.root.append(this.minimap.root)
     this.hud.menu.root.before(this.diplomacy.root)
+    if (driver instanceof LocalDriver) {
+      this.coach = new Coach(state, me, (slot) => this.hud.card.keyOf(slot), () => this.hud.notify('Průvodce je vypnutý. Zapneš ho v nastavení.', false))
+      this.minimap.root.before(this.coach.root)
+    }
     this.cleanup.mount(this.hud.root)
 
     let zoom = settings.get().defaultZoom
@@ -257,6 +263,8 @@ export class GameView {
     const seen = this.commander.viewedEntity()
     const { size } = this.state.map
     this.overlays.drawViewed(this.state, seen, viewed && 'tile' in viewed ? { x: viewed.tile % size, y: Math.floor(viewed.tile / size) } : null)
+    const pointed = this.coach?.target
+    if (pointed) this.overlays.drawPointer(pointed, this.time, this.viewRect())
     this.drawMarbles()
     this.updateGhost()
     this.overlays.drawOrders(dt)
@@ -295,6 +303,7 @@ export class GameView {
         if (a.news.x !== undefined && a.news.y !== undefined) this.minimap.ping(a.news.x, a.news.y)
       } else {
         this.hud.notify(attackText(a.target, a.beast))
+        if (!a.beast) this.coach?.attacked()
         this.minimap.ping(a.x, a.y)
       }
     }
@@ -331,6 +340,8 @@ export class GameView {
     this.hudKey = key
     this.hudAge = 0
     this.diplomacy.update()
+    const card = commander.card()
+    const selection = commander.selection()
     this.hud.update({
       state,
       player,
@@ -341,10 +352,11 @@ export class GameView {
       pop: popUsed(state, me),
       cap: popCap(state, me),
       idle: idleIds(state, me, 'villager').length,
-      selection: commander.selection(),
+      selection,
       viewed: viewed && 'tile' in viewed ? { ...viewed, picture: this.decor.resources.get(viewed.tile)?.name ?? '' } : commander.viewedEntity(),
-      card: commander.card(),
+      card,
       active,
+      pointed: this.coach?.update(selection, card, active) ?? null,
       hint: this.hint(),
       wasd: settings.get().wasd,
     })
