@@ -14,6 +14,13 @@ describe('oheň na budově', () => {
     expect(firesOn([], at(0), true)).toEqual([])
   })
 
+  it('když nic nehoří, nevzniká v každém snímku nové pole', () => {
+    const at = (hp: number, buildLeft = 0) => ({ hp, maxHp: 100, buildLeft })
+    const none = firesOn([[1, -2]], at(100), false)
+    expect(none).toEqual([])
+    for (const same of [firesOn([], at(10), false), firesOn([[3, 4]], at(90, 5), false), firesOn([], at(0), true)]) expect(same).toBe(none)
+  })
+
   it('zdravá nehoří, čím hůř na tom je, tím víc ohňů', () => {
     expect([100, 80, 75].map((hp) => burning(hp, 100, 4))).toEqual([0, 0, 0])
     const lit = [70, 60, 45, 30, 20, 1].map((hp) => burning(hp, 100, 4))
