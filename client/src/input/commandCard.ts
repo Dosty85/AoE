@@ -105,15 +105,16 @@ const FORMATION_TEXT: Record<Exclude<Formation, 'none'>, { label: string; hint: 
 function formationItem(able: Entity[], formation: Exclude<Formation, 'none'>): CardItem {
   const n = able.filter((e) => e.formation === formation).length
   const all = n === able.length
+  const loose = able.length > 1 && able.some((e) => e.loose)
   return {
     ...NOTHING,
     id: `formation:${formation}`,
     icon: `formation:${formation}`,
     ...FORMATION_TEXT[formation],
     short: FORMATION_TEXT[formation].label,
-    facts: [all ? 'Teď platí. Dalším klikem ji zrušíš.' : n ? `Teď ji má ${n} z ${able.length} vybraných.` : 'Srovnají se hned a pak v cíli každé cesty.'],
+    facts: [all ? (loose ? 'Platí, ale jsou rozházení. Klik je srovná, kdo bojuje, přijde po boji.' : 'Teď platí. Dalším klikem ji zrušíš.') : n ? `Teď ji má ${n} z ${able.length} vybraných.` : 'Srovnají se hned a pak v cíli každé cesty.'],
     ...(n && { held: all ? 'all' : 'some' }),
-    action: { type: 'formation', formation: all ? 'none' : formation },
+    action: { type: 'formation', formation: all && !loose ? 'none' : formation },
   }
 }
 

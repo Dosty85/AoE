@@ -98,6 +98,7 @@ function check(state: GameState): void {
     if (e.plan.length > MAX_PLAN || e.goal) throw new Error(`${what}: ve frontě ${e.plan.length} rozkazů`)
     if (!STANCES.includes(e.stance) || (e.stance !== 'aggressive' && !hasStance(e.kind))) throw new Error(`${what} má postoj ${e.stance}`)
     if (!FORMATIONS.includes(e.formation) || (e.formation !== 'none' && !canForm(e.kind))) throw new Error(`${what} má formaci ${e.formation}`)
+    if (e.regroup && (!e.spot || e.formation === 'none')) throw new Error(`${what} se má srovnat, ale nemá kam`)
     for (const g of e.garrison) if (g.owner !== e.owner) throw new Error(`${g.kind} hráče ${g.owner} sedí v ${what} hráče ${e.owner}`)
   }
   for (let i = 1; i < state.entities.length; i++) if (state.entities[i - 1].id >= state.entities[i].id) throw new Error('entity nejsou seřazené')
