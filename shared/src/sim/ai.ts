@@ -10,7 +10,7 @@ import { leadVoyage } from './ai/landing'
 import { assignWorkers } from './ai/economy'
 import { wishes } from './ai/plan'
 import { barter, spend, tendBuildings } from './ai/production'
-import { comeBack, dodge, mend } from './ai/nature'
+import { comeBack, dodge, mend, shoo } from './ai/nature'
 import { fetchRelics } from './ai/relics'
 import { scout } from './ai/scout'
 import { shelter } from './ai/shelter'
@@ -52,6 +52,7 @@ function fight(v: View): void {
   protectWorkers(v, foes)
   noteAttack(v, foes)
   defend(v, foes)
+  shoo(v)
   bless(v)
   fetchRelics(v)
   leadVoyage(v)

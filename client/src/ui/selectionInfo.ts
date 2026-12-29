@@ -7,7 +7,7 @@ import { RELIC_GOLD, isMonastery } from '@shared/sim/relics'
 import { canSee, seesTile } from '@shared/sim/sight'
 import { Entity, GameState, Mode, buildProgress, defOf, entityById, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { buildingDef, defFor, economyOf } from '@shared/sim/stats'
-import { isWild } from '@shared/sim/wild'
+import { isLured, isWild } from '@shared/sim/wild'
 import { isCarcass } from '@shared/sim/wildlife'
 import { GameMap, ResourceKind } from '@shared/types'
 import { number } from './facts'
@@ -53,6 +53,7 @@ function statsOf(state: GameState, e: Entity): UnitInfo['stats'] {
 function doing(state: GameState, e: Entity): string {
   if (e.stun > 0) return `Stojí jako socha: ${Math.ceil(e.stun)} s`
   if (e.heldBy !== null) return `Drží ji chobotnice, stáhne ji za ${Math.max(0, Math.ceil((e.heldUntil - state.tick) / SIM_HZ))} s`
+  if (isLured(e)) return 'Jde za krysařem a neposlouchá'
   if (e.relics) return e.task === 'garrison' ? 'Nese relikvii do kláštera' : 'Nese relikvii'
   if (e.task === 'relic') return 'Jde pro relikvii'
   if (e.task === 'garrison') return 'Jde se schovat'
@@ -67,6 +68,7 @@ function doing(state: GameState, e: Entity): string {
   if (e.task === 'attackMove') return 'Útočí za pochodu'
   if (e.task === 'patrol') return 'Hlídkuje'
   if (e.task === 'guard') return 'Doprovází'
+  if (e.goal?.type === 'visit' && entityById(state, e.goal.targetId)?.kind === 'piper') return 'Jde zahnat krysaře'
   if (e.task === 'build') return e.act === 'chop' ? 'Staví' : 'Jde stavět'
   if (e.act === 'chop') return 'Kácí strom'
   if (e.act === 'mine') return e.carryKind === 'stone' ? 'Těží kámen' : 'Těží zlato'
@@ -90,6 +92,7 @@ function foreignNotes(state: GameState, me: number, e: Entity): string[] {
 }
 
 function notesOf(state: GameState, e: Entity, me: number): string[] {
+  if (isLured(e) && isAnimal(e.kind)) return [doing(state, e)]
   if (isAnimal(e.kind) || isWild(e.kind)) return [KIND_TEXT[e.kind].hint]
   if (e.owner !== me) return foreignNotes(state, me, e)
   if (isUnit(e.kind)) {

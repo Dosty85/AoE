@@ -5,6 +5,7 @@ import { allied, hostile } from '@shared/sim/diplomacy'
 import { gatherAt } from '@shared/sim/farm'
 import { canHide } from '@shared/sim/garrison'
 import { isMonk, monkTarget } from '@shared/sim/monk'
+import { isSoldier } from '@shared/sim/nature/merchant'
 import { brings } from '@shared/sim/relics'
 import { canBombard, tooNear } from '@shared/sim/bombard'
 import { hasStance } from '@shared/sim/stance'
@@ -32,9 +33,9 @@ export interface Hover {
 /** Druhy značek na zemi. */
 export type OrderKind = 'move' | 'gather' | 'attack' | 'attackMove' | 'patrol' | 'guard' | 'assist' | 'rally' | 'none'
 /** Druhy rozkazů. Jemnější než značky, každý má svůj kurzor. */
-export type Deed = OrderKind | 'garrison' | 'heal' | 'convert' | 'relic' | 'attackGround'
+export type Deed = OrderKind | 'garrison' | 'heal' | 'convert' | 'relic' | 'attackGround' | 'shoo'
 
-const MARK: Partial<Record<Deed, OrderKind>> = { garrison: 'rally', heal: 'assist', convert: 'attack', relic: 'gather', attackGround: 'attack' }
+const MARK: Partial<Record<Deed, OrderKind>> = { garrison: 'rally', heal: 'assist', convert: 'attack', relic: 'gather', attackGround: 'attack', shoo: 'move' }
 
 /** Jakou značkou se rozkaz potvrdí na zemi. */
 export const markOf = (deed: Deed): OrderKind => MARK[deed] ?? (deed as OrderKind)
@@ -54,7 +55,7 @@ export function resolveOrder(state: GameState, selection: Entity[], hover: Hover
   if (hide) return resolveHide(state, selection, hover)
   const special = natureOrder(state.map, units, hover)
   if (special) return special
-  if (hover.enemy) return foeOrder(state, units, hover.enemy)
+  if (hover.enemy) return foeOrder(state, units, hover)
 
   const own = hover.own && !units.includes(hover.own) ? hover.own : null
   // sprite budovy zakrývá i dlaždice za ní, sběr na nich má proto přednost před úkrytem
@@ -74,7 +75,16 @@ export function resolveHide(state: GameState, selection: Entity[], { own }: Hove
   return (own && hideOrder(state, selection.filter((e) => isUnit(e.kind)), own)) ?? NONE
 }
 
-function foeOrder(state: GameState, units: Entity[], foe: Entity): Order {
+/** Krysaře stačí zahnat, dojde k němu jen voják. Za utíkajícím se už nechodí. */
+function shooOrder(state: GameState, units: Entity[], hover: Hover, piper: Entity): Order {
+  if (!piper.carry) return moveOrder(state, units, hover)
+  const able = units.filter(isSoldier)
+  return able.length ? { kind: 'shoo', commands: [{ type: 'visit', ids: idsOf(able), targetId: piper.id }] } : NONE
+}
+
+function foeOrder(state: GameState, units: Entity[], hover: Hover): Order {
+  const foe = hover.enemy!
+  if (foe.kind === 'piper') return shooOrder(state, units, hover, foe)
   const able = units.filter((e) => (isMonk(e) ? monkTarget(state, e, foe) : isWorker(e) || isFighter(e.kind)))
   if (!able.length) return NONE
   return { kind: able.every(isMonk) ? 'convert' : 'attack', commands: [{ type: 'attack', ids: idsOf(able), targetId: foe.id }] }
@@ -134,7 +144,7 @@ export function resolveAttackMove(state: GameState, selection: Entity[], hover: 
   const units = selection.filter((e) => isUnit(e.kind))
   const { gx, gy } = hover.ground
   if (!units.length) return NONE
-  if (hover.enemy) return foeOrder(state, units, hover.enemy)
+  if (hover.enemy) return foeOrder(state, units, hover)
   if (!tileAt(state.map, gx, gy)) return NONE
   return { kind: 'attackMove', commands: [{ type: 'attackMove', ids: idsOf(units), tx: gx, ty: gy }] }
 }

@@ -1,0 +1,243 @@
+import { SIM_HZ } from '../../constants'
+import { ANIMALS } from '../../data/animals'
+import { ARRIVE, NATURE, PIPER, calmOf } from '../../data/nature'
+import { MapTile, tileAt } from '../../types'
+import type { NatureEvent, Place, Rule } from '../nature'
+import { startEvent } from '../nature/events'
+import { mayHarm } from '../nature/fair'
+import { chance, pick } from '../nature/luck'
+import { isSoldier } from '../nature/merchant'
+import { probe, skirting, tilesAround, wayTo } from '../nature/places'
+import { baseOf, depart, settle, waiting } from '../nature/visitors'
+import { explore, findPath, groundOf, labelRegions } from '../pathfinding'
+import { isFree } from '../plan'
+import { dist } from '../shots'
+import { regionsFor } from '../spots'
+import { Entity, GameState, Vec, clearOrders, entityById, isAnimal, isWorker } from '../state'
+import { groundFor } from '../water'
+import { isLured } from '../wild'
+
+// Krysař: jednou za zápas obejde základnu oběti a odvede ovce, nebo nečinné vesničany. Voják ho zažene, jinak je po čase pustí sám.
+
+/** Koho odvedl a odkud. */
+interface Follower extends Vec {
+  id: number
+}
+
+export interface Piping {
+  keep: number // jak daleko od Town Center se drží
+  way: Vec[] // zastávky kolem základny
+  trail: Vec[] // kudy právě prošel, po ní jdou ostatní
+  flock: Follower[] // v pořadí za ním
+}
+
+const TRIES = 20 // příchodů, než se to vzdá
+const LISTEN = 10 // kroků mezi hledáním dalších posluchačů
+const REPATH = 10 // kroků mezi hledáním cesty na místo v řadě
+const NEAR = 1.2 // tak blízko svému místu v řadě už jde rovně
+const RETRY = 1 // s, po kterých zazděný znovu zkusí utéct
+const TURNS: readonly Vec[] = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]].map(([x, y]) => ({ x, y }))
+
+/** Kdy přijde: čas si vylosuje, až když na něj může dojít, a co nejde hned, to zkouší znovu. */
+export function piperSystem(state: GameState): void {
+  const nature = state.nature!
+  if (nature.mood !== 'both' && nature.mood !== 'harsh') return
+  if (state.tick === PIPER.from * SIM_HZ) nature.piperAt = state.tick + Math.floor(chance(state) * (PIPER.to - PIPER.from) * SIM_HZ)
+  if (state.tick !== nature.piperAt) return
+  const next = state.tick + PIPER.retry * SIM_HZ
+  const came = mayHarm(state) && startEvent(state, 'piper')
+  nature.piperAt = came || next > PIPER.to * SIM_HZ ? null : next
+}
+
+/** Odkud přichází a kam mizí: pruh u kraje mapy, na Ostrovech břeh. */
+function brink(state: GameState, band: number = PIPER.band): (x: number, y: number) => boolean {
+  const { map } = state
+  const wet = (t?: MapTile): boolean => t?.terrain === 'water'
+  if (state.nature!.mapType === 'islands') return (x, y) => TURNS.some((d) => wet(tileAt(map, x + Math.round(d.x), y + Math.round(d.y))))
+  return (x, y) => Math.min(x, y, map.size - 1 - x, map.size - 1 - y) < band
+}
+
+/** Od kraje k základně oběti a kolem ní, napřed na jednu stranu a pak na druhou. */
+function place(state: GameState, target: number | null): Place | null {
+  if (target === null) return null
+  for (const keep of PIPER.ring) {
+    const spot = around(state, baseOf(state, target), keep)
+    if (spot) return spot
+  }
+  return null
+}
+
+function around(state: GameState, base: Vec, keep: number): Place | null {
+  const { size } = state.map
+  const label = labelRegions(skirting(state, undefined, keep))
+  const area = (at: Vec): number => label[at.y * size + at.x]
+  const ring = tilesAround(state, base, keep + 2).filter(area)
+  const edge = brink(state)
+  const owned = state.entities.filter((e) => e.owner >= 0)
+  for (let i = 0; ring.length && i < TRIES; i++) {
+    const pass = pick(state, ring)
+    const start = probe(state, pass, PIPER.legs, (t) => edge(t.x, t.y) && area(t) === area(pass) && owned.every((e) => dist(e, t) > PIPER.unseen))
+    if (!start) continue
+    // zastávky v osmi směrech, pokud tam je kudy jít
+    const stops: (Vec | undefined)[] = TURNS.map((d) => {
+      const at = { x: base.x + d.x * (keep + 1), y: base.y + d.y * (keep + 1) }
+      return ring.filter((t) => area(t) === area(pass) && dist(t, at) <= 2).sort((a, b) => dist(a, at) - dist(b, at))[0]
+    })
+    const first = TURNS.reduce((best, d, n) => {
+      const along = (k: Vec): number => k.x * (pass.x - base.x) + k.y * (pass.y - base.y)
+      return along(d) > along(TURNS[best]) ? n : best
+    }, 0)
+    // na každou stranu, dokud základna nesahá ke kraji nebo k vodě
+    const round = (turn: number): Vec[] => {
+      const out: Vec[] = []
+      for (let n = 1; n < TURNS.length; n++) {
+        const next = stops[(first + turn * n + TURNS.length) % TURNS.length]
+        if (!next) break
+        out.push(next)
+      }
+      return out
+    }
+    const one = round(1)
+    const way = [pass, ...one, ...(one.length < TURNS.length - 1 ? round(-1) : [])]
+    return { at: start, radius: PIPER.radius, until: state.tick + PIPER.stays * SIM_HZ, piper: { keep, way, trail: [], flock: [] } }
+  }
+  return null
+}
+
+function begin(state: GameState, ev: NatureEvent): void {
+  for (const man of settle(state, ev, 'piper', ev.at, 1)) Object.assign(man, { route: [...ev.piper!.way], carry: 1 })
+}
+
+/** Jde od zastávky k zastávce, kam se dojít nedá, tu vynechá. True = obešel všechno. */
+function stroll(state: GameState, { keep }: Piping, man: Entity): boolean {
+  const route = man.route!
+  if (route.length && dist(man, route[0]) <= ARRIVE) {
+    route.shift()
+    man.path = []
+  }
+  if (route.length && !man.path.length) {
+    const path = wayTo(state, man, route[0], undefined, keep)
+    if (path?.length) Object.assign(man, { path, pace: PIPER.pace })
+    else route.shift()
+  }
+  return !route.length
+}
+
+/** Utíká k nejbližšímu kraji, skrz základnu jen když to jinak nejde. True = je tam. */
+function run(state: GameState, { keep }: Piping, man: Entity): boolean {
+  if (man.path.length || man.pathCd > 0) return false
+  man.pathCd = RETRY
+  for (const ground of [skirting(state, undefined, keep, man), groundOf(state.map, -1)]) {
+    for (const band of [1, PIPER.band]) {
+      const way = explore(ground, man.x, man.y, brink(state, band))
+      if (way.end < 0) continue
+      man.path = way.pathTo(way.end)
+      return !man.path.length
+    }
+  }
+  return false
+}
+
+/** Kdo z odvedených za ním pořád jde. */
+const followers = (state: GameState, ev: NatureEvent): { e: Entity; from: Follower }[] =>
+  ev.piper!.flock.flatMap((from) => {
+    const e = entityById(state, from.id)
+    return e && e.hp > 0 && isLured(e) ? [{ e, from }] : []
+  })
+
+/** Všechny pustí. Jdou zpátky, odkud je vzal, a hned poslouchají. */
+function letGo(state: GameState, ev: NatureEvent): void {
+  for (const { e, from } of followers(state, ev)) {
+    clearOrders(e)
+    e.path = findPath(groundFor(state.map, e), e.x, e.y, from.x, from.y)
+  }
+  ev.piper!.flock = []
+}
+
+/** Přestane pískat a uteče. */
+function flee(state: GameState, ev: NatureEvent, man: Entity): void {
+  letGo(state, ev)
+  Object.assign(man, { route: [], path: [], pathCd: 0, pace: 0, carry: 0 })
+  ev.until = state.tick + PIPER.leaves * SIM_HZ
+}
+
+/** Přidají se ovce a krocani oběti, a jen když žádní v doslechu nejsou, tak nečinní vesničané. Jen ti, kdo k němu mají kudy dojít. */
+function lure(state: GameState, ev: NatureEvent, man: Entity): void {
+  const { flock } = ev.piper!
+  const [owner] = ev.targets
+  const label = regionsFor(state, owner, false)
+  const area = ({ x, y }: Vec): number => label[Math.round(y) * state.map.size + Math.round(x)]
+  const hears = state.entities.filter((e) => e.owner === owner && e.hp > 0 && !isLured(e) && Math.abs(e.x - man.x) <= PIPER.reach && dist(e, man) <= PIPER.reach && area(e) === area(man))
+  const led = followers(state, ev).map(({ e }) => e)
+  const herd = hears.filter((e) => isAnimal(e.kind) && ANIMALS[e.kind].nature === 'tame')
+  const animals = led.length ? isAnimal(led[0].kind) : herd.length > 0
+  const come = animals ? herd : hears.filter((e) => isWorker(e) && e.task === 'idle' && isFree(e) && !e.plan.length && !e.duty)
+  const room = (animals ? PIPER.animals : PIPER.villagers) - flock.length
+  if (!come.length || room <= 0) return
+  // čas běží od prvního
+  if (!flock.length) ev.until = state.tick + NATURE.piper.lasts * SIM_HZ
+  for (const e of come.sort((a, b) => dist(a, man) - dist(b, man) || a.id - b.id).slice(0, room)) {
+    flock.push({ id: e.id, x: e.x, y: e.y })
+    clearOrders(e)
+    Object.assign(e, { task: 'lured', plan: [] })
+  }
+}
+
+/** Místo na cestě `back` dlaždic za krysařem. */
+function behind(trail: readonly Vec[], back: number): Vec {
+  for (let i = trail.length - 1; i > 0; i--) {
+    const [a, b] = [trail[i], trail[i - 1]]
+    const d = dist(a, b)
+    if (d >= back) return { x: a.x + ((b.x - a.x) * back) / d, y: a.y + ((b.y - a.y) * back) / d }
+    back -= d
+  }
+  return trail[0]
+}
+
+/** Každý jde na svoje místo v řadě, po stejné cestě jako krysař. */
+function lead(state: GameState, ev: NatureEvent, man: Entity): void {
+  const { trail } = ev.piper!
+  const last = trail[trail.length - 1]
+  if (!last || last.x !== man.x || last.y !== man.y) trail.push({ x: man.x, y: man.y })
+  const longest = ((PIPER.animals + 1) * PIPER.gap * SIM_HZ) / PIPER.pace
+  if (trail.length > longest) trail.shift()
+  followers(state, ev).forEach(({ e }, i) => {
+    const spot = behind(trail, (i + 1) * PIPER.gap)
+    const d = dist(e, spot)
+    if (d <= NEAR) e.path = d > 0.01 ? [spot] : []
+    else if (!e.path.length || (state.tick + e.id) % REPATH === 0) e.path = findPath(groundFor(state.map, e), e.x, e.y, spot.x, spot.y)
+  })
+}
+
+function tick(state: GameState, ev: NatureEvent): void {
+  const [man] = waiting(state, ev)
+  if (!man || state.over || state.players[ev.targets[0]].out) {
+    ev.until = state.tick
+    return
+  }
+  ev.at = { x: Math.round(man.x), y: Math.round(man.y) } // značka jde s ním
+  if (!man.carry) {
+    if (run(state, ev.piper!, man)) ev.until = state.tick
+    return
+  }
+  const piping = ev.piper!
+  piping.flock = followers(state, ev).map(({ from }) => from)
+  const scared = state.entities.some((e) => e.owner >= 0 && e.hp > 0 && Math.abs(e.x - man.x) <= PIPER.scared && isSoldier(e) && dist(e, man) <= PIPER.scared)
+  if (scared || state.tick >= ev.until - 1) return flee(state, ev, man)
+  if (stroll(state, piping, man)) {
+    if (!piping.flock.length) return flee(state, ev, man)
+    man.route = [...piping.way.reverse()] // s hejnem jde zase zpátky
+  }
+  if (state.tick % LISTEN === 0) lure(state, ev, man)
+  lead(state, ev, man)
+}
+
+/** Ať skončil jakkoli, nikdo za ním nezůstane. Klid oběti běží od teď. */
+function end(state: GameState, ev: NatureEvent): void {
+  letGo(state, ev)
+  depart(state, ev)
+  const hit = state.nature!.hits[ev.targets[0]]
+  hit.calmUntil = Math.min(hit.calmUntil, state.tick + calmOf(state.nature!.level) * SIM_HZ)
+}
+
+export const piper: Rule = { place, begin, tick, end }

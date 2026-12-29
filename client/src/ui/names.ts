@@ -165,7 +165,7 @@ const WILD_HINT: Record<WildKind, string> = {
   san: 'Dračice, která plive oheň. Dokud spí, nech ji být. Bojuj s ní u její jeskyně, zdálky jí nic neuděláš.',
   trojanHorse: 'Dřevěný kůň, kterého tu někdo nechal. Kdo ví, co je uvnitř. Útokem ho rozbiješ.',
   merchant: 'Pocestný s nákladem zboží. Nikomu neublíží.',
-  piper: 'Hraje na píšťalu a nikomu nepatří.',
+  piper: 'Na jeho píšťalu jdou ovce i vesničané. Stačí k němu poslat vojáka a uteče.',
 }
 
 /** Jméno a krátké vysvětlení každého legendárního místa. */

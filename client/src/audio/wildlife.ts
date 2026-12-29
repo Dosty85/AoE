@@ -4,9 +4,10 @@ import { CRIES, Crier } from './kinds'
 
 const EVERY = 16 // s, průměrná pauza mezi hlasy
 const SNORE = 5 // s mezi zachrápáními spící saně
+const PIPE = 4.5 // s mezi začátky krysařovy melodie
 const AGAIN = 1 // s, jak brzy se rozhlédnout znovu, když žádné zvíře není vidět
 
-/** Občas se ozve jedno ze zvířat na obrazovce, spící saň chrápe pravidelně. Pauza je společná, ať stádo nebečí jedno přes druhé. */
+/** Občas se ozve jedno ze zvířat na obrazovce, spící saň chrápe a krysař píská pravidelně. Pauza je společná, ať stádo nebečí jedno přes druhé. */
 export class Wildlife {
   private wait = EVERY / 2
   private nap = 0
@@ -18,9 +19,9 @@ export class Wildlife {
     this.wait -= dt
     this.nap -= dt
     if (this.nap <= 0) {
-      const san = s.entities.find((e) => e.kind === 'san' && e.neutral && seen(e))
-      this.nap = san ? SNORE : AGAIN
-      if (san) return { name: 'snore', x: san.x, y: san.y }
+      const e = s.entities.find((o) => o.neutral && (o.kind === 'san' || (o.kind === 'piper' && o.carry > 0)) && seen(o))
+      this.nap = !e ? AGAIN : e.kind === 'san' ? SNORE : PIPE
+      if (e) return { name: e.kind === 'san' ? 'snore' : 'pipe', x: e.x, y: e.y }
     }
     if (this.wait > 0) return null
     const calm = s.entities.filter((e) => isAnimal(e.kind) && e.hp > 0 && e.act === 'idle' && seen(e))

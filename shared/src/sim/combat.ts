@@ -24,7 +24,7 @@ import { REACH_SLACK, goBack, inReach, leashOf, placeOf, returning, takes } from
 import { defFor } from './stats'
 import { bombard } from './bombard'
 import { afloat, groundFor } from './water'
-import { leaveAlone, mayStrike } from './wild'
+import { isLured, leaveAlone, mayStrike } from './wild'
 import { isCarcass, layDown, provoke } from './wildlife'
 
 export { damageTo } from './shots'
@@ -106,7 +106,7 @@ function alarm(state: GameState, victim: Entity, foe: Entity): void {
     if (helps && takes(state, o, foe, true)) engage(state, o, foe)
   }
   if (!isUnit(victim.kind) || victim.hp <= 0 || !defOf(victim.kind).attack) return
-  if (victim.task === 'bombard' || !takes(state, victim, foe, true)) return
+  if (victim.task === 'bombard' || isLured(victim) || !takes(state, victim, foe, true)) return
   if (isWorker(victim) && !isUnit(foe.kind)) return // na věže se s motykou nechodí
   const now = victim.target === null ? undefined : entityById(state, victim.target)
   const turned = !!now && turns(state, victim, now, foe)

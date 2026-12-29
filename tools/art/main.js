@@ -8,7 +8,7 @@ import { relic } from './relic.js'
 import { crater, meteor, wreck } from './gifts.js'
 import { ANIMALS } from './units/animals.js'
 import { ARCHERS } from './units/archers.js'
-import { PROJECTILES, UNITS } from './units/index.js'
+import { PROJECTILES, SIGHTS, UNITS } from './units/index.js'
 import { INFANTRY } from './units/infantry.js'
 import { VILLAGERS } from './units/villager.js'
 import { BIOMES, GREEN, landscape, oak, stoneMine } from './nature.js'
@@ -120,7 +120,8 @@ for (const civ of [undefined, ...Object.keys(STYLES)])
       }
     return f
   }]
-for (const [kind, u] of Object.entries(UNITS))
+const MODELS = { ...UNITS, ...SIGHTS }
+for (const [kind, u] of Object.entries(MODELS))
   ATLASES[kind] = ['units', { team: true, resolution: resOf(u) }, () => {
     const f = {}
     for (const anim of Object.keys(u.anims)) for (const d of u.anims[anim].faces ?? u.faces ?? [0, 1, 2, 3, 4, 5, 6, 7]) for (let i = 0; i < u.anims[anim].frames; i++) f[`${kind}_${anim}_${d}_${i}`] = frame(u, anim, i, d)
@@ -133,7 +134,7 @@ ATLASES.projectiles = ['projectiles', { resolution: UNIT_RES }, () => {
   return f
 }]
 
-const PEDESTRIANS = Object.keys({ ...VILLAGERS, ...INFANTRY, ...ARCHERS })
+const PEDESTRIANS = ['piper', ...Object.keys({ ...VILLAGERS, ...INFANTRY, ...ARCHERS })]
 const square = (cx, cy, r) => ({ x0: cx - r, x1: cx + r, y0: cy - r, y1: cy + r })
 const PORTRAIT = 96 // px
 
@@ -197,7 +198,7 @@ window.overview = () => ({
     ...BIOMES.map((b) => [`grounds_${b}`, 'grounds', 'renderGrounds', b]),
     ['icons', 'icons', 'renderIcons'],
   ],
-  units: Object.fromEntries(Object.entries(UNITS).map(([k, u]) => [k, Object.fromEntries(Object.entries(u.anims).map(([n, { frames, time, once }]) => [n, { frames, time, once: !!once }]))])),
+  units: Object.fromEntries(Object.entries(MODELS).map(([k, u]) => [k, Object.fromEntries(Object.entries(u.anims).map(([n, { frames, time, once }]) => [n, { frames, time, once: !!once }]))])),
 })
 
 /** Náhled vybraných modelů vedle sebe: `npm run art -- --preview`. */

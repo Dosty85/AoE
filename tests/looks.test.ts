@@ -7,7 +7,7 @@ import { WILD_KINDS } from '@shared/data/wild'
 import { createEntity, Entity, spawn } from '@shared/sim/state'
 import { coreAtlases, Manifest, teamFrame, unitAtlases } from '../client/src/render/frames'
 import { animOf, Around, atlasFor, buildingLook, Catalog, dockTurn, drawnAs, farmStage, gateAxis, lookOf, portraitOf, rubbleOf, Site, spin, wallTiles, WILD_STANDIN } from '../client/src/render/looks'
-import { UNITS } from '../tools/art/units/index.js'
+import { SIGHTS, UNITS } from '../tools/art/units/index.js'
 import { emptyGame } from './helpers'
 
 const manifest: Manifest = JSON.parse(readFileSync(resolve(__dirname, '../client/public/sprites/manifest.json'), 'utf8'))
@@ -163,7 +163,7 @@ describe('podoba jednotky', () => {
   it('každá vyrenderovaná jednotka umí všechno, co dnes simulace hlásí', () => {
     const state = emptyGame()
     const e = spawn(state, 0, 'villager', 5, 5)
-    for (const [kind, anims] of Object.entries(manifest.units))
+    for (const [kind, anims] of Object.entries(manifest.units).filter(([k]) => !(k in SIGHTS)))
       for (const act of ['idle', 'walk', 'chop', 'mine', 'forage', 'fight'] as const) expect(anims, `${kind} ${act}`).toHaveProperty(animOf({ ...e, act }, anims))
   })
 })

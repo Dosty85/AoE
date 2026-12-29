@@ -10,22 +10,23 @@ import { afloat } from './water'
 
 // Návštěva: jednotka dojde k pocestnému nebo k legendárnímu místu a tam jedná. Co se stane, ví obsluha ve VISITS.
 
-export type VisitKind = 'mercenary' | 'merchant' | 'altar' | 'sword'
+export type VisitKind = 'mercenary' | 'merchant' | 'altar' | 'sword' | 'piper'
 export type VisitBlock = 'gone' | 'poor' | 'wrongUnit' | 'waiting'
 type Visit<T> = (state: GameState, visitor: Entity, target: T, gift?: Gift) => void
 
 /** Co se stane na místě. Volá se, až když visitBlock nic nenamítá, a jednotka už má volno. Na co tu obsluha není, to se navštívit nedá. */
-export const VISITS: { mercenary: Visit<Entity>; merchant: Visit<Entity>; altar?: Visit<Site>; sword?: Visit<Site> } = {
+export const VISITS: { mercenary: Visit<Entity>; merchant: Visit<Entity>; piper: Visit<Entity>; altar?: Visit<Site>; sword?: Visit<Site> } = {
   // obsluhy se volají až za hry, soubory se načítají v kruhu a tady by ještě nemusely být
   mercenary: (state, visitor, merc) => hire(state, visitor, merc),
   merchant: (state, visitor, man) => rob(state, visitor, man),
+  piper: () => {}, // stačí přijít, viz legends/piper.ts
 }
 
 const RETRY = 0.5 // s mezi hledáními cesty
 const STRAY = 0.75 // o kolik se cíl smí pohnout, než se k němu hledá nová
 
 /** Podle čeho se pozná, kdo pocestný je. Klient jeho událost s postavou spojit neumí, proto druh nesmí mít žádný jiný neutrál. */
-const FIGURES: Partial<Record<EntityKind, VisitKind>> = { [MERCENARY.looks]: 'mercenary', merchant: 'merchant' }
+const FIGURES: Partial<Record<EntityKind, VisitKind>> = { [MERCENARY.looks]: 'mercenary', merchant: 'merchant', piper: 'piper' }
 
 /** Co hráč na místě ví: druh návštěvy a cíl, jak ho právě zná. Null = nic, co by se dalo navštívit, nebo o tom neví. */
 export function visitTarget(state: GameState, player: number, id: number): { kind: VisitKind; at: Entity | SeenSite } | null {
@@ -35,15 +36,15 @@ export function visitTarget(state: GameState, player: number, id: number): { kin
   return at && kind && VISITS[kind] ? { kind, at } : null
 }
 
-/** Kdo smí na návštěvu. Kupce okrade jen voják. */
+/** Kdo smí na návštěvu. Kupce okrade a krysaře zažene jen voják. */
 const suits = (e: Entity, kind: VisitKind): boolean =>
-  kind === 'merchant' ? isSoldier(e) : isUnit(e.kind) && !isAnimal(e.kind) && !afloat(e.kind)
+  kind === 'merchant' || kind === 'piper' ? isSoldier(e) : isUnit(e.kind) && !isAnimal(e.kind) && !afloat(e.kind)
 
 /** Proč to nejde, null = jde. Čte jen to, co hráč smí vědět, ptá se i klient. S `visitor` i jestli smí zrovna on. */
 export function visitBlock(state: GameState, player: number, targetId: number, _gift?: Gift, visitor?: Entity): VisitBlock | null {
   const seen = visitTarget(state, player, targetId)
   if (!seen) return 'gone'
-  if (seen.kind === 'merchant' && !(seen.at as Entity).carry) return 'gone' // už ho někdo okradl
+  if ((seen.kind === 'merchant' || seen.kind === 'piper') && !(seen.at as Entity).carry) return 'gone' // už ho někdo okradl nebo zahnal
   if (visitor && !suits(visitor, seen.kind)) return 'wrongUnit'
   if (seen.kind === 'mercenary' && state.players[player].gold < MERCENARY.price) return 'poor'
   return null
@@ -64,7 +65,7 @@ function arrive(state: GameState, e: Entity, kind: VisitKind, targetId: number):
   const { gift } = e
   clearOrders(e)
   if (visitBlock(state, e.owner, targetId, gift, e)) return
-  if (kind === 'mercenary' || kind === 'merchant') VISITS[kind](state, e, entityById(state, targetId)!, gift)
+  if (kind === 'mercenary' || kind === 'merchant' || kind === 'piper') VISITS[kind](state, e, entityById(state, targetId)!, gift)
   else VISITS[kind]!(state, e, siteById(state, targetId)!, gift)
 }
 

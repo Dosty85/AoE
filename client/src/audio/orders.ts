@@ -37,6 +37,7 @@ export function orderSound(c: Command, entities: readonly Entity[]): SoundName |
     case 'garrison':
     case 'unload':
     case 'guard':
+    case 'visit':
       return MOVE[voice() ?? 'soldier']
     case 'stance':
     case 'formation':

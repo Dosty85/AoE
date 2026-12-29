@@ -75,7 +75,7 @@ describe('zprávy ze hry', () => {
   })
 
   it('před škodou zazní výstraha, před smečkou vytí, dobrá událost se ohlásí klidněji', () => {
-    const own = (nature: NatureKind): string => (nature === 'pack' ? 'howl' : NATURE[nature].harm ? 'omen' : 'marble')
+    const own = (nature: NatureKind): string => (nature === 'pack' ? 'howl' : nature === 'piper' ? 'pipe' : NATURE[nature].harm ? 'omen' : 'marble')
     for (const nature of Object.keys(NATURE) as NatureKind[]) expect(hear(0, { kind: 'omen', nature }), nature).toBe(own(nature))
     expect(hear(0, { kind: 'harmless', nature: 'storm' })).toBe('marble')
   })

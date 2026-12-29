@@ -52,7 +52,7 @@ describe('vyrobené zvuky', () => {
       ['boar_attack', 'wolf_attack', 'boar', 'wolf', 'boar_hurt', 'wolf_hurt', 'dragon_growl', 'horn'],
       ['town_bell', 'town_bell_clear', 'bells_brno', 'player_out', 'select_hall', 'select_church', 'tram_bell', 'horn', 'relic_pickup', 'relic_placed', 'trained_monk'],
       ['order_stance', 'click', 'denied', 'order_move', 'order_attack', 'select_soldier', 'select_wall'],
-      ['omen', 'howl', 'horn', 'age_foe', 'war', 'ally_ending', 'wonder_lost', 'town_bell'],
+      ['omen', 'howl', 'pipe', 'horn', 'age_foe', 'war', 'ally_ending', 'wonder_lost', 'town_bell'],
       ['thunder', 'rumble', 'cannon', 'cannon_hit', 'boulder_hit', 'collapse', 'collapse_big'],
       ['howl', 'wolf'],
       ['victory', 'defeat', 'wonder', 'wonder_lost', 'player_out', 'converted', 'converted_lost', 'age_castle'],

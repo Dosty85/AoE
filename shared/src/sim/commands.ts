@@ -30,7 +30,7 @@ import { startUnloading } from './transport'
 import { drop } from './victory'
 import { startVisit } from './visit'
 import { afloat, onShore, shoreFree } from './water'
-import { isMerchant, isSpared, staysPut } from './wild'
+import { isLured, isMerchant, isSpared, staysPut } from './wild'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
 const AUTO_CREW = 3
@@ -76,15 +76,16 @@ export function siteFree(state: GameState, player: number, kind: BuildingKind, g
   return !state.entities.some((e) => e.owner !== player && !isAnimal(e.kind) && standsOn(e, gx, gy, radius) && (staysPut(e) || canSee(state, player, e)))
 }
 
+/** Kdo z nich poslouchá. */
 const units = (state: GameState, ids: number[]): Entity[] =>
-  [...new Set(ids)].map((id) => entityById(state, id)).filter((e): e is Entity => !!e && isUnit(e.kind))
+  [...new Set(ids)].map((id) => entityById(state, id)).filter((e): e is Entity => !!e && isUnit(e.kind) && !isLured(e))
 
 const workers = (state: GameState, ids: number[]): Entity[] => units(state, ids).filter(isWorker)
 
 /** Stavitelé, když je hráč neurčil: nečinní poblíž, jinak nejbližší vesničan. */
 function pickBuilders(state: GameState, player: number, gx: number, gy: number): Entity[] {
   const all = state.entities
-    .filter((e) => e.owner === player && isWorker(e) && e.task !== 'build' && !e.duty)
+    .filter((e) => e.owner === player && isWorker(e) && e.task !== 'build' && !e.duty && !isLured(e))
     .map((e) => ({ e, idle: isFree(e) && !e.plan.length, d: Math.hypot(e.x - gx, e.y - gy) }))
     .sort((a, b) => a.d - b.d)
   const idle = all.filter((c) => c.idle && c.d <= AUTO_IDLE).slice(0, AUTO_CREW)
@@ -211,7 +212,7 @@ function isGap(state: GameState, player: number, wanted: BuildingKind, gx: numbe
 
 function demolish(state: GameState, id: number): void {
   const e = entityById(state, id)
-  if (!e || e.hp <= 0) return // zbořená zmizí až na konci kroku, cenu nevrací dvakrát
+  if (!e || e.hp <= 0 || isLured(e)) return // zbořená zmizí až na konci kroku, cenu nevrací dvakrát
   // za nedostavěné se vrátí část ceny, za nezačaté všechno
   if (e.buildLeft > 0 && !isUnit(e.kind)) settle(state.players[e.owner], buildingDef(state.players[e.owner], e.kind).cost, 1 - buildProgress(e))
   e.hp = 0

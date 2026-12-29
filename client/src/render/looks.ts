@@ -34,7 +34,6 @@ const ALIAS: Record<string, string> = {
 export const WILD_STANDIN: Partial<Record<WildKind, string>> = {
   giant: 'golem',
   merchant: 'monk',
-  piper: 'villager',
 }
 const artName = (kind: string): string => ALIAS[kind] ?? WILD_STANDIN[kind as WildKind] ?? kind
 
@@ -129,6 +128,7 @@ export function animOf(e: Pick<Entity, 'act' | 'task' | 'carry' | 'carryKind'> &
   const loaded = act === 'walk' && e.carry >= 1 && e.carryKind
   if (e.relics) return act === 'walk' ? 'relic' : 'relicIdle'
   if (e.neutral && act === 'idle' && 'sleep' in anims) return 'sleep' // saň, dokud ji nikdo nevzbudí
+  if (e.neutral && act === 'walk' && !e.carry && 'run' in anims) return 'run' // krysař, když už nepíská
   const want = loaded ? LOAD[e.carryKind!] : act === 'chop' && e.task === 'build' ? 'build' : act
   if (want in anims) return want
   if (loaded && 'walk' in anims) return 'walk'

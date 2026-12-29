@@ -42,6 +42,7 @@ export interface Vec {
  * Obyčejný přesun je 'idle' s cestou.
  */
 export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow' | 'guard' | 'relic' | 'bombard' | 'visit'
+  | 'lured' // jde za krysařem a neposlouchá, viz legends/piper.ts
 
 /** Trebuchet jezdí jen složený a střílí jen rozložený. */
 export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
@@ -86,7 +87,7 @@ export interface Entity {
   // --- jednotky ---
   task: UnitTask
   gather: GatherTarget | null
-  carry: number // u kupce zlato, o které ho jde okrást
+  carry: number // u kupce zlato, o které ho jde okrást, u krysaře 1, dokud píská
   carryKind: ResourceKind | null
   site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, za kým jde ovce, koho doprovází, nebo koho jde navštívit
   gift?: Gift // co nese na obětiště, viz visit.ts

@@ -65,6 +65,12 @@ const RELIC =
   '<path d="M3 3l9 2-7 7z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>' +
   '<path d="M9 17l10-6 10 6v11H9z" fill="#f4bd2c" stroke="#222" stroke-width="1.5"/><path d="M9 17h20M19 4v7M16 6.5h6" fill="none" stroke="#222" stroke-width="1.5"/><circle cx="19" cy="22" r="2.5" fill="#c8301a"/>'
 
+// zahnat krysaře: přeškrtnutá píšťala
+const FLUTE =
+  '<path d="M3 3l9 2-7 7z" fill="#8fe0c0" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M10 27L26 11" stroke="#222" stroke-width="7"/><path d="M10 27L26 11" stroke="#d9a860" stroke-width="4"/><path d="M14 23h0M18 19h0M22 15h0" stroke="#222" stroke-width="2.5"/>' +
+  '<path d="M11 12l14 15" stroke="#222" stroke-width="5"/><path d="M11 12l14 15" stroke="#ff4433" stroke-width="2.5"/>'
+
 const CSS: Record<CursorName, string> = {
   default: 'default',
   select: 'pointer',
@@ -81,6 +87,7 @@ const CSS: Record<CursorName, string> = {
   heal: svg(CROSS, 'help'),
   convert: svg(STAFF, 'help'),
   relic: svg(RELIC, 'grab'),
+  shoo: svg(FLUTE, 'crosshair'),
   build: 'copy',
   forbidden: 'not-allowed',
 }
