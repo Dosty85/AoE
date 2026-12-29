@@ -50,8 +50,10 @@ export function garrisonSystem(state: GameState): void {
     if (e.task !== 'garrison' || e.target !== null || e.heldBy !== null) continue
     const host = entityById(state, e.site!)
     // cestou se mohlo změnit, čí je, kdo v něm sedí a jestli sám není uvnitř
-    if (!host || inside.has(host) || host.owner !== e.owner || !welcome(state, e, host)) {
+    if (!host || inside.has(host) || host.owner !== e.owner || (host.heldBy === null && !welcome(state, e, host))) {
       clearOrders(e)
+    } else if (host.heldBy !== null) {
+      continue // až ji chobotnice pustí, nastoupí
     } else if (footprintDist(host, e.x, e.y) <= ENTER_RANGE) {
       clearOrders(e)
       if (brings(e, host)) {

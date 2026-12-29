@@ -5,7 +5,7 @@ import { tileAt } from '../../types'
 import { tell } from '../customs'
 import { allied } from '../diplomacy'
 import { dist } from '../shots'
-import { hasSeen, seesTile } from '../sight'
+import { seesTile } from '../sight'
 import { Entity, GameState, NewsKind, Vec, entityById, spawn } from '../state'
 import { afloat } from '../water'
 import { mayHarm } from './fair'
@@ -41,28 +41,37 @@ function isShoal({ map }: GameState, { x, y }: Vec): boolean {
   return true
 }
 
-/** Hejna, ke kterým to mají všichni skoro stejně daleko a kde nehlídá jiná. */
-function shoals(state: GameState): Vec[] {
-  const { size, tiles, starts } = state.map
-  const others = state.nature!.dens.flatMap((d) => d.at ?? [])
-  return tiles.flatMap((t, i) => {
-    const at = { x: i % size, y: Math.floor(i / size) }
-    if (!t.resource || !isShoal(state, at) || others.some((o) => dist(o, at) < KRAKEN.apart)) return []
-    const far = starts.map((s) => dist(s, at))
-    return Math.max(...far) <= KRAKEN.fair * Math.min(...far) ? [at] : []
-  })
+/** Smí tu hlídat? Ryby tu jsou, je to daleko ode všech Town Center a nehlídá tu jiná. */
+function isOpen(state: GameState, at: Vec, others: readonly Vec[]): boolean {
+  if (!isShoal(state, at)) return false
+  const halls = [...state.map.starts, ...state.entities.filter((e) => e.kind === 'townCenter')]
+  return halls.every((h) => dist(h, at) >= KRAKEN.hall) && others.every((o) => dist(o, at) >= KRAKEN.apart)
 }
 
-/** Přijde na stejné místo, a když je vylovené, na jiné. Bez vhodného místa už nepřijde. */
+/** Z čeho se vybírá: co projde nejpřísnějším pravidlem, podle kterého se nějaké místo najde, jinak to nejspravedlivější. */
+function shoals(state: GameState, others: readonly Vec[]): Vec[] {
+  const { size, tiles, starts } = state.map
+  const open = tiles.flatMap((t, i) => {
+    const at = { x: i % size, y: Math.floor(i / size) }
+    if (!t.resource || !isOpen(state, at, others)) return []
+    const far = starts.map((s) => dist(s, at))
+    return [{ at, ratio: Math.max(...far) / Math.min(...far) }]
+  })
+  const least = open.reduce((min, o) => Math.min(min, o.ratio), Infinity)
+  const most = KRAKEN.fair.find((m) => least <= m) ?? least
+  return open.filter((o) => o.ratio <= most).map((o) => o.at)
+}
+
+/** Přijde na stejné místo, a když je vylovené nebo u něj vyrostlo město, na jiné. Když žádné není, zkusí to zase za čas. */
 function arrive(state: GameState, den: Den): void {
-  if (!den.at || !isShoal(state, den.at)) {
-    den.at = null
-    const open = shoals(state)
-    if (!open.length) {
-      state.nature!.dens = state.nature!.dens.filter((d) => d !== den)
-      return
-    }
-    den.at = pick(state, open)
+  const others = state.nature!.dens.flatMap((d) => (d === den ? [] : (d.at ?? [])))
+  if (!den.at || !isOpen(state, den.at, others)) {
+    const open = shoals(state, others)
+    den.at = open.length ? pick(state, open) : null
+  }
+  if (!den.at) {
+    den.backAt = state.tick + KRAKEN.back * SIM_HZ
+    return
   }
   den.unit = Object.assign(spawn(state, -1, 'kraken', den.at.x, den.at.y), { face: KRAKEN.face }).id
 }
@@ -126,7 +135,7 @@ export function krakenSystem(state: GameState): void {
       continue
     }
     if (state.tick - kraken.hurtAt >= KRAKEN.heals * SIM_HZ) kraken.hp = kraken.maxHp
-    if (state.tick >= den.restUntil) grab(state, den, kraken, near)
+    if (state.tick >= den.restUntil && mayHarm(state)) grab(state, den, kraken, near)
   }
 }
 
@@ -149,11 +158,11 @@ export function sparesKraken(state: GameState, e: Entity, o: Entity): boolean {
   return !ship || !afloat(e.kind) || !allied(state, e.owner, ship.owner)
 }
 
-/** Hlídaná místa, o kterých hráč ví: vidí na ně, nebo tam už byl. Že bubliny zmizely, zjistí, až se tam zase podívá. */
+/** Hlídaná místa, o kterých hráč ví: vidí na ně, nebo je viděl naposledy. Že bubliny zmizely nebo přibyly, zjistí, až se tam zase podívá. */
 export function bubblesFor(state: GameState, me: number): Vec[] {
   const { nature } = state
   if (!nature) return []
-  const now = nature.dens.flatMap(({ at, unit }) => (at && unit !== null && hasSeen(state, me, at.x, at.y) ? [at] : []))
+  const now = nature.dens.flatMap(({ at, unit }) => (at && unit !== null && seesTile(state, me, at.x, at.y) ? [at] : []))
   const before = (nature.bubbles[me] ?? []).filter((b) => !seesTile(state, me, b.x, b.y) && !now.some((at) => at.x === b.x && at.y === b.y))
   return [...now, ...before]
 }

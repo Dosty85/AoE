@@ -111,7 +111,8 @@ export const FOG = { sight: 0.6, least: 3 }
 /**
  * Chobotnice: od které mapy jsou dvě, na kolik dlaždic dosáhne, jak dlouho musí loď v dosahu být, než ji chytí, jak dlouho ji drží,
  * kolik HP jí kdo musí ubrat, aby pustila, jak dlouho pak nic nechytá a za jak dlouho po posledním zásahu je zase zdravá.
- * Pak zlato za zabití, za kolik sekund přijde nová, kolikrát dál to k ní smí mít nejvzdálenější hráč než nejbližší a nejmíň dlaždic mezi dvěma.
+ * Pak zlato za zabití, za kolik sekund přijde nová, kolikrát dál to k ní smí mít nejvzdálenější hráč než nejbližší a nejmíň dlaždic od Town Center a mezi dvěma.
+ * Další číslo ve `fair` platí, jen když se podle předchozího nevejde. Když nestačí žádné, bere se nejspravedlivější místo.
  */
 export const KRAKEN = {
   from: 'medium',
@@ -126,7 +127,8 @@ export const KRAKEN = {
   heals: 60,
   gold: 200,
   back: 4 * 60,
-  fair: 1.25,
+  fair: [1.25, 1.6, 2.2],
+  hall: 14,
   apart: 10,
   face: 0, // kouká k divákovi, jinak vyfocená není
 } as const satisfies { from: NatureLevel; maps: readonly MapType[]; moods: readonly Mood[] } & Record<string, unknown>

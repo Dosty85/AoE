@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SIM_HZ } from '@shared/constants'
 import { FISH_AMOUNT } from '@shared/data/maps'
 import { KRAKEN } from '@shared/data/nature'
-import { defaultSettings, MapSize, MatchSettings, NatureLevel } from '@shared/match'
+import { defaultSettings, MAP_SIZES, MapSize, MatchSettings, minSize, NatureLevel } from '@shared/match'
 import { startNature } from '@shared/sim/nature'
 import { BY_NATURE } from '@shared/sim/nature/harm'
 import { krakenSystem } from '@shared/sim/nature/kraken'
@@ -56,30 +56,48 @@ describe('kde a kdy hlídá', () => {
     }
   })
 
-  it('na hlubokém hejnu a nejvzdálenější hráč to k ní má nejvýš o čtvrtinu dál', () => {
+  /** Hluboká hejna mapy dost daleko od startů a kolikrát dál to k nim má nejvzdálenější hráč. */
+  const deep = ({ map }: GameState): { at: Vec; ratio: number }[] =>
+    map.tiles.flatMap((t, i) => {
+      const at = { x: i % map.size, y: Math.floor(i / map.size) }
+      const far = map.starts.map((p) => gap(p, at))
+      const good = t.terrain === 'water' && t.resource === 'food' && t.amount === FISH_AMOUNT.deep && Math.min(...far) >= 14
+      return good ? [{ at, ratio: Math.max(...far) / Math.min(...far) }] : []
+    })
+
+  it('je na každé velikosti a s každým počtem hráčů, kde je hluboké hejno dost daleko, a vybírá co nejspravedlivější', () => {
     let seen = 0
     for (const mapType of ['coast', 'islands'] as const) {
-      for (const n of [2, 3, 4]) {
-        for (let seed = 1; seed <= 4; seed++) {
-          const s = match({ mapType, seed, size: 120, players: players(n) })
-          wait(s, 1)
-          for (const k of krakens(s)) {
+      for (const size of Object.keys(MAP_SIZES).map(Number) as MapSize[]) {
+        for (let n = 2; n <= 8; n++) {
+          if (size < minSize(mapType, n)) continue
+          for (const seed of [1, 2]) {
+            const s = match({ mapType, seed, size, players: players(n) })
+            const open = deep(s)
+            wait(s, 0.1)
+            const name = `${mapType} ${size}, ${n} hráčů, semínko ${seed}`
+            expect(krakens(s).length > 0, name).toBe(open.length > 0)
+            const [first] = krakens(s)
+            if (!first) continue
             seen++
-            const tile = s.map.tiles[k.y * s.map.size + k.x]
-            expect(tile).toMatchObject({ terrain: 'water', resource: 'food', amount: FISH_AMOUNT.deep })
-            const far = s.map.starts.map((p) => gap(p, k))
-            expect(Math.max(...far) / Math.min(...far)).toBeLessThanOrEqual(1.25)
+            const least = Math.min(...open.map((o) => o.ratio))
+            const most = [1.25, 1.6, 2.2].find((m) => least <= m) ?? least
+            const mine = open.find(({ at }) => at.x === first.x && at.y === first.y)
+            expect(mine?.ratio, name).toBeLessThanOrEqual(most)
           }
         }
       }
     }
-    expect(seen).toBeGreaterThan(10)
-  })
+    expect(seen).toBeGreaterThan(80)
+  }, 60000)
 
-  it('kde se žádné spravedlivé místo nenajde, tam není', () => {
-    const s = match({ mapType: 'coast', size: 72, players: players(4) })
-    wait(s, 5)
-    expect(krakens(s)).toEqual([])
+  it('k Town Center, které mezitím vyrostlo, nepřijde', () => {
+    const { s, k } = sea()
+    putResource(s.map, 37, 37, 'food', 200)
+    spawn(s, 0, 'townCenter', 20, 8)
+    Object.assign(k, { hp: 0, hurtBy: 0, hurtAt: s.tick })
+    run(s, 242)
+    expect(krakens(s)).toMatchObject([{ x: 37, y: 37 }])
   })
 
   it('v Pozitivní, Jen na efekt, na Nízké a na jiných mapách není', () => {
@@ -107,11 +125,15 @@ describe('kde a kdy hlídá', () => {
   })
 })
 
+/** Starty v rozích, ať je od nich do prostřed moře dost daleko. */
+const CORNERS = [{ x: 39, y: 0, turn: 0 }, { x: 0, y: 39, turn: 0 }]
+
 /** Moře 40 × 40 s jediným hejnem uprostřed a chobotnicí, která u něj právě začala hlídat. */
 function sea(n = 2): { s: GameState; k: Entity } {
   const s = emptyGame(40, n)
   flood(s.map, 0, 0, 39, 39)
   putResource(s.map, 20, 20, 'food', FISH_AMOUNT.deep)
+  s.map.starts = CORNERS
   s.tick = START
   startNature(s, settings({ players: players(n) }), 1)
   s.nature!.nextAt = Infinity // ať do toho nepřijde nic jiného
@@ -210,6 +232,79 @@ describe('chytá lodě', () => {
     expect(alive(s, man)).toBe(true)
   })
 
+  it('dvě chobotnice drží každá svou', () => {
+    const { s, k } = sea()
+    const [one] = s.nature!.dens
+    const twin = Object.assign(spawn(s, -1, 'kraken', 33, 33), { face: k.face })
+    s.nature!.dens.push({ ...one, at: { x: 33, y: 33 }, unit: twin.id, since: new Map() })
+    const [a, b] = [ship(s, 0, 'galley', 23, 20), ship(s, 1, 'galley', 33, 30)]
+    run(s, 8.2)
+    expect([a.heldBy, b.heldBy]).toEqual([k.id, twin.id])
+    k.hp -= 100
+    run(s, 0.2)
+    expect([a.heldBy, b.heldBy]).toEqual([null, twin.id])
+    run(s, 20)
+    expect([alive(s, a), alive(s, b)]).toEqual([true, false])
+  })
+
+  it('dvě minuty před vítězstvím divem už žádnou novou nechytí, rozjeté držení doběhne', () => {
+    const { s, k } = sea()
+    const e = ship(s, 0, 'galley', 23, 20)
+    s.wonder = { id: 1, player: 0, until: s.tick + 125 * SIM_HZ }
+    run(s, 12)
+    expect(e.heldBy).toBe(null)
+    s.wonder = null
+    run(s, 0.2)
+    expect(e.heldBy).toBe(k.id)
+    s.wonder = { id: 1, player: 0, until: s.tick + 60 * SIM_HZ }
+    run(s, 20.2)
+    expect(alive(s, e)).toBe(false)
+  })
+
+  it('kdo jde na loď, kterou zrovna chytila, počká a po uvolnění nastoupí', () => {
+    const { s, k } = sea()
+    flood(s.map, 10, 21, 17, 24, 'grass')
+    const boat = ship(s, 0, 'transportShip', 18, 21)
+    run(s, 7.5)
+    const man = spawn(s, 0, 'soldier', 11, 22)
+    applyCommand(s, { type: 'garrison', ids: [man.id], targetId: boat.id })
+    run(s, 10)
+    expect(boat.heldBy).toBe(k.id)
+    expect(man.task).toBe('garrison')
+    expect(boat.garrison).toEqual([])
+    k.hp -= 100
+    run(s, 6)
+    expect(boat.garrison.map((e) => e.id)).toEqual([man.id])
+  })
+
+  it('kdo jde na loď, kterou stáhne, toho nechá', () => {
+    const { s } = sea()
+    flood(s.map, 10, 21, 17, 24, 'grass')
+    const boat = ship(s, 0, 'transportShip', 18, 21)
+    run(s, 7.5)
+    const man = spawn(s, 0, 'soldier', 11, 22)
+    applyCommand(s, { type: 'garrison', ids: [man.id], targetId: boat.id })
+    run(s, 22)
+    expect(alive(s, boat)).toBe(false)
+    expect(man.task).toBe('idle')
+  })
+
+  it('do chycené lodi s rozkazem se trefí i balistika', () => {
+    const lost = (tech: boolean): number => {
+      const { s } = sea()
+      const e = Object.assign(ship(s, 0, 'galley', 23, 20), { hp: 5000, maxHp: 5000 })
+      run(s, 8.3)
+      if (tech) s.players[1].techs.push('ballistics')
+      applyCommand(s, { type: 'move', ids: [e.id], tx: 23, ty: 2 })
+      const foe = Object.assign(spawn(s, 1, 'galley', 27.5, 20), { stance: 'stand' as const })
+      applyCommand(s, { type: 'attack', ids: [foe.id], targetId: e.id })
+      run(s, 10)
+      return 5000 - e.hp
+    }
+    expect(lost(false)).toBeGreaterThan(0)
+    expect(lost(true)).toBe(lost(false))
+  })
+
   it('naráz drží jednu: napřed tu, která tam je nejdéle, při shodě s nižším číslem', () => {
     const { s, k } = sea()
     const second = ship(s, 0, 'galley', 23, 20)
@@ -304,6 +399,71 @@ describe('pustí, nebo stáhne pod hladinu', () => {
     held.k.hurtAt = held.s.tick - 55 * SIM_HZ
     run(held.s, 10)
     expect(held.k.hp).toBe(250)
+  })
+})
+
+describe('když se s chycenou lodí něco stane', () => {
+  it('smazaná ji uvolní a dvacet sekund má pokoj každý', () => {
+    const { s, k, e } = caught()
+    applyCommand(s, { type: 'demolish', id: e.id })
+    run(s, 0.1)
+    expect(alive(s, e)).toBe(false)
+    expect(k.target).toBe(null)
+    const next = ship(s, 1, 'galley', 17, 20)
+    run(s, 19)
+    expect(next.heldBy).toBe(null)
+    run(s, 1.2)
+    expect(next.heldBy).toBe(k.id)
+    expect(told(s, 'lost')).toEqual([])
+  })
+
+  it('přetažená zůstane v chapadlech a ztrátu se dozví nový majitel', () => {
+    const { s, k, e } = caught(3)
+    e.hp = e.maxHp = 1000
+    const monk = spawn(s, 1, 'monk', 27, 20)
+    flood(s.map, 27, 20, 27, 20, 'grass')
+    applyCommand(s, { type: 'attack', ids: [monk.id], targetId: e.id })
+    run(s, 15)
+    expect(e.owner).toBe(1)
+    expect(e.heldBy).toBe(k.id)
+    run(s, 6)
+    expect(alive(s, e)).toBe(false)
+    expect(told(s, 'lost')).toMatchObject([{ player: 1, to: [1] }])
+  })
+
+  it('když se její majitel vzdá, chobotnice zase číhá', () => {
+    const { s, k, e } = caught(3)
+    for (const p of s.players) spawn(s, p.id, 'townCenter', 3 + p.id * 15, 36)
+    for (const p of s.players) p.out = false // bez měst zápas skončil hned
+    s.over = false
+    applyCommand(s, { type: 'resign', player: 0 })
+    run(s, 0.2)
+    expect(alive(s, e)).toBe(false)
+    expect(k).toMatchObject({ target: null, act: 'idle' })
+    expect(told(s, 'lost')).toEqual([])
+  })
+
+  it('naplánované rozkazy a hlídku po uvolnění dokončí', () => {
+    const { s, k, e } = caught()
+    applyCommand(s, { type: 'move', ids: [e.id], tx: 28, ty: 20 })
+    applyCommand(s, { type: 'move', ids: [e.id], tx: 28, ty: 28, queue: true })
+    run(s, 5)
+    expect([e.x, e.y]).toEqual([23, 20])
+    k.hp -= 100
+    run(s, 20)
+    expect(gap(e, { x: 28, y: 28 })).toBeLessThan(1)
+    const p = caught()
+    applyCommand(p.s, { type: 'patrol', ids: [p.e.id], tx: 32, ty: 20 })
+    run(p.s, 5)
+    expect(p.e).toMatchObject({ x: 23, y: 20, task: 'patrol' })
+    p.k.hp -= 100
+    let far = 0
+    for (let i = 0; i < 15; i++) {
+      run(p.s, 1)
+      far = Math.max(far, p.e.x)
+    }
+    expect(far).toBeGreaterThan(31)
+    expect(p.e.task).toBe('patrol')
   })
 })
 
@@ -449,6 +609,7 @@ describe('co o ní ví hráč', () => {
     const s = foggyGame()
     flood(s.map, 8, 8, 31, 31)
     putResource(s.map, 20, 20, 'food', FISH_AMOUNT.deep)
+    s.map.starts = CORNERS
     s.tick = START
     startNature(s, settings(), 1)
     s.nature!.nextAt = Infinity
@@ -485,7 +646,7 @@ describe('co o ní ví hráč', () => {
     expect(join(s, 0).client.bubbles).toEqual([{ x: 20, y: 20 }]) // i po obnovení stránky
   })
 
-  it('kdo místo prozkoumal dřív, uvidí je od začátku hlídání, a že tam už není, zjistí až na místě', () => {
+  it('že tam bubliny nejsou, i že přibyly nové, zjistí až na místě', () => {
     const { s, k } = foggy()
     const scout = spawn(s, 0, 'galley', 20, 26)
     run(s, 1)
@@ -502,6 +663,11 @@ describe('co o ní ví hráč', () => {
     expect(me.client.bubbles).toEqual([])
     Object.assign(scout, { x: 9, y: 31 })
     run(s, 241)
+    expect(krakens(s)).toHaveLength(1)
+    expect(me.next()).not.toContain('bubbles')
+    expect(me.client.bubbles).toEqual([]) // přišla v mlze, to hráč neví
+    Object.assign(scout, { x: 20, y: 26 })
+    run(s, 1)
     me.next()
     expect(me.client.bubbles).toEqual([{ x: 20, y: 20 }])
   })

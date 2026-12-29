@@ -77,10 +77,6 @@ export function isExplored(state: GameState, player: number, gx: number, gy: num
   return ((state.fog!.explored[gy * state.map.size + gx] >> player) & 1) === 1
 }
 
-/** Byl už tu hráč, nebo sem vidí? Na rozdíl od terénu tohle odkrytá mapa neprozradí. */
-export const hasSeen = (state: GameState, player: number, gx: number, gy: number): boolean =>
-  seesTile(state, player, gx, gy) || ((state.fog!.explored[gy * state.map.size + gx] >> player) & 1) === 1
-
 function visible(seen: Uint8Array, eyes: number, size: number, e: Entity): boolean {
   if (eyes === ALL || (e.owner >= 0 && (eyes >> e.owner) & 1)) return true
   const [cx, cy, r] = [Math.round(e.x), Math.round(e.y), e.radius]
