@@ -110,14 +110,15 @@ function trainFighters(v: View, purse: Purse, limit: number): void {
   }
 }
 
-/** Pošle lidi na opuštěná staveniště a na poškozené budovy. */
+/** Pošle lidi na opuštěná staveniště a na poškozené budovy. O hořící se stará mend. */
 export function tendBuildings(v: View): void {
+  const burns = (b: Entity): boolean => b.burnUntil > v.state.tick
   for (const s of v.sites) {
-    if (v.workers.some((w) => w.site === s.id) || unsafe(v, s)) continue
+    if (burns(s) || v.workers.some((w) => w.site === s.id) || unsafe(v, s)) continue
     const [w] = crew(v, s, 1)
     if (w) v.send({ type: 'assist', ids: [w.id], buildingId: s.id })
   }
-  const worn = v.built.find((b) => needsWork(b) && b.hp < b.maxHp * WORN && !unsafe(v, b))
+  const worn = v.built.find((b) => needsWork(b) && !burns(b) && b.hp < b.maxHp * WORN && !unsafe(v, b))
   if (!worn || v.workers.some((w) => w.site === worn.id)) return
   const { cost } = defFor(v.state, worn)
   if (RESOURCES.some((r) => v.player[r] < (cost[r] ?? 0) * 0.3)) return

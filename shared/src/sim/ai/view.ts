@@ -67,7 +67,7 @@ export function look(state: GameState, me: number, level: Difficulty, send: (cmd
     apart: !!MAPS[map].apart,
     profile: profileOf(level, temper),
     mem,
-    send: heedful(mem, state.tick, send),
+    send: heedful(mem, send),
     workers: mine.filter((e) => isWorker(e) && !away.has(e.id)),
     army: mine.filter((e) => isFighter(e.kind)),
     built,
@@ -85,12 +85,14 @@ export function look(state: GameState, me: number, level: Difficulty, send: (cmd
 
 export const isFree = (e: Entity): boolean => e.task === 'idle' && e.target === null && !e.path.length
 
-/** Kdo zrovna uhýbá blesku, toho do rány nic jiného neodvolá. Pozdější rozkaz platí víc než návrat k práci. */
-function heedful(mem: BotMemory, tick: number, send: (cmd: Command) => void): (cmd: Command) => void {
+/** Čeká stranou, než uhodí blesk? Vypadá volně, ale práci má. */
+export const dodges = (v: View, e: Entity): boolean => v.mem.dodging.has(e.id)
+
+/** Kdo zrovna uhýbá blesku, toho do rány nic jiného neodvolá. */
+function heedful(mem: BotMemory, send: (cmd: Command) => void): (cmd: Command) => void {
   return (cmd) => {
     if (!mem.dodging.size || !('ids' in cmd)) return send(cmd)
-    const ids = cmd.ids.filter((id) => (mem.dodging.get(id)?.until ?? 0) <= tick)
-    for (const id of ids) mem.dodging.delete(id)
+    const ids = cmd.ids.filter((id) => !mem.dodging.has(id))
     if (ids.length) send({ ...cmd, ids })
   }
 }

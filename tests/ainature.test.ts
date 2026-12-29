@@ -3,7 +3,10 @@ import { SIM_DT, SIM_HZ } from '@shared/constants'
 import { MARK_AHEAD, STORM } from '@shared/data/nature'
 import { Difficulty, defaultSettings } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
-import { defend, launch, threats } from '@shared/sim/ai/army'
+import { defend, launch, leadWaves, threats } from '@shared/sim/ai/army'
+import { mend } from '@shared/sim/ai/nature'
+import { PROFILES } from '@shared/sim/ai/profile'
+import { scout } from '@shared/sim/ai/scout'
 import { View, look } from '@shared/sim/ai/view'
 import { NatureEvent, eventsFor, startEvent, startNature } from '@shared/sim/nature'
 import { startFog } from '@shared/sim/sight'
@@ -40,10 +43,10 @@ function play(s: GameState, bot: Difficulty, seconds: number, each?: () => void)
 }
 
 /** Bouřka nad základnou počítače, blesk uhodí na `at` přesně za 3 s. */
-function threaten(s: GameState, at: Vec): NatureEvent {
+function threaten(s: GameState, { x, y }: Vec): NatureEvent {
   const ev = startEvent(s, 'storm', 0)!
   // vlastní blesky by jinak přišly v násobcích čtvrtiny bouřky
-  Object.assign(ev, { on: s.tick - 1, until: s.tick - 1 + 45 * SIM_HZ, marks: [{ ...at, at: s.tick + MARK_AHEAD * SIM_HZ }] })
+  Object.assign(ev, { on: s.tick - 1, until: s.tick - 1 + 45 * SIM_HZ, marks: [{ x, y, at: s.tick + MARK_AHEAD * SIM_HZ }] })
   return ev
 }
 
@@ -74,30 +77,87 @@ describe('počítač uhýbá blesku', () => {
     expect(troops.map((e) => e.hp === e.maxHp)).toEqual([soldiers, soldiers])
   })
 
-  it.each(['medium', 'hard'] as const)('%s: po ráně se každý vrátí k tomu, co dělal', (bot) => {
-    const { s, men, troops } = camp()
-    applyCommand(s, { type: 'attackMove', ids: [troops[0].id], tx: 50, ty: 50 })
-    Object.assign(troops[0], { x: 11, y: 9 })
-    threaten(s, AT)
-    // dokud neuhodí, nikdo se do kruhu nevrátí
-    const back: number[] = []
-    play(s, bot, MARK_AHEAD - 0.1, () => {
-      for (const m of men) if (s.tick > 2 * SIM_HZ && Math.hypot(m.x - AT.x, m.y - AT.y) <= STORM.reach) back.push(s.tick)
-    })
-    expect(back).toEqual([])
-    play(s, bot, 2)
-    expect(men.map((m) => [m.task, m.gather && [m.gather.gx, m.gather.gy]])).toEqual([['gather', [12, 9]], ['gather', [12, 8]]])
-    expect(troops[0]).toMatchObject({ task: 'attackMove', dest: { x: 50, y: 50 } })
+  // počítač se rozhoduje po částech, blesk může uhodit před kteroukoli z nich
+  const PHASES = [['medium', PROFILES.medium.think], ['hard', PROFILES.hard.think]] as const
+
+  it.each(PHASES)('%s: po ráně se každý vrátí k tomu, co dělal, ať uhodí kdykoli', (bot, think) => {
+    const strayed: string[] = []
+    for (let phase = 0; phase < think; phase++) {
+      const { s, men, troops } = camp()
+      s.tick += phase
+      applyCommand(s, { type: 'attackMove', ids: [troops[0].id], tx: 50, ty: 50 })
+      Object.assign(troops[0], { x: 11, y: 9 })
+      threaten(s, AT)
+      const from = s.tick
+      // dokud neuhodí, nikdo se do kruhu nevrátí
+      play(s, bot, MARK_AHEAD - 0.1, () => {
+        for (const m of men) if (s.tick - from > 2.4 * SIM_HZ && Math.hypot(m.x - AT.x, m.y - AT.y) <= STORM.reach) strayed.push(`${phase}: v kruhu`)
+      })
+      play(s, bot, 2)
+      men.forEach((m, i) => {
+        if (m.task !== 'gather' || m.gather?.gx !== 12 || m.gather.gy !== 9 - i) strayed.push(`${phase}: ${m.task} ${m.gather?.gx},${m.gather?.gy}`)
+      })
+      if (troops[0].task !== 'attackMove' || troops[0].dest?.x !== 50) strayed.push(`${phase}: voják ${troops[0].task}`)
+    }
+    expect(strayed).toEqual([])
+  })
+
+  it.each(PHASES)('%s: kdo uhnul od domu, který pak hoří, ten ho uhasí a vrátí se ke své práci', (bot, think) => {
+    const strayed: string[] = []
+    for (let phase = 0; phase < think; phase++) {
+      const { s, men } = camp()
+      s.tick += phase
+      for (let y = 15; y <= 20; y++) {
+        putResource(s.map, 4, y, 'gold', 900)
+        applyCommand(s, { type: 'gather', ids: [spawn(s, 0, 'villager', 5, y).id], gx: 4, gy: y })
+      }
+      const house = spawn(s, 0, 'house', 10, 10)
+      threaten(s, house)
+      play(s, bot, MARK_AHEAD)
+      if (!house.burnUntil) strayed.push(`${phase}: nehoří`)
+      play(s, bot, 5)
+      if (house.burnUntil) strayed.push(`${phase}: neuhašeno`)
+      men.forEach((m, i) => {
+        if (m.task !== 'gather' || m.gather?.gx !== 12 || m.gather.gy !== 9 - i) strayed.push(`${phase}: ${m.task} ${m.gather?.gx},${m.gather?.gy}`)
+      })
+    }
+    expect(strayed).toEqual([])
+  })
+
+  it('zvěd ani vlna, kteří čekají u kruhu, svůj cíl nezavrhnou', () => {
+    const { s, troops } = camp()
+    s.map.starts = [{ x: 3, y: 3, turn: 0 }, { x: 56, y: 3, turn: 0 }]
+    startFog(s, 'hidden')
+    const goal = { x: 56, y: 3 }
+    const { mem } = look(s, 0, 'hard', () => {})
+    mem.scout = { id: troops[0].id, goal, since: s.tick - 10 * SIM_HZ }
+    mem.dodging.set(troops[0].id, { until: s.tick + SIM_HZ, back: [] })
+    scout(look(s, 0, 'hard', () => {}))
+    expect(mem.scout).toMatchObject({ id: troops[0].id, goal })
+    // vlna o soupeři ví jen z domu, hlavní budovu teprve hledá
+    const house = spawn(s, 1, 'house', 40, 3)
+    s.fog!.seen[3 * s.map.size + 40] |= 1
+    mem.scout = null
+    mem.waves = [{ ids: [troops[0].id], foe: 1, phase: 'assault', stage: { x: 11, y: 9 }, since: s.tick, search: goal }]
+    const v = look(s, 0, 'hard', () => {})
+    expect(v.foes).toEqual([house])
+    leadWaves(v)
+    expect(mem.tried).toEqual([])
+    expect(mem.waves[0].search).toEqual(goal)
+    mem.dodging.clear()
+    leadWaves(look(s, 0, 'hard', () => {}))
+    expect(mem.tried).toMatchObject([goal]) // kdo neuhýbá a stojí, ten už dál nedojde
   })
 
   it('nikdo neuhýbá blesku, který je jen na pohled, ani tomu, který už uhodil', () => {
-    for (const past of [false, true]) {
+    for (const kind of ['pravý', 'na pohled', 'uhozený']) {
       const { s, men } = camp()
       const ev = threaten(s, AT)
-      if (past) ev.marks![0].at = s.tick
-      else ev.show = true
+      if (kind === 'uhozený') ev.marks![0].at = s.tick
+      if (kind === 'na pohled') ev.show = true
       const sent = play(s, 'hard', 2)
-      expect(sent.filter((c) => c.type === 'move' && c.ids.some((id) => men.some((m) => m.id === id)))).toEqual([])
+      const ran = sent.some((c) => c.type === 'move' && c.ids.some((id) => men.some((m) => m.id === id)))
+      expect([kind, ran]).toEqual([kind, kind === 'pravý'])
     }
   })
 
@@ -105,13 +165,16 @@ describe('počítač uhýbá blesku', () => {
     const { s } = camp()
     const ev = threaten(s, AT)
     ev.marks![0].at = s.tick + (MARK_AHEAD + 5) * SIM_HZ
-    const moves = (): Command[] => play(s, 'hard', 2).filter((c) => c.type === 'move')
-    expect(moves()).toEqual([]) // klient o něm ještě neví
+    const moves = (): number => play(s, 'hard', 2).filter((c) => c.type === 'move').length
+    expect(moves()).toBe(0) // klient o něm ještě neví
     startFog(s, 'hidden')
     Object.assign(ev, { targets: [1], at: { x: 50, y: 30 }, radius: 3 })
     ev.marks![0].at = s.tick + MARK_AHEAD * SIM_HZ
     expect(eventsFor(s, 0)[0].marks).toBeUndefined()
-    expect(moves()).toEqual([]) // kde bouřka je, mu nikdo neřekl
+    expect(moves()).toBe(0) // kde bouřka je, mu nikdo neřekl
+    ev.targets = [0]
+    ev.marks![0].at = s.tick + MARK_AHEAD * SIM_HZ
+    expect(moves()).toBeGreaterThan(0) // stejný blesk, o kterém ví
   })
 })
 
@@ -159,6 +222,38 @@ describe('počítač hasí', () => {
     expect(houses.map((h) => h.burnUntil)).toEqual([0, 0])
     play(s, 'easy', 1)
     expect(men.map((m) => m.task)).toEqual(men.map(() => 'gather'))
+  })
+
+  it('k ohni nejde, kdo zrovna uhýbá nebo se běží schovat', () => {
+    const { s, men, houses } = blaze(0)
+    const { mem } = look(s, 0, 'hard', () => {})
+    const near = [...men].sort((a, b) => Math.hypot(a.x - 8, a.y - 7) - Math.hypot(b.x - 8, b.y - 7))
+    mem.dodging.set(near[0].id, { until: s.tick + SIM_HZ, back: [] })
+    applyCommand(s, { type: 'garrison', ids: [near[1].id], targetId: s.entities.find((e) => e.kind === 'townCenter')!.id })
+    mend(look(s, 0, 'hard', (c) => applyCommand(s, c)))
+    expect(near[1].task).toBe('garrison')
+    expect(near.slice(0, 2).some((m) => houses.some((h) => h.id === m.site))).toBe(false)
+    for (const h of houses) expect(men.some((m) => m.site === h.id)).toBe(true) // jdou jiní
+  })
+
+  it('hasič, který uhýbá další ráně, se počítá, třetí za něj nejde', () => {
+    const { s, men, houses } = blaze(0)
+    const { mem } = look(s, 0, 'hard', () => {})
+    for (const m of men.slice(0, 2)) mem.dodging.set(m.id, { until: s.tick + SIM_HZ, back: [{ type: 'assist', buildingId: houses[0].id }] })
+    mend(look(s, 0, 'hard', (c) => applyCommand(s, c)))
+    expect(men.filter((m) => m.site === houses[0].id)).toEqual([])
+    expect(men.filter((m) => m.site === houses[1].id)).toHaveLength(2)
+  })
+
+  it('k domu, ke kterému se nedostane, nejde nikdo podruhé', () => {
+    const { s, men, houses } = blaze(0)
+    for (const h of houses) for (let y = h.y - 2; y <= h.y + 2; y++) for (let x = h.x - 2; x <= h.x + 2; x++) {
+      if (Math.max(Math.abs(x - h.x), Math.abs(y - h.y)) > 1) s.map.tiles[y * s.map.size + x].blocked = true
+    }
+    const tries = play(s, 'hard', 20).flatMap((c) => (c.type === 'assist' && houses.some((h) => h.id === c.buildingId) ? c.ids.map((id) => `${id} ${c.buildingId}`) : []))
+    expect(tries.length).toBeGreaterThan(0)
+    expect(new Set(tries).size).toBe(tries.length)
+    expect(men.filter((m) => m.task === 'idle')).toEqual([])
   })
 })
 

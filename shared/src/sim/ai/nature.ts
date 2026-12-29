@@ -28,15 +28,20 @@ function errand(e: Entity): PlanStep[] {
   return goal ? [goal, ...e.plan] : e.plan
 }
 
-/** Uhne z kruhu, kam za chvíli uhodí blesk, a po ráně se vrátí k tomu, co dělal. */
-export function dodge(v: View): void {
-  if (v.profile.dodge === 'none') return
+/** Po ráně se každý vrátí k tomu, co dělal. Volá se před každým dílem rozhodování, jinak by mu stihl dát jinou práci. */
+export function comeBack(v: View): void {
   const { mem, state } = v
   for (const [id, { until, back }] of [...mem.dodging]) {
     if (until > state.tick) continue
     mem.dodging.delete(id)
     if (entityById(state, id)?.owner === v.me) back.forEach((step, i) => v.send({ ...step, ids: [id], ...(i && { queue: true as const }) }))
   }
+}
+
+/** Uhne z kruhu, kam za chvíli uhodí blesk. Zpátky ho pošle comeBack. */
+export function dodge(v: View): void {
+  if (v.profile.dodge === 'none') return
+  const { mem, state } = v
   const marks = strikes(v)
   if (!marks.length) return
   const until = Math.max(...marks.map((m) => m.at))
@@ -57,15 +62,22 @@ export function dodge(v: View): void {
   }
 }
 
+/** Hasí budovu, nebo se k ní vrátí, až uhne další ráně? */
+const tends = (v: View, w: Entity, b: Entity): boolean =>
+  (w.task === 'build' && w.site === b.id) || !!v.mem.dodging.get(w.id)?.back.some((s) => s.type === 'assist' && s.buildingId === b.id)
+
 /** Hořící budovu jdou opravovat dva nejbližší vesničané, první úder oheň uhasí. Pak se vrátí ke své práci. */
 export function mend(v: View): void {
-  for (const b of [...v.built, ...v.sites]) {
-    if (b.burnUntil <= v.state.tick || unsafe(v, b)) continue
-    const missing = FIREMEN - v.workers.filter((w) => w.task === 'build' && w.site === b.id).length
-    if (missing <= 0) continue
-    for (const w of crew(v, b, missing)) {
+  const { cutOff } = v.mem
+  const burning = [...v.built, ...v.sites].filter((b) => b.burnUntil > v.state.tick)
+  if (!burning.length) return cutOff.clear()
+  for (const b of burning) {
+    const missing = FIREMEN - v.workers.filter((w) => tends(v, w, b)).length
+    if (missing <= 0 || unsafe(v, b)) continue
+    for (const w of crew(v, b, missing, (e) => e.task !== 'garrison' && !cutOff.has(`${e.id} ${b.id}`))) {
       const back = errand(w)
       v.send({ type: 'assist', ids: [w.id], buildingId: b.id })
+      if (w.site !== b.id) cutOff.add(`${w.id} ${b.id}`)
       for (const step of back) v.send({ ...step, ids: [w.id], queue: true })
     }
   }

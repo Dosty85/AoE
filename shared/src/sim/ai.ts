@@ -10,7 +10,7 @@ import { leadVoyage } from './ai/landing'
 import { assignWorkers } from './ai/economy'
 import { wishes } from './ai/plan'
 import { barter, spend, tendBuildings } from './ai/production'
-import { dodge, mend } from './ai/nature'
+import { comeBack, dodge, mend } from './ai/nature'
 import { fetchRelics } from './ai/relics'
 import { scout } from './ai/scout'
 import { shelter } from './ai/shelter'
@@ -37,7 +37,9 @@ export function runBots(state: GameState, settings: MatchSettings, send: (cmd: C
     if (part < 0) return
     if (part === 0 && PROFILES[bot].help) proposeTreaty(state, settings, me, (c) => send(c, me))
     const nature = (settings.nature ?? 'off') !== 'off' || !!settings.legends
-    PARTS[part](look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType, nature))
+    const v = look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType, nature)
+    comeBack(v)
+    PARTS[part](v)
   })
 }
 
