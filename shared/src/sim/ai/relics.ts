@@ -22,10 +22,11 @@ export function fetchRelics(v: View): void {
     else if (m.task === 'relic' && !(calm(m) && calm(m.dest!))) v.send({ type: 'move', ids: [m.id], tx: Math.round(v.home.x), ty: Math.round(v.home.y) })
   }
 
+  const free = monks.filter((m) => !m.relics && m.task === 'idle' && m.target === null && calm(m))
+  if (!free.length) return
   const field = homeField(v)
   const towns = v.foes.filter((f) => f.kind === 'townCenter')
   const taken = monks.filter((m) => m.task === 'relic').map((m) => m.dest!)
-  const free = monks.filter((m) => !m.relics && m.task === 'idle' && m.target === null && calm(m))
   const worth = knownRelics(v.state, v.me)
     .filter((r) => field[r.y * v.state.map.size + r.x] !== FAR && !taken.some((t) => t.x === r.x && t.y === r.y))
     .filter((r) => calm(r) && !unsafe(v, r) && !towns.some((t) => dist(t, r) * LONG < dist(v.home, r)))

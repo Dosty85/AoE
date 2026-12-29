@@ -42,7 +42,7 @@ export function newsText({ kind, player, other: second, to, goods, amount, total
   const who = playerName(settings, player)
   switch (kind) {
     case 'relic': {
-      const has = amount === total ? 'Všechny relikvie jsou pohromadě.' : `Uložených má teď ${amount} z ${total}.`
+      const has = amount === total ? 'Všechny relikvie jsou pohromadě.' : `${mine ? 'Máš' : 'Má'} už ${amount} z ${total}.`
       return mine ? line('Relikvie je v klášteře.', `Bude z ní zlato. ${has}`) : line(`${who} má relikvii.`, has, hostile(state, me, player))
     }
     case 'relicLost':

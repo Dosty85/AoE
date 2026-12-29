@@ -63,6 +63,16 @@ export class Overlays {
     }
   }
 
+  /** Zlatý kosočtverec nad mnichem s relikvií. V rukou mu ji zezadu není vidět. */
+  drawCarriers(state: GameState): void {
+    for (const e of state.entities) {
+      const s = e.relics && isUnit(e.kind) ? this.entities.spriteOf(e.id) : undefined
+      if (!s) continue
+      const y = s.y - 92
+      this.flags.poly([s.x, y - 9, s.x + 8, y, s.x, y + 9, s.x - 8, y]).fill(0xffd84a).stroke({ width: 2, color: 0x1d1209 })
+    }
+  }
+
   /** Kruh nebo obrys kolem toho, co si hráč jen prohlíží: barva řekne, čí to je. */
   drawViewed(state: GameState, e: Entity | null, tile: Point | null): void {
     const color = !e || e.owner < 0 ? NEUTRAL : healthColor(hostile(state, this.me, e.owner) ? 'foe' : 'ally')

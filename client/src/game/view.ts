@@ -261,6 +261,7 @@ export class GameView {
     const seen = this.commander.viewedEntity()
     const { size } = this.state.map
     this.overlays.drawViewed(this.state, seen, viewed && 'tile' in viewed ? { x: viewed.tile % size, y: Math.floor(viewed.tile / size) } : null)
+    this.overlays.drawCarriers(this.state)
     this.drawMarbles()
     this.updateGhost()
     this.overlays.drawOrders(dt)
