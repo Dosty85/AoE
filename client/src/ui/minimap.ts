@@ -1,4 +1,4 @@
-import { NATURE } from '@shared/data/nature'
+import { EVERYWHERE, NATURE } from '@shared/data/nature'
 import { Biome } from '@shared/match'
 import type { SeenEvent } from '@shared/sim/nature'
 import { GameMap, TerrainKind } from '@shared/types'
@@ -171,9 +171,9 @@ export class Minimap {
     ctx.fill()
   }
 
-  /** Kde se něco děje: kruh a dráha. Bez místa není co kreslit. */
+  /** Kde se něco děje: kruh a dráha. Bez místa a po celé mapě není co kreslit. */
   private drawEvent({ kind, show, at, radius, path }: SeenEvent, width: number): void {
-    if (!at) return
+    if (!at || EVERYWHERE.has(kind)) return
     const { ctx } = this
     const { size } = this.map
     const a = areaOnMini(at, radius!, size, width)
