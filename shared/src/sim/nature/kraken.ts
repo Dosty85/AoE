@@ -78,7 +78,7 @@ function arrive(state: GameState, den: Den): void {
 
 /** Loď, kterou smí chytit: čí je, je jedno, jen naložená proklouzne. */
 const isPrey = (den: Den, e: Entity): boolean =>
-  e.owner >= 0 && e.hp > 0 && !e.garrison.length && afloat(e.kind) && dist(e, den.at!) <= KRAKEN.reach
+  Math.abs(e.x - den.at!.x) <= KRAKEN.reach && dist(e, den.at!) <= KRAKEN.reach && e.owner >= 0 && e.hp > 0 && !e.garrison.length && afloat(e.kind)
 
 /** Zapíše si, kdo je v dosahu. Kdo odplul, tomu se čas příště počítá znovu. */
 function watch(state: GameState, den: Den): Entity[] {

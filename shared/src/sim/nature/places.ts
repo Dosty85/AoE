@@ -215,9 +215,12 @@ export function skirting(state: GameState, shun?: Vec, clear: number = CLEAR, fr
 }
 
 /** Cesta po mapě ze `skirting`. Null = nedá se tam dojít. */
-export function wayTo(state: GameState, from: Vec, to: Vec, shun?: Vec, clear: number = CLEAR): Vec[] | null {
+export const wayTo = (state: GameState, from: Vec, to: Vec, shun?: Vec, clear: number = CLEAR): Vec[] | null => wayOn(skirting(state, shun, clear, from), from, to)
+
+/** Totéž pro toho, kdo hledá víc cest po stejné mapě. */
+export function wayOn(ground: Ground, from: Vec, to: Vec): Vec[] | null {
   const [tx, ty] = [Math.round(to.x), Math.round(to.y)]
-  const way = explore(skirting(state, shun, clear, from), from.x, from.y, (x, y) => x === tx && y === ty, (x, y) => Math.hypot(x - tx, y - ty))
+  const way = explore(ground, from.x, from.y, (x, y) => x === tx && y === ty, (x, y) => Math.hypot(x - tx, y - ty))
   return way.end < 0 ? null : way.pathTo(way.end)
 }
 

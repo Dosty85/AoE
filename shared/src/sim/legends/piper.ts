@@ -7,9 +7,9 @@ import { startEvent } from '../nature/events'
 import { mayHarm } from '../nature/fair'
 import { chance, pick } from '../nature/luck'
 import { isSoldier } from '../nature/merchant'
-import { probe, skirting, tilesAround, wayTo } from '../nature/places'
+import { probe, skirting, tilesAround, wayOn, wayTo } from '../nature/places'
 import { baseOf, depart, settle, waiting } from '../nature/visitors'
-import { explore, findPath, groundOf, labelRegions } from '../pathfinding'
+import { Ground, explore, findPath, groundOf, labelRegions } from '../pathfinding'
 import { isFree } from '../plan'
 import { dist } from '../shots'
 import { regionsFor } from '../spots'
@@ -29,6 +29,7 @@ export interface Piping {
 }
 
 const TRIES = 20 // příchodů, než se to vzdá
+const SEARCHES = 160 // hledání cesty na jeden příchod dohromady, víc by zdrželo krok
 const LISTEN = 10 // kroků mezi hledáním dalších posluchačů
 const SURE = 0.3 // o kolik blíž, než kam je slyšet, musí při hledání cesty někdo být, ať ho mezi dvěma hledáními nemine
 const REPATH = 10 // kroků mezi hledáním cesty na místo v řadě
@@ -66,28 +67,36 @@ function areaFor(state: GameState, player: number): (at: Vec) => number {
   return ({ x, y }) => label[Math.round(y) * state.map.size + Math.round(x)]
 }
 
+/** Kde ho kdo uslyší: má to k němu blízko a dojde k němu. */
+type Heard = (at: Vec) => boolean
+
 /** Od kraje k základně oběti a kolem ní, napřed na jednu stranu a pak na druhou. Cestou ho musí mít kdo slyšet. */
 function place(state: GameState, target: number | null): Place | null {
   if (target === null) return null
   const ears = state.entities.filter((e) => e.owner === target && (isTame(e) || isLazy(e)))
   if (!ears.length) return null
   const area = areaFor(state, target)
-  const heard = (at: Vec): boolean => ears.some((e) => dist(e, at) <= PIPER.reach - SURE && area(e) === area(at))
+  const lands = new Set(ears.map(area))
+  const heard: Heard = (at) => ears.some((e) => dist(e, at) <= PIPER.reach - SURE && area(e) === area(at))
+  const budget = { left: SEARCHES }
   for (const keep of PIPER.ring) {
-    const spot = around(state, baseOf(state, target), keep, heard)
+    const spot = around(state, baseOf(state, target), keep, (t) => lands.has(area(t)), heard, budget)
     if (spot) return spot
   }
   return null
 }
 
-function around(state: GameState, base: Vec, keep: number, heard: (at: Vec) => boolean): Place | null {
+/** `lies` = dlaždice, odkud se k někomu z posluchačů vůbec dá dojít. */
+function around(state: GameState, base: Vec, keep: number, lies: (t: Vec) => boolean, heard: Heard, budget: { left: number }): Place | null {
   const { size } = state.map
-  const label = labelRegions(skirting(state, undefined, keep))
+  const ground = skirting(state, undefined, keep)
+  const label = labelRegions(ground)
   const area = (at: Vec): number => label[at.y * size + at.x]
-  const ring = tilesAround(state, base, keep + 2).filter(area)
+  const ring = tilesAround(state, base, keep + 2).filter((t) => area(t) && lies(t))
   const edge = brink(state)
   const owned = state.entities.filter((e) => e.owner >= 0)
-  for (let i = 0; ring.length && i < TRIES; i++) {
+  const walk = walker(ground, heard, budget)
+  for (let i = 0; ring.length && i < TRIES && budget.left > 0; i++) {
     const pass = pick(state, ring)
     const start = probe(state, pass, PIPER.legs, (t) => edge(t.x, t.y) && area(t) === area(pass) && owned.every((e) => dist(e, t) > PIPER.unseen))
     if (!start) continue
@@ -112,22 +121,37 @@ function around(state: GameState, base: Vec, keep: number, heard: (at: Vec) => b
     }
     const one = round(1)
     const way = [pass, ...one, ...(one.length < TURNS.length - 1 ? round(-1) : [])]
-    if (!walked(state, start, way, keep).some(heard)) continue
+    if (!walk(start, way)) continue
     return { at: start, radius: PIPER.radius, until: state.tick + PIPER.stays * SIM_HZ, piper: { keep, way, trail: [], flock: [], heard: [] } }
   }
   return null
 }
 
-/** Dlaždice, po kterých zastávky opravdu obejde, viz stroll. */
-function walked(state: GameState, start: Vec, way: readonly Vec[], keep: number): Vec[] {
-  const out = [start]
-  for (const stop of way) {
-    for (const at of wayTo(state, out[out.length - 1], stop, undefined, keep) ?? []) {
-      if (dist(out[out.length - 1], stop) <= ARRIVE) break
-      out.push(at)
+/** Uslyší ho někdo, když zastávky obejde? Jde jako stroll. Kolem základny vedou všechny pokusy stejně, úseky si proto pamatuje. */
+function walker(ground: Ground, heard: Heard, budget: { left: number }): (start: Vec, way: readonly Vec[]) => boolean {
+  const legs = new Map<string, Vec | null>() // kde úsek skončí, null = někdo ho na něm uslyší
+  const leg = (from: Vec, stop: Vec): Vec | null => {
+    let last = from
+    budget.left--
+    for (const at of wayOn(ground, from, stop) ?? []) {
+      if (dist(last, stop) <= ARRIVE) break
+      if (heard(at)) return null
+      last = at
     }
+    return last
   }
-  return out
+  return (start, way) => {
+    if (heard(start)) return true
+    let at = start
+    for (const stop of way) {
+      const key = `${at.x},${at.y},${stop.x},${stop.y}`
+      let next = legs.get(key)
+      if (next === undefined) legs.set(key, (next = leg(at, stop)))
+      if (!next) return true
+      at = next
+    }
+    return false
+  }
 }
 
 function begin(state: GameState, ev: NatureEvent): void {

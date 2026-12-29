@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { SIM_HZ } from '@shared/constants'
+import { defaultSettings } from '@shared/match'
 import { generateMap } from '@shared/sim/mapgen'
-import { initMatch } from '@shared/sim/setup'
+import { natureSystem, startEvent } from '@shared/sim/nature'
+import { rememberBubbles } from '@shared/sim/nature/kraken'
+import { rememberSites } from '@shared/sim/legends/sites'
+import { createMatch, initMatch } from '@shared/sim/setup'
 import { GameState, UnitKind, createState, spawn } from '@shared/sim/state'
 import { nearestWalkable } from '@shared/sim/pathfinding'
 import { applyCommand, step } from '@shared/sim/step'
@@ -71,6 +76,46 @@ describe('výkon', () => {
       return (performance.now() - t) / 400
     })
     expect(ms).toBeLessThan(3)
+  })
+
+  it('krysař, kterého cestou nikdo neuslyší', () => {
+    const [p] = defaultSettings().players
+    const s = createMatch(defaultSettings({ mapType: 'arabia', size: 144, seed: 3, legends: true, nature: 'off', players: Array.from({ length: 8 }, () => ({ ...p })) }), 3)
+    const at = s.map.starts[1]
+    s.entities = s.entities.filter((e) => e.owner !== 1 || e.kind === 'townCenter')
+    s.tick = 10 * 60 * SIM_HZ
+    // nečinný vesničan na druhém konci mapy, celý okruh se tak prohledává zbytečně
+    const far = nearestWalkable(s.map, 143 - at.x, 143 - at.y)!
+    spawn(s, 1, 'villager', far.x, far.y)
+    const ms = best(5, () => {
+      const t = performance.now()
+      expect(startEvent(s, 'piper', 1)).toBeNull()
+      return performance.now() - t
+    })
+    expect(ms).toBeLessThan(50)
+  })
+
+  it('příroda a legendy s osmi hráči', () => {
+    const [p] = defaultSettings().players
+    const ms = best(3, () => {
+      const s = createMatch(defaultSettings({ mapType: 'coast', size: 144, seed: 3, legends: true, nature: 'high', players: Array.from({ length: 8 }, () => ({ ...p })) }), 3)
+      for (const { x, y } of s.map.starts) for (let i = 0; i < 50; i++) spawn(s, i % 8, 'soldier', x, y)
+      s.tick = 6 * 60 * SIM_HZ
+      startEvent(s, 'storm', 1)
+      natureSystem(s, 0.05)
+      const krakens = s.entities.filter((e) => e.kind === 'kraken')
+      expect(krakens).toHaveLength(2)
+      for (const { x, y } of krakens) for (let i = 0; i < 40; i++) spawn(s, i % 8, 'galley', x + (i % 8) - 4, y)
+      const t = performance.now()
+      for (let i = 0; i < 200; i++, s.tick++) {
+        natureSystem(s, 0.05)
+        rememberSites(s)
+        rememberBubbles(s)
+      }
+      return (performance.now() - t) / 200
+    })
+    // hrubá pojistka, ne měření: přírody je v kroku pár setin až desetin ms, celý krok s osmi hráči stojí kolem 2 ms
+    expect(ms).toBeLessThan(0.5)
   })
 
   it('krok bitvy se střelami, stroji a mnichy', () => {
