@@ -184,7 +184,7 @@ const table = {
   },
   farm: {
     title: 'Založ farmu',
-    text: (c) => `Vyber vesničana, klikni na Farma${buildKey(c, 'farm')} a pak vedle mlýna. Stojí ${buildPrice(c, 'farm')} a pracuje na ní jeden člověk. Ovce a keře dojdou, farma se osívá sama.`,
+    text: (c) => `Vyber vesničana, klikni na Farma${buildKey(c, 'farm')} a pak vedle mlýna. Stojí ${buildPrice(c, 'farm')} a pracuje na ní jeden člověk. Ovce a keře dojdou, farma se za dřevo sama oseje znovu.`,
     ...site('farm', (l) => townOf(l, 'mill')),
   },
   gold: {
