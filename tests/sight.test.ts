@@ -268,6 +268,34 @@ describe('tajně vytěžené ložisko', () => {
   })
 })
 
+describe('stavba na místě, kde soupeř potají postavil dům', () => {
+  it('vesničan se jde podívat, suroviny zůstanou a po příchodu je dům vidět', () => {
+    const s = foggyGame()
+    const v = spawn(s, 0, 'villager', 28, 30)
+    run(s, LOOK)
+    Object.assign(v, { x: 14, y: 30 })
+    run(s, LOOK)
+    const house = spawn(s, 1, 'house', 30, 30)
+    run(s, LOOK)
+    const { wood } = s.players[0]
+    applyCommand(s, { type: 'build', ids: [v.id], player: 0, kind: 'house', gx: 30, gy: 30 })
+    expect(s.players[0].wood).toBe(wood)
+    expect(v.path.length).toBeGreaterThan(0)
+    expect(canSee(s, 0, house)).toBe(false)
+    run(s, 12)
+    expect(canSee(s, 0, house)).toBe(true)
+  })
+
+  it('kde překáží něco, co hráč zná, nikdo nikam nejde', () => {
+    const s = foggyGame()
+    const v = spawn(s, 0, 'villager', 28, 30)
+    spawn(s, 1, 'house', 30, 30)
+    run(s, LOOK)
+    applyCommand(s, { type: 'build', ids: [v.id], player: 0, kind: 'house', gx: 30, gy: 30 })
+    expect(v.path).toEqual([])
+  })
+})
+
 describe('výkon', () => {
   it('800 entit a čtyři hráči na největší mapě', () => {
     const s = createState(generateMap(3, 96, 'arabia', 4))

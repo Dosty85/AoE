@@ -35,11 +35,12 @@ export function orderSound(c: Command, entities: readonly Entity[]): SoundName |
   switch (c.type) {
     case 'move':
     case 'stop':
-    case 'stance':
-    case 'guard':
     case 'garrison':
     case 'unload':
+    case 'guard':
       return MOVE[voice() ?? 'soldier']
+    case 'stance':
+      return 'order_stance'
     case 'rally':
     case 'ungarrison':
       return 'order_move'

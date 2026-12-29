@@ -481,6 +481,8 @@ describe('výběr a rozkazy', () => {
     expect(said({ type: 'gather', ids: [v], gx: 1, gy: 1 })).toBe('order_gather')
     expect(said({ type: 'attack', ids: [rider], targetId: 2 })).toBe('order_attack')
     expect(said({ type: 'attack', ids: [monk], targetId: 2 })).toBe('order_monk')
+    expect(said({ type: 'stance', ids: [rider], stance: 'stand' })).toBe('order_stance')
+    expect(said({ type: 'guard', ids: [rider], targetId: v })).toBe('order_ride')
     expect(said({ type: 'resign', player: 0 })).toBeNull()
   })
 })

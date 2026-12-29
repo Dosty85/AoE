@@ -97,6 +97,21 @@ function place(state: GameState, player: number, wanted: BuildingKind, gx: numbe
   return site
 }
 
+/** Místo zabírá budova, o které hráč neví. Z mlčení by ji poznal, tak se tam stavitelé jdou podívat. */
+function lookAtSite(state: GameState, { ids, player, kind: wanted, gx, gy, queue }: Extract<Command, { type: 'build' }>): void {
+  const p = state.players[player]
+  if (queue || !p || p.out) return
+  const kind = currentKind(p, wanted)
+  const reach = BUILDING_RADIUS[kind]
+  const inWay = state.entities.filter((e) => !isUnit(e.kind) && Math.max(Math.abs(e.x - gx), Math.abs(e.y - gy)) <= reach + e.radius)
+  if (!inWay.length || inWay.some((e) => knownById(state, player, e.id))) return
+  if (!siteKnown(state, player, kind, gx, gy) || buildBlock(state, player, kind)) return
+  const chosen = workers(state, ids).filter((e) => e.owner === player)
+  const crew = chosen.length ? chosen : pickBuilders(state, player, gx, gy)
+  crew.forEach(clearOrders)
+  groupMove(state, crew, gx, gy)
+}
+
 /** Pošle na stavbu vybrané vesničany, a když hráč nikoho nevybral, někoho najde. */
 function sendCrew(state: GameState, player: number, { ids, queue }: { ids: number[]; queue?: true }, site: Entity): void {
   let chosen = workers(state, ids).filter((e) => e.owner === player)
@@ -314,7 +329,10 @@ function execute(state: GameState, cmd: Command): void {
     }
     case 'build': {
       const site = place(state, cmd.player, cmd.kind, cmd.gx, cmd.gy)
-      if (!site) break
+      if (!site) {
+        lookAtSite(state, cmd)
+        break
+      }
       rerouteAround(state, [site])
       sendCrew(state, cmd.player, cmd, site)
       break
