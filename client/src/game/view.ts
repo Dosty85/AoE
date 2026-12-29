@@ -139,7 +139,7 @@ export class GameView {
         this.commander.select(clickSelection(state, this.commander.selected, e, shift))
       },
       pickMany: (ids) => this.commander.select(ids),
-      letOut: () => this.commander.letOut(),
+      letOut: (id, who) => this.commander.letOutOnly(id, who),
       age: () => {
         const at = ageState(state, me).next?.at
         if (at === undefined) this.commander.runKey({ type: 'townCenter' })

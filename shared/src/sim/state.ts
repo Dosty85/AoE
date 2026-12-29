@@ -8,6 +8,7 @@ import { ANIMALS, AnimalKind } from '../data/animals'
 import { UNITS, UnitKind } from '../data/units'
 import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
+import type { Duty } from './bell'
 import type { PlanStep } from './plan'
 import type { Fog } from './sight'
 import { Mark, Sample, Score, Summary, Tally, freshTally, noScore } from './score'
@@ -81,6 +82,7 @@ export interface Entity {
   dest: Vec | null // kam jde útok za pochodu nebo hlídka, nebo kde má loď vyložit
   post: Vec | null // druhý konec trasy hlídky
   plan: PlanStep[] // další rozkazy, viz plan.ts
+  duty: Duty | null // k čemu se vrátí, až dozvoní poplach, viz bell.ts
   goal: PlanStep | null // co právě plní; zná jen klient ze snapshotu, viz goalOf
   // --- boj ---
   target: number | null // id zaměřeného nepřítele
@@ -142,6 +144,7 @@ export type Goods = (typeof GOODS)[number]
 
 /** Zprávy pro hráče. Text si k nim dá rozhraní. */
 export type NewsKind = 'bells' | 'apostles' | 'marble' | 'marbleTaken' | 'bounty' | 'migrants' | 'derby' | 'age' | 'wonder' | 'wonderLost'
+  | 'alarm' | 'calm' // zvon v Town Center
   | 'offer' | 'declined' | 'expired' | 'ally' | 'ending' | 'dissolved' | 'war' | 'out' | 'resigned' | 'gift'
 
 export interface News {
@@ -195,6 +198,7 @@ export interface GameState {
   news: News[] // posledních pár sekund
   wonders: boolean // dá se vyhrát divem
   wonder: { id: number; player: number; until: number } | null // stojící div a tick, kdy vyhraje
+  ringing: boolean // zvoní mi zvon; zná jen klient ze snapshotu, viz bell.ts
   prices: Record<Goods, number> // zlato za stovku na tržišti
   rng: number // stav generátoru náhody, viz roll()
   // --- vztahy ---
@@ -219,7 +223,7 @@ export interface GameState {
 export function createState(map: GameMap, seed = 1): GameState {
   const prices = { wood: 100, food: 100, stone: 130 }
   return {
-    map, entities: [], players: [], shots: [], items: [], news: [], wonders: false, wonder: null, nextId: 1, tick: 0, prices, rng: seed,
+    map, entities: [], players: [], shots: [], items: [], news: [], wonders: false, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed,
     teams: [], diplomacy: 'locked', victory: 'shared', pacts: [], offers: [], fog: null,
     tallies: [], scores: [], timeline: [], marks: [],
     over: false, winners: [], truce: false, summary: null,
@@ -310,6 +314,7 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     dest: null,
     post: null,
     plan: [],
+    duty: null,
     goal: null,
     target: null,
     home: null,

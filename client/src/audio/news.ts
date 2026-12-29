@@ -13,6 +13,8 @@ export interface Told {
 type Who = 'all' | 'mine' | 'other'
 
 const NEWS: Record<string, { name: SoundName; who: Who }> = {
+  alarm: { name: 'select_church', who: 'mine' }, // zvon v Town Center
+  calm: { name: 'select_hall', who: 'mine' },
   bells: { name: 'bells_brno', who: 'all' },
   apostles: { name: 'orloj', who: 'all' },
   marble: { name: 'marble', who: 'all' },

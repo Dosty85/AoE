@@ -39,7 +39,8 @@ export type Command =
   | { type: 'cancelTrain'; buildingId: number; index: number } // výcvik i výzkum
   | ({ type: 'buildLine'; player: number; ids: number[]; kind: BuildingKind; gx: number; gy: number; tx: number; ty: number } & Queued) // zeď od–do
   | ({ type: 'garrison'; ids: number[]; targetId: number } & Queued) // schovat do vlastní budovy nebo vozu
-  | { type: 'ungarrison'; id: number } // vypustit všechny ven
+  | { type: 'ungarrison'; id: number; who?: number[] } // vypustit ven všechny, nebo jen vybrané
+  | { type: 'bell'; player: number; on: boolean } // zvon: vesničané do úkrytu a zpátky do práce
   | ({ type: 'unload'; ids: number[]; tx: number; ty: number } & Queued) // transport přistane co nejblíž a vyloží náklad
   | { type: 'trade'; player: number; goods: Goods; buy: boolean } // stovka suroviny za zlato
   | { type: 'rally'; buildingId: number; gx: number; gy: number }

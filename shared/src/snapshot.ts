@@ -8,6 +8,7 @@ import { UNIT_KINDS } from './data/units'
 import { CivId, FogMode } from './match'
 import { shotFor } from './shotView'
 import { allied, openGates } from './sim/diplomacy'
+import { bellRings } from './sim/bell'
 import { NEWS_KEPT } from './sim/customs'
 import { PlanStep, goalOf } from './sim/plan'
 import { Summary, noScore } from './sim/score'
@@ -164,6 +165,7 @@ export interface SnapMsg {
   sight?: number[] // dlaždice, u kterých se změnilo, jestli na ně vidím
   shots?: ShotRow[] // nově vystřelené
   wonder?: GameState['wonder'] // odpočet divu, když se změní
+  bell?: boolean // můj zvon začal nebo přestal zvonit
   items?: Item[] // všechny věci na zemi, když se něco změní
   news?: News[] // nové zprávy
   depleted?: number[] // nově vytěžené dlaždice
@@ -210,6 +212,7 @@ export class SnapshotEncoder {
   private lastNews = 0
   private items = ''
   private wonder: GameState['wonder'] = null
+  private bell = false
   private seen: Partial<Record<'pacts' | 'offers' | 'scores', string>> = {}
   private started = false
 
@@ -292,6 +295,9 @@ export class SnapshotEncoder {
 
     if (state.wonder !== this.wonder) msg.wonder = state.wonder && { ...state.wonder, id: alive.has(state.wonder.id) ? state.wonder.id : 0 }
     this.wonder = state.wonder
+    const bell = bellRings(state, this.me)
+    if (bell !== this.bell) msg.bell = bell
+    this.bell = bell
     const onSight = state.items.filter((i) => seesTile(state, this.me, Math.round(i.x), Math.round(i.y)))
     const items = JSON.stringify(onSight)
     if (items !== (this.items || '[]')) msg.items = onSight
@@ -380,6 +386,7 @@ export class SnapshotDecoder {
       state.news = []
       state.offers = []
       state.fog = null
+      state.ringing = false
       Object.assign(state, msg.rules)
     }
     state.tick = msg.tick
@@ -411,6 +418,7 @@ export class SnapshotDecoder {
     }
     if (msg.techs) state.players[this.me].techs = msg.techs
     if (msg.wonder !== undefined) state.wonder = msg.wonder
+    if (msg.bell !== undefined) state.ringing = msg.bell
     if (msg.items) state.items = msg.items
     // rozhraní čte zprávy, až když kreslí, mezitím jich mohlo přijít víc
     if (msg.news) state.news = [...state.news, ...msg.news].filter((n) => state.tick - n.tick < NEWS_KEPT)

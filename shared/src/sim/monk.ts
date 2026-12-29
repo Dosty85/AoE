@@ -30,7 +30,7 @@ export function convertible(e: Entity): boolean {
   return isUnit(e.kind) && !isAnimal(e.kind) && !(classes.includes('ship') && e.garrison.length) && !classes.includes('siege') && !classes.includes('heavySiege') && !classes.includes('monk')
 }
 
-/** Komu mnich na rozkaz pomůže nebo ublíží. Léčí i spojence. */
+/** Komu mnich na rozkaz pomůže nebo ublíží. Léčí i spojence. S relikvií v rukou nic z toho neumí. */
 export const monkTarget = (state: GameState, e: Entity, o: Entity): boolean =>
   o !== e && (allied(state, e.owner, o.owner) ? wounded(o) : hostile(state, e.owner, o.owner) && convertible(o))
 
@@ -45,7 +45,7 @@ function convert(state: GameState, monk: Entity, victim: Entity): void {
   letOut(state, victim)
   countFall(state, victim, monk.owner)
   clearOrders(victim)
-  Object.assign(victim, { owner: monk.owner, plan: [] })
+  Object.assign(victim, { owner: monk.owner, plan: [], duty: null })
   refresh(state, victim)
 }
 

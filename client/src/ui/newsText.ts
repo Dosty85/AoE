@@ -41,6 +41,10 @@ export function newsText({ kind, player, other: second, to, goods, amount }: New
   const other = second === undefined ? '' : playerName(settings, second)
   const who = playerName(settings, player)
   switch (kind) {
+    case 'alarm':
+      return line('Zvoní na poplach!', 'Vesničané běží do úkrytu. Druhé zazvonění je pošle zpátky.')
+    case 'calm':
+      return line('Je po poplachu.', 'Vesničané se vracejí do práce.')
     case 'offer':
       return talk(mine ? `Nabízíš spojenectví: ${other}.` : `${who} ti nabízí spojenectví.`)
     case 'declined':

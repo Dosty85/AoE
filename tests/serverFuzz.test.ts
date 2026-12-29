@@ -19,7 +19,7 @@ import { parseMessage } from '../server/src/messages'
 
 type Pick = <T>(list: readonly T[]) => T
 
-const TYPES = ['move', 'attackMove', 'patrol', 'gather', 'attack', 'stop', 'assist', 'train', 'train', 'research', 'cancelTrain', 'build', 'build', 'buildLine', 'garrison', 'garrison', 'ungarrison', 'unload', 'trade', 'rally', 'demolish', 'diplomacy', 'gift'] as const
+const TYPES = ['move', 'attackMove', 'patrol', 'gather', 'attack', 'stop', 'assist', 'train', 'train', 'research', 'cancelTrain', 'build', 'build', 'buildLine', 'garrison', 'garrison', 'ungarrison', 'ungarrison', 'bell', 'bell', 'unload', 'trade', 'rally', 'demolish', 'diplomacy', 'gift'] as const
 const BROKEN: readonly unknown[] = [null, true, '1', '', '__proto__', 'constructor', 'toString', [], {}, [[1]], -1, 0.5, 1e9, -1e9, 1e308, 2 ** 53, -0, 'x'.repeat(300)]
 
 const inside = (list: Entity[]): Entity[] => list.flatMap((e) => [e, ...inside(e.garrison)])
@@ -47,6 +47,8 @@ function randomCommand(state: GameState, me: number, rand: () => number, pick: P
     index: Math.floor(rand() * 4) - 1,
     goods: pick(['wood', 'food', 'stone', 'gold']),
     buy: rand() < 0.5,
+    on: rand() < 0.6,
+    ...(rand() < 0.5 && { who: mine.flatMap((e) => e.garrison.map((g) => g.id)).filter(() => rand() < 0.5) }),
     to: Math.floor(rand() * 6) - 1,
     act: pick(['offer', 'accept', 'accept', 'decline', 'cancel']),
     amount: pick([100, 500, -100, 0.1, 1e9]),

@@ -3,6 +3,7 @@ import { AGE_NEEDS } from '@shared/data/ages'
 import { baseOf } from '@shared/data/effects'
 import { TECHS, TechId } from '@shared/data/techs'
 import { Block, buildBlock, offeredBuildings, offeredTechs, offeredUnits, researchBlock, trainBlock } from '@shared/sim/availability'
+import { bellRings } from '@shared/sim/bell'
 import { LOT, quote, tradeBlock } from '@shared/sim/market'
 import { BuildingKind, Entity, GOODS, GameState, Goods, UnitKind, isUnit, isWorker } from '@shared/sim/state'
 import { buildingDef, techDef, unitDef } from '@shared/sim/stats'
@@ -17,13 +18,15 @@ import { isFighter } from './selection'
 // Panel příkazů je mřížka 3 × 5. Horní dvě řady patří nabídce (stavby, výcvik, výzkum), spodní rozkazům.
 export const CARD_SIZE = 15
 
+type OrderType = 'attackMove' | 'patrol' | 'stop' | 'garrison' | 'ungarrison' | 'demolish' | 'bell' | 'bellOff'
+
 export type CardAction =
   | { type: 'train'; unit: UnitKind }
   | { type: 'build'; kind: BuildingKind }
   | { type: 'research'; buildingId: number; tech: TechId }
   | { type: 'trade'; goods: Goods; buy: boolean }
   | { type: 'page'; page: number }
-  | { type: 'attackMove' | 'patrol' | 'stop' | 'garrison' | 'ungarrison' | 'demolish' }
+  | { type: OrderType }
 
 export interface CardItem {
   id: string
@@ -43,7 +46,7 @@ export interface CardItem {
 const COST: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 const NOTHING = { cost: null, lack: [], time: null, facts: [], badge: '', blocked: null }
 
-const order = (type: 'attackMove' | 'patrol' | 'stop' | 'garrison' | 'ungarrison' | 'demolish', label: string, hint: string): CardItem => ({
+const order = (type: OrderType, label: string, hint: string): CardItem => ({
   ...NOTHING,
   id: type,
   icon: type,
@@ -58,6 +61,8 @@ const PATROL = order('patrol', 'Hlídka', 'Pak klikni na cíl. Budou chodit tam 
 const STOP = order('stop', 'Stop', 'Přestanou s tím, co dělají.')
 const HIDE = order('garrison', 'Schovat se', 'Pak klikni na vlastní budovu, beranidlo nebo šalinu. Rychleji: Alt a pravý klik.')
 const LET_OUT = order('ungarrison', 'Vypustit ven', 'Všichni schovaní vyjdou ven.')
+const BELL = order('bell', 'Zvon: do úkrytu', 'Všichni vesničané utečou do Town Center, věží a hradů. Vojáků se netýká.')
+const BELL_OFF = order('bellOff', 'Zvon: zpět do práce', 'Poplach skončil. Vesničané vyjdou ven a budou pokračovat, kde přestali.')
 const DISBAND = order('demolish', 'Rozpustit', 'Vybrané jednotky zmizí. Cena se nevrací.')
 const DEMOLISH = order('demolish', 'Zbořit', 'Budova zmizí. Cena se nevrací, u nedostavěné se vrátí za to, co ještě nestojí.')
 
@@ -177,7 +182,7 @@ export function trainPlan(selection: Entity[], unit: UnitKind, n: number): numbe
 type Card = (CardItem | null)[]
 
 /** Rozkazy mají ve spodní řadě pevná místa, ať je vybraný kdokoli. Hlídka má místo listování stavbami, to potřebují jen vesničané. */
-const AT = { attackMove: OFFER, stop: OFFER + 1, hide: OFFER + 2, page: OFFER + 3, patrol: OFFER + 3, demolish: OFFER + 4 }
+const AT = { attackMove: OFFER, bell: OFFER, stop: OFFER + 1, hide: OFFER + 2, page: OFFER + 3, patrol: OFFER + 3, demolish: OFFER + 4 }
 
 function unitCard(state: GameState, me: number, selection: Entity[], page: number): Card {
   const card: Card = Array(CARD_SIZE).fill(null)
@@ -227,6 +232,7 @@ function buildingCard(state: GameState, me: number, selection: Entity[]): Card {
     })
   }
   if (selection.some((e) => e.garrison.length)) card[AT.hide] = LET_OUT
+  if (kind === 'townCenter' && lead.buildLeft <= 0) card[AT.bell] = bellRings(state, me) ? BELL_OFF : BELL
   card[AT.demolish] = DEMOLISH
   return card
 }

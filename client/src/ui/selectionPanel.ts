@@ -16,7 +16,7 @@ const QUEUE_SHORT = 3 // když je v řádku i posádka
 export interface SelectionCallbacks {
   pick(id: number, shift: boolean): void
   pickMany(ids: number[]): void
-  letOut(): void
+  letOut(host: number, who: number[]): void
   cancelTrain(buildingId: number, index: number): void
 }
 
@@ -143,19 +143,19 @@ export class SelectionPanel {
     this.stats.replaceChildren(...rows)
   }
 
-  /** Kdo je schovaný uvnitř, po druzích. */
+  /** Kdo je schovaný uvnitř, po druzích. Klik vypustí jednoho, se Shiftem celý druh. */
   private showCrew(e: Entity, room: number): void {
     this.crew.hidden = e.garrison.length === 0
     const groups = groupKinds(e.garrison)
-    const key = `${e.id}|${room}|${groups.map((g) => `${g.kind}${g.ids.length}`)}`
+    const key = `${e.id}|${room}|${groups.map((g) => `${g.kind}${g.ids}`)}`
     if (this.crew.hidden || key === this.crewKey) return
     this.crewKey = key
     const cells = groups.map((g) => {
       const f = face()
       f.show(this.icons.src(g.kind), KIND_TEXT[g.kind].name)
       const b = el('button', 'plate', ...f.nodes, el('span', 'badge', String(g.ids.length)))
-      b.title = `${KIND_TEXT[g.kind].name}: ${g.ids.length}. Klik vypustí všechny ven.`
-      b.onclick = () => this.cb.letOut()
+      b.title = `${KIND_TEXT[g.kind].name}: ${g.ids.length}. Klik vypustí ven jednoho, se Shiftem všechny tyhle.`
+      b.onclick = (ev) => this.cb.letOut(e.id, ev.shiftKey ? g.ids : g.ids.slice(0, 1))
       return b
     })
     this.crew.replaceChildren(el('span', 'more', `Uvnitř ${e.garrison.length}/${room}`), ...cells)
