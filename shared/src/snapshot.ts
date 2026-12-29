@@ -97,6 +97,11 @@ const FIELDS: readonly Field[] = [
     (e, mine) => ((mine && e.spoiled) || e.burnUntil ? [mine ? unspoiled(e) - Math.ceil(e.hp) : 0, e.burnUntil] : null),
     (e, v) => ([e.spoiled, e.burnUntil] = v ?? [0, 0]),
   ),
+  // hrdinu s Excaliburem pozná každý podle jména, kdo už to zkusil, ví jen jeho hráč; bez legend se neposílá
+  field<string | number>(
+    (e, mine) => (e.hero ? e.heroName! : mine && e.tried ? 1 : 0),
+    (e, v) => Object.assign(e, { hero: typeof v === 'string', heroName: typeof v === 'string' ? v : undefined, tried: v ? true : undefined }),
+  ),
   // loď v chapadlech: čí jsou a kdy ji stáhnou
   field<[number, number] | null>((e) => (e.heldBy === null ? null : [e.heldBy, e.heldUntil]), (e, v) => ([e.heldBy, e.heldUntil] = v ?? [null, 0])),
 ]

@@ -1,6 +1,7 @@
 import { SIM_HZ } from '../constants'
 import { AIMED, CROWD, DRAWS, GIFTS_FROM, NATURE, NatureKind, PACE, SHOWS, SWAY, TAMED } from '../data/nature'
 import { MapType, MatchSettings, Mood, NATURES, NatureLevel } from '../match'
+import { altarSystem } from './legends/altar'
 import { horseSystem } from './legends/horse'
 import { lairSystem } from './legends/lair'
 import type { SeenSite, Site } from './legends/sites'
@@ -69,6 +70,7 @@ export interface NatureState {
   dens: Den[] // co hlídají chobotnice, viz nature/kraken.ts
   bubbles: Vec[][] // o kterých z těch míst který hráč ví
   wanted: number | null // kdo okradl kupce, na toho půjdou příští nájezdníci
+  wrath: { player: number | null; at: number } | null // uražený bůh: kdo ho urazil (null = nikdo, obr jde sám) a od kterého kroku smí poslat obra. Jednou za zápas, zpátky na null se nevrací
   bands: Band[] // nájezdníci na mapě, na útěku jsou i po své události
 }
 
@@ -89,7 +91,7 @@ export function startNature(state: GameState, s: MatchSettings, secret: number):
   const { nature: level = 'off', legends = false, mood = 'both', mapType } = s
   if (level === 'off' && !legends) return
   const hits = s.players.map(() => ({ count: 0, calmUntil: 0 }))
-  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], dens: densFor(s), bubbles: [], wanted: null, bands: [] }
+  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], dens: densFor(s), bubbles: [], wanted: null, wrath: null, bands: [] }
   plan(state)
 }
 
@@ -151,6 +153,7 @@ export function natureSystem(state: GameState, dt: number): void {
   if (nature.sites.length) {
     horseSystem(state)
     lairSystem(state)
+    altarSystem(state)
   }
   if (nature.dens.length) krakenSystem(state)
   for (const ev of [...nature.events]) {

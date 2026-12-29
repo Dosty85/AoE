@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { ALTAR } from '@shared/data/nature'
 import { TechId } from '@shared/data/techs'
+import type { SeenSite } from '@shared/sim/legends/sites'
 import { gainTech } from '@shared/sim/research'
 import { Entity, GameState, addPlayer, createEntity, spawn } from '@shared/sim/state'
-import { CardItem, commandCard, pickTrainer, trainPlan } from '../client/src/input/commandCard'
+import { CardItem, altarCard, commandCard, pickTrainer, trainPlan } from '../client/src/input/commandCard'
 import { emptyGame } from './helpers'
 
 const ids = (card: (CardItem | null)[]) => card.map((c) => c?.id ?? null)
@@ -18,6 +20,47 @@ function rich(civ: string, ...techs: TechId[]): GameState {
 }
 const card = (s: GameState, e: Entity, page = 0) => commandCard(s, 0, [e], page)
 const item = (c: (CardItem | null)[], id: string) => c.find((i) => i?.id === id)
+
+describe('panel obětiště', () => {
+  const seen = (over: Partial<SeenSite> = {}): SeenSite => ({ id: 77, kind: 'altar', x: 10, y: 10, radius: 1, readyAt: 0, wrath: 0.1, ...over })
+  const show = (over: Partial<SeenSite> = {}, mood: 'both' | 'good' | 'harsh' = 'both', more: (s: GameState) => void = () => undefined): (CardItem | null)[] => {
+    const s = rich('franks')
+    spawn(s, 0, 'villager', 5, 5)
+    s.seenSites = [seen(over)]
+    more(s)
+    return altarCard(s, 0, s.seenSites[0], undefined, mood)
+  }
+
+  it('vybrané obětiště má tři tlačítka s cenou, účinkem a šancí hněvu', () => {
+    const c = show({ wrath: 0.3 })
+    expect(c).toHaveLength(15)
+    expect(ids(c).slice(0, 4)).toEqual(['offer:food', 'offer:wood', 'offer:gold', null])
+    expect(c.slice(0, 3).map((i) => i!.cost)).toEqual([{ food: 200 }, { wood: 200 }, { gold: 100 }])
+    expect(c[0]!.hint).toContain('o 15\u00a0% rychleji')
+    expect(c[1]!.hint).toContain('1\u00a0% zdraví za 2 s')
+    expect(c[2]!.hint).toContain('1 HP za sekundu')
+    for (const i of c.slice(0, 3)) {
+      expect(i!.hint).toContain(`${ALTAR.lasts} s`)
+      expect(i).toMatchObject({ badge: 'hněv 30 %', blocked: null })
+      expect(i!.facts.join()).toContain('30\u00a0%')
+      expect(i!.action).toMatchObject({ type: 'offer', site: 77 })
+    }
+  })
+
+  it('bez hněvu řekne proč: bůh je laskavý, nebo se už jednou rozzlobil', () => {
+    expect(show({ wrath: 0 }, 'good')[0]).toMatchObject({ badge: '', facts: ['Bůh je tu laskavý, nikdy se nerozhněvá.'] })
+    expect(show({ wrath: 0 })[0]).toMatchObject({ badge: '', facts: ['Podruhé se bůh už nerozhněvá.'] })
+  })
+
+  it('když to nejde, je u tlačítka důvod', () => {
+    const why = (c: (CardItem | null)[]) => c.slice(0, 3).map((i) => i!.blocked)
+    expect(why(show({ wrath: 0, closed: true }, 'harsh'))).toEqual(Array(3).fill('V Rázu Drsné bůh žádné oběti nepřijímá'))
+    expect(show({ wrath: 0, closed: true }, 'harsh')[0]!.facts).toEqual([])
+    expect(why(show({ readyAt: 1000 }))).toEqual(Array(3).fill('Další oběť bůh přijme za 0:50'))
+    expect(why(show({}, 'both', (s) => Object.assign(s.players[0], { food: 150 })))).toEqual(['Chybí 50 jídla', null, null])
+    expect(why(show({}, 'both', (s) => (s.entities = [])))).toEqual(Array(3).fill('Nemáš vesničana ani mnicha, který by oběť donesl'))
+  })
+})
 
 describe('panel příkazů', () => {
   it('bez výběru je prázdný, pořád má 15 polí', () => {

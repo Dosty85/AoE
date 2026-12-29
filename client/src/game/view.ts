@@ -1,12 +1,14 @@
 import { SIM_HZ } from '@shared/constants'
 import { Container } from 'pixi.js'
 import { rateOf } from '@shared/match'
+import { godOf } from '@shared/sim/legends/altar'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { fogLook } from '@shared/sim/nature/fog'
 import { canSee } from '@shared/sim/sight'
 import { GameState, News, isUnit, popCap, popUsed } from '@shared/sim/state'
 import { audio } from '../audio/audio'
 import { Hover, Order, hoverOnTile, markOf } from '../input/orders'
+import { onTheWay } from '../input/offering'
 import { Point } from '../input/picking'
 import { SitePlan, isLine } from '../input/placement'
 import { clickSelection, crewOf, idleIds } from '../input/selection'
@@ -27,7 +29,7 @@ import { Hud } from '../ui/hud'
 import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
 import { KIND_TEXT, RESOURCE_OF, TECH_TEXT } from '../ui/names'
-import { ageState, attackText, fireText, newsLine, newsText, wonderText } from '../ui/newsText'
+import { ageState, altarNotes, attackText, blessingState, fireText, newsLine, newsText, wonderText } from '../ui/newsText'
 import { entityColor, playerColor } from '../ui/players'
 import type { ViewedModel } from '../ui/selectionPanel'
 import { Alerts, pings } from './alerts'
@@ -93,7 +95,7 @@ export class GameView {
   private hudAge = Infinity
   private hudKey = ''
   private cursor = ''
-  private note = '' // co klik na pocestného pod kurzorem udělá
+  private note = '' // co by udělal klik na místo nebo pocestného pod kurzorem
 
   constructor(
     private scene: Scene,
@@ -120,14 +122,14 @@ export class GameView {
     this.tornado = new TornadoLayer(scene, state.map, this.levels)
     this.piles = new RelicLayer(art, scene.objects, this.levels, 'goldPile')
     this.gifts = new GiftLayer(art, scene.objects, scene.overlay, this.levels)
-    this.sites = new SiteLayer(art, scene.objects, this.levels)
+    this.sites = new SiteLayer(art, scene.objects, this.levels, godOf(match.mapType))
     this.shots = new ShotLayer(art, this.entities)
     scene.overlay.addChild(this.shots.view, this.life.high)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
     if (this.levels.on) this.decor.shade(this.levels)
     this.outline = new OutlineLayer(scene, art, this.entities, this.decor, me)
     this.overlays = new Overlays(scene, art, this.entities, me, playerColor(match, me))
-    this.picker = new Picker(scene, art, state, me, this.entities, this.decor)
+    this.picker = new Picker(scene, art, state, me, this.entities, this.decor, this.sites)
     this.ghost = new Ghost(art, scene.objects, me, this.entities.around)
     this.alerts = new Alerts(me)
 
@@ -303,6 +305,8 @@ export class GameView {
     const site = this.viewedSite()
     if (site) this.overlays.drawSite(site)
     this.overlays.drawCarriers(this.state)
+    this.overlays.drawSword(this.state, this.time)
+    this.overlays.drawBlessing(this.state, this.time)
     this.overlays.drawRaiders(this.state)
     const pointed = this.coach?.target
     if (pointed) this.overlays.drawPointer(pointed, this.time, this.viewRect())
@@ -393,6 +397,7 @@ export class GameView {
       time: Math.floor(state.tick / SIM_HZ),
       age: ageState(state, me),
       wonder: wonderText(state, me, this.driver.settings),
+      blessing: blessingState(state, me),
       pop: popUsed(state, me),
       cap: popCap(state, me),
       idle: idleIds(state, me, 'villager').length,
@@ -412,7 +417,8 @@ export class GameView {
     const site = this.viewedSite()
     if (!site) return this.commander.viewedEntity()
     const awake = site.kind === 'lair' && this.state.entities.some((e) => e.kind === 'san' && !e.neutral)
-    return { legend: site.kind, taken: site.taken, awake }
+    const notes = site.kind === 'altar' ? altarNotes(this.state, this.me, site, onTheWay(this.state, this.me, site)) : undefined
+    return { legend: site.kind, taken: site.taken, awake, notes }
   }
 
   private viewedSite(): SeenSite | undefined {
@@ -479,9 +485,9 @@ export class GameView {
     const { kind } = this.commander.placement
     const placing = kind && (this.site?.count ? 'ok' : 'blocked')
     const canOrder = !placing && this.commander.selection().some((e) => isUnit(e.kind))
-    const { kind: order, note = '' }: Pick<Order, 'kind' | 'note'> =
-      placing || !this.commander.selected.size ? { kind: 'none' } : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide)
-    this.note = note
+    const found = placing || !this.commander.selected.size ? null : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide)
+    this.note = found?.note ?? ''
+    const order = found?.kind ?? 'none'
     const css = cursorCss(
       cursorFor({
         placing,

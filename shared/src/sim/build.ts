@@ -7,6 +7,7 @@ import { zeal } from './customs'
 import { allied } from './diplomacy'
 import { startGathering } from './economy'
 import { fieldTarget, isFarm } from './farm'
+import { diligence } from './legends/altar'
 import { countBuilt } from './score'
 import { secretlyGrown } from './sight'
 import { onFreeTile, spotFinder } from './spots'
@@ -80,7 +81,7 @@ function work(state: GameState, b: Entity, crew: Entity[], dt: number): boolean 
   b.burnUntil = 0 // první úder zhasne oheň od blesku, i když na opravu není z čeho
   const p = state.players[crew[0].owner]
   const def = defFor(state, b)
-  const seconds = (1 + (crew.length - 1) * EXTRA_BUILDER) * zeal(state, p) * dt
+  const seconds = (1 + (crew.length - 1) * EXTRA_BUILDER) * zeal(state, p) * diligence(state, crew[0]) * dt
   if (b.buildLeft > 0) {
     b.hp += buildHpRate(b) * Math.min(seconds, b.buildLeft)
     b.buildLeft = Math.max(0, b.buildLeft - seconds)

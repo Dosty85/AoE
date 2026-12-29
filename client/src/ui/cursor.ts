@@ -75,6 +75,23 @@ const RELIC =
   '<path d="M3 3l9 2-7 7z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>' +
   '<path d="M9 17l10-6 10 6v11H9z" fill="#f4bd2c" stroke="#222" stroke-width="1.5"/><path d="M9 17h20M19 4v7M16 6.5h6" fill="none" stroke="#222" stroke-width="1.5"/><circle cx="19" cy="22" r="2.5" fill="#c8301a"/>'
 
+// legendární místo: meč v kameni
+const STONE =
+  '<path d="M3 3l9 2-7 7z" fill="#9fe0f5" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M18.5 8h3v14h-3z" fill="#e8edf2" stroke="#222" stroke-width="1.5"/><path d="M15 11h10M20 5v5" stroke="#222" stroke-width="5"/><path d="M15 11h10M20 5v5" stroke="#ffd24a" stroke-width="2.5"/>' +
+  '<path d="M10 29l2-8 6-3 7 1 4 10z" fill="#a9b0b8" stroke="#222" stroke-width="1.5"/>'
+
+// Stonehenge: dva kameny s překladem
+const STONES =
+  '<path d="M3 3l9 2-7 7z" fill="#9fe0f5" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M11 15h5v14h-6zM22 15h5l1 14h-6z" fill="#a9b0b8" stroke="#222" stroke-width="1.5"/><path d="M9 10h20v5H9z" fill="#c3cad2" stroke="#222" stroke-width="1.5"/>'
+
+// obětiště: mísa s ohněm
+const BOWL =
+  '<path d="M3 3l9 2-7 7z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M20 6c5 5 6 8 5 13h-10c-2-4 1-6 1-9 2 1 3 2 3 3 1-2 2-4 1-7z" fill="#ff8a2a" stroke="#222" stroke-width="1.5"/><path d="M20 13c2 2 3 4 2 6h-4c-1-2 1-3 2-6z" fill="#ffe27a"/>' +
+  '<path d="M10 19h20c-1 5-4 7-7 7v3h-6v-3c-3 0-6-2-7-7z" fill="#c3cad2" stroke="#222" stroke-width="1.5"/>'
+
 const CSS: Record<CursorName, string> = {
   default: 'default',
   select: 'pointer',
@@ -93,6 +110,9 @@ const CSS: Record<CursorName, string> = {
   relic: svg(RELIC, 'grab'),
   visit: svg(DEAL, 'pointer'),
   rob: svg(LOOT, 'grab'),
+  pull: svg(STONE, 'pointer'),
+  watch: svg(STONES, 'pointer'),
+  offer: svg(BOWL, 'pointer'),
   build: 'copy',
   forbidden: 'not-allowed',
 }

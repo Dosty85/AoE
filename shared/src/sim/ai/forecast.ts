@@ -19,7 +19,7 @@ const LIMIT = 150 // s, delší boj se bere jako nerozhodný
 function groups(state: GameState, side: readonly Entity[]): Group[] {
   const out = new Map<string, Group>()
   for (const e of side) {
-    const key = `${e.owner} ${e.kind}`
+    const key = `${e.owner} ${e.kind} ${e.hero}`
     const g = out.get(key)
     if (g) g.hp += e.hp
     else out.set(key, { sample: e, def: statsOf(state, e), shots: isUnit(e.kind) ? 1 : Math.min(BUILDINGS[e.kind].maxArrows, BUILDINGS[e.kind].arrows + e.garrison.length), hp: e.hp, each: e.maxHp })

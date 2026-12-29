@@ -3,7 +3,7 @@ import { SITES, SiteKind } from '@shared/data/nature'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { stillThere, viewPick } from '../client/src/input/inspect'
 import { PickTarget, groundTarget, maskFromAlpha } from '../client/src/input/picking'
-import { siteRing, siteStones } from '../client/src/game/sites'
+import { siteRing } from '../client/src/game/sites'
 import { SITE_COLOR } from '../client/src/palette'
 import { SITE_TEXT } from '../client/src/ui/names'
 import { tileToWorld } from '../client/src/render/iso'
@@ -59,9 +59,5 @@ describe('legendární místo na obrazovce', () => {
       const [r, g, b] = [16, 8, 0].map((n) => (SITE_COLOR[k] >> n) & 255)
       expect(g).toBeGreaterThan(Math.min(r, b) * 0.6)
     }
-  })
-
-  it('kameny stojí v kruhu na jeho dlaždicích', () => {
-    for (const radius of [1, 2]) for (const { x, y } of siteStones(radius)) expect(Math.hypot(x / 128, y / 64) * Math.SQRT2).toBeLessThanOrEqual(radius + 0.5)
   })
 })

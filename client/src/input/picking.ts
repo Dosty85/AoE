@@ -1,4 +1,4 @@
-import { tileToWorld, worldToGrid } from '../render/iso'
+import { depth, tileToWorld, worldToGrid } from '../render/iso'
 
 /** Hrubá mřížka neprůhledných míst spritu, souřadnice ve world px vůči kotvě. */
 export interface HitMask {
@@ -31,9 +31,12 @@ const NO_MASK: HitMask = { cell: 1, cols: 0, rows: 0, left: 0, top: 0, solid: ne
 /** O kolik dlaždic kruh legendárního místa přesahuje středy jeho krajních dlaždic. Víc nejde, dlaždice v rohu už k němu nepatří. */
 export const RIM = 0.2
 
+/** Pořadí kreslení legendárního místa: pod vším, co stojí na stejné dlaždici. */
+export const siteOrder = ({ x, y }: Point): number => depth(x, y) * 100
+
 /** Legendární místo: cíl bez obrázku, trefí se jen jeho kruh na zemi. */
 export const groundTarget = ({ id, x, y, radius }: { id: number; x: number; y: number; radius: number }): PickTarget => ({
-  id, ...tileToWorld(x, y), order: 0, unit: false, radius, round: true, mask: NO_MASK,
+  id, ...tileToWorld(x, y), order: siteOrder({ x, y }), unit: false, radius, round: true, mask: NO_MASK,
 })
 
 const CELL = 8 // px textury na buňku
@@ -67,6 +70,22 @@ export function maskFromAlpha(
     }
   }
   return { cell, cols, rows, left, top, solid, bounds }
+}
+
+const filled = new WeakMap<HitMask, HitMask>()
+
+/** Maska bez děr: v každém řádku vyplní, co je mezi krajními kameny, ať se klikem netrefí skrz. */
+export function fillGaps(m: HitMask): HitMask {
+  let out = filled.get(m)
+  if (out) return out
+  const solid = m.solid.slice()
+  for (let from = 0; from < solid.length; from += m.cols) {
+    const row = m.solid.subarray(from, from + m.cols)
+    const first = row.indexOf(1)
+    if (first >= 0) solid.fill(1, from + first, from + row.lastIndexOf(1) + 1)
+  }
+  filled.set(m, (out = { ...m, solid }))
+  return out
 }
 
 function maskHit(m: HitMask, dx: number, dy: number): boolean {

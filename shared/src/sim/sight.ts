@@ -1,7 +1,8 @@
 import { SIM_HZ } from '../constants'
-import { FOG } from '../data/nature'
+import { FOG, HENGE } from '../data/nature'
 import type { FogMode } from '../match'
 import { sharesSight } from './diplomacy'
+import { watchers } from './legends/henge'
 import { sightFactor } from './nature/fog'
 import { forgetSurvey } from './spots'
 import { Entity, GameState, Vec, createEntity, entityById, isUnit } from './state'
@@ -168,7 +169,7 @@ const friends = (state: GameState, player: number): number =>
   state.players.reduce((bits, o) => (sharesSight(state, player, o.id) ? bits | (1 << o.id) : bits), 0)
 
 /** Kruh kolem půdorysu entity. Dlaždice se počítá, když její střed leží nejvýš půl dlaždice za dohledem. */
-function stamp(seen: Uint8Array, size: number, e: Entity, sight: number): void {
+function stamp(seen: Uint8Array, size: number, e: Pick<Entity, 'x' | 'y' | 'radius' | 'owner'>, sight: number): void {
   const [cx, cy, r, bit] = [Math.round(e.x), Math.round(e.y), e.radius, 1 << e.owner]
   const reach = (sight + 0.5) ** 2
   const far = r + Math.floor(sight + 0.5)
@@ -194,6 +195,8 @@ function look(state: GameState, fog: Fog, share: number[]): void {
   for (const e of entities) {
     if (e.owner >= 0) stamp(after, map.size, e, e.buildLeft > 0 ? SITE_SIGHT : dimmed(defFor(state, e).sight, factor))
   }
+  const henge = state.nature?.sites.find((s) => s.kind === 'henge')
+  if (henge) for (const owner of watchers(state, henge)) stamp(after, map.size, { x: henge.x, y: henge.y, radius: 0, owner }, dimmed(HENGE.sight, factor))
   // kdo co viděl, si pamatují i ti, kdo se právě dívali s ním; padlému už se nic nepřipisuje
   const reveals = new Uint8Array(1 << players.length)
   const eyes = players.map((p) => (p.out ? 0 : friends(state, p.id)))

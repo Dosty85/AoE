@@ -153,7 +153,9 @@ export class EntityLayer {
     v.y = e.y
     const at = v.motion.advance(dt)
     const { x, y } = v.sprite.position
-    v.sprite.position.set(at.x, at.y)
+    // kdo tahá meč, opírá se do něj
+    const strain = e.act === 'pull' && !this.still ? Math.sin(this.time * 9) * 2.5 : 0
+    v.sprite.position.set(at.x + strain, at.y)
     const over = v.motion.flying ? worldToGrid(v.motion.ground.x, v.motion.ground.y) : { gx: e.x, gy: e.y }
     v.sprite.zIndex = depth(over.gx, over.gy) * 100 + 10
     // kupec se cestou loudá, nohy i kola mu jdou podle toho, kolik opravdu ujel

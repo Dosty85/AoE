@@ -1,4 +1,5 @@
 import { buildProgress, Entity, isUnit } from '@shared/sim/state'
+import type { God } from '@shared/data/nature'
 import { UNITS } from '@shared/data/units'
 import type { WildKind } from '@shared/data/wild'
 import { GameMap, tileAt } from '@shared/types'
@@ -102,6 +103,9 @@ export const atlasFor = (cat: Pick<Catalog, 'units'>, kind: string, id = 0): str
 
 /** Čí obrázky kreslit teď hned, null = zatím jen stín. */
 export const drawnAs = (cat: Catalog, kind: string, id = 0): string | null => variants(kind, id).find((k) => cat.ready(k)) ?? null
+
+/** Pod jakým jménem má portrét obětiště kterého boha. */
+export const altarLook = (god: God): string => `altar${god[0].toUpperCase()}${god.slice(1)}`
 
 /** Portrét je v sadě pro každou jednotku, náhradu potřebuje jen druh, který grafika nezná. */
 export const portraitOf = (cat: Pick<Catalog, 'has'>, kind: string): string | null =>

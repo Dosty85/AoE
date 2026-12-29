@@ -3,7 +3,7 @@ import { GameState, entityById } from '@shared/sim/state'
 import { PickTarget, hits, pickTarget } from './picking'
 
 /** Co si hráč jen prohlíží: cizí jednotka, budova nebo zvíře, případně dlaždice se surovinou nebo legendární místo. */
-export type Viewed = { id: number } | { tile: number } | { site: number }
+export type Viewed = { id: number } | { tile: number } | { site: number; by?: number } // by = kdo k obětišti ponese oběť
 
 /**
  * Co vybere levý klik do bodu (world px). Vlastní jednotka má přednost, pak to, co je nejvíc vpředu.
@@ -25,6 +25,13 @@ export function viewPick(own: PickTarget[], foreign: PickTarget[], resources: Pi
   if (found) return { id: found.id }
   const site = pickTarget(sites, x, y, 0)
   return site === null ? null : { site }
+}
+
+/** Legendární místo pod bodem. Null i tehdy, když je tam přes něj nakreslené něco, co stojí před ním. Na `others` se ptá, až když bod místo trefí. */
+export function pickSite(sites: PickTarget[], others: () => PickTarget[], x: number, y: number): number | null {
+  const id = pickTarget(sites, x, y, 0)
+  const site = sites.find((t) => t.id === id)
+  return site && !others().some((t) => t.order > site.order && hits(t, x, y)) ? site.id : null
 }
 
 /** Je to ještě k vidění? Jednotku v mlze klient nezná, budovu a zdroj si pamatuje. */

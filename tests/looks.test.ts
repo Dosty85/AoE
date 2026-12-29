@@ -163,7 +163,7 @@ describe('podoba jednotky', () => {
   it('každá vyrenderovaná jednotka umí všechno, co dnes simulace hlásí', () => {
     const state = emptyGame()
     const e = spawn(state, 0, 'villager', 5, 5)
-    for (const [kind, anims] of Object.entries(manifest.units))
+    for (const [kind, anims] of Object.entries(manifest.units).filter(([k]) => !UNITS[k].looks)) // obětiště nic nedělá, jen patří různým bohům
       for (const act of ['idle', 'walk', 'chop', 'mine', 'forage', 'fight'] as const) expect(anims, `${kind} ${act}`).toHaveProperty(animOf({ ...e, act }, anims))
   })
 })

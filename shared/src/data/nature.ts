@@ -219,6 +219,30 @@ export const DRAWN_ISLES = 1 // na Ostrovech
  */
 export const SITE = { hall: 14, fair: [1.25, 1.5, 2.2], apart: 6 } as const
 
+/** Obětiště: co stojí oběť a co za ni bůh dá. */
+export const ALTAR = {
+  price: { food: 200, wood: 200, gold: 100 },
+  lasts: 90, // s, jak dlouho bůh žehná
+  every: 120, // s, než si vezme další oběť, od kohokoli
+  work: 1.15, // za jídlo: kolikrát rychleji vesničané těží a staví
+  repair: { every: 2, part: 0.01 }, // za dřevo: jaký díl zdraví se budovám vrátí a po kolika s
+  heal: { every: 1, hp: 1 }, // za zlato: kolik HP se vrátí jednotkám a po kolika s
+  wrath: { first: 0.1, more: 0.2, most: 0.9, from: 8 * 60 }, // šance hněvu, o kolik každou další obětí téhož hráče roste, její strop a od kdy obr smí přijít
+} as const satisfies { price: Record<Gift, number> } & Record<string, unknown>
+
+/** Který bůh sídlí na které mapě. */
+export type God = 'perun' | 'poseidon' | 'zeus' | 'kukulkan'
+export const GODS: Record<MapType, God> = {
+  arabia: 'zeus',
+  blackForest: 'perun',
+  goldRush: 'perun',
+  rivers: 'perun',
+  arena: 'perun',
+  coast: 'poseidon',
+  islands: 'poseidon',
+  yucatan: 'kukulkan',
+}
+
 /** Trojský kůň: uvnitř je zlato, nebo vojáci a pod nimi `under` zlata. */
 export const HORSE = {
   gold: 250,
@@ -229,6 +253,19 @@ export const HORSE = {
   knock: { every: 12, sway: 0.5, near: 4 }, // po kolika sekundách ťukají, o jaký díl rozestup kolísá a na kolik dlaždic je slyšet
   troop: { dark: 'soldier', feudal: 'manAtArms', castle: 'longSwordsman', imperial: 'twoHandedSwordsman' }, // podle věku toho, kdo ho rozbil
 } as const satisfies { troop: Record<Age, UnitKind> } & Record<string, unknown>
+
+/** Excalibur: kdo ho vytáhne z kamene, je hrdina. */
+export const SWORD = {
+  chance: 0.08, // že se pokus povede
+  takes: 5, // s, jak dlouho se táhne
+  every: 60, // s mezi pokusy jednoho hráče, od konce posledního
+  reach: 1.2, // odkud se na meč dosáhne
+  boost: 1.5, // kolikrát víc zdraví a útoku má hrdina
+  names: ['Artuš', 'Lancelot', 'Galahad', 'Parsifal', 'Gawain', 'Tristan', 'Bivoj', 'Bruncvík', 'Horymír', 'Čestmír', 'Dalibor', 'Jaromír'],
+} as const
+
+/** Stonehenge: kdo je u kamenů sám nebo jen se spojenci, vidí ze středu na `sight` dlaždic. */
+export const HENGE = { sight: 15 } as const
 
 /** Saň v jeskyni. */
 export const LAIR = {

@@ -10,7 +10,7 @@ const carries = (e: Entity): boolean => afloat(e.kind) && isUnit(e.kind) && UNIT
 const fishes = (e: Entity): boolean => isUnit(e.kind) && !!UNITS[e.kind].fisher
 
 /** Lov, chov, rybolov a vyložení lodi. Null = obyčejný rozkaz. */
-export function natureOrder(map: GameMap, units: Entity[], { enemy, own, resource, ground }: Hover): Order | null {
+export function natureOrder(map: GameMap, units: Entity[], { enemy, own, resource, ground, site }: Hover): Order | null {
   const tile = tileAt(map, ground.gx, ground.gy)
   const move = (who: Entity[]): Command[] => (who.length && tile ? [{ type: 'move', ids: idsOf(who), tx: ground.gx, ty: ground.gy }] : [])
 
@@ -18,6 +18,7 @@ export function natureOrder(map: GameMap, units: Entity[], { enemy, own, resourc
   if (beast) {
     const hunters = units.filter(isWorker)
     if (hunters.length) return { kind: beast.food > 0 ? 'gather' : 'attack', commands: [{ type: 'attack', ids: idsOf(hunters), targetId: beast.id }] }
+    if (site && beast === own) return null // voják jde k místu, vlastní ovce mu nepřekáží
     // na zabité a vlastní zvíře vojáci neútočí
     if (beast.hp <= 0 || beast === own) return { kind: 'move', commands: move(units) }
     return null

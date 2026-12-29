@@ -2,12 +2,14 @@ import { BUILD_RANGE, GATHER_RANGE } from '../constants'
 import { ResourceKind } from '../types'
 import { FARM_RANGE, farmOf, loadOf } from './farm'
 import { inPlace } from './bombard'
+import { siteById } from './legends/sites'
+import { pulling } from './legends/sword'
 import { inReach } from './stance'
 import { Entity, GameState, entityById, footprintDist, isUnit } from './state'
 import { isDown } from './wild'
 
 /** Co jednotka právě dělá, podle toho se vybírá animace. */
-export type Activity = 'idle' | 'walk' | 'chop' | 'mine' | 'forage' | 'fight'
+export type Activity = 'idle' | 'walk' | 'chop' | 'mine' | 'forage' | 'fight' | 'pull'
 
 const WORK: Record<ResourceKind, Activity> = { wood: 'chop', gold: 'mine', stone: 'mine', food: 'forage' }
 
@@ -32,6 +34,8 @@ function current(state: GameState, e: Entity): { act: Activity; to: { x: number;
   }
   const site = e.task === 'build' && e.site !== null ? entityById(state, e.site) : undefined
   if (site && footprintDist(site, e.x, e.y) <= BUILD_RANGE) return { act: 'chop', to: site }
+  const stone = e.task === 'visit' && e.site !== null ? siteById(state, e.site) : undefined
+  if (stone && pulling(state, stone)?.by === e.id) return { act: 'pull', to: stone }
   return { act: 'idle', to: null }
 }
 

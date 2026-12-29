@@ -50,6 +50,13 @@ function statsOf(state: GameState, e: Entity): UnitInfo['stats'] {
   return stats
 }
 
+/** Kam jde na návštěvu: k legendárnímu místu, nebo za pocestným. */
+function visiting(state: GameState, { goal }: Entity): string {
+  const site = goal?.type === 'visit' && state.seenSites.find((s) => s.id === goal.targetId)
+  if (!site) return 'Jde vyjednávat'
+  return site.kind === 'altar' ? 'Nese oběť bohům' : 'Jde k meči v kameni'
+}
+
 /** Co jednotka zrovna dělá. Vychází jen z toho, co klient ví i po síti. */
 function doing(state: GameState, e: Entity): string {
   if (isDown(e)) return afloat(e.kind) ? 'Točí s ní vichr' : `Leží, vstane za ${Math.ceil(e.stun)} s`
@@ -58,7 +65,8 @@ function doing(state: GameState, e: Entity): string {
   if (e.relics) return e.task === 'garrison' ? 'Nese relikvii do kláštera' : 'Nese relikvii'
   if (e.task === 'relic') return 'Jde pro relikvii'
   if (e.task === 'garrison') return 'Jde se schovat'
-  if (e.task === 'visit') return 'Jde vyjednávat'
+  if (e.act === 'pull') return 'Tahá meč z kamene'
+  if (e.task === 'visit') return visiting(state, e)
   if (isUnit(e.kind) && UNITS[e.kind].unpacked && e.act !== 'fight') return MODE_TEXT[e.mode]
   if (e.task === 'bombard') return e.act === 'fight' ? 'Střílí na zem' : 'Jede na dostřel'
   if (e.act === 'fight') {
@@ -116,12 +124,12 @@ export function unitInfo(state: GameState, e: Entity, me = e.owner): UnitInfo {
   const amount = Math.floor(e.carry)
   const spared = isSpared(e) // zranit ho nejde, tak ať jeho čísla neklamou
   return {
-    name: textOf(e).name,
+    name: e.heroName ? `${e.heroName}, hrdina` : textOf(e).name,
     hp: Math.ceil(e.hp),
     maxHp: spared ? 0 : e.maxHp,
     stats: spared ? [] : statsOf(state, e),
     load: e.owner === me && amount > 0 && e.carryKind ? { kind: e.carryKind, amount, max: economyOf(state.players[e.owner]).carry } : null,
-    notes: notesOf(state, e, me),
+    notes: e.heroName ? [`${textOf(e).name} s Excaliburem`, ...notesOf(state, e, me)] : notesOf(state, e, me),
   }
 }
 

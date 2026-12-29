@@ -7,7 +7,8 @@ import { baseFace, coreAtlases, frameAt, Manifest, NEXT_UNITS, teamFrame, unitAt
 import { BIOMES, decorFor, decorKinds, resourceSprite, treeKinds } from '../client/src/render/scatter'
 import { buildingsOf, frameName, framesOf } from '../tools/art/buildings/index.js'
 import { PROJECTILES, UNITS } from '../tools/art/units/index.js'
-import { HORSE, LAIR, WHALE } from '../shared/src/data/nature'
+import { altarLook } from '../client/src/render/looks'
+import { GODS, HORSE, LAIR, WHALE } from '../shared/src/data/nature'
 import { emptyGame, newMatch, putResource } from './helpers'
 
 const dir = resolve(__dirname, '../client/public/sprites')
@@ -53,7 +54,7 @@ describe('sada spritů', () => {
 
   it('má portrét každé jednotky, i když její atlas ještě není', () => {
     const frames = framesIn('temperate')
-    for (const kind of Object.keys(UNITS)) expect(frames).toHaveProperty(`portrait_${kind}`)
+    for (const [kind, { looks }] of Object.entries(UNITS)) for (const f of looks ? Object.values(GODS).map(altarLook) : [kind]) expect(frames).toHaveProperty(`portrait_${f}`)
   })
 
   it('budova ví, kde hoří', () => {

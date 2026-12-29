@@ -46,6 +46,12 @@ describe('panel výběru', () => {
   it('vlastní jednotka jde jednat', () => {
     const s = emptyGame()
     expect(unitInfo(s, Object.assign(spawn(s, 0, 'soldier', 2, 2), { task: 'visit', act: 'walk' })).notes[0]).toBe('Jde vyjednávat')
+    const man = Object.assign(spawn(s, 0, 'soldier', 3, 3), { task: 'visit', act: 'walk', goal: { type: 'visit', targetId: 77 } })
+    for (const [kind, text] of [['altar', 'Nese oběť bohům'], ['sword', 'Jde k meči v kameni']] as const) {
+      s.seenSites = [{ id: 77, kind, x: 5, y: 5, radius: 1, readyAt: 0 }]
+      expect(unitInfo(s, man).notes[0]).toBe(text)
+    }
+    expect(unitInfo(s, Object.assign(man, { act: 'pull' })).notes[0]).toBe('Tahá meč z kamene')
   })
 
   it('zdraví živé jednotky nikdy neukáže nulu', () => {

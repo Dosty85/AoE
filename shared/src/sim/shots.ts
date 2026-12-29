@@ -156,8 +156,8 @@ function pierceLine(state: GameState, s: Shot, attack: Attack, hurt: Hurt, by: E
 }
 
 function land(state: GameState, s: Shot, hurt: Hurt): void {
-  const attack = defUnder(state, s.owner, s.unit).attack!
   const by = entityById(state, s.by)
+  const attack = defUnder(state, s.owner, s.unit, by?.hero).attack!
   if (attack.blast) return blast(state, s.to, s.owner, attack, hurt, by, undefined, s.target)
   if (attack.through) return pierceLine(state, s, attack, hurt, by)
   const target = entityById(state, s.target)
