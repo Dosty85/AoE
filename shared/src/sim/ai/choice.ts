@@ -20,6 +20,7 @@ const SECOND = 0.4 // jaký díl vojska má tvořit druhý druh
 const DEAR = 3 // kolikrát se zdraží jednotka za zlato, když dochází
 const BATCH = 20 // na kolik jednotek se rozpočítá cena budovy, která ještě nestojí
 const CHASE = { foot: 0.35, horse: 0.75 } // jaký díl ran dostane couvající střelec od pěšáka a od jezdce, změřeno v tools/boj.ts
+const ROOM = 15 // co stojí místo pro jednotku: díl domu a čas budovy, laciná jednotka není zadarmo
 const PLENTY = 400 // co se takhle hromadí ve skladu, to nic nestojí nechat vojáky utratit
 const CHEAP = 0.6
 const CLUMP = 3 // kolik dalších trefí kámen o poloměru jedné dlaždice
@@ -85,7 +86,7 @@ export const rate = (v: View, k: UnitKind): number =>
       if (foe.attack) taken += (n * harm(foe.attack, def) * caught(def, foe)) / foe.attack.reload
     }
     const home = v.built.some((b) => b.kind === def.trainedAt) ? 0 : total(buildingDef(v.player, def.trainedAt).cost) / BATCH
-    return Math.sqrt((def.hp * dealt) / Math.max(taken, 0.1)) / (price(v, def.cost) + home)
+    return Math.sqrt((def.hp * dealt) / Math.max(taken, 0.1)) / (price(v, def.cost) + home + ROOM)
   })
 
 /** Dá se na něj ještě vůbec sehnat, i s budovou, když chybí? Jídlo a dřevo se s tržištěm dají koupit. */
@@ -108,7 +109,8 @@ const options = (v: View): UnitKind[] =>
       if (requiresTech && !v.player.techs.includes(requiresTech as never)) return false
       if (!payable(v, k)) return false
       const home = v.built.find((b) => b.kind === trainedAt)
-      return home ? trainable(v, home, [k]).length > 0 : allowed(v, trainedAt)
+      // na hrad se kámen šetří dlouho, s jednotkou z něj se počítá, až stojí
+      return home ? trainable(v, home, [k]).length > 0 : !buildingDef(v.player, trainedAt).cost.stone && allowed(v, trainedAt)
     }),
   )
 

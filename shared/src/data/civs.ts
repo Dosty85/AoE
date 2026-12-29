@@ -23,7 +23,7 @@ export const CIV_DEFS: Record<string, CivDef> = {
     disabledTechs: ['bloodlines', 'cropRotation', 'stoneShaftMining', 'bombardTowerTech'],
     disabledBuildings: ['bombardTower'],
     effects: [
-      { stat: 'gatherRate', op: 'mul', value: 1.25, resource: 'sheep' },
+      { stat: 'gatherRate', op: 'mul', value: 1.15, resource: 'sheep' },
       { stat: 'cost.wood', op: 'mul', value: 0.5, buildings: ['townCenter'], fromAge: 'castle' },
       { stat: 'range', op: 'add', groups: ['footArcher'], byAge: { castle: 1, imperial: 2 } },
     ],
@@ -46,8 +46,8 @@ export const CIV_DEFS: Record<string, CivDef> = {
     disabledBuildings: ['keep', 'bombardTower'],
     effects: [
       { stat: 'cost', op: 'mul', groups: ['warship'], byAge: { feudal: 0.9, castle: 0.85, imperial: 0.8 } },
-      { stat: 'hp', op: 'mul', value: 1.2, groups: ['infantry'], fromAge: 'feudal' },
-      { stat: 'cost', op: 'mul', value: 0, techs: ['wheelbarrow', 'handCart'] },
+      { stat: 'hp', op: 'mul', groups: ['infantry'], byAge: { feudal: 1.1, castle: 1.15, imperial: 1.2 } },
+      { stat: 'cost', op: 'mul', value: 0.5, techs: ['wheelbarrow', 'handCart'] },
     ],
   },
   byzantines: {
@@ -129,7 +129,7 @@ export const CIV_DEFS: Record<string, CivDef> = {
     disabledBuildings: [],
     effects: [
       { stat: 'cost', op: 'mul', value: 0.8, buildings: ['watchTower'] },
-      { stat: 'cost', op: 'mul', value: 1.4, buildings: ['house'] },
+      { stat: 'cost', op: 'mul', value: 1.2, buildings: ['house'] },
     ],
     income: { gold: 1, every: 4, from: ['castle', 'monastery', 'orlojPraha'], max: 5 },
     migrants: 2,

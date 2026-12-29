@@ -83,7 +83,7 @@ describe('počítačový soupeř', () => {
     const s = createMatch(settings)
     let idle = 0
     let all = 0
-    play(s, settings, 4, () => {
+    play(s, settings, 5, () => {
       for (const e of s.entities) {
         if (!isWorker(e) || e.owner !== 0) continue
         all++
