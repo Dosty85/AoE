@@ -176,7 +176,8 @@ export const PIPER = {
   retry: 30,
   stays: 180,
   leaves: 60, // nejdéle trvá, než zmizí z mapy
-  ring: [10, CLEAR], // tak daleko od Town Center ho obchází, dál jen když se blíž nedostane
+  back: 60, // s, nejdéle tak dlouho je chráněný, kdo se od něj vrací
+  ring: [10, 12, CLEAR], // tak daleko od Town Center ho obchází, dál jen když se blíž nedostane nebo ho tam nikdo neuslyší
   legs: [8, 40], // a jak daleko od té cesty přichází
   unseen: 8,
   band: 5, // pruh u kraje mapy

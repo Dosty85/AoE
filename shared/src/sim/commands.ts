@@ -325,7 +325,10 @@ function queueInFormation(state: GameState, crew: Entity[], step: PlanStep): boo
 
 export function applyCommand(state: GameState, cmd: Command): void {
   forgetSurvey(state)
-  if ('ids' in cmd) for (const e of units(state, cmd.ids)) e.duty = null // vlastní rozkaz platí víc než zvon
+  if ('ids' in cmd) for (const e of units(state, cmd.ids)) {
+    e.duty = null // vlastní rozkaz platí víc než zvon
+    delete e.led // i než cesta od krysaře
+  }
   if (!('ids' in cmd) || cmd.type === 'build' || cmd.type === 'buildLine') return execute(state, cmd)
   const crew = units(state, cmd.ids)
   if (cmd.type === 'stance') return crew.forEach((e) => setStance(e, cmd.stance))

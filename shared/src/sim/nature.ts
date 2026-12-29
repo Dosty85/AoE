@@ -3,6 +3,7 @@ import { AIMED, CROWD, DRAWS, GIFTS_FROM, NATURE, NatureKind, PACE, SHOWS, SWAY,
 import { MapType, MatchSettings, Mood, NATURES, NatureLevel } from '../match'
 import { horseSystem } from './legends/horse'
 import { lairSystem } from './legends/lair'
+import { homingSystem } from './legends/led'
 import { Piping, piperSystem } from './legends/piper'
 import type { SeenSite, Site } from './legends/sites'
 import './nature/all'
@@ -152,7 +153,10 @@ export function natureSystem(state: GameState, dt: number): void {
     lairSystem(state)
   }
   if (nature.dens.length) krakenSystem(state)
-  if (nature.legends) piperSystem(state)
+  if (nature.legends) {
+    homingSystem(state)
+    piperSystem(state)
+  }
   for (const ev of [...nature.events]) {
     if (ev.start === state.tick) continue // spustil ji někdo v tomhle kroku, běží až od příštího
     const rule = RULES[ev.kind]

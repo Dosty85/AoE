@@ -11,6 +11,7 @@ import { guards } from './guard'
 import { weaponFor } from './hunt'
 import { openHorse } from './legends/horse'
 import { leaveHoard, shrugsOff } from './legends/lair'
+import { sendHome } from './legends/led'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
 import { BY_NATURE, isSacred } from './nature/harm'
 import { endKraken, sparesKraken } from './nature/kraken'
@@ -24,7 +25,7 @@ import { REACH_SLACK, goBack, inReach, leashOf, placeOf, returning, takes } from
 import { defFor } from './stats'
 import { bombard } from './bombard'
 import { afloat, groundFor } from './water'
-import { isLured, leaveAlone, mayStrike } from './wild'
+import { beastSpares, leaveAlone, mayStrike } from './wild'
 import { isCarcass, layDown, provoke } from './wildlife'
 
 export { damageTo } from './shots'
@@ -106,7 +107,7 @@ function alarm(state: GameState, victim: Entity, foe: Entity): void {
     if (helps && takes(state, o, foe, true)) engage(state, o, foe)
   }
   if (!isUnit(victim.kind) || victim.hp <= 0 || !defOf(victim.kind).attack) return
-  if (victim.task === 'bombard' || isLured(victim) || !takes(state, victim, foe, true)) return
+  if (victim.task === 'bombard' || !takes(state, victim, foe, true)) return
   if (isWorker(victim) && !isUnit(foe.kind)) return // na věže se s motykou nechodí
   const now = victim.target === null ? undefined : entityById(state, victim.target)
   const turned = !!now && turns(state, victim, now, foe)
@@ -125,9 +126,14 @@ const hurt: Hurt = (state, target, damage, owner, by) => {
   target.hp -= damage
   target.hurtAt = state.tick
   target.hurtBy = wild ? BY_NATURE : owner
-  if (!by || !hostile(state, by.owner, target.owner)) return
-  if (isAnimal(target.kind)) provoke(state, target, by)
-  else if (!target.neutral && target.kind !== 'kraken') alarm(state, target, by)
+  // kdo šel za krysařem, ten se zásahem probere
+  const led = target.hp > 0 ? target.led : undefined
+  if (led) clearOrders(target)
+  if (by && hostile(state, by.owner, target.owner)) {
+    if (isAnimal(target.kind)) provoke(state, target, by)
+    else if (!target.neutral && target.kind !== 'kraken') alarm(state, target, by)
+  }
+  if (led && target.target === null) sendHome(state, target, led) // nebrání se, jde domů
 }
 
 function strike(state: GameState, e: Entity, target: Entity, attack: Attack): void {
@@ -223,7 +229,7 @@ function ready(e: Entity, def: UnitDef): boolean {
 /** Platí ještě cíl? Kdo si ho vybral sám, nechá být i toho, z koho se mezitím stal neutrál, a chobotnici, která loď pustila. */
 function stillFoe(state: GameState, e: Entity, foe: Entity): boolean {
   if (foe.hp <= 0 || (foe.neutral && (e.home !== null || !mayStrike(foe)))) return false
-  if (e.home !== null && sparesKraken(state, e, foe)) return false
+  if (beastSpares(e, foe) || (e.home !== null && sparesKraken(state, e, foe))) return false
   return hostile(state, e.owner, foe.owner) || (foe.owner === e.owner && isAnimal(foe.kind))
 }
 

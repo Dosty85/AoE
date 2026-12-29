@@ -5,9 +5,10 @@ import { MatchSettings, defaultSettings } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
 import { eventsFor, natureSystem, startEvent, startNature } from '@shared/sim/nature'
 import { convertible } from '@shared/sim/monk'
+import { createMatch } from '@shared/sim/setup'
 import { dist } from '@shared/sim/shots'
 import { sightSystem, startFog } from '@shared/sim/sight'
-import { Entity, GameState, UnitKind, clearOrders, entityById, popUsed, spawn } from '@shared/sim/state'
+import { Entity, GameState, UnitKind, clearOrders, entityById, isAnimal, popUsed, spawn } from '@shared/sim/state'
 import { Command, applyCommand, step } from '@shared/sim/step'
 import { SnapMsg, SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
 import { createState } from '@shared/sim/state'
@@ -49,6 +50,13 @@ function worker(s: GameState, owner: number, x: number, y: number): Entity {
 const piperOf = (s: GameState): Entity | undefined => s.entities.find((e) => e.kind === 'piper')
 const lured = (s: GameState): Entity[] => s.entities.filter((e) => e.task === 'lured')
 
+/** Oběma hráčům dá ovci, kterou krysař cestou osloví. */
+function graze(s: GameState): GameState {
+  spawn(s, 0, 'sheep', 13, 9)
+  spawn(s, WHO, 'sheep', 46, 9)
+  return s
+}
+
 /** Odehraje jen přírodu od minuty do minuty a vrátí kroky, kdy krysař přišel. */
 function visits(s: GameState, from = 0, to = 20): number[] {
   const out: number[] = []
@@ -59,9 +67,17 @@ function visits(s: GameState, from = 0, to = 20): number[] {
   return out
 }
 
-/** Pošle krysaře na oběť a postaví ho kus od její základny, kolem které pak jde. */
-function pipes(s: GameState, x = 44, y = 12): Entity {
+/** Pustí krysaře na oběť. Ovce, kvůli které přijde, hned zase zmizí. */
+function comes(s: GameState): Entity {
+  const bait = spawn(s, WHO, 'sheep', 46, 9)
   startEvent(s, 'piper', WHO)
+  s.entities = s.entities.filter((e) => e !== bait)
+  return piperOf(s)!
+}
+
+/** Postaví krysaře kus od základny oběti, kolem které pak jde. */
+function pipes(s: GameState, x = 44, y = 12): Entity {
+  comes(s)
   return Object.assign(piperOf(s)!, { x, y, path: [] })
 }
 
@@ -73,22 +89,22 @@ function until(s: GameState, seconds: number, done: () => boolean): boolean {
 
 describe('kdy krysař přijde', () => {
   it('přijde jednou mezi 6. a 15. minutou, v good a show ne', () => {
-    const times = [1, 2, 3, 4, 5, 6].map((secret) => visits(game({}, [6, 6], secret)))
+    const times = [1, 2, 3, 4, 5, 6].map((secret) => visits(graze(game({}, [6, 6], secret))))
     for (const t of times) {
       expect(t).toHaveLength(1)
       expect(t[0]).toBeGreaterThanOrEqual(PIPER.from * SIM_HZ)
       expect(t[0]).toBeLessThanOrEqual(PIPER.to * SIM_HZ)
     }
     expect(new Set(times.flat()).size).toBeGreaterThan(3)
-    expect(visits(game({ mood: 'harsh' }))).toHaveLength(1)
-    expect(visits(game({ mood: 'good' }))).toEqual([])
-    expect(visits(game({ mood: 'show' }))).toEqual([])
-    expect(visits(game({ legends: false, nature: 'low' }))).toEqual([])
+    expect(visits(graze(game({ mood: 'harsh' })))).toHaveLength(1)
+    expect(visits(graze(game({ mood: 'good' })))).toEqual([])
+    expect(visits(graze(game({ mood: 'show' })))).toEqual([])
+    expect(visits(graze(game({ legends: false, nature: 'low' })))).toEqual([])
   })
 
   it('nejde na toho, kdo má pět vesničanů nebo míň, a zkouší to po 30 s do 15. minuty', () => {
-    expect(visits(game({}, [5, 5]))).toEqual([])
-    const s = game({}, [5, 5])
+    expect(visits(graze(game({}, [5, 5])))).toEqual([])
+    const s = graze(game({}, [5, 5]))
     expect(visits(s, 0, 14)).toEqual([])
     spawn(s, 0, 'villager', 8, 3)
     const [came] = visits(s, 14)
@@ -97,7 +113,7 @@ describe('kdy krysař přijde', () => {
   })
 
   it('počítá se do střídání a po něm má oběť klid', () => {
-    const s = game({}, [5, 6])
+    const s = graze(game({}, [5, 6]))
     startEvent(s, 'piper')
     expect(s.nature!.events[0].targets).toEqual([WHO])
     expect(s.nature!.hits[WHO].count).toBe(1)
@@ -112,10 +128,13 @@ describe('kdy krysař přijde', () => {
     const s = freeGame(3, 60)
     const [p] = defaultSettings().players
     befriend(s, 1, 2)
-    startNature(s, defaultSettings({ nature: 'off', legends: true, players: [p, p, p] }), 1)
+    startNature(s, defaultSettings({ nature: 'off', legends: true, players: [p, p, p] }), 2)
     s.tick = 10 * MINUTE
+    spawn(s, WHO, 'sheep', 46, 9)
+    startFog(s, 'hidden')
+    sightSystem(s)
     startEvent(s, 'piper', WHO)
-    expect([0, 1, 2].map((me) => !!eventsFor(s, me)[0].at)).toEqual([true, true, true]) // bez mlhy vidí všichni
+    expect([0, 1, 2].map((me) => !!eventsFor(s, me)[0].at)).toEqual([false, true, true])
     expect(s.news.filter((n) => n.nature === 'piper').map((n) => n.kind)).toContain('omen')
   })
 })
@@ -125,8 +144,7 @@ describe('kudy krysař jde', () => {
     for (let secret = 1; secret <= 5; secret++) {
       const s = game({}, [6, 6], secret)
       const hall = s.entities.find((e) => e.kind === 'townCenter' && e.owner === WHO)!
-      startEvent(s, 'piper', WHO)
-      const man = piperOf(s)!
+      const man = comes(s)
       expect(Math.min(man.x, man.y, 59 - man.x, 59 - man.y)).toBeLessThan(PIPER.band)
       expect(Math.min(...s.entities.filter((e) => e.owner >= 0).map((e) => dist(e, man)))).toBeGreaterThan(PIPER.unseen)
       let near = Infinity
@@ -145,7 +163,7 @@ describe('kudy krysař jde', () => {
 
   it('když za ním nikdo nejde, obejde základnu a sám zmizí u kraje', () => {
     const s = game()
-    startEvent(s, 'piper', WHO)
+    comes(s)
     let last = { x: 0, y: 0 }
     expect(until(s, 200, () => {
       const man = piperOf(s)
@@ -156,14 +174,41 @@ describe('kudy krysař jde', () => {
     expect(s.nature!.events).toEqual([])
   })
 
+  it('koho by cestou nikdo neslyšel, k tomu nepřijde a zkusí to později', () => {
+    const s = game()
+    expect(startEvent(s, 'piper', WHO)).toBeNull() // všichni pracují
+    const penned = spawn(s, WHO, 'sheep', 48, 10)
+    const fence = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]
+    for (const [x, y] of fence) putResource(s.map, 48 + x, 10 + y, 'wood')
+    s.tick++ // přehled mapy platí jeden krok
+    expect(startEvent(s, 'piper', WHO)).toBeNull() // k téhle se nedojde
+    spawn(s, WHO, 'villager', 2, 57)
+    expect(startEvent(s, 'piper', WHO)).toBeNull() // tenhle je moc daleko
+    expect([penned.task, s.nature!.hits[WHO].count]).toEqual(['idle', 0])
+
+    const t = game({}, [5, 6])
+    expect(visits(t, 0, 13)).toEqual([])
+    spawn(t, WHO, 'sheep', 46, 9)
+    expect(visits(t, 13)[0]).toBeLessThanOrEqual(13 * MINUTE + PIPER.retry * SIM_HZ)
+  })
+
+  it('v Aréně projde kolem hradeb tak blízko, že někoho odvede', () => {
+    for (const seed of [1, 6, 7]) {
+      const s = createMatch(defaultSettings({ mapType: 'arena', size: 48, seed, legends: true, nature: 'off' }), seed)
+      s.tick = 10 * MINUTE
+      s.entities = s.entities.filter((e) => !isAnimal(e.kind) && e.kind !== 'scoutCavalry')
+      expect(startEvent(s, 'piper', WHO), `${seed}`).not.toBeNull()
+      expect(until(s, 120, () => lured(s).length > 0), `${seed}`).toBe(true)
+    }
+  })
+
   it('na ostrově přijde od břehu, a když k základně nevede cesta, nepřijde', () => {
     const s = game({ mapType: 'islands' })
     flood(s.map, 0, 0, 59, 59)
     flood(s.map, 26, 0, 58, 30, 'grass')
-    startEvent(s, 'piper', WHO)
-    const man = piperOf(s)!
+    const man = comes(s)
     expect(Math.min(man.x - 26, 30 - man.y, 58 - man.x)).toBe(0)
-    const shut = game()
+    const shut = graze(game())
     flood(shut.map, 36, 0, 38, 24)
     flood(shut.map, 36, 22, 59, 24)
     // kolem základny teď není k žádnému kraji nic než voda a její vlastní okolí
@@ -203,7 +248,7 @@ describe('kdo za krysařem jde', () => {
     const herd = Array.from({ length: 6 }, (_, i) => spawn(s, WHO, 'sheep', 46 + (i % 3), 9 + Math.floor(i / 3)))
     const man = pipes(s)
     run(s, 25)
-    const line = [man, ...s.nature!.events[0].piper!.flock.map((f) => entityById(s, f.id)!)]
+    const line = [man, ...s.nature!.events[0].piper!.flock.map((id) => entityById(s, id)!)]
     expect(line).toHaveLength(herd.length + 1)
     for (let i = 1; i < line.length; i++) {
       expect(dist(line[i], line[i - 1])).toBeGreaterThan(0.4)
@@ -253,17 +298,68 @@ describe('kdo za krysařem jde', () => {
     expect([sheep.owner, sheep.task]).toEqual([WHO, 'lured'])
   })
 
-  it('napadnout se dají jako vždycky a sami se do boje nepustí', () => {
+  it('koho někdo zasáhne, ten se probere: brání se, poslouchá a znovu už za ním nejde', () => {
     const s = game()
-    const man = spawn(s, WHO, 'villager', 46, 9)
+    const men = [0, 1, 2].map((i) => spawn(s, WHO, 'villager', 46, 9 + i))
     pipes(s)
     run(s, 1)
-    const tower = spawn(s, 0, 'watchTower', 47, 16)
-    applyCommand(s, { type: 'attack', ids: [spawn(s, 0, 'villager', man.x + 1, man.y).id], targetId: man.id })
-    run(s, 2)
-    expect(tower.owner).toBe(0)
-    expect(man.hp).toBeLessThan(man.maxHp)
-    expect([man.task, man.target]).toEqual(['lured', null])
+    const foe = spawn(s, 0, 'villager', men[0].x + 1, men[0].y)
+    applyCommand(s, { type: 'attack', ids: [foe.id], targetId: men[0].id })
+    expect(until(s, 5, () => men[0].hp < men[0].maxHp)).toBe(true)
+    expect([men[0].task, men[0].target]).toEqual(['idle', foe.id])
+    expect(lured(s)).toEqual([men[1], men[2]])
+    foe.hp = 0
+    run(s, 3)
+    expect(lured(s)).toEqual([men[1], men[2]])
+    applyCommand(s, { type: 'move', ids: [men[0].id], tx: 50, ty: 12 })
+    run(s, 8)
+    expect(dist(men[0], { x: 50, y: 12 })).toBeLessThan(1)
+
+    // na věž se s motykou nechodí a ovce se nebrání, jdou domů
+    for (const kind of ['villager', 'sheep'] as const) {
+      const t = game()
+      const e = spawn(t, WHO, kind, 46, 9)
+      const man = pipes(t)
+      run(t, 8)
+      const foes = kind === 'sheep' ? spawn(t, 0, 'archer', man.x - 6, man.y) : spawn(t, 0, 'watchTower', Math.round(e.x) - 4, Math.round(e.y))
+      if (kind === 'sheep') applyCommand(t, { type: 'attack', ids: [foes.id], targetId: e.id })
+      expect(until(t, 8, () => e.hp < e.maxHp), kind).toBe(true)
+      expect([e.owner, e.task, e.path.length > 0], kind).toEqual([WHO, 'idle', true])
+      foes.hp = 0
+      run(t, 20)
+      expect(dist(e, { x: 46, y: 9 }), kind).toBeLessThan(1)
+    }
+  })
+
+  it('vlci odvedené nechají být, i cestou zpátky, a pustí i toho, koho už kousali', () => {
+    const s = game()
+    const men = [0, 1, 2].map((i) => spawn(s, WHO, 'villager', 46 + i, 9))
+    const wolves = [0, 1, 2].map((i) => spawn(s, -1, 'wolf', 49, 11 + i))
+    expect(until(s, 5, () => men.some((e) => e.hp < e.maxHp))).toBe(true)
+    wolves.forEach((e) => (e.target = men[0].id))
+    for (const e of men) clearOrders(e)
+    const man = pipes(s)
+    natureSystem(s, SIM_DT)
+    expect(until(s, 1, () => lured(s).length === 3)).toBe(true)
+    const hp = men.map((e) => e.hp)
+    const beside = (e: Entity): void => wolves.forEach((w, i) => Object.assign(w, { x: e.x + 1, y: e.y + i - 1, target: null, path: [], pathCd: 0 }))
+    for (let i = 0; i < 5; i++) {
+      run(s, 2)
+      beside(men[i % 3])
+    }
+    expect(lured(s)).toHaveLength(3)
+    spawn(s, WHO, 'archer', man.x + 1, man.y).stance = 'passive'
+    run(s, 0.1)
+    expect(lured(s)).toEqual([])
+    for (let i = 0; i < 4 && men.every((e) => e.led); i++) {
+      beside(men[i % 3])
+      run(s, 0.5)
+    }
+    expect(men.map((e) => e.hp)).toEqual(hp)
+    // na rozkaz ochrana končí
+    applyCommand(s, { type: 'stop', ids: men.map((e) => e.id) })
+    beside(men[0])
+    expect(until(s, 5, () => men.some((e, i) => e.hp < hp[i]))).toBe(true)
   })
 })
 
@@ -309,6 +405,75 @@ describe('jak krysař skončí', () => {
       return !lured(s).length
     }
     expect([scares('archer', 0), scares('archer', WHO), scares('villager', WHO), scares('galley', WHO)]).toEqual([true, true, false, false])
+  })
+
+  it('stádo cestou zpátky nikdo neukradne: ani kdo krysaře zahnal, ani kdo čeká, kde ho pustí', () => {
+    const s = game()
+    const herd = [0, 1, 2, 3].map((i) => spawn(s, WHO, 'sheep', 46 + i, 9))
+    const man = pipes(s)
+    run(s, 15)
+    expect(lured(s)).toHaveLength(4)
+    const scout = spawn(s, 0, 'scoutCavalry', man.x + 5, man.y)
+    scout.stance = 'passive'
+    applyCommand(s, { type: 'visit', ids: [scout.id], targetId: man.id })
+    expect(until(s, 5, () => !lured(s).length)).toBe(true)
+    run(s, 25)
+    expect(herd.map((e) => e.owner)).toEqual(herd.map(() => WHO))
+    herd.forEach((e, i) => expect(dist(e, { x: 46 + i, y: 9 })).toBeLessThan(1))
+    // zpátky na místě je zase jako každá jiná
+    Object.assign(scout, { x: herd[0].x + 1, y: herd[0].y, path: [] })
+    run(s, 2)
+    expect(herd[0].owner).toBe(0)
+
+    const t = game()
+    const flock = [0, 1, 2].map((i) => spawn(t, WHO, 'sheep', 42 + i, 20))
+    pipes(t)
+    expect(until(t, 5, () => lured(t).length > 0)).toBe(true)
+    run(t, NATURE.piper.lasts - 1)
+    const ends = flock[2]
+    Object.assign(spawn(t, 0, 'scoutCavalry', ends.x + 3, ends.y), { stance: 'passive' })
+    expect(until(t, 3, () => !lured(t).length)).toBe(true)
+    run(t, 3)
+    expect(flock.map((e) => e.owner)).toEqual(flock.map(() => WHO))
+  })
+
+  it('ochrana cestou zpátky netrvá věčně a rozkazem končí hned', () => {
+    const s = game()
+    const [a, b] = [0, 1].map((i) => spawn(s, WHO, 'sheep', 46 + i, 9))
+    const man = pipes(s)
+    run(s, 10)
+    // domů se mezitím nedá dojít
+    for (let y = 0; y < 60; y++) for (const x of [44, 45]) if (s.map.tiles[y * 60 + x]) Object.assign(s.map.tiles[y * 60 + x], { terrain: 'water', blocked: true })
+    for (const e of [a, b, man]) Object.assign(e, { x: 40, y: 14 + e.id % 2, path: [] })
+    spawn(s, WHO, 'archer', man.x + 1, man.y).stance = 'passive'
+    run(s, 0.1)
+    expect(lured(s)).toEqual([])
+    s.entities = s.entities.filter((e) => e.kind !== 'archer')
+    spawn(s, 0, 'villager', 39, 14)
+    applyCommand(s, { type: 'stop', ids: [b.id] })
+    run(s, 5)
+    expect([a.owner, b.owner]).toEqual([WHO, 0])
+    run(s, PIPER.back)
+    spawn(s, 0, 'villager', a.x - 1, a.y)
+    run(s, 1)
+    expect(a.owner).toBe(0)
+  })
+
+  it('ovce, která za někým chodila, za ním po návratu chodí dál, když ještě je', () => {
+    for (const alive of [true, false]) {
+      const s = game()
+      const shepherd = spawn(s, WHO, 'villager', 46, 20)
+      const sheep = spawn(s, WHO, 'sheep', 46, 19)
+      Object.assign(sheep, { task: 'follow', site: shepherd.id })
+      const man = pipes(s)
+      run(s, 8)
+      expect(sheep.task).toBe('lured')
+      spawn(s, WHO, 'archer', man.x + 1, man.y).stance = 'passive'
+      if (!alive) shepherd.hp = 0
+      run(s, 20)
+      expect([sheep.task, sheep.site], `${alive}`).toEqual(alive ? ['follow', shepherd.id] : ['idle', null])
+      expect(dist(sheep, { x: 46, y: 20 })).toBeLessThan(4)
+    }
   })
 
   it('cestou zpátky už poslouchají', () => {
