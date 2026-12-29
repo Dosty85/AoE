@@ -1,7 +1,10 @@
+import type { Gift } from '../data/nature'
 import { allied, hostile } from './diplomacy'
+import { mayGuard } from './guard'
 import { knownById } from './sight'
 import { Entity, GameState, entityById, isAnimal, isUnit } from './state'
-import { isSpared } from './wild'
+import { visitBlock } from './visit'
+import { isMerchant, isSpared } from './wild'
 
 // Rozkazy zadané se Shiftem. Každá jednotka má vlastní frontu a další si vezme, až je volná (viz planSystem).
 
@@ -14,6 +17,7 @@ export type PlanStep =
   | { type: 'gather' | 'relic'; gx: number; gy: number }
   | { type: 'attack' | 'garrison' | 'guard'; targetId: number }
   | { type: 'assist'; buildingId: number }
+  | { type: 'visit'; targetId: number; gift?: Gift }
 
 /** Může jednotka hned začít něco dalšího? Ovce, která za někým jde, žádný rozkaz neplní. */
 export const isFree = (e: Entity): boolean => (e.task === 'idle' || e.task === 'follow') && e.target === null && !e.path.length
@@ -35,6 +39,7 @@ export function mayOrder(state: GameState, player: number, step: PlanStep): bool
   switch (step.type) {
     case 'attack': {
       const foe = known(step.targetId)
+      if (foe && isMerchant(foe)) return visitBlock(state, player, foe.id) === null
       // vlastní zvíře se smí porazit
       return !!foe && !isSpared(foe) && (hostile(state, player, foe.owner) || (own(foe.id) && isAnimal(foe.kind)))
     }
@@ -42,12 +47,14 @@ export function mayOrder(state: GameState, player: number, step: PlanStep): bool
       return own(step.targetId)
     case 'guard': {
       const ward = known(step.targetId)
-      return !!ward && !isAnimal(ward.kind) && allied(state, player, ward.owner)
+      return !!ward && !isAnimal(ward.kind) && mayGuard(state, player, ward)
     }
     case 'assist': {
       const b = known(step.buildingId)
       return !!b && allied(state, player, b.owner)
     }
+    case 'visit':
+      return visitBlock(state, player, step.targetId, step.gift) === null
     default:
       return true
   }
@@ -69,6 +76,8 @@ export function goalOf(e: Entity): PlanStep | null {
     case 'garrison':
     case 'guard':
       return { type: e.task, targetId: e.site! }
+    case 'visit':
+      return { type: 'visit', targetId: e.site!, ...(e.gift && { gift: e.gift }) }
     case 'relic':
       return e.dest && { type: 'relic', gx: e.dest.x, gy: e.dest.y }
     case 'gather':

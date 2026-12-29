@@ -1,0 +1,88 @@
+import { Gift, MERCENARY, VISITOR } from '../data/nature'
+import { Site, SeenSite, siteById, sitesFor } from './legends/sites'
+import { hire } from './nature/mercenary'
+import { isSoldier, rob } from './nature/merchant'
+import { dist } from './shots'
+import { knownById } from './sight'
+import { spotFinder } from './spots'
+import { Entity, EntityKind, GameState, clearOrders, entityById, footprintDist, isAnimal, isUnit } from './state'
+import { afloat } from './water'
+
+// Návštěva: jednotka dojde k pocestnému nebo k legendárnímu místu a tam jedná. Co se stane, ví obsluha ve VISITS.
+
+export type VisitKind = 'mercenary' | 'merchant' | 'altar' | 'sword'
+export type VisitBlock = 'gone' | 'poor' | 'wrongUnit' | 'waiting'
+type Visit<T> = (state: GameState, visitor: Entity, target: T, gift?: Gift) => void
+
+/** Co se stane na místě. Volá se, až když visitBlock nic nenamítá, a jednotka už má volno. Na co tu obsluha není, to se navštívit nedá. */
+export const VISITS: { mercenary: Visit<Entity>; merchant: Visit<Entity>; altar?: Visit<Site>; sword?: Visit<Site> } = {
+  // obsluhy se volají až za hry, soubory se načítají v kruhu a tady by ještě nemusely být
+  mercenary: (state, visitor, merc) => hire(state, visitor, merc),
+  merchant: (state, visitor, man) => rob(state, visitor, man),
+}
+
+const RETRY = 0.5 // s mezi hledáními cesty
+const STRAY = 0.75 // o kolik se cíl smí pohnout, než se k němu hledá nová
+
+/** Podle čeho se pozná, kdo pocestný je. Klient jeho událost s postavou spojit neumí. */
+const FIGURES: Partial<Record<EntityKind, VisitKind>> = { [MERCENARY.looks]: 'mercenary', merchant: 'merchant' }
+
+/** Co hráč na místě ví: druh návštěvy a cíl, jak ho právě zná. Null = nic, co by se dalo navštívit, nebo o tom neví. */
+export function visitTarget(state: GameState, player: number, id: number): { kind: VisitKind; at: Entity | SeenSite } | null {
+  const e = knownById(state, player, id)
+  const at = e ?? (state.nature ? sitesFor(state, player) : state.seenSites).find((s) => s.id === id)
+  const kind = (e ? e.neutral && FIGURES[e.kind] : at?.kind) as VisitKind | undefined
+  return at && kind && VISITS[kind] ? { kind, at } : null
+}
+
+/** Kdo smí na návštěvu. Kupce okrade jen voják. */
+const suits = (e: Entity, kind: VisitKind): boolean =>
+  kind === 'merchant' ? isSoldier(e) : isUnit(e.kind) && !isAnimal(e.kind) && !afloat(e.kind)
+
+/** Proč to nejde, null = jde. Čte jen to, co hráč smí vědět, ptá se i klient. S `visitor` i jestli smí zrovna on. */
+export function visitBlock(state: GameState, player: number, targetId: number, _gift?: Gift, visitor?: Entity): VisitBlock | null {
+  const seen = visitTarget(state, player, targetId)
+  if (!seen) return 'gone'
+  if (seen.kind === 'merchant' && !(seen.at as Entity).carry) return 'gone' // už ho někdo okradl
+  if (visitor && !suits(visitor, seen.kind)) return 'wrongUnit'
+  if (seen.kind === 'mercenary' && state.players[player].gold < MERCENARY.price) return 'poor'
+  return null
+}
+
+/** Pošle na návštěvu ty, kdo smějí. Ostatní zůstanou při svém. */
+export function startVisit(state: GameState, units: Entity[], targetId: number, gift?: Gift): void {
+  for (const e of units) {
+    if (visitBlock(state, e.owner, targetId, gift, e)) continue
+    const { x, y } = visitTarget(state, e.owner, targetId)!.at
+    clearOrders(e)
+    Object.assign(e, { task: 'visit', site: targetId, dest: { x, y }, gift })
+  }
+}
+
+/** Na místě: platí se a jedná až teď. Kdo přišel pozdě nebo nemá z čeho, zůstane stát. */
+function arrive(state: GameState, e: Entity, kind: VisitKind, targetId: number): void {
+  const { gift } = e
+  clearOrders(e)
+  if (visitBlock(state, e.owner, targetId, gift, e)) return
+  if (kind === 'mercenary' || kind === 'merchant') VISITS[kind](state, e, entityById(state, targetId)!, gift)
+  else VISITS[kind]!(state, e, siteById(state, targetId)!, gift)
+}
+
+function approach(state: GameState, e: Entity): void {
+  const id = e.site!
+  const seen = visitTarget(state, e.owner, id)
+  if (!seen && knownById(state, e.owner, id)) return clearOrders(e) // vidí, že ho mezitím získal jiný
+  if (seen) e.dest = { x: seen.at.x, y: seen.at.y }
+  // koho ztratil z očí, toho jde hledat tam, kde byl naposledy
+  const goal = { ...e.dest!, radius: seen?.at.radius ?? 0 }
+  if (footprintDist(goal, e.x, e.y) <= VISITOR.reach) return seen ? arrive(state, e, seen.kind, id) : clearOrders(e)
+  if (e.pathCd > 0 || (e.path.length && e.aim && dist(e.aim, goal) <= STRAY)) return
+  const path = spotFinder(state, e)(goal, VISITOR.reach)
+  if (path?.length) Object.assign(e, { path, aim: e.dest, pathCd: RETRY })
+  else if (seen && 'path' in seen.at && seen.at.path.length) e.pathCd = RETRY // kolem jdoucího je plno, zkusí to za chvíli
+  else clearOrders(e)
+}
+
+export function visitSystem(state: GameState, _dt: number): void {
+  for (const e of state.entities) if (e.task === 'visit' && e.target === null) approach(state, e)
+}

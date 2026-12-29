@@ -61,6 +61,7 @@ export interface NatureState {
   burning: { id: number; ev: NatureEvent }[] // budovy zapálené bleskem, hoří i po bouřce
   sites: Site[] // legendární místa, viz legends/sites.ts
   known: SeenSite[][] // co z nich který hráč viděl naposledy
+  wanted: number | null // kdo okradl kupce, na toho půjdou příští nájezdníci
 }
 
 /** Kde událost je a co se o ní ví předem. */
@@ -79,7 +80,7 @@ export function startNature(state: GameState, s: MatchSettings, secret: number):
   const { nature: level = 'off', legends = false, mood = 'both', mapType } = s
   if (level === 'off' && !legends) return
   const hits = s.players.map(() => ({ count: 0, calmUntil: 0 }))
-  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [] }
+  state.nature = { level, legends, mood, mapType, luck: { rng: s.seed ^ secret ^ 0x4a7e }, events: [], nextAt: 0, hits, burning: [], sites: [], known: [], wanted: null }
   plan(state)
 }
 

@@ -8,6 +8,7 @@ import { PROTOCOL, ServerMsg } from '@shared/protocol'
 import { groundFor } from '@shared/sim/water'
 import { MAX_PLAN } from '@shared/sim/plan'
 import { nearestWalkable } from '@shared/sim/pathfinding'
+import { startEvent } from '@shared/sim/nature'
 import { relicsAll } from '@shared/sim/relics'
 import { RNG } from '@shared/sim/rng'
 import { FORMATIONS, canForm } from '@shared/sim/formation'
@@ -22,7 +23,7 @@ import { parseMessage } from '../server/src/messages'
 
 type Pick = <T>(list: readonly T[]) => T
 
-const TYPES = ['move', 'attackMove', 'patrol', 'gather', 'attack', 'guard', 'attackGround', 'formation', 'stance', 'stop', 'assist', 'train', 'train', 'research', 'cancelTrain', 'build', 'build', 'buildLine', 'garrison', 'garrison', 'ungarrison', 'ungarrison', 'bell', 'bell', 'relic', 'relic', 'unload', 'trade', 'rally', 'demolish', 'diplomacy', 'gift'] as const
+const TYPES = ['move', 'attackMove', 'patrol', 'gather', 'attack', 'guard', 'attackGround', 'formation', 'stance', 'stop', 'assist', 'train', 'train', 'research', 'cancelTrain', 'build', 'build', 'buildLine', 'garrison', 'garrison', 'ungarrison', 'ungarrison', 'bell', 'bell', 'relic', 'relic', 'visit', 'visit', 'unload', 'trade', 'rally', 'demolish', 'diplomacy', 'gift'] as const
 const BROKEN: readonly unknown[] = [null, true, '1', '', '__proto__', 'constructor', 'toString', [], {}, [[1]], -1, 0.5, 1e9, -1e9, 1e308, 2 ** 53, -0, 'x'.repeat(300)]
 
 const inside = (list: Entity[]): Entity[] => list.flatMap((e) => [e, ...inside(e.garrison)])
@@ -55,6 +56,7 @@ function randomCommand(state: GameState, me: number, rand: () => number, pick: P
     on: rand() < 0.6,
     ...(rand() < 0.5 && { who: mine.flatMap((e) => e.garrison.map((g) => g.id)).filter(() => rand() < 0.5) }),
     to: Math.floor(rand() * 6) - 1,
+    gift: pick([undefined, undefined, 'food', 'wood', 'gold', 'stone']),
     act: pick(['offer', 'accept', 'accept', 'decline', 'cancel']),
     amount: pick([100, 500, -100, 0.1, 1e9]),
   }
@@ -62,6 +64,8 @@ function randomCommand(state: GameState, me: number, rand: () => number, pick: P
     const { x, y } = pick(state.relics)
     Object.assign(cmd, { ids: units.filter((e) => e.kind === 'monk').map((e) => e.id), gx: x, gy: y })
   }
+  const strangers = state.entities.filter((e) => e.neutral)
+  if (type === 'visit' && strangers.length && rand() < 0.9) cmd.targetId = pick(strangers).id
   if (rand() < 0.4) cmd.queue = true
   if (rand() < 0.1) cmd[pick(Object.keys(cmd))] = pick(BROKEN)
   return cmd
@@ -92,7 +96,7 @@ function check(state: GameState): void {
   for (const p of state.players) for (const k of ['wood', 'food', 'gold', 'stone'] as const) if (!(p[k] >= 0 && p[k] < 1e7)) throw new Error(`hráč ${p.id} má ${k} ${p[k]}`)
   for (const e of all) {
     const what = `${e.kind} ${e.id}`
-    if (!(e.owner >= -1 && e.owner < state.players.length) || (e.owner < 0 && !isAnimal(e.kind))) throw new Error(`${what} patří ${e.owner}`)
+    if (!(e.owner >= -1 && e.owner < state.players.length) || (e.owner < 0 && !isAnimal(e.kind) && !e.neutral) || (e.neutral && e.owner >= 0)) throw new Error(`${what} patří ${e.owner}`)
     if (!Number.isFinite(e.hp) || e.hp > e.maxHp + 1e-6 || !tileOk(state, e.x) || !tileOk(state, e.y)) throw new Error(`${what}: zdraví ${e.hp}/${e.maxHp}, místo ${e.x} ${e.y}`)
     if (!(e.buildLeft >= 0) || !(e.carry >= 0)) throw new Error(`${what}: stavba ${e.buildLeft}, náklad ${e.carry}`)
     if (e.plan.length > MAX_PLAN || e.goal) throw new Error(`${what}: ve frontě ${e.plan.length} rozkazů`)
@@ -115,14 +119,16 @@ const people = (state: GameState, player: number): number =>
 
 describe('náhodné příkazy', () => {
   let everCarried = 0
+  let everVisited = 0
   const MAPS: MapType[] = ['arabia', 'islands', 'coast', 'arena']
   it.each(MAPS.map((mapType, i) => [mapType, 100 + i] as const))('mapa %s: pravidla vydrží cokoli', (mapType, seed) => {
     const rng = new RNG(seed)
     const rand = (): number => rng.next()
     const pick: Pick = (list) => list[Math.floor(rand() * list.length)]
     const players = ['britons', 'saracens', 'brnane', 'vikings'].map((civ, i) => ({ name: `h${i}`, civ, color: i, bot: i === 3 ? ('hard' as const) : null }))
-    const match = new Match({ seed, mapType, size: 48, players, wonders: false, diplomacy: 'free', victory: 'shared' })
+    const match = new Match({ seed, mapType, size: 48, players, wonders: false, diplomacy: 'free', victory: 'shared', nature: 'medium', legends: true })
     const { state } = match
+    state.nature!.nextAt = Infinity // pocestné volá test, ať jich je dost a u lidí
     enrich(state, pick)
     const seen = state.entities.map((e) => e.id) // i ti, kdo už padli nebo se schovali
     const encoders = players.map((_, i) => new SnapshotEncoder(i))
@@ -132,6 +138,11 @@ describe('náhodné příkazy', () => {
     let carried = 0
     let queued = 0
     for (let tick = 0; tick < 700 && !state.over; tick++) {
+      if (tick % 100 === 20) {
+        const { x, y } = pick(state.entities.filter((e) => e.owner >= 0 && isUnit(e.kind)))
+        const spot = nearestWalkable(groundFor(state.map, { owner: -1, kind: 'villager' }), Math.round(x) + 5, Math.round(y))
+        for (const kind of ['mercenary', 'merchant', 'pilgrims'] as const) if (spot) startEvent(state, kind, undefined, { at: spot, radius: 2, ...(kind === 'merchant' && { path: [spot, state.map.starts[0], state.map.starts[1]] }) })
+      }
       const owners = new Map(inside(state.entities).map((e) => [e.id, e.owner]))
       for (let n = Math.floor(rand() * 6); n > 0; n--) {
         const me = Math.floor(rand() * 3)
@@ -141,6 +152,7 @@ describe('náhodné příkazy', () => {
         const msg = parseMessage(JSON.stringify({ t: 'cmd', cmd }))
         if (msg?.t === 'cmd' && match.command(me, msg.cmd)) {
           passed++
+          if (msg.cmd.type === 'visit') everVisited++
           if ('queue' in msg.cmd && msg.cmd.queue) queued++
         }
       }
@@ -166,6 +178,7 @@ describe('náhodné příkazy', () => {
 
   // na jedné mapě to závisí na náhodě, na všech dohromady ne
   it('při tom všem se relikvie i nosily', () => expect(everCarried).toBeGreaterThan(0))
+  it('a někdo šel i za pocestnými', () => expect(everVisited).toBeGreaterThan(10))
 })
 
 /** Spojení, které posílá nesmysly. */
