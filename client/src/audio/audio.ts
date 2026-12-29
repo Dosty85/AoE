@@ -6,6 +6,7 @@ import type { Command } from '@shared/sim/step'
 import type { SimDriver } from '../game/driver'
 import type { Manifest } from '../render/frames'
 import { tileToWorld, worldToTile } from '../render/iso'
+import { galeAt } from '../render/tornado'
 import { clear, skyEvents, weatherOf } from '../render/weather'
 import { settings, volumes } from '../settings'
 import { Ambience, LOUD } from './ambience'
@@ -224,9 +225,11 @@ class GameAudio {
     const ear = this.ear(game)
     const t = worldToTile(ear.x, ear.y)
     const { state, me, settings: match } = game.driver
-    const { rain, sand } = weatherOf(skyEvents(state), state.tick, { x: t.gx, y: t.gy }, this.weather, fogLook(match.mapType))
+    const [events, here] = [skyEvents(state), { x: t.gx, y: t.gy }]
+    const { rain, sand } = weatherOf(events, state.tick, here, this.weather, fogLook(match.mapType))
+    const gale = Math.max(sand, galeAt(events, state.tick, here))
     // moře pod černou mapou neprozradí ani šumění
-    const bird = this.ambience.update(isExplored(state, me, t.gx, t.gy) ? waterNear(state.map, t.gx, t.gy) : 0, this.battle, rain, sand)
+    const bird = this.ambience.update(isExplored(state, me, t.gx, t.gy) ? waterNear(state.map, t.gx, t.gy) : 0, this.battle, rain, gale)
     if (bird) this.start(bird, { gain: 0.4 + Math.random() * 0.6, pan: Math.random() * 1.6 - 0.8, dull: 0 }, this.mixer.buses.ambient)
   }
 

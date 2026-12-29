@@ -5,6 +5,7 @@ import { seesTile } from './sight'
 import { spotFinder } from './spots'
 import { Entity, GameState, Vec, clearOrders, defOf, footprintDist } from './state'
 import { afloat } from './water'
+import { isDown } from './wild'
 
 // Relikvie: leží na mapě, mnich ji donese do vlastního kláštera a tam vydělává zlato. Kde která je, ví jen tenhle
 // soubor: na zemi ve `state.relics`, u mnicha a v klášteře v `Entity.relics`. Žádná nikdy nezmizí.
@@ -112,7 +113,7 @@ function fetch(state: GameState, e: Entity): void {
 
 export function relicSystem(state: GameState, dt: number): void {
   for (const e of state.entities) {
-    if (e.task === 'relic') fetch(state, e)
+    if (e.task === 'relic' && !isDown(e)) fetch(state, e)
     if (!e.relics || !isMonastery(e)) continue
     const gold = e.relics * RELIC_GOLD * dt
     state.players[e.owner].gold += gold

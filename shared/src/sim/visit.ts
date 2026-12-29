@@ -7,6 +7,7 @@ import { knownById } from './sight'
 import { spotFinder } from './spots'
 import { Entity, EntityKind, GameState, clearOrders, entityById, footprintDist, isAnimal, isUnit } from './state'
 import { afloat } from './water'
+import { isDown } from './wild'
 
 // Návštěva: jednotka dojde k pocestnému nebo k legendárnímu místu a tam jedná. Co se stane, ví obsluha ve VISITS.
 
@@ -85,5 +86,5 @@ function approach(state: GameState, e: Entity): void {
 }
 
 export function visitSystem(state: GameState, _dt: number): void {
-  for (const e of state.entities) if (e.task === 'visit' && e.target === null && e.hp > 0 && !state.players[e.owner].out) approach(state, e)
+  for (const e of state.entities) if (e.task === 'visit' && e.target === null && e.hp > 0 && !isDown(e) && !state.players[e.owner].out) approach(state, e)
 }

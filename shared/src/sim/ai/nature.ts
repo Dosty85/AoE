@@ -1,5 +1,7 @@
-import { STORM } from '../../data/nature'
+import { SIM_HZ } from '../../constants'
+import { STORM, TORNADO } from '../../data/nature'
 import { eventsFor } from '../nature/events'
+import { closest, wayAhead } from '../nature/tornado'
 import { explore } from '../pathfinding'
 import { PlanStep, goalOf } from '../plan'
 import { Entity, Vec, entityById, isAnimal, isUnit, isWorker } from '../state'
@@ -10,12 +12,43 @@ import { crew } from './wish'
 
 // Jak počítač reaguje na přírodu. O událostech ví totéž co klient hráče, viz eventsFor.
 
-const SAFE = STORM.reach + 0.5 // jak daleko od blesku si stoupne, ať ho ostatní nezatlačí zpátky
+const SAFE = STORM.reach + 0.5 // jak daleko od blesku a dráhy tornáda si stoupne, ať ho ostatní nezatlačí zpátky; dosah mají stejný
+const AHEAD = 6 // s, tak dlouho předem uhýbá tornádu, i pomalý stroj to stihne
+const PASSED = 1 // s, za jak dlouho po přechodu je zase volno
 const FIREMEN = 2 // víc vesničanů k jedné hořící budově nejde
 
-/** Kam za chvíli uhodí. Bouřka jen na pohled nikomu neublíží. */
-const strikes = (v: View): { x: number; y: number; at: number }[] =>
-  eventsFor(v.state, v.me).flatMap((e) => (e.kind === 'storm' && !e.show ? (e.marks ?? []).filter((m) => m.at > v.state.tick) : []))
+/** Co hrozí: kam to sáhne a do kterého kroku je potřeba být stranou. Null = zatím je čas. */
+interface Danger {
+  hits(at: Vec): boolean
+  until(at: Vec): number | null
+}
+
+/** Kruhy, kam za chvíli uhodí. Čeká se, než uhodí do všech. */
+function strikes(marks: readonly { x: number; y: number; at: number }[]): Danger[] {
+  const last = Math.max(...marks.map((m) => m.at))
+  return marks.map((m) => ({ hits: (at) => dist(m, at) < SAFE, until: () => last }))
+}
+
+/** Dráha tornáda před ním. Uhýbá se, až když je blízko, dřív by stála práce. */
+function funnel(ev: { path: Vec[]; on: number }, tick: number): Danger {
+  const way = wayAhead(ev, tick)
+  return {
+    hits: (at) => closest(way, at).gap < SAFE,
+    until(at) {
+      const comes = Math.max(tick, ev.on) + (closest(way, at).far / TORNADO.speed) * SIM_HZ
+      return comes - tick > AHEAD * SIM_HZ ? null : Math.ceil(comes + PASSED * SIM_HZ)
+    },
+  }
+}
+
+/** Co počítači právě hrozí. Co je jen na pohled, nikomu neublíží. */
+function dangers(v: View): Danger[] {
+  const { tick } = v.state
+  const events = eventsFor(v.state, v.me).filter((e) => !e.show)
+  const marks = events.flatMap((e) => (e.kind === 'storm' ? (e.marks ?? []).filter((m) => m.at > tick) : []))
+  const funnels = events.flatMap(({ kind, path, on }) => (kind === 'tornado' && path ? [funnel({ path, on }, tick)] : []))
+  return [...strikes(marks), ...funnels]
+}
 
 /** Kdo podle obtížnosti uhýbá. Rozložený trebuchet by se složit nestihl. */
 const nimble = (v: View): Entity[] =>
@@ -38,18 +71,23 @@ export function comeBack(v: View): void {
   }
 }
 
-/** Uhne z kruhu, kam za chvíli uhodí blesk. Zpátky ho pošle comeBack. */
+/** Uhne z kruhu blesku a z dráhy tornáda. Zpátky ho pošle comeBack. */
 export function dodge(v: View): void {
   if (v.profile.dodge === 'none') return
   const { mem, state } = v
-  const marks = strikes(v)
-  if (!marks.length) return
-  const until = Math.max(...marks.map((m) => m.at))
-  const clear = (at: Vec): boolean => marks.every((m) => dist(m, at) >= SAFE)
+  const all = dangers(v)
+  if (!all.length) return
+  const clear = (at: Vec): boolean => !all.some((d) => d.hits(at))
   const taken = new Set<string>()
   for (const e of nimble(v)) {
+    const until = Math.max(...all.map((d) => (d.hits(e) ? (d.until(e) ?? 0) : 0)))
+    if (!until) continue
     const before = mem.dodging.get(e.id)
-    if (clear(e) || (before && before.until >= until)) continue
+    const goal = e.path[e.path.length - 1]
+    if (before && (before.until >= until || (goal && clear(goal)))) {
+      before.until = Math.max(before.until, until) // už je na cestě pryč
+      continue
+    }
     const ground = groundFor(state.map, e)
     const { end } = explore(ground, e.x, e.y, (x, y) => clear({ x, y }) && !taken.has(`${x} ${y}`))
     if (end < 0) continue // není kam

@@ -11,6 +11,7 @@ import { countBuilt } from './score'
 import { secretlyGrown } from './sight'
 import { onFreeTile, spotFinder } from './spots'
 import { defFor } from './stats'
+import { isDown } from './wild'
 
 const NEXT_SITE = 12 // jak daleko půjde stavitel sám na další staveniště
 const NEXT_RESOURCE = 8 // jak daleko od nového skladu hledá práci
@@ -98,7 +99,7 @@ function work(state: GameState, b: Entity, crew: Entity[], dt: number): boolean 
 export function buildSystem(state: GameState, dt: number): void {
   const crews = new Map<string, Entity[]>()
   for (const e of state.entities) {
-    if (e.task !== 'build' || e.target !== null) continue
+    if (e.task !== 'build' || e.target !== null || isDown(e)) continue
     const b = entityById(state, e.site!)
     if (!b || b.hp <= 0 || !needsWork(b) || !mayWorkOn(state, e, b)) nextJob(state, e, b?.owner === e.owner ? b : undefined)
     else if (e.path.length) continue

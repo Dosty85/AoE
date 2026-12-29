@@ -41,8 +41,8 @@ describe('počasí z událostí', () => {
 
   it('po konci zápasu stav zamrzne, tak se počasí rozplyne', () => {
     const seenEvents = [event('storm')]
-    expect(skyEvents({ over: false, seenEvents })).toBe(seenEvents)
-    expect(weatherOf(skyEvents({ over: true, seenEvents }), after(30))).toEqual(clear())
+    expect(skyEvents({ over: false, tick: 0, seenEvents })).toBe(seenEvents)
+    expect(weatherOf(skyEvents({ over: true, tick: 0, seenEvents }), after(30))).toEqual(clear())
   })
 
   it('víc bouřek naráz není víc než jedna, platí ta silnější', () => {

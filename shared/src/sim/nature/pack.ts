@@ -4,13 +4,9 @@ import { labelRegions, walkable } from '../pathfinding'
 import { dist } from '../shots'
 import type { GameState, Vec } from '../state'
 import { pick } from './luck'
-import { probe, release, skirting, tilesAround } from './places'
+import { baseOf, probe, release, skirting, tilesAround } from './places'
 
 const TRIES = 20 // míst u základny, než se to vzdá
-
-/** Kde má hráč základnu: Town Center, když o něj přišel, tak kde začínal. */
-const baseOf = (state: GameState, player: number): Vec | undefined =>
-  state.entities.find((e) => e.owner === player && e.kind === 'townCenter') ?? state.map.starts[player]
 
 /** Z divočiny na kraj základny oběti a dál na místo, kde se smečka usadí. */
 function place(state: GameState, target: number | null): Place | null {

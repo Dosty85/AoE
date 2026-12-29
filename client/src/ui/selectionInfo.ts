@@ -7,7 +7,8 @@ import { RELIC_GOLD, isMonastery } from '@shared/sim/relics'
 import { canSee, seesTile } from '@shared/sim/sight'
 import { Entity, GameState, Mode, buildProgress, defOf, entityById, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { buildingDef, defFor, economyOf } from '@shared/sim/stats'
-import { isWild } from '@shared/sim/wild'
+import { afloat } from '@shared/sim/water'
+import { isDown, isWild } from '@shared/sim/wild'
 import { isCarcass } from '@shared/sim/wildlife'
 import { GameMap, ResourceKind } from '@shared/types'
 import { number } from './facts'
@@ -51,6 +52,7 @@ function statsOf(state: GameState, e: Entity): UnitInfo['stats'] {
 
 /** Co jednotka zrovna dělá. Vychází jen z toho, co klient ví i po síti. */
 function doing(state: GameState, e: Entity): string {
+  if (isDown(e)) return afloat(e.kind) ? 'Točí s ní vichr' : `Leží, vstane za ${Math.ceil(e.stun)} s`
   if (e.stun > 0) return `Stojí jako socha: ${Math.ceil(e.stun)} s`
   if (e.heldBy !== null) return `Drží ji chobotnice, stáhne ji za ${Math.max(0, Math.ceil((e.heldUntil - state.tick) / SIM_HZ))} s`
   if (e.relics) return e.task === 'garrison' ? 'Nese relikvii do kláštera' : 'Nese relikvii'

@@ -103,6 +103,12 @@ export const STORM = {
 export const BLAZE = { hit: 0.2, burn: 0.15, lasts: 30, floor: 0.1 }
 /** Požár lesa: kolik stromů, kolik HP za sekundu bere vedle nich a jak daleko od Town Center nejmíň hoří. */
 export const WILDFIRE = { least: 3, most: 6, hurts: 2, reach: 1.5, hall: 12 }
+/**
+ * Tornádo: rychlost v dlaždicích za sekundu (vesničan jde 2,6), kam dosáhne, kolik HP vezme jednotce a jaký díl zdraví budově a lodi,
+ * jak daleko odhazuje a kolik sekund pak jednotka leží. Pak dráha: jak blízko projde kolem Town Center oběti, jak daleko se drží od každého,
+ * po kolika dlaždicích má bod a o kolik radiánů se nejvýš stočí na dlaždici.
+ */
+export const TORNADO = { speed: 2.6, reach: 1.5, hit: 15, building: 0.3, ship: 0.25, toss: [3, 5], stun: 2, pass: [8, 14], hall: 6, leg: 13, bend: 0.008 } as const
 /** Duha: jak často přijde po bouřce a kolikrát rychleji pak nesou pole. */
 export const RAINBOW = { after: 0.5, boost: 1.25 }
 /** Dary, které patří prvnímu: hledá se místo, kam to má nejvzdálenější hráč nejvýš `fair`krát dál než nejbližší. */

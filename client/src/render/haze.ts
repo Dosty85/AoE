@@ -70,7 +70,7 @@ void main() {
   finalColor = vec4(uHaze * look.rgb * a, a);
 }`
 
-const NOISE = 128
+export const NOISE = 128
 const OCTAVES = [[4, 0.5], [8, 0.26], [16, 0.15], [32, 0.09]] as const // kolik políček a jak silně
 
 const ease = (t: number): number => t * t * (3 - 2 * t)

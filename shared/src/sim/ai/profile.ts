@@ -26,7 +26,7 @@ export interface Profile {
   help: boolean // jde bránit spojence
   hunt: boolean // loví srny a kance
   careful: boolean // útočí, až když mu to vychází, a prohranou vlnu stáhne
-  dodge: 'none' | 'workers' | 'all' // kdo uhne z místa, kam uhodí blesk
+  dodge: 'none' | 'workers' | 'all' // kdo uhne z místa, kam uhodí blesk, a z dráhy tornáda
 }
 
 export const PROFILES: Record<Difficulty, Profile> = {

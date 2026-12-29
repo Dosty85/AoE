@@ -4,7 +4,8 @@ import { findPath } from '../pathfinding'
 import { Entity, GameState, Vec, isAnimal, isUnit } from '../state'
 import { afloat, groundFor } from '../water'
 import { staysPut } from '../wild'
-import { landing } from './places'
+import { pick } from './luck'
+import { landing, openAround } from './places'
 
 /** V `hurtBy` místo hráče: zničila to příroda, skóre se nikomu nezmění. */
 export const BY_NATURE = -2
@@ -41,11 +42,22 @@ export function harm(state: GameState, ev: NatureEvent, e: Entity, hp: number, f
 /** Kolik HP by měl, kdyby mu události přírody nic nevzaly. Klesne, jen když ho někdo zranil. Zaokrouhlené jako HP pro klienta. */
 export const unspoiled = ({ hp, spoiled }: Pick<Entity, 'hp' | 'spoiled'>): number => Math.ceil(hp + spoiled - 1e-6)
 
-/** Odhodí jednotku od `from` až o `tiles` dlaždic, dopadne na dlaždici ze stejné oblasti. Kam šla, tam půjde dál. Kdo drží místo, zůstane. */
-export function toss(state: GameState, e: Entity, from: Vec, tiles: number): void {
-  if (!isUnit(e.kind) || e.hp <= 0 || staysPut(e)) return
-  const spot = landing(state, e, from, tiles)
-  if (!spot) return
+const mayFly = (e: Entity): boolean => isUnit(e.kind) && e.hp > 0 && !staysPut(e)
+
+/** Dopadne na `spot`. Kam šla, tam půjde dál. */
+function land(state: GameState, e: Entity, spot: Vec): void {
   const end = e.target === null ? e.path[e.path.length - 1] : undefined // za nepřítelem si cestu najde sama
   Object.assign(e, { ...spot, aim: null, path: end ? findPath(groundFor(state.map, e), spot.x, spot.y, end.x, end.y) : [] })
+}
+
+/** Odhodí jednotku od `from` až o `tiles` dlaždic, dopadne na dlaždici ze stejné oblasti. Kdo drží místo, zůstane. */
+export function toss(state: GameState, e: Entity, from: Vec, tiles: number): void {
+  const spot = mayFly(e) ? landing(state, e, from, tiles) : null
+  if (spot) land(state, e, spot)
+}
+
+/** Odnese jednotku na volnou dlaždici v mezikruží kolem ní, zase jen tam, odkud se dostane zpátky. Když žádná není, zůstane. */
+export function fling(state: GameState, e: Entity, range: readonly [number, number]): void {
+  const spots = mayFly(e) ? openAround(state, e, range) : []
+  if (spots.length) land(state, e, pick(state, spots))
 }

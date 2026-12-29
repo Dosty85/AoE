@@ -9,7 +9,7 @@ import { countFall } from './score'
 import { dist } from './shots'
 import { canSee, lostSight } from './sight'
 import { spotFinder } from './spots'
-import { isWild } from './wild'
+import { isDown, isWild } from './wild'
 
 const HEAL_RANGE = 4
 const HEAL_RATE = 3 // zdraví za sekundu
@@ -79,7 +79,7 @@ function patient(state: GameState, e: Entity): Entity | null {
 
 export function monkSystem(state: GameState, dt: number): void {
   for (const e of state.entities) {
-    if (!isMonk(e) || e.relics) continue
+    if (!isMonk(e) || e.relics || isDown(e)) continue
     if (e.target === null) {
       if (isFree(e) && !e.plan.length && (state.tick + e.id) % SCAN_EVERY === 0) Object.assign(e, { target: patient(state, e)?.id ?? null, seenAt: state.tick })
       continue
