@@ -103,6 +103,10 @@ Zrušení výcviku vrátí celou cenu.
 - **Town Center střílí**: šíp za 5 poškození každou sekundu na 6 dlaždic. Poškození dopadne až se šípem.
 - Pět úvodních jednotek ho nezboří. Osmnáct vojáků, které slušný hráč nacvičí kolem 5. minuty, už ano.
 
+## Rychlost hry
+Vybírá ji zakladatel před zápasem: velmi pomalá (0,5×), pomalá (0,75×), běžná, rychlá (1,5×) a velmi rychlá (2×). Mění jen, jak rychle plyne
+čas, pravidla a výsledky zůstávají stejné. Hodiny nahoře ukazují herní čas.
+
 ## Mlha války
 V místnosti se volí mapa na začátku: **neznámá** (výchozí), **známý terén** (krajina je vidět, soupeř ne), nebo **všechno odkryté**.
 

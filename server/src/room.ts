@@ -1,3 +1,4 @@
+import type { Speed } from '@shared/match'
 import { randomBytes } from 'node:crypto'
 import { SIM_HZ } from '@shared/constants'
 import {
@@ -209,13 +210,14 @@ export class Room {
     if (ok && cmd.type === 'resign') this.say(`${this.nameOf(m)} se vzdává.`)
   }
 
-  tick(): void {
-    this.checkAway()
-    if (!this.members.some((m) => m.ws)) {
-      this.empty++ // bez lidí zápas stojí, do minuty se dá vrátit
-      return
+  /** Zápas se hýbe jen při tiku své rychlosti, výpadky hráčů počítá vždy ten běžný. */
+  tick(speed: Speed = 'normal'): void {
+    const deserted = !this.members.some((m) => m.ws)
+    if (speed === 'normal') {
+      this.checkAway()
+      if (deserted) this.empty++ // bez lidí zápas stojí, do minuty se dá vrátit
     }
-    if (!this.match) return
+    if (deserted || !this.match || (this.match.settings.speed ?? 'normal') !== speed) return
     this.match.tick()
     const { state } = this.match
     for (const { ws, snapshots } of this.members) {

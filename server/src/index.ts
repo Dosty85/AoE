@@ -2,6 +2,7 @@ import { createServer, IncomingMessage } from 'node:http'
 import { join } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
 import { SIM_HZ } from '@shared/constants'
+import { Speed, SPEEDS } from '@shared/match'
 import { PROTOCOL } from '@shared/protocol'
 import { Gateway } from './gateway'
 import { createStaticHandler } from './static'
@@ -45,7 +46,8 @@ setInterval(() => {
   }
 }, HEARTBEAT_MS)
 
-setInterval(() => gateway.tick(), 1000 / SIM_HZ)
+// každá rychlost má vlastní hodiny, ať jsou kroky zápasu pravidelné
+for (const [speed, { rate }] of Object.entries(SPEEDS)) setInterval(() => gateway.tick(speed as Speed), 1000 / SIM_HZ / rate)
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[server] AoE RTS běží na http://0.0.0.0:${PORT}  (statika: ${STATIC_DIR}, verze ${PROTOCOL})`)

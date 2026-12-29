@@ -1,5 +1,6 @@
 import { SIM_HZ } from '@shared/constants'
 import { Container } from 'pixi.js'
+import { rateOf } from '@shared/match'
 import { canSee } from '@shared/sim/sight'
 import { GameState, News, isUnit, popCap, popUsed } from '@shared/sim/state'
 import { audio } from '../audio/audio'
@@ -227,14 +228,15 @@ export class GameView {
 
   private update(frame: number): void {
     const stopped = this.paused || ((this.reading || this.hud.menu.open) && this.driver instanceof LocalDriver)
-    const simDt = stopped ? 0 : frame
+    const rate = rateOf(this.driver.settings)
+    const simDt = stopped ? 0 : frame * rate // animace a dojezdy mezi kroky plynou s hrou
     if (!stopped) this.driver.tick(frame)
     if (this.levels.update(frame)) this.decor.shade(this.levels)
     this.fog.update()
     this.entities.update(this.state.entities, simDt)
     this.commander.prune()
     const dt = Math.min(frame, 0.05) // kamera a animace po záseku neskočí
-    const animDt = Math.min(simDt, dt)
+    const animDt = Math.min(simDt, dt * rate)
     this.time += animDt
     this.ground.update(this.time)
     const view = this.viewRect()

@@ -129,6 +129,8 @@ Jeden Node proces:
 - **`gateway.ts`** — kdo je připojený, seznam místností, limity a rozdělení zpráv.
 - **`room.ts`** — jedna místnost: hráči, rozhovor, výpadky a návraty, začátek a konec zápasu.
 - **`match.ts`** — jeden zápas: fronta příkazů, krok simulace. O spojeních nic neví.
+- Každá rychlost hry (`SPEEDS`) má na serveru vlastní hodiny, simulace dělá pořád stejné kroky, jen častěji. Klient
+  násobí čas v `LocalDriver` a u animací.
 - **`static.ts`** — soubory z `dist/`. Co má otisk v adrese (`/assets/*`, `?v=`), smí prohlížeč držet napořád, zbytek
   ověří podle ETag. Texty posílá zabalené (br, gzip).
 

@@ -1,5 +1,5 @@
 import { SIM_DT } from '@shared/constants'
-import { defaultSettings, MatchSettings } from '@shared/match'
+import { defaultSettings, MatchSettings, rateOf } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
 import { answerOffers } from '@shared/sim/botDiplomacy'
 import { createState, GameState } from '@shared/sim/state'
@@ -50,9 +50,9 @@ export class LocalDriver implements SimDriver {
     this.sync() // i při pauze je hned vidět, co hráč zadal
   }
 
-  /** Simulace běží po pevných krocích, aby výsledek nezávisel na FPS. */
+  /** Simulace běží po pevných krocích, aby výsledek nezávisel na FPS. Čas je skutečný, zrychlí se až tady. */
   tick(dt: number): void {
-    this.pending = Math.min(this.pending + dt, MAX_CATCH_UP)
+    this.pending = Math.min(this.pending + dt * rateOf(this.settings), MAX_CATCH_UP)
     const { tick } = this.world
     while (this.pending >= SIM_DT - 1e-9) {
       runBots(this.world, this.settings)
