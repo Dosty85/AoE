@@ -80,9 +80,9 @@ const FIELDS: readonly Field[] = [
   field<number>((e, mine) => (mine ? FORMATIONS.indexOf(e.formation) : 0), (e, v) => (e.formation = FORMATIONS[v])),
   field<number>((e, mine) => (mine && isLoose(e) ? 1 : 0), (e, v) => (e.loose = v === 1)),
   field<number>((e) => (e.neutral ? 1 : 0), (e, v) => (e.neutral = v === 1)),
-  // co mu vzala příroda a do kdy hoří, jen pro majitele; bez přírody se neposílá
+  // co mu vzala příroda, jen pro majitele, a do kdy hoří, to je vidět; bez přírody se neposílá
   field<number[] | null>(
-    (e, mine) => (mine && (e.spoiled || e.burnUntil) ? [unspoiled(e) - Math.ceil(e.hp), e.burnUntil] : null),
+    (e, mine) => ((mine && e.spoiled) || e.burnUntil ? [mine ? unspoiled(e) - Math.ceil(e.hp) : 0, e.burnUntil] : null),
     (e, v) => ([e.spoiled, e.burnUntil] = v ?? [0, 0]),
   ),
 ]

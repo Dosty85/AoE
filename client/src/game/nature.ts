@@ -13,7 +13,7 @@ import { calm } from '../render/life'
 import { hash } from '../render/scatter'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
-import { DROPS, Flash, WeatherLook, boltLight, boltLines, clear, nearness, raindrops, scorch, warnLeft, weatherOf } from '../render/weather'
+import { DROPS, Flash, WeatherLook, boltLight, boltLines, clear, justFell, nearness, raindrops, scorch, skyEvents, warnLeft, weatherOf } from '../render/weather'
 import { settings } from '../settings'
 import { showSprite } from './spriteKit'
 
@@ -80,6 +80,7 @@ interface Strike {
   ring: Graphics
   timer: Graphics
   rim: Graphics // týž kruh přes budovy a stromy, které by ho zakryly
+  hand: Graphics // a obrys odpočtu taky
   sign: Graphics
   glow: Sprite
   bolt: Graphics
@@ -101,6 +102,7 @@ export class NatureLayer {
 
   private ringShape = new GraphicsContext()
   private timerShape = new GraphicsContext()
+  private handShape = new GraphicsContext()
   private signShape = new GraphicsContext().poly([5, -26, -11, 3, -1, 3, -6, 24, 12, -7, 2, -7, 10, -26]).fill(WARN).stroke({ width: 4, color: INK, join: 'round', alignment: 0 })
   private zoom = 0
 
@@ -136,23 +138,24 @@ export class NatureLayer {
     const passed = Math.min(0.1, now - this.last)
     this.last = now
     this.time += dt
-    const { seenEvents, tick } = state
+    const { tick } = state
+    const events = skyEvents(state)
     const before = this.tick
     this.tick = tick
-    if (!seenEvents.length && !this.sky.visible) return
+    if (!events.length && !this.sky.visible) return
 
     const { gx, gy } = worldToGrid((view.x0 + view.x1) / 2, (view.y0 + view.y1) / 2)
     this.eye.x = gx
     this.eye.y = gy
-    weatherOf(seenEvents, tick, this.eye, this.want, this.mist)
+    weatherOf(events, tick, this.eye, this.want, this.mist)
     let most = 0
     for (const k of KEYS) {
       this.look[k] += (this.want[k] - this.look[k]) * (1 - Math.exp(-passed * EASE))
       if (this.look[k] < LEAST && !this.want[k]) this.look[k] = 0
       most = Math.max(most, this.look[k])
     }
-    this.show(most > 0 || seenEvents.length > 0)
-    this.drawStrikes(seenEvents, before, now)
+    this.show(most > 0 || events.length > 0)
+    this.drawStrikes(events, before, now)
     this.drawSky(view, now)
   }
 
@@ -257,8 +260,7 @@ export class NatureLayer {
       for (const m of e.marks) {
         const s = (this.strikes[used++] ??= this.strike())
         this.drawStrike(s, e, m)
-        // co uhodilo dávno před připojením, už neblýská
-        if (m.at > before && m.at <= this.tick && before >= 0) this.flashes.strike(now, nearness(e, this.eye), settings.get().flashes)
+        if (justFell(m, before, this.tick)) this.flashes.strike(now, nearness(e, this.eye), settings.get().flashes)
       }
     }
     for (let i = used; i < this.strikes.length; i++) this.hide(this.strikes[i])
@@ -271,11 +273,12 @@ export class NatureLayer {
     const light = boltLight(m, tick)
     // bouřka jen na pohled neublíží, před čím by kruh varoval
     const warns = left > 0 && !show
-    s.ring.visible = s.timer.visible = s.rim.visible = s.sign.visible = warns
+    s.ring.visible = s.timer.visible = s.rim.visible = s.hand.visible = s.sign.visible = warns
     if (warns) {
-      for (const g of [s.ring, s.timer, s.rim]) g.position.set(x, y)
+      for (const g of [s.ring, s.timer, s.rim, s.hand]) g.position.set(x, y)
       s.rim.alpha = 0.55
       s.timer.scale.set(left)
+      s.hand.scale.set(left)
       const size = Math.max(1, 0.85 / this.zoom)
       s.sign.scale.set(size)
       s.sign.position.set(x, y - 74 * size + (this.still ? 0 : Math.sin(this.time * 7) * 5))
@@ -317,18 +320,19 @@ export class NatureLayer {
       ring: new Graphics(this.ringShape),
       timer: new Graphics(this.timerShape),
       rim: new Graphics(this.ringShape),
+      hand: new Graphics(this.handShape),
       sign: new Graphics(this.signShape),
       glow: spot(REACH * 3, 0xd8e6ff),
       bolt: new Graphics(),
     }
     s.glow.blendMode = 'add'
     this.low.addChild(s.scar, s.ring, s.timer)
-    this.high.addChild(s.rim, s.sign, s.glow, s.bolt)
+    this.high.addChild(s.rim, s.hand, s.sign, s.glow, s.bolt)
     return s
   }
 
   private hide(s: Strike): void {
-    s.scar.visible = s.ring.visible = s.timer.visible = s.rim.visible = s.sign.visible = s.glow.visible = s.bolt.visible = false
+    s.scar.visible = s.ring.visible = s.timer.visible = s.rim.visible = s.hand.visible = s.sign.visible = s.glow.visible = s.bolt.visible = false
   }
 
   /** Čáry kruhu jsou na obrazovce stejně silné při každém přiblížení. */
@@ -339,13 +343,14 @@ export class NatureLayer {
     const w = Math.max(2.5, 3 / zoom)
     this.ringShape.clear().ellipse(0, 0, REACH, REACH / 2).fill({ color: WARN, alpha: 0.16 }).stroke({ width: w * 2.4, color: INK, alpha: 0.75 }).ellipse(0, 0, REACH, REACH / 2).stroke({ width: w, color: WARN })
     this.timerShape.clear().ellipse(0, 0, REACH, REACH / 2).fill({ color: 0xffffff, alpha: 0.22 }).stroke({ width: w, color: 0xffffff, alpha: 0.9 })
+    this.handShape.clear().ellipse(0, 0, REACH, REACH / 2).stroke({ width: w * 2, color: INK, alpha: 0.5 }).ellipse(0, 0, REACH, REACH / 2).stroke({ width: w, color: 0xffffff, alpha: 0.9 })
   }
 
   destroy(): void {
     this.bow?.texture.destroy(true)
     this.haze?.destroy()
     for (const c of [this.low, this.shade, this.high, this.sky]) c.destroy({ children: true })
-    for (const c of [this.ringShape, this.timerShape, this.signShape]) c.destroy()
+    for (const c of [this.ringShape, this.timerShape, this.handShape, this.signShape]) c.destroy()
     this.spot?.destroy(true)
   }
 }

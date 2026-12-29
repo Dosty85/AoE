@@ -3,7 +3,7 @@ import { SIM_HZ } from '@shared/constants'
 import { NATURE, NatureKind } from '@shared/data/nature'
 import type { SeenEvent } from '@shared/sim/nature'
 import type { FogLook } from '@shared/sim/nature/fog'
-import { DROPS, Flash, POUR, boltLight, boltLines, burningTrees, clear, raindrops, scorch, warnLeft, weatherOf } from '../client/src/render/weather'
+import { DROPS, Flash, POUR, boltLight, boltLines, burningTrees, clear, justFell, raindrops, scorch, skyEvents, warnLeft, weatherOf } from '../client/src/render/weather'
 import { emptyGame, putResource } from './helpers'
 
 const START = 1000
@@ -37,6 +37,12 @@ describe('počasí z událostí', () => {
     expect(at(30, 'mist')).toEqual({ ...clear(), fog: 1 })
     expect(at(30, 'sand')).toEqual({ ...clear(), sand: 1 })
     expect(at(30, 'rain')).toEqual({ ...clear(), dark: 1, rain: 1, pour: 1 })
+  })
+
+  it('po konci zápasu stav zamrzne, tak se počasí rozplyne', () => {
+    const seenEvents = [event('storm')]
+    expect(skyEvents({ over: false, seenEvents })).toBe(seenEvents)
+    expect(weatherOf(skyEvents({ over: true, seenEvents }), after(30))).toEqual(clear())
   })
 
   it('víc bouřek naráz není víc než jedna, platí ta silnější', () => {
@@ -161,5 +167,17 @@ describe('hořící stromy', () => {
     Object.assign(map.tiles[7 * map.size + 5], { resource: null, amount: 0 })
     expect(burningTrees([fire], map)).toEqual([marks[1]])
     expect(burningTrees([], map)).toEqual([])
+  })
+})
+
+describe('záblesk po návratu do hry', () => {
+  const mark = { x: 5, y: 5, at: 1000 }
+  it('blýskne jen blesk, který uhodil od minula a ještě svítí', () => {
+    expect(justFell(mark, 999, 1000)).toBe(true)
+    expect(justFell(mark, 998, 1003)).toBe(true)
+    expect(justFell(mark, 1000, 1001)).toBe(false) // už blýskl
+    expect(justFell(mark, 990, 999)).toBe(false)
+    expect(justFell(mark, 900, 1000 + 5 * SIM_HZ)).toBe(false) // karta byla na pozadí
+    expect(justFell(mark, -1, 1000)).toBe(false) // první snímek po připojení
   })
 })

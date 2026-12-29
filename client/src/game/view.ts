@@ -18,7 +18,7 @@ import { Life } from '../render/life'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
 import { Undergrowth } from '../render/undergrowth'
-import { burningTrees } from '../render/weather'
+import { burningTrees, skyEvents } from '../render/weather'
 import { settings } from '../settings'
 import { cursorCss, cursorFor } from '../ui/cursor'
 import { DiplomacyPanel } from '../ui/diplomacyPanel'
@@ -258,7 +258,7 @@ export class GameView {
     this.life.update(animDt, view)
     this.decor.animate(this.time)
     // jak hoří budova, kterou si jen pamatuju, nevím
-    this.fires.update(this.levels.on ? this.state.entities.filter((e) => canSee(this.state, this.me, e)) : this.state.entities, this.decor.spritesOf(burningTrees(this.state.seenEvents, this.state.map)), this.state.tick, animDt, view)
+    this.fires.update(this.levels.on ? this.state.entities.filter((e) => canSee(this.state, this.me, e)) : this.state.entities, this.decor.spritesOf(burningTrees(skyEvents(this.state), this.state.map)), this.state.tick, animDt, view)
     this.entities.updateRemains(animDt)
     this.shots.update(this.state, simDt)
     if (this.decor.removeDepleted()) this.minimap.drawTerrain()
@@ -284,7 +284,7 @@ export class GameView {
     this.overlays.drawHealth(this.state, this.commander.selected, seen)
     this.overlays.drawBox(this.controls.box)
     const w = this.scene.world
-    this.minimap.update(this.state.entities, this.state.relics, this.state.seenEvents, { x: w.x, y: w.y, scale: w.scale.x }, this.scene.app.screen, dt)
+    this.minimap.update(this.state.entities, this.state.relics, skyEvents(this.state), { x: w.x, y: w.y, scale: w.scale.x }, this.scene.app.screen, dt)
     this.updateHud(frame)
     this.updateCursor()
   }

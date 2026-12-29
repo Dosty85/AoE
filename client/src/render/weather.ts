@@ -2,7 +2,7 @@ import { SIM_HZ } from '@shared/constants'
 import { EVERYWHERE, MARK_AHEAD, NatureKind } from '@shared/data/nature'
 import type { SeenEvent } from '@shared/sim/nature'
 import type { FogLook } from '@shared/sim/nature/fog'
-import type { Vec } from '@shared/sim/state'
+import type { GameState, Vec } from '@shared/sim/state'
 import { GameMap, tileAt } from '@shared/types'
 import { hash } from './scatter'
 
@@ -17,6 +17,11 @@ export interface WeatherLook {
   rainbow: number
   pour: number // liják, přidává se k dešti
 }
+
+const NONE: readonly never[] = []
+
+/** Události, podle kterých se kreslí a hraje počasí. Po zápase žádné, stav zamrzne a jinak by pršelo dál. */
+export const skyEvents = ({ over, seenEvents }: Pick<GameState, 'over' | 'seenEvents'>): readonly SeenEvent[] => (over ? NONE : seenEvents)
 
 const EASE = 5 * SIM_HZ // tak dlouho počasí doznívá, a když nemá varování, i nabíhá
 const FADE = 12 // tolik dlaždic za kruhem už počasí není
@@ -84,6 +89,9 @@ export const warnLeft = ({ at }: Mark, tick: number): number => Math.max(0, Math
 /** Jak silně blesk ještě svítí. */
 export const boltLight = ({ at }: Mark, tick: number): number => (tick < at ? 0 : Math.max(0, 1 - (tick - at) / BOLT) ** 2)
 
+/** Uhodil blesk od kroku `before` a ještě svítí? Co uhodilo před připojením nebo na pozadí, už neblýská. */
+export const justFell = (m: Mark, before: number, tick: number): boolean => before >= 0 && m.at > before && boltLight(m, tick) > 0
+
 /** Jak tmavá je spálená zem. Zmizí nejpozději s bouřkou. */
 export const scorch = ({ at }: Mark, tick: number, until: number): number =>
   tick < at ? 0 : Math.max(0, Math.min(1, 1 - (tick - at) / SCAR, (until - tick) / EASE))
@@ -109,11 +117,9 @@ export const POUR = 380 // o tolik víc v lijáku
 /** Kolik kapek padá. Při omezených animacích žádná, déšť pak poznáš jen podle šera. */
 export const raindrops = (rain: number, still: boolean, pour = 0): number => (still ? 0 : Math.round(rain * DROPS + pour * POUR))
 
-const NONE: readonly Vec[] = []
-
 /** Které stromy právě hoří. Pokácený už ne. */
 export function burningTrees(events: readonly SeenEvent[], map: GameMap): readonly Vec[] {
-  let trees = NONE
+  let trees: readonly Vec[] = NONE
   for (const { kind, marks } of events) {
     if (kind === 'fire' && marks) trees = [...trees, ...marks.filter(({ x, y }) => tileAt(map, x, y)?.resource === 'wood')]
   }

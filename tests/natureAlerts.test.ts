@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { SIM_DT, SIM_HZ } from '@shared/constants'
 import { defaultSettings } from '@shared/match'
 import { NatureEvent, natureSystem, startEvent, startNature } from '@shared/sim/nature'
+import { canSee, startFog } from '@shared/sim/sight'
 import { createState, Entity, GameState, spawn } from '@shared/sim/state'
 import { step } from '@shared/sim/step'
 import { SnapMsg, SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
@@ -49,7 +50,7 @@ function client(state: GameState) {
     before = now
     return { msg, alerts: news, horn }
   }
-  return { look, alerts }
+  return { look, alerts, view }
 }
 
 /** Jen příroda, hlásí se po každém kroku. */
@@ -121,13 +122,34 @@ describe('upozornění a příroda', () => {
     expect(all.some((l) => l.horn)).toBe(true)
   })
 
-  it('co soupeři vzala příroda, se klient nedozví', () => {
+  it('u cizí budovy na očích ví klient jen to, že hoří, ne kolik jí příroda vzala, a nehlásí ji', () => {
     const theirs = spawn(s, 1, 'house', 28, 34)
     const c = client(s)
     strike(28, 34)
-    const [{ msg }] = burn(c, 0.05)
-    expect(theirs.burnUntil).toBeGreaterThan(0)
-    expect(JSON.stringify(msg.set ?? [])).not.toContain(String(theirs.burnUntil))
+    const [look, ...rest] = burn(c, 3)
+    const seen = (): Entity => c.view.entities.find((e) => e.id === theirs.id)!
+    expect(theirs.spoiled).toBeGreaterThan(0)
+    expect(seen()).toMatchObject({ burnUntil: theirs.burnUntil, spoiled: 0 })
+    expect([look, ...rest].flatMap((l) => l.alerts)).toEqual([])
+    expect([look, ...rest].some((l) => l.horn)).toBe(false)
+  })
+
+  it('že hoří budova v mlze nebo zapamatovaná, se klient nedozví', () => {
+    const theirs = spawn(s, 1, 'house', 45, 30)
+    const scout = spawn(s, 0, 'scoutCavalry', 42, 30)
+    startFog(s, 'hidden')
+    const c = client(s)
+    const seen = (): Entity => c.view.entities.find((e) => e.id === theirs.id)!
+    strike(45, 30)
+    burn(c, 1)
+    expect(seen().burnUntil).toBe(theirs.burnUntil)
+    scout.x = 20
+    run(s, 0.3)
+    c.look()
+    expect(canSee(s, 0, theirs)).toBe(false)
+    expect(seen().burnUntil).toBe(0)
+    strike(45, 30)
+    expect(burn(c, 1).every(({ msg }) => !JSON.stringify(msg).includes(String(theirs.burnUntil)))).toBe(true)
   })
 
   it('bez přírody chodí ve snapshotu totéž co dřív', () => {

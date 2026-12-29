@@ -2,7 +2,7 @@ import { Container, Sprite } from 'pixi.js'
 import { Entity, isUnit } from '@shared/sim/state'
 import { Rect } from '../render/fauna'
 import { calm } from '../render/life'
-import { burning, flame, Puff, puffs } from '../render/smoke'
+import { firesOn, flame, Puff, puffs } from '../render/smoke'
 import { Sprites } from '../render/sprites'
 import { EntityLayer } from './entities'
 import { showSprite } from './spriteKit'
@@ -32,9 +32,10 @@ export class FireLayer {
     const before = this.used
     this.used = 0
     for (const e of all) {
-      if (isUnit(e.kind) || e.buildLeft > 0) continue
+      const struck = e.burnUntil > tick
+      if (isUnit(e.kind) || (e.buildLeft > 0 && !struck)) continue
       const s = this.entities.spriteOf(e.id)
-      if (s && inView(s, view)) this.burn(e, s, e.burnUntil > tick)
+      if (s && inView(s, view)) this.burn(e, s, struck)
     }
     for (const t of trees) this.burnTree(t, view)
     for (let i = this.used; i < before; i++) this.pool[i].visible = false
@@ -42,16 +43,15 @@ export class FireLayer {
 
   private burn(e: Entity, at: Sprite, struck: boolean): void {
     const name = this.entities.baseOf(e)
-    const fires = this.art.spots(name, 'fires')
-    const lit = burning(e.hp, e.maxHp, fires.length, struck)
+    const fires = firesOn(this.art.spots(name, 'fires'), e, struck)
     const size = 0.75 + (1 - e.hp / e.maxHp) * 0.75 + e.radius * 0.15
-    for (let i = 0; i < lit; i++) {
+    fires.forEach((spot, i) => {
       const seed = e.id * 5 + i
-      if (!this.still) for (const p of puffs(this.time, seed, true)) this.put(p, at, fires[i])
-      this.put(flame(this.still ? 0 : this.time, seed, size), at, fires[i])
-    }
+      if (!this.still) for (const p of puffs(this.time, seed, true)) this.put(p, at, spot)
+      this.put(flame(this.still ? 0 : this.time, seed, size), at, spot)
+    })
     // z každého druhého domu, ať nad městem není mlha
-    if (lit || this.still || (e.kind === 'house' && e.id % 2)) return
+    if (fires.length || this.still || (e.kind === 'house' && e.id % 2)) return
     for (const spot of this.art.spots(name, 'smoke')) for (const p of puffs(this.time, e.id, false)) this.put(p, at, spot)
   }
 

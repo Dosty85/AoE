@@ -1,3 +1,5 @@
+import type { Entity } from '@shared/sim/state'
+
 // Oheň a kouř na budovách. Čistá funkce času, nic si nepamatuje, a bez PixiJS.
 
 export interface Puff {
@@ -14,6 +16,15 @@ export function burning(hp: number, maxHp: number, places: number, lit = false):
   const lost = 1 - hp / maxHp
   if (lost <= 0.25 || hp <= 0) return lit ? Math.min(places, 1) : 0
   return Math.min(places, Math.max(1, Math.ceil(((lost - 0.25) / 0.5) * places)))
+}
+
+type Spot = readonly [number, number]
+const FOOT: readonly Spot[] = [[0, 0]]
+
+/** Kde na budově hoří. Hradba a staveniště místa pro oheň nemají, od blesku (`lit`) chytnou u paty. */
+export function firesOn(spots: readonly Spot[], { hp, maxHp, buildLeft }: Pick<Entity, 'hp' | 'maxHp' | 'buildLeft'>, lit: boolean): readonly Spot[] {
+  if (buildLeft > 0 || !spots.length) return lit && hp > 0 ? FOOT : []
+  return spots.slice(0, burning(hp, maxHp, spots.length, lit))
 }
 
 const FLAMES = 8
