@@ -30,7 +30,7 @@ export interface MinimapCallbacks {
   /** Levý klik nebo tažení. */
   jump(gx: number, gy: number): void
   /** Pravý klik, nebo levý, když příkaz čeká na cíl. */
-  order(gx: number, gy: number): void
+  order(gx: number, gy: number, queue: boolean): void
   wantsTarget(): boolean
 }
 
@@ -62,7 +62,7 @@ export class Minimap {
 
   private press(e: PointerEvent): void {
     const t = this.tileAt(e)
-    if (e.button === 2 || (e.button === 0 && this.cb.wantsTarget())) return this.cb.order(t.gx, t.gy)
+    if (e.button === 2 || (e.button === 0 && this.cb.wantsTarget())) return this.cb.order(t.gx, t.gy, e.shiftKey)
     if (e.button !== 0) return
     this.dragging = true
     this.canvas.setPointerCapture(e.pointerId)

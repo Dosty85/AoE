@@ -75,6 +75,14 @@ Zblízka se na budovu dosáhne na 1.3 dlaždice. Kde se čísla liší od dokume
 - Vesničan divokou zvěř loví lukem ze tří dlaždic a maso pak nosí do mlýna nebo Town Center.
 - Zvířata se nepočítají do populace, skóre ani do vítězství.
 
+## Rozkazy za sebou a hlídka
+- Se Shiftem se rozkaz zařadí za ty, které jednotka už má, nejvýš 20 (`MAX_PLAN`). Kdo nic nedělá, začne hned. Rozkaz bez Shiftu a stop frontu zruší.
+- Zařadit jde všechno, co jde zadat pravým klikem, útok za pochodu, hlídka i stavby. Dokud se Shift drží, je trasa vybraných jednotek vidět.
+- Co mezitím přestalo platit, to se přeskočí: mrtvý nebo neviditelný cíl, vytěžený zdroj, hotová stavba, nepřítel, který je už spojenec.
+- Těžba, za kterou něco čeká, skončí vytěžením vybraného zdroje (pole jednou sklizní) a odnesením nákladu. Stavba se Shiftem na těžbu nečeká.
+- Zeď se dostaví celá, teprve pak se jde na další rozkaz. Kdo se schová, pokračuje ve frontě, až vyjde ven.
+- **Hlídka** chodí mezi místem, kde stála, a cílem. Cestou bojuje jako útok za pochodu a pak se vrátí na trasu. S dalším rozkazem ve frontě skončí na nejbližším konci trasy.
+
 ## Populace
 5 základ + 5 za každý hotový dům, strop `MAX_POP = 200`. Počítají se i jednotky ve frontě a schované.
 Zrušení výcviku vrátí celou cenu.
@@ -170,13 +178,15 @@ Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čty�
 | Lov, porážka ovce | pravý klik vesničanem na zvíře |
 | Transport | pravý klik vojskem na loď naloží, pravý klik naloženou lodí na břeh vyloží |
 | Útok | pravý klik na nepřítele |
-| Výcvik, výzkum, stavba | panel vlevo dole, každá věc má pevné pole. `V` listuje stavbami: hospodářské, vojenské, hradby. Shift + klik staví další, `Esc` nebo pravý klik zruší |
+| Výcvik, výzkum, stavba | panel vlevo dole, každá věc má pevné pole. `V` listuje stavbami: hospodářské, vojenské, hradby. S vojskem je na `V` hlídka. Shift + klik staví další po řadě, `Esc` nebo pravý klik zruší |
 | Zdi | tah myší odkud kam, náhled ukáže počet dílků a cenu. Brána jde postavit do vlastní zdi, pole se samo přisune k mlýnu |
 | Kamera | šipky (WASD jde zapnout v nastavení) / okraje obrazovky / prostřední tlačítko |
 | Zoom | kolečko |
 | Kurzor | ukazuje, co udělá pravý klik (těžit, útočit, opravit, schovat, léčit, přemluvit, nelze) |
 | Minimapa | klik nebo tažení = přesun kamery, pravý klik = rozkaz |
 | Útok za pochodu, stop | `Z` a klik na cíl, `X` |
+| Hlídka | `V` s vybraným vojskem a klik na druhý konec trasy |
+| Rozkazy za sebou | Shift + pravý klik, u útoku za pochodu a hlídky Shift + levý klik, i na minimapě |
 | Shromaždiště | pravý klik s vybranou budovou, která cvičí. Na surovině, vlastní ovci, srně nebo zabitém zvířeti se vesničani rovnou pustí do práce, k živému kanci jen dojdou |
 | Pomoc se stavbou, oprava | pravý klik vesničanem na vlastní rozestavěnou nebo poškozenou budovu nebo na Golema |
 | Posádka | pravý klik na Town Center, věž, hrad nebo vůz, do ostatních budov Alt + pravý klik. `C` zamíří schování nebo vypustí všechny ven |

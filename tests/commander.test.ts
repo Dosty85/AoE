@@ -72,6 +72,35 @@ describe('odmítnuté akce', () => {
     expect(sent[1]).toEqual({ type: 'ungarrison', id: tc.id })
   })
 
+  it('se Shiftem jde rozkaz do fronty a míří se dál, dokud se Shift nepustí', () => {
+    const { state, sent, commander } = setup()
+    const m = spawn(state, 0, 'soldier', 3, 2)
+    const at = (gx: number, gy: number) => ({ own: null, enemy: null, resource: null, ground: { gx, gy } })
+    commander.select([m.id])
+    commander.issue(at(8, 8), false, true)
+    expect(sent.pop()).toEqual({ type: 'move', ids: [m.id], tx: 8, ty: 8, queue: true })
+    commander.runSlot(13, false)
+    expect(commander.aim).toBe('patrol')
+    commander.issue(at(9, 9), false, true)
+    expect(sent.pop()).toEqual({ type: 'patrol', ids: [m.id], tx: 9, ty: 9, queue: true })
+    expect(commander.aim).toBe('patrol')
+    commander.shiftUp()
+    expect(commander.aim).toBe(null)
+    commander.runSlot(13, false)
+    commander.shiftUp()
+    commander.issue(at(9, 9))
+    expect(sent.pop()).toEqual({ type: 'patrol', ids: [m.id], tx: 9, ty: 9 })
+  })
+
+  it('stavba se Shiftem se zařadí, poslední bez něj ne', () => {
+    const { sent, commander, vil } = setup()
+    commander.select([vil.id])
+    commander.runSlot(0, false)
+    commander.place(8, 8, true)
+    commander.place(12, 8, false)
+    expect(sent.map((c) => 'queue' in c && c.queue)).toEqual([true, false])
+  })
+
   it('kdo se schoval, zůstane ve své skupině', () => {
     const { state, commander, vil } = setup()
     const tc = spawn(state, 0, 'townCenter', 12, 12)

@@ -32,6 +32,10 @@ const AXE =
 const SWORD_MARCH =
   SWORD.replace('#e8edf2', '#ffb347') +
   '<path d="M3 17l6 6M3 25l3 3" stroke="#222" stroke-width="5"/><path d="M3 17l6 6M3 25l3 3" stroke="#ffb347" stroke-width="2.5"/>'
+// hlídka: meč a šipky tam a zpátky
+const SWORD_PATROL =
+  SWORD.replace('#e8edf2', '#8fe0c0') +
+  '<path d="M3 20h9M9 17l3 3-3 3M12 28H3M6 25l-3 3 3 3" fill="none" stroke="#222" stroke-width="4.5"/><path d="M3 20h9M9 17l3 3-3 3M12 28H3M6 25l-3 3 3 3" fill="none" stroke="#8fe0c0" stroke-width="2"/>'
 const HAMMER =
   '<path d="M9 9l18 18" stroke="#222" stroke-width="6"/><path d="M9 9l18 18" stroke="#a9713b" stroke-width="3"/>' +
   '<path d="M3 11L11 3l6 6-8 8z" fill="#c3cad2" stroke="#222" stroke-width="1.5"/>'
@@ -57,6 +61,7 @@ const CSS: Record<CursorName, string> = {
   gather: svg(AXE, 'grab'),
   attack: svg(SWORD, 'crosshair'),
   attackMove: svg(SWORD_MARCH, 'crosshair'),
+  patrol: svg(SWORD_PATROL, 'crosshair'),
   assist: svg(HAMMER, 'grab'),
   rally: svg(FLAG, 'cell'),
   garrison: svg(HOUSE, 'pointer'),

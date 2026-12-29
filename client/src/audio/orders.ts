@@ -41,6 +41,7 @@ export function orderSound(c: Command, entities: readonly Entity[]): SoundName |
       return voice() === 'monk' ? 'order_monk' : 'order_gather'
     case 'attack':
     case 'attackMove':
+    case 'patrol':
       return voice() === 'monk' ? 'order_monk' : 'order_attack'
     case 'trade':
       return 'coins'

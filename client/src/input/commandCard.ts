@@ -23,7 +23,7 @@ export type CardAction =
   | { type: 'research'; buildingId: number; tech: TechId }
   | { type: 'trade'; goods: Goods; buy: boolean }
   | { type: 'page'; page: number }
-  | { type: 'attackMove' | 'stop' | 'garrison' | 'ungarrison' | 'demolish' }
+  | { type: 'attackMove' | 'patrol' | 'stop' | 'garrison' | 'ungarrison' | 'demolish' }
 
 export interface CardItem {
   id: string
@@ -43,7 +43,7 @@ export interface CardItem {
 const COST: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 const NOTHING = { cost: null, lack: [], time: null, facts: [], badge: '', blocked: null }
 
-const order = (type: 'attackMove' | 'stop' | 'garrison' | 'ungarrison' | 'demolish', label: string, hint: string): CardItem => ({
+const order = (type: 'attackMove' | 'patrol' | 'stop' | 'garrison' | 'ungarrison' | 'demolish', label: string, hint: string): CardItem => ({
   ...NOTHING,
   id: type,
   icon: type,
@@ -53,7 +53,8 @@ const order = (type: 'attackMove' | 'stop' | 'garrison' | 'ungarrison' | 'demoli
   action: { type },
 })
 
-const ATTACK_MOVE = order('attackMove', 'Útok za pochodu', 'Pak klikni na cíl. Cestou napadnou každého nepřítele.')
+const ATTACK_MOVE = order('attackMove', 'Útok za pochodu', 'Pak klikni na cíl. Cestou napadnou každého nepřítele. Se Shiftem jde přidat další body.')
+const PATROL = order('patrol', 'Hlídka', 'Pak klikni na cíl. Budou chodit tam a zpátky a napadnou každého nepřítele. Se Shiftem jde přidat další rozkazy.')
 const STOP = order('stop', 'Stop', 'Přestanou s tím, co dělají.')
 const HIDE = order('garrison', 'Schovat se', 'Pak klikni na vlastní budovu, beranidlo nebo šalinu. Rychleji: Alt a pravý klik.')
 const LET_OUT = order('ungarrison', 'Vypustit ven', 'Všichni schovaní vyjdou ven.')
@@ -175,12 +176,13 @@ export function trainPlan(selection: Entity[], unit: UnitKind, n: number): numbe
 
 type Card = (CardItem | null)[]
 
-/** Rozkazy mají ve spodní řadě pevná místa, ať je vybraný kdokoli. */
-const AT = { attackMove: OFFER, stop: OFFER + 1, hide: OFFER + 2, page: OFFER + 3, demolish: OFFER + 4 }
+/** Rozkazy mají ve spodní řadě pevná místa, ať je vybraný kdokoli. Hlídka má místo listování stavbami, to potřebují jen vesničané. */
+const AT = { attackMove: OFFER, stop: OFFER + 1, hide: OFFER + 2, page: OFFER + 3, patrol: OFFER + 3, demolish: OFFER + 4 }
 
 function unitCard(state: GameState, me: number, selection: Entity[], page: number): Card {
   const card: Card = Array(CARD_SIZE).fill(null)
-  if (selection.some(isWorker)) {
+  const builds = selection.some(isWorker)
+  if (builds) {
     const now = page % BUILD_PAGES.length
     for (const kind of offeredBuildings(state, me)) {
       const slot = buildSlot(baseOf(kind))
@@ -198,7 +200,10 @@ function unitCard(state: GameState, me: number, selection: Entity[], page: numbe
       action: { type: 'page', page: next },
     }
   }
-  if (selection.some((e) => isFighter(e.kind))) card[AT.attackMove] = ATTACK_MOVE
+  if (selection.some((e) => isFighter(e.kind))) {
+    card[AT.attackMove] = ATTACK_MOVE
+    if (!builds) card[AT.patrol] = PATROL
+  }
   card[AT.stop] = STOP
   if (selection.some((e) => e.garrison.length)) card[AT.hide] = LET_OUT
   else if (selection.some(canHideAnywhere)) card[AT.hide] = HIDE

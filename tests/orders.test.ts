@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addPlayer, createEntity, spawn } from '@shared/sim/state'
-import { Hover, hoverOnTile, resolveAttackMove, resolveOrder } from '../client/src/input/orders'
+import { Hover, hoverOnTile, resolveAttackMove, resolveOrder, resolvePatrol } from '../client/src/input/orders'
 import { OrderMarks } from '../client/src/render/orderMarks'
 import { emptyGame, putResource } from './helpers'
 
@@ -185,6 +185,13 @@ describe('shromaždiště', () => {
 })
 
 describe('útok za pochodu', () => {
+  it('hlídka vede na zem pod kurzorem, i když tam zrovna někdo stojí', () => {
+    const { s, sol, foe, hover } = setup()
+    const order = { kind: 'patrol', commands: [{ type: 'patrol', ids: [sol.id], tx: 5, ty: 5 }] }
+    expect(resolvePatrol(s, [sol], hover({ enemy: foe }))).toEqual(order)
+    expect(resolvePatrol(s, [sol], hover({ ground: { gx: -1, gy: 5 } })).kind).toBe('none')
+  })
+
   it('shromaždiště na zvířeti stojí tam, kde stojí zvíře, ne kam sahá obrázek', () => {
     const { s, hover } = setup()
     const tc = spawn(s, 0, 'townCenter', 12, 12)

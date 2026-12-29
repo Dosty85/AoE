@@ -4,6 +4,7 @@ import { canSee } from '@shared/sim/sight'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
 import { OrderKind } from '../input/orders'
 import { Point } from '../input/picking'
+import { routes } from '../input/route'
 import { tileToWorld } from '../render/iso'
 import { OrderMarks } from '../render/orderMarks'
 import { Scene } from '../render/scene'
@@ -17,6 +18,7 @@ const MARK_COLOR: Record<OrderKind, number> = {
   gather: 0xffd24a,
   attack: 0xff4433,
   attackMove: 0xff9a2e,
+  patrol: 0x8fe0c0,
   assist: 0x7fd0ff,
   rally: 0x7fd0ff,
   none: 0xffffff,
@@ -68,9 +70,25 @@ export class Overlays {
 
   /** Praporek na shromaždišti a čára k němu od budovy. */
   private drawRally(from: Entity, rally: Point): void {
+    this.drawLine(from, rally)
+    this.drawFlag(rally)
+  }
+
+  /** Kam vybrané jednotky jdou a co mají ve frontě. */
+  drawRoutes(state: GameState, selected: Entity[]): void {
+    const { flags, lines } = routes(state, selected)
+    for (const [a, b] of lines) this.drawLine(a, b)
+    for (const p of flags) this.drawFlag(p)
+  }
+
+  private drawLine(from: Point, to: Point): void {
     const a = tileToWorld(from.x, from.y)
-    const { x, y } = tileToWorld(rally.x, rally.y)
-    this.ground.moveTo(a.x, a.y).lineTo(x, y).stroke({ width: 2, color: 0xffffff, alpha: 0.45 })
+    const b = tileToWorld(to.x, to.y)
+    this.ground.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 2, color: 0xffffff, alpha: 0.45 })
+  }
+
+  private drawFlag(at: Point): void {
+    const { x, y } = tileToWorld(at.x, at.y)
     this.ground.ellipse(x, y, 14, 7).stroke({ width: 2, color: 0xffffff, alpha: 0.8 })
     this.flags.moveTo(x, y).lineTo(x, y - 52).stroke({ width: 5, color: 0x1d1209 })
     this.flags.moveTo(x, y).lineTo(x, y - 52).stroke({ width: 2.5, color: 0xd9c08a })

@@ -26,7 +26,7 @@ export interface Hover {
 }
 
 /** Druhy značek na zemi. */
-export type OrderKind = 'move' | 'gather' | 'attack' | 'attackMove' | 'assist' | 'rally' | 'none'
+export type OrderKind = 'move' | 'gather' | 'attack' | 'attackMove' | 'patrol' | 'assist' | 'rally' | 'none'
 /** Druhy rozkazů. Jemnější než značky, každý má svůj kurzor. */
 export type Deed = OrderKind | 'garrison' | 'heal' | 'convert'
 
@@ -120,6 +120,13 @@ export function resolveAttackMove(state: GameState, selection: Entity[], hover: 
   if (hover.enemy) return foeOrder(state, units, hover.enemy)
   if (!tileAt(state.map, gx, gy)) return NONE
   return { kind: 'attackMove', commands: [{ type: 'attackMove', ids: idsOf(units), tx: gx, ty: gy }] }
+}
+
+/** Klik v režimu hlídky: tam a zpátky na dlaždici pod kurzorem, ať na ní je kdokoli. */
+export function resolvePatrol(state: GameState, selection: Entity[], { ground: { gx, gy } }: Hover): Order {
+  const units = selection.filter((e) => isUnit(e.kind))
+  if (!units.length || !tileAt(state.map, gx, gy)) return NONE
+  return { kind: 'patrol', commands: [{ type: 'patrol', ids: idsOf(units), tx: gx, ty: gy }] }
 }
 
 export const isAlly = (state: GameState, me: number, e: Entity): boolean => e.owner !== me && allied(state, me, e.owner)

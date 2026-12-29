@@ -30,6 +30,8 @@ export class Controls {
   pointer: Point | null = null
   /** Drží se Alt, pravý klik schovává do budov. */
   hide = false
+  /** Drží se Shift, rozkazy se řadí za sebe a je vidět, co jednotky čeká. */
+  queue = false
 
   private keys = new Set<PanKey>()
   private overUi = false
@@ -51,11 +53,13 @@ export class Controls {
       const k = cameraKey(e.code, true)
       if (k) this.keys.delete(k)
       this.hide = e.altKey
+      this.shift(e.shiftKey)
     })
     // po přepnutí okna už keyup ani pohyb myši nepřijde
     cleanup.listen(window, 'blur', () => {
       this.keys.clear()
       this.hide = false
+      this.shift(false)
       this.commander.placement.from = null
       this.pointer = null
       this.boxStart = null
@@ -64,6 +68,7 @@ export class Controls {
     cleanup.listen(window, 'pointermove', (e) => {
       this.pointer = this.canvasPos(e)
       this.hide = e.altKey
+      this.shift(e.shiftKey)
       this.overUi = e.target !== canvas
     })
     cleanup.listen(document.documentElement, 'pointerleave', () => (this.pointer = null))
@@ -92,8 +97,14 @@ export class Controls {
     return { x: e.clientX - r.left, y: e.clientY - r.top }
   }
 
+  private shift(on: boolean): void {
+    if (this.queue && !on) this.commander.shiftUp()
+    this.queue = on
+  }
+
   private keyDown(e: KeyboardEvent): void {
     this.hide = e.altKey
+    this.shift(e.shiftKey)
     if (this.cb.modalOpen()) {
       if (e.code === 'Escape') this.cb.closeModal()
       return
@@ -121,17 +132,17 @@ export class Controls {
         // zeď se dotáhne a postaví až po puštění tlačítka
         if (isLine(this.commander.placement.kind)) this.commander.placement.from = at
         else this.commander.place(at.gx, at.gy, e.shiftKey)
-      } else if (this.commander.aim) this.order(p, false)
+      } else if (this.commander.aim) this.order(p, false, e.shiftKey)
       else this.boxStart = p
     } else if (e.button === 2) {
       if (this.commander.aiming) this.commander.stopAiming()
-      else this.order(p, e.altKey)
+      else this.order(p, e.altKey, e.shiftKey)
     }
   }
 
-  private order(p: Point, hide: boolean): void {
+  private order(p: Point, hide: boolean, queue: boolean): void {
     const hover = this.picker.hoverAt(p)
-    this.cb.ordered(this.commander.issue(hover, hide), hover, this.picker.toWorld(p))
+    this.cb.ordered(this.commander.issue(hover, hide, queue), hover, this.picker.toWorld(p))
   }
 
   private pointerUp(e: PointerEvent): void {

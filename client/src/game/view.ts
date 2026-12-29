@@ -151,9 +151,9 @@ export class GameView {
     })
     this.minimap = new Minimap(state.map, this.levels, (owner) => playerColor(match, owner), {
       jump: centerOn,
-      order: (gx, gy) => {
+      order: (gx, gy, queue) => {
         const hover = hoverOnTile(state, me, { gx, gy })
-        this.markOrder(this.commander.issue(hover), hover, tileToWorld(gx, gy))
+        this.markOrder(this.commander.issue(hover, false, queue), hover, tileToWorld(gx, gy))
       },
       wantsTarget: () => this.commander.aim !== null,
     })
@@ -245,7 +245,9 @@ export class GameView {
     this.controls.moveCamera(dt)
     this.showAlerts()
 
-    this.overlays.drawSelection(this.commander.selection())
+    const selection = this.commander.selection()
+    this.overlays.drawSelection(selection)
+    if (this.controls.queue) this.overlays.drawRoutes(this.state, selection)
     this.drawMarbles()
     this.updateGhost()
     this.overlays.drawOrders(dt)
@@ -338,6 +340,7 @@ export class GameView {
   private hint(): string {
     const { aim, placement } = this.commander
     if (aim === 'attackMove') return 'Klikni, kam mají jít bojovat. Pravý klik nebo Esc zruší.'
+    if (aim === 'patrol') return 'Klikni, kam až mají hlídat. Pravý klik nebo Esc zruší.'
     if (aim === 'garrison') return 'Klikni na budovu, beranidlo nebo šalinu, kam se mají schovat. Pravý klik nebo Esc zruší.'
     if (placement.kind && isLine(placement.kind)) return this.wallHint(KIND_TEXT[placement.kind].name)
     if (placement.kind) return `${KIND_TEXT[placement.kind].name}: klik postaví, se Shiftem další. Pravý klik nebo Esc zruší.`
