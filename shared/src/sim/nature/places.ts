@@ -1,10 +1,12 @@
-import { CLEAR, HERD, PACK } from '../../data/nature'
+import { CLEAR, GIFT, HERD, PACK } from '../../data/nature'
 import type { UnitKind } from '../../data/units'
 import { Ground, explore, groundOf, nearestWalkable, walkable } from '../pathfinding'
 import { dist } from '../shots'
 import { regionsFor } from '../spots'
-import { Entity, GameState, Vec, footprintDist, spawn } from '../state'
-import type { MapTile } from '../../types'
+import { Entity, GameState, Vec, footprintDist, isAnimal, spawn } from '../state'
+import { MapTile, tileAt } from '../../types'
+import { siteUnder } from '../legends/sites'
+import type { Place } from '../nature'
 import { afloat, groundFor } from '../water'
 import { chance, pick } from './luck'
 
@@ -31,6 +33,122 @@ export function probe(state: GameState, at: Vec, [least, most]: readonly [number
     const t = { x: at.x + off(), y: at.y + off() }
     const d = dist(t, at)
     if (d >= least && d <= most && t.x >= 0 && t.y >= 0 && t.x < size && t.y < size && fits(t)) return t
+  }
+  return null
+}
+
+/** Kde kdo z těch, co ještě hrají, bydlí: u Town Center, jinak u čehokoli svého. */
+function homes(state: GameState): Entity[] {
+  const own = (id: number, hall: boolean): Entity | undefined => state.entities.find((e) => e.owner === id && (!hall || e.kind === 'townCenter'))
+  return state.players.flatMap(({ id, out }) => (out ? [] : (own(id, true) ?? own(id, false) ?? [])))
+}
+
+/** Kolik z nich na dlaždici dojde. */
+function reachers(state: GameState, living: readonly Entity[]): (at: Vec) => number {
+  const { map } = state
+  const lands = living.map(({ owner, x, y }) => {
+    const label = regionsFor(state, owner, false)
+    const door = nearestWalkable(groundOf(map, owner), Math.round(x), Math.round(y))
+    return { label, region: door ? label[door.y * map.size + door.x] : 0 }
+  })
+  return (at) => lands.filter(({ label, region }) => region > 0 && label[at.y * map.size + at.x] === region).length
+}
+
+/** Od čeho se drží odstup CLEAR: místa základen a každé Town Center, i rozestavěné. */
+export const bases = (state: GameState): Vec[] => [...state.map.starts, ...state.entities.filter((e) => e.kind === 'townCenter')]
+
+const anywhere = (state: GameState): Vec => ({ x: Math.floor(chance(state) * state.map.size), y: Math.floor(chance(state) * state.map.size) })
+
+/**
+ * Místo aspoň CLEAR od každého Town Center, kam dojde co nejvíc hráčů a mají to zhruba stejně daleko. Null = není kde.
+ * Zkouší jen náhodné dlaždice z `draw` a `fits` se ptá až u těch, které by byly lepší než dosavadní.
+ */
+export function fairSpot(state: GameState, fits: (at: Vec) => boolean, draw: (state: GameState) => Vec | null = anywhere): Vec | null {
+  const avoid = bases(state)
+  const living = homes(state)
+  const reachOf = reachers(state, living)
+  let best: { at: Vec; reach: number; ratio: number } | null = null
+  for (let i = 0; i < TRIES; i++) {
+    const at = draw(state)
+    if (!at || avoid.some((a) => dist(a, at) < CLEAR)) continue
+    const reach = reachOf(at)
+    const far = living.map((home) => dist(home, at))
+    const ratio = Math.max(...far) / Math.min(...far)
+    if (!reach || (best && (reach < best.reach || (reach === best.reach && ratio >= best.ratio))) || !fits(at)) continue
+    best = { at, reach, ratio }
+    if (reach === living.length && ratio <= GIFT.fair) break
+  }
+  return best?.at ?? null
+}
+
+/** Nejbližší dlaždice k `from`, která vyhovuje a kam dojde co nejvíc hráčů. Null = do `most` dlaždic žádná. */
+export function nearestSpot(state: GameState, from: Vec, most: number, fits: (at: Vec) => boolean): Vec | null {
+  const living = homes(state)
+  const reachOf = reachers(state, living)
+  let best: Vec | null = null
+  let top = 0
+  for (const at of tilesAround(state, from, most).sort((a, b) => dist(a, from) - dist(b, from))) {
+    const reach = reachOf(at)
+    if (reach <= top || !fits(at)) continue
+    best = at
+    top = reach
+    if (top === living.length) break
+  }
+  return best
+}
+
+const isSea = (state: GameState, { x, y }: Vec): boolean => tileAt(state.map, x, y)?.terrain === 'water'
+
+/** Dlaždice břehu, na kterou se narazí náhodným směrem od `from`. Null = nic, nebo na ní něco stojí. */
+function shoreFrom(state: GameState, from: Vec): Vec | null {
+  const turn = chance(state) * 2 * Math.PI
+  const ground = groundOf(state.map, -1)
+  const lies = (o: Vec, t: Vec): boolean => dist(o, t) < APART
+  const open = (t: Vec): boolean => {
+    const { terrain, farm } = tileAt(state.map, t.x, t.y)!
+    if (!walkable(ground, t.x, t.y) || terrain === 'shallow' || farm || siteUnder(state, t.x, t.y, 0)) return false
+    if (state.relics.some((r) => dist(r, t) < 1) || state.items.some((i) => lies(i, t))) return false
+    return !state.entities.some((e) => e.hp <= 0 && isAnimal(e.kind) && lies(e, t))
+  }
+  for (let last = from, d = 1; ; d++) {
+    const at = { x: Math.round(from.x + Math.cos(turn) * d), y: Math.round(from.y + Math.sin(turn) * d) }
+    if (!tileAt(state.map, at.x, at.y)) return null
+    if (isSea(state, at) !== isSea(state, last)) {
+      const land = isSea(state, at) ? last : at
+      return open(land) ? land : null
+    }
+    last = at
+  }
+}
+
+const APART = 5 // dlaždic od hromádek a mršin, ať vrak a velryba neleží na sobě
+const SHORES = 60 // směrů od základny, než se hledání vzdá
+
+/** Místo na břehu, kam moře něco vyplaví: jedno pro všechny, na Ostrovech má každý svoje u svého ostrova. */
+export function ashore(state: GameState, radius: number): Place | null {
+  if (state.nature!.mapType !== 'islands') {
+    const at = fairSpot(state, () => true, (s) => shoreFrom(s, anywhere(s)))
+    return at && { at, radius }
+  }
+  const living = state.players.filter((p) => !p.out)
+  const places = living.flatMap(({ id }) => {
+    const at = shoreOf(state, id)
+    return at ? [{ at, radius, owner: id }] : []
+  })
+  if (!places.length || places.length < living.length) return null // buď všichni, nebo nikdo
+  const [first, ...others] = places
+  return { ...first, others }
+}
+
+/** Břeh ostrova, na kterém hráč začínal a kam se od základny dá dojít. */
+function shoreOf(state: GameState, player: number): Vec | null {
+  const { map } = state
+  const start = map.starts[player]
+  const label = regionsFor(state, player, false)
+  const door = nearestWalkable(groundOf(map, player), start.x, start.y)
+  for (let i = 0; door && i < SHORES; i++) {
+    const at = shoreFrom(state, start)
+    if (at && label[at.y * map.size + at.x] === label[door.y * map.size + door.x]) return at
   }
   return null
 }
@@ -120,8 +238,8 @@ export function dropGold(state: GameState, at: Vec, piles: number, each: number)
   for (const { x, y } of openBy(state, at, piles)) state.items.push({ id: state.nextId++, kind: 'gold', x, y, gold: each })
 }
 
-/** Nová stavba zlato odsune vedle sebe, ať pod ní nezůstane. */
-export function pushGold(state: GameState, site: Entity): void {
+/** Nová stavba nebo ložisko zlato odsune vedle sebe, ať pod ním nezůstane. */
+export function pushGold(state: GameState, site: Pick<Entity, 'x' | 'y' | 'radius'>): void {
   const ground = groundOf(state.map, -1)
   for (const item of state.items) {
     if (item.kind !== 'gold' || footprintDist(site, item.x, item.y) > 0 || walkable(ground, item.x, item.y)) continue

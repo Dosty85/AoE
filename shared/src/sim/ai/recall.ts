@@ -4,7 +4,7 @@ import { GameMap, MapTile } from '../../types'
 import { isFarm } from '../farm'
 import { eventsFor } from '../nature/events'
 import { Ground, groundOf } from '../pathfinding'
-import { exploredPercent, knowsLand, knownCleared, seesTile } from '../sight'
+import { exploredPercent, knowsLand, knownCleared, secretlyGrown, seesTile } from '../sight'
 import { Entity, GameState, defOf, entityById, isAnimal, isUnit } from '../state'
 import { defFor } from '../stats'
 import { natureOf } from '../wildlife'
@@ -101,8 +101,11 @@ export function knownGround(state: GameState, me: number, known: readonly Entity
   }
   // budova, o jejímž zboření ještě neví, mu pořád stojí v cestě
   for (const e of known) if (!isUnit(e.kind) && !isFarm(e) && !entityById(state, e.id)) cover(e, (t) => ({ ...t, blocked: true }))
+  // o ložisku, které přibylo za hry a neviděl ho, neví, ani když je už zase pryč
+  const secret = new Set(state.fog.grown.map((g) => g.tile).filter((i) => secretlyGrown(state, me, i % size, Math.floor(i / size))))
+  for (const i of secret) if (tiles[i].resource) tiles[i] = { terrain: tiles[i].terrain, resource: null, amount: 0, blocked: false }
   const told = new Set(knownCleared(state, me))
-  for (const i of state.fog.cleared) if (!told.has(i) && tiles[i] !== OPEN && tiles[i] !== DEEP) tiles[i] = { ...tiles[i], blocked: true }
+  for (const i of state.fog.cleared) if (!told.has(i) && !secret.has(i) && tiles[i] !== OPEN && tiles[i] !== DEEP) tiles[i] = { ...tiles[i], blocked: true }
   return { ...real, tiles }
 }
 

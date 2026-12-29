@@ -1,7 +1,7 @@
 import { FISH_AMOUNT, TILE_AMOUNT } from './data/maps'
 import { seesTile } from './sim/sight'
 import type { GameState } from './sim/state'
-import { MapTile } from './types'
+import { MapTile, ResourceKind } from './types'
 
 // Kolik zbývá v ložiskách. Posílá se jen to, co hráč právě vidí, a po desítkách, ať se neposílá pořád.
 
@@ -22,6 +22,12 @@ export class AmountsEncoder {
     private me: number,
     readonly seen: Map<number, number> = new Map(),
   ) {}
+
+  /** Začne sledovat ložisko, které přibylo až za hry, a vrátí, kolik v něm hráč viděl naposledy. */
+  watch(tile: number, kind: ResourceKind): number {
+    if (this.tiles && !this.tiles.includes(tile)) this.tiles.push(tile)
+    return this.seen.get(tile) ?? TILE_AMOUNT[kind]
+  }
 
   /** Dvojice dlaždice, množství. Undefined = nic nového. */
   encode(state: GameState): number[] | undefined {

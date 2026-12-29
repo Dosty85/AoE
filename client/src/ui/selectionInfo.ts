@@ -8,6 +8,7 @@ import { canSee, seesTile } from '@shared/sim/sight'
 import { Entity, GameState, Mode, buildProgress, defOf, entityById, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { buildingDef, defFor, economyOf } from '@shared/sim/stats'
 import { isWild } from '@shared/sim/wild'
+import { isCarcass } from '@shared/sim/wildlife'
 import { GameMap, ResourceKind } from '@shared/types'
 import { number } from './facts'
 import { KIND_TEXT } from './names'
@@ -40,7 +41,7 @@ function statsOf(state: GameState, e: Entity): UnitInfo['stats'] {
   const stats: UnitInfo['stats'] = []
   if (isAnimal(e.kind) && ANIMALS[e.kind].meat) stats.push({ label: 'Jídlo', value: number(e.food) })
   if (base.attack && now.attack) stats.push({ label: 'Útok', value: plus(base.attack.damage, now.attack.damage) })
-  stats.push({
+  if (!isCarcass(e)) stats.push({
     label: 'Brnění',
     value: `${plus(base.armour.melee, now.armour.melee)} / ${plus(base.armour.pierce, now.armour.pierce)}`,
   })

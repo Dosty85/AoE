@@ -84,7 +84,7 @@ export const MERCHANT = { gold: 150, guard: 6, pays: 1, band: 5, radius: 4 }
 export const MERCENARY = {
   price: 80,
   radius: 2,
-  looks: 'manAtArms',
+  looks: 'manAtArms', // POZOR: podle něj se žoldák pozná (visit.ts), jiný neutrál tohohle druhu by šel najmout
   troop: { dark: 'manAtArms', feudal: 'berserk', castle: 'eliteBerserk', imperial: 'eliteBerserk' },
 } as const satisfies { troop: Record<Age, UnitKind>; looks: UnitKind } & Record<string, unknown>
 
@@ -105,6 +105,15 @@ export const BLAZE = { hit: 0.2, burn: 0.15, lasts: 30, floor: 0.1 }
 export const WILDFIRE = { least: 3, most: 6, hurts: 2, reach: 1.5, hall: 12 }
 /** Duha: jak často přijde po bouřce a kolikrát rychleji pak nesou pole. */
 export const RAINBOW = { after: 0.5, boost: 1.25 }
+/** Dary, které patří prvnímu: hledá se místo, kam to má nejvzdálenější hráč nejvýš `fair`krát dál než nejbližší. */
+export const GIFT = { fair: 1.25 }
+/** Meteorit: kolik zlata je v každé ze tří dlaždic, jak daleko od místa smí dopadnout, když na něm mezitím někdo postavil, a kolik sekund před dopadem se to rozhodne. Klient ho kreslí padat až potom. */
+export const METEOR = { gold: 400, aside: 70, aim: 2 }
+/** Vrak: kolik hromádek je na břehu a kolik zlata je v každé. */
+export const WRECK = { piles: 3, each: 60 }
+
+/** Velryba leží na břehu vždycky bokem, z jiné strany vyfocená není. */
+export const WHALE = { face: 2 }
 /** Mlha: jaký díl výhledu zbude a kolik dlaždic nejmíň. */
 export const FOG = { sight: 0.6, least: 3 }
 

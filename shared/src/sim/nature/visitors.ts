@@ -11,22 +11,22 @@ import { findSpot, release } from './places'
 
 // Pocestní: neutrální postavy, které někde čekají nebo jdou kolem. Co kdo z nich umí, má každý ve svém souboru.
 
-const livingBases = (state: GameState): Vec[] =>
-  state.players.filter((p) => !p.out).map((p) => state.entities.find((e) => e.owner === p.id && e.kind === 'townCenter') ?? state.map.starts[p.id])
+const baseOf = (state: GameState, player: number): Vec => state.entities.find((e) => e.owner === player && e.kind === 'townCenter') ?? state.map.starts[player]
 
 /** Kde kdo z žijících hráčů bydlí a dlaždice, na kterých se dá čekat, podle oblasti. Brány se berou jako otevřené, svou si každý otevře. */
-export function lodgings(state: GameState): { bases: Vec[]; homes: number[]; fits(at: Vec, home: number): boolean } {
+export function lodgings(state: GameState): { owners: number[]; bases: Vec[]; homes: number[]; fits(at: Vec, home: number): boolean } {
   const { size, tiles } = state.map
   const ground = { ...groundOf(state.map, -1), pass: ~0 }
   const label = labelRegions(ground)
   const area = (at: Vec): number => label[at.y * size + at.x]
-  const bases = livingBases(state)
+  const owners = state.players.filter((p) => !p.out).map((p) => p.id)
+  const bases = owners.map((id) => baseOf(state, id))
   const homes = bases.map(({ x, y }) => area(nearestWalkable(ground, x, y) ?? { x, y }))
   const fits = (at: Vec, home: number): boolean => {
     const t = tiles[at.y * size + at.x]
     return area(at) === home && !t.blocked && !t.farm && t.terrain !== 'shallow' && !siteUnder(state, at.x, at.y, 1)
   }
-  return { bases, homes, fits }
+  return { owners, bases, homes, fits }
 }
 
 /** Nestojí nikdo tak blízko, že by se mu pocestní objevili pod nohama? */

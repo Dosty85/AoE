@@ -27,8 +27,8 @@ export class GameSession {
 
   async start(): Promise<void> {
     const { state, settings, me } = this.driver
-    const { players } = settings
-    const art = await Sprites.load({ biome: state.map.biome, civs: players.map((p) => p.civ) }, players.map((p) => teamColor(p.color)))
+    const { players, nature } = settings
+    const art = await Sprites.load({ biome: state.map.biome, civs: players.map((p) => p.civ), nature }, players.map((p) => teamColor(p.color)))
     if (this.ended) return art.close()
     this.art = art
     const scene = await Scene.create(this.mount)

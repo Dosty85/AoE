@@ -36,6 +36,7 @@ import { Coach } from './coach'
 import { Commander } from './commander'
 import { Controls } from './controls'
 import { DecorLayer } from './decor'
+import { GiftLayer } from './gifts'
 import { LocalDriver, SimDriver } from './driver'
 import { EntityLayer } from './entities'
 import { FireLayer } from './fires'
@@ -67,6 +68,7 @@ export class GameView {
   private nature: NatureLayer
   private kraken: KrakenLayer
   private piles: RelicLayer
+  private gifts: GiftLayer
   private sites: SiteLayer
   private outline: OutlineLayer
   private overlays: Overlays
@@ -113,6 +115,7 @@ export class GameView {
     this.nature = new NatureLayer(scene, art, state.map, this.fog, fogLook(match.mapType))
     this.kraken = new KrakenLayer(scene, art, this.entities, this.levels)
     this.piles = new RelicLayer(art, scene.objects, this.levels, 'goldPile')
+    this.gifts = new GiftLayer(art, scene.objects, scene.overlay, this.levels)
     this.sites = new SiteLayer(art, scene.objects, this.levels)
     this.shots = new ShotLayer(art, this.entities)
     scene.overlay.addChild(this.shots.view, this.life.high)
@@ -274,11 +277,15 @@ export class GameView {
     this.fires.update(this.levels.on ? this.state.entities.filter((e) => canSee(this.state, this.me, e)) : this.state.entities, this.decor.spritesOf(burningTrees(skyEvents(this.state), this.state.map)), this.state.tick, animDt, view)
     this.entities.updateRemains(animDt)
     this.shots.update(this.state, simDt)
-    if (this.decor.removeDepleted()) this.minimap.drawTerrain()
+    if (this.decor.update()) {
+      if (this.levels.on) this.decor.shade(this.levels)
+      this.minimap.drawTerrain()
+    }
     if (!this.centered) this.tryCenter()
     this.controls.moveCamera(dt)
     this.outline.update(this.state, this.viewRect())
     this.nature.update(this.state, animDt, this.viewRect())
+    this.gifts.update(this.state)
     this.showAlerts()
 
     const selection = this.commander.selection()
@@ -484,6 +491,7 @@ export class GameView {
     this.outline.destroy()
     this.nature.destroy()
     this.kraken.destroy()
+    this.gifts.destroy()
     this.ground.mesh.destroy()
     this.fog.destroy()
     delete (window as { __aoe?: unknown }).__aoe

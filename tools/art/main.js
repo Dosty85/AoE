@@ -5,6 +5,7 @@ import { BUILDINGS, STYLES, buildingsOf, frameBox, frameName, framesOf, spots } 
 import { DIRS } from './buildings/pieces.js'
 import { creatures, FLAMES, flame, puff } from './life.js'
 import { relic } from './relic.js'
+import { crater, meteor, wreck } from './sites.js'
 import { ANIMALS } from './units/animals.js'
 import { ARCHERS } from './units/archers.js'
 import { PROJECTILES, UNITS } from './units/index.js'
@@ -99,6 +100,11 @@ for (const biome of BIOMES)
     for (const [name, model, box, reach] of landscape(biome)) f[name] = snap(model, box, { reach })
     return f
   }]
+ATLASES.sites = ['sites', { nature: true }, () => ({
+  wreck: snap(wreck(), { x0: -145, x1: 255, y0: -160, y1: 100 }, { reach: 2.4 }),
+  meteor: snap(meteor(), { x0: -50, x1: 50, y0: -70, y1: 40 }, { reach: 1, ground: false }),
+  crater: trim(crater()),
+})]
 /** Snímek jednotky nebo střely, `i` = pořadí v animaci. */
 const frame = (u, anim, i, d) => {
   const { frames, once } = u.anims[anim]
@@ -135,7 +141,7 @@ const PORTRAIT = 96 // px
 function portrait(kind, u) {
   const foot = PEDESTRIANS.includes(kind)
   const lurks = kind === 'kraken' // v klidu je pod hladinou
-  const model = u.build(KEY, lurks ? 'fight' : 'idle', 0, foot || lurks ? 0 : 7)
+  const model = u.build(KEY, lurks ? 'fight' : 'idle', 0, foot || lurks ? 0 : (u.faces?.[0] ?? 7))
   let view = kind === 'golem' ? square(0, -66, 38) : foot ? square(1, -47, 26) : square(4, -56, 50)
   if (lurks) view = square(0, -58, 66)
   else if (resOf(u) === HUGE_RES || kind in ANIMALS) {

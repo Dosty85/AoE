@@ -8,6 +8,7 @@ import { allied } from './diplomacy'
 import { startGathering } from './economy'
 import { fieldTarget, isFarm } from './farm'
 import { countBuilt } from './score'
+import { secretlyGrown } from './sight'
 import { onFreeTile, spotFinder } from './spots'
 import { defFor } from './stats'
 
@@ -30,7 +31,7 @@ export function startBuilding(state: GameState, e: Entity, b: Entity): boolean {
   return true
 }
 
-/** Nejbližší surovina, kterou nový sklad bere. */
+/** Nejbližší surovina, kterou nový sklad bere a o které hráč ví. */
 function resourceNear(state: GameState, b: Entity): { gx: number; gy: number; kind: ResourceKind } | null {
   if (isUnit(b.kind)) return null
   const { drops } = BUILDINGS[b.kind]
@@ -40,7 +41,7 @@ function resourceNear(state: GameState, b: Entity): { gx: number; gy: number; ki
     for (let gx = b.x - NEXT_RESOURCE; gx <= b.x + NEXT_RESOURCE; gx++) {
       const kind = tileAt(state.map, gx, gy)?.resource
       const d = (gx - b.x) ** 2 + (gy - b.y) ** 2
-      if (!kind || !drops.includes(kind) || d > bd || (d === bd && best)) continue
+      if (!kind || !drops.includes(kind) || d > bd || (d === bd && best) || secretlyGrown(state, b.owner, gx, gy)) continue
       bd = d
       best = { gx, gy, kind }
     }

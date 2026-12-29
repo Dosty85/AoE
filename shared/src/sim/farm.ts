@@ -2,7 +2,7 @@ import { MapTile, tileAt } from '../types'
 import { Source } from '../data/effects'
 import { payCost } from './purse'
 import { Entity, GameState, GatherTarget, entityById, footprintDist } from './state'
-import { isExplored } from './sight'
+import { isExplored, secretlyGrown } from './sight'
 import { buildingDef, economyOf } from './stats'
 import { afloat } from './water'
 import { natureOf } from './wildlife'
@@ -16,7 +16,7 @@ export const isFarm = (e: Entity): boolean => e.kind === 'farm'
 /** Co se dá na dlaždici těžit: surovina, nebo vlastní hotové pole. Na neprozkoumané nic, ať se neprozradí. */
 export function gatherAt(state: GameState, owner: number, gx: number, gy: number): GatherTarget | null {
   const tile = tileAt(state.map, gx, gy)
-  if (tile && !isExplored(state, owner, gx, gy)) return null
+  if (tile && (!isExplored(state, owner, gx, gy) || secretlyGrown(state, owner, gx, gy))) return null
   if (tile?.resource && tile.amount > 0) return { gx, gy, kind: tile.resource }
   if (!tile?.farm) return null
   const farm = state.entities.find((e) => isFarm(e) && e.owner === owner && e.buildLeft <= 0 && footprintDist(e, gx, gy) === 0)

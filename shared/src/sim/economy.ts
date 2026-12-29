@@ -11,7 +11,7 @@ import { groupMove } from './movement'
 import { fieldBoost } from './nature/rainbow'
 import { onFreeTile, spotFinder } from './spots'
 import { countGathered, countTech } from './score'
-import { isExplored } from './sight'
+import { isExplored, secretlyGrown } from './sight'
 import { buildingDef, economyOf } from './stats'
 import { gainTech } from './research'
 import { afloat, groundFor, onShore } from './water'
@@ -67,7 +67,7 @@ export function startGathering(state: GameState, e: Entity, want: GatherTarget):
   for (let gy = want.gy - SEARCH_RADIUS; gy <= want.gy + SEARCH_RADIUS; gy++) {
     for (let gx = want.gx - SEARCH_RADIUS; gx <= want.gx + SEARCH_RADIUS; gx++) {
       const t = tileAt(map, gx, gy)
-      if (t?.resource !== want.kind || t.amount <= 0 || isFish(t) !== fish || !isExplored(state, e.owner, gx, gy)) continue
+      if (t?.resource !== want.kind || t.amount <= 0 || isFish(t) !== fish || !isExplored(state, e.owner, gx, gy) || secretlyGrown(state, e.owner, gx, gy)) continue
       candidates.push({ gx, gy, away: (gx - want.gx) ** 2 + (gy - want.gy) ** 2 })
     }
   }

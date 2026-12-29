@@ -21,8 +21,9 @@ import { PlanStep, goalOf } from './sim/plan'
 import { Summary, noScore } from './sim/score'
 import { FORMATIONS, isLoose } from './sim/formation'
 import { STANCES } from './sim/stance'
-import { blankFog, canSee, knownCleared, knownTo, seesTile } from './sim/sight'
+import { blankFog, canSee, knownCleared, knownGrown, knownTo, seesTile } from './sim/sight'
 import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Shot, TrainItem, UnitTask, Vec, buildProgress, createEntity, defOf, entityById, isAnimal, isUnit, setBuildingBlocked } from './sim/state'
+import type { ResourceKind } from './types'
 
 // Server drží pro každého klienta, co mu naposledy poslal, a posílá jen rozdíly. Spojení zachovává pořadí,
 // takže potvrzování není potřeba.
@@ -197,6 +198,7 @@ export interface SnapMsg {
   events?: SeenEvent[] // běžící události přírody, všechny, když se něco změní
   sites?: SeenSite[] // legendární místa, o kterých vím, všechna, když se něco změní
   bubbles?: number[] // místa s chobotnicí, o kterých vím, dvojice x a y, všechna, když se něco změní
+  grown?: [number, ResourceKind, number][] // nová ložiska, o kterých vím: dlaždice, druh a kolik jsem v ní viděl
   depleted?: number[] // nově vytěžené dlaždice
   amounts?: number[] // kolik zbývá na viditelných dlaždicích, dvojice dlaždice a množství, viz amounts.ts
   over?: { winners: number[]; truce: boolean; summary: Summary }
@@ -235,6 +237,7 @@ function flip(map: Uint8Array, bit: number, runs: readonly number[]): void {
 export class SnapshotEncoder {
   private sent = new Map<number, { e: Entity; values: Value[] }>()
   private cleared = new Set<number>()
+  private grown = new Set<number>()
   private sight = new Uint8Array()
   private rev = -1
   private players = ''
@@ -355,6 +358,8 @@ export class SnapshotEncoder {
     this.bubbles = bubbles.join()
     const news = state.news.filter((n) => n.id > this.lastNews && (!n.to || n.to.includes(this.me))).map((n) => this.place(state, n))
     if (news.length) this.lastNews = news[news.length - 1].id
+    const grown = knownGrown(state, this.me).filter((g) => !this.grown.has(g.tile))
+    for (const g of grown) this.grown.add(g.tile)
     const depleted = knownCleared(state, this.me).filter((i) => !this.cleared.has(i))
     for (const i of depleted) this.cleared.add(i)
 
@@ -364,6 +369,7 @@ export class SnapshotEncoder {
     if (del.length) msg.del = del
     if (hid.length) msg.hid = hid
     if (flying.length) msg.shots = flying.map(packShot)
+    if (grown.length) msg.grown = grown.map((g) => [g.tile, g.kind, this.stock.watch(g.tile, g.kind)])
     if (depleted.length) msg.depleted = depleted
     const amounts = this.stock.encode(state)
     if (amounts) msg.amounts = amounts
@@ -428,7 +434,12 @@ export class SnapshotDecoder {
   constructor(private readonly me: number) {}
 
   apply(state: GameState, msg: SnapMsg): void {
-    // napřed vytěžené dlaždice, na uvolněném místě už může stát nová budova
+    // napřed nová ložiska, mohlo se z nich mezitím všechno vytěžit
+    for (const [i, resource, amount] of msg.grown ?? []) {
+      Object.assign(state.map.tiles[i], { resource, amount, blocked: true })
+      state.map.grown = [...new Set([...(state.map.grown ?? []), i])]
+    }
+    // pak vytěžené dlaždice, na uvolněném místě už může stát nová budova
     for (const i of msg.depleted ?? []) {
       const t = state.map.tiles[i]
       if (t) Object.assign(t, { resource: null, amount: 0, blocked: t.terrain === 'water' })

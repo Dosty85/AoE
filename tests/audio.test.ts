@@ -68,6 +68,25 @@ describe('zvuky z rozdílu dvou stavů', () => {
     expect(rolls({ ...storm, kind: 'pack' })).toEqual([])
   })
 
+  it('vyplavená velryba je mrtvá, neozve se, ani když zmizí', () => {
+    const s = emptyGame()
+    const whale = spawn(s, -1, 'whale', 5, 5)
+    spawn(s, 0, 'villager', 6, 5)
+    expect(names(s, () => s.tick++)).toEqual([])
+    expect(names(s, () => (whale.food = 10))).toEqual([])
+    expect(names(s, () => (s.entities = s.entities.filter((e) => e !== whale)))).toEqual([])
+  })
+
+  it('dopad meteoritu je slyšet jednou a na svém místě', () => {
+    const s = emptyGame(40)
+    const on = s.tick + 12 * SIM_HZ
+    const meteor: SeenEvent = { id: 1, kind: 'meteor', start: s.tick, on, until: on + 60 * SIM_HZ, show: false, at: { x: 9.5, y: 9.5 }, radius: 1.5 }
+    s.seenEvents = [meteor]
+    s.tick = on - 1
+    expect(heard(s, () => (s.tick += 1))).toEqual([{ name: 'thunder', x: 9.5, y: 9.5 }])
+    expect(heard(s, () => (s.tick += 1))).toEqual([])
+  })
+
   it('padlá jednotka a zbořená budova', () => {
     const s = emptyGame()
     const foe = spawn(s, 1, 'soldier', 3, 3)
