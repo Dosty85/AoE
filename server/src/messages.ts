@@ -45,7 +45,7 @@ const SHAPES: Record<Exclude<ClientMsg['t'], 'cmd'>, Shape> = {
   slot: {
     index: whole(MAX_PLAYERS - 1),
     type: oneOf('open', 'closed', 'bot'),
-    level: maybe(oneOf('easy', 'medium', 'hard')),
+    level: maybe(oneOf('beginner', 'easy', 'medium', 'hard')),
     civ,
     color,
     team,

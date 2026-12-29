@@ -27,6 +27,7 @@ export interface SeaProfile {
 }
 
 const SEA: Record<Difficulty, SeaProfile> = {
+  beginner: { dockAt: 9, docks: 1, fishers: 1, navy: 0, transports: 1, scoutAt: 600, raids: false },
   easy: { dockAt: 12, docks: 1, fishers: 2, navy: 1, transports: 1, scoutAt: 330, raids: false },
   medium: { dockAt: 12, docks: 1, fishers: 5, navy: 4, transports: 2, scoutAt: 210, raids: false },
   hard: { dockAt: 10, docks: 2, fishers: 10, navy: 8, transports: 2, scoutAt: 150, raids: true },

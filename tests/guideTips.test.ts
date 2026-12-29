@@ -41,6 +41,16 @@ describe('rady podle situace', () => {
     expect(said[1][0] - said[0][0]).toBeGreaterThan(TIP_GAP)
   })
 
+  it('opuštěnou stavbu připomene, dokud na ní někdo nezačne dělat', () => {
+    const s = village()
+    const house = spawn(s, 0, 'house', 20, 20, 10)
+    const said = watch(new Tips(), s, 0, 40)
+    expect(said).toHaveLength(1)
+    expect(said[0][1]).toContain('Dům')
+    s.entities[1].goal = { type: 'assist', buildingId: house.id }
+    expect(watch(new Tips(), s, 0, 600)).toEqual([])
+  })
+
   it('na začátku o nečinných mlčí, první cíl říká totéž', () => {
     const s = village()
     spawn(s, 0, 'villager', 14, 14)
@@ -71,7 +81,8 @@ describe('rady podle situace', () => {
     for (let i = 0; i < 4; i++) spawn(s, 0, 'villager', 14 + i, 14).task = 'gather'
     expect(watch(new Tips(), s, 0, 60)[0][1]).toContain('30 dřeva')
     expect(watch(new Tips(), s, 0, 60, 'house')).toEqual([])
-    spawn(s, 0, 'house', 20, 20).buildLeft = 5
+    const house = spawn(s, 0, 'house', 20, 20, 5)
+    s.entities[1].goal = { type: 'assist', buildingId: house.id }
     expect(watch(new Tips(), s, 0, 60)).toEqual([])
   })
 

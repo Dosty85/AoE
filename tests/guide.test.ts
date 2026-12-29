@@ -200,13 +200,13 @@ describe('průvodce', () => {
   })
 })
 
-it('první zápas: Arábie, malá, jeden lehký počítač, a jde hned začít', () => {
+it('první zápas: Arábie, malá, jeden počítač pro začátečníky, a jde hned začít', () => {
   const room = firstMatch({ name: 'Eva', civ: 'franks', color: 3 }, 7)
   expect(startBlock(room)).toBeFalsy()
   expect(matchSettings(room)).toMatchObject({
     seed: 7,
     mapType: 'arabia',
     size: 48,
-    players: [{ name: 'Eva', civ: 'franks', bot: null }, { bot: 'easy' }],
+    players: [{ name: 'Eva', civ: 'franks', bot: null }, { bot: 'beginner' }],
   })
 })

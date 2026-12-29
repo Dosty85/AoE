@@ -3,7 +3,7 @@
 export type MapType = 'arabia' | 'blackForest' | 'goldRush' | 'yucatan' | 'coast' | 'rivers' | 'arena' | 'islands'
 export type MapSize = 48 | 72 | 96
 export type Biome = 'temperate' | 'autumn' | 'mediterranean' | 'jungle' | 'snow'
-export type Difficulty = 'easy' | 'medium' | 'hard'
+export type Difficulty = 'beginner' | 'easy' | 'medium' | 'hard'
 export type CivId = string // seznam národů je v civs.ts
 
 export const MAX_PLAYERS = 4

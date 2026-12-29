@@ -1,4 +1,4 @@
-import { GameState, popCap, popUsed } from '@shared/sim/state'
+import { Entity, GameState, defOf, popCap, popUsed } from '@shared/sim/state'
 import { buildingDef } from '@shared/sim/stats'
 import { idleIds } from '../input/selection'
 import { RESOURCE_OF } from '../ui/names'
@@ -31,6 +31,10 @@ interface Tip {
 
 const hoarded = ({ state, me }: Scene) => (['wood', 'food', 'gold'] as const).find((k) => state.players[me][k] >= HOARD)
 
+/** Vlastní staveniště, na kterém nikdo nedělá. */
+export const abandoned = (state: GameState, me: number): Entity | undefined =>
+  state.entities.find((b) => b.owner === me && b.buildLeft > 0 && !state.entities.some((e) => e.owner === me && e.goal?.type === 'assist' && e.goal.buildingId === b.id))
+
 const TIPS = {
   attacked: {
     after: 0,
@@ -52,6 +56,11 @@ const TIPS = {
     applies: ({ state, me, goal }) =>
       goal !== 'house' && popUsed(state, me) >= popCap(state, me) && !state.entities.some((e) => e.owner === me && e.kind === 'house' && e.buildLeft > 0),
     text: ({ state, me }) => `Pro další lidi není místo. Postav dům, stojí ${price(buildingDef(state.players[me], 'house').cost)}.`,
+  },
+  site: {
+    after: 15,
+    applies: ({ state, me }) => !!abandoned(state, me),
+    text: ({ state, me }) => `Rozestavěná budova bez stavitele: ${defOf(abandoned(state, me)!.kind).name}. Vyber vesničana a klikni na stavbu pravým tlačítkem. Když se k ní nedá dojít, zbourej ji klávesou Delete.`,
   },
   idle: {
     after: 20,

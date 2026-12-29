@@ -16,7 +16,7 @@ export interface LobbyActions {
 }
 
 const EXAMPLE_SEED = 7 // krajina na ukázku, když je mapa neznámá
-const LEVELS: Record<Difficulty, string> = { easy: 'lehký', medium: 'střední', hard: 'těžký' }
+const LEVELS: Record<Difficulty, string> = { beginner: 'pro začátečníky', easy: 'lehký', medium: 'střední', hard: 'těžký' }
 
 function describeSeat(s: Slot): string {
   if (s.type === 'open') return 'Volné místo'

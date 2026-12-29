@@ -10,6 +10,7 @@ import { Guide, GuideView } from '../client/src/guide/guide'
 import { hoverOnTile } from '../client/src/input/orders'
 import { crewOf, idleIds, isFighter } from '../client/src/input/selection'
 import { nearResource } from '../client/src/guide/pointer'
+import { abandoned } from '../client/src/guide/tips'
 
 const MINUTES = 20
 
@@ -82,6 +83,8 @@ class Newbie {
       const at = farm || (nearResource(known, need) ?? nearResource(known, 'wood'))
       if (at && 'x' in at) this.driver.command({ type: 'gather', ids: [id], gx: at.x, gy: at.y })
     }
+    const left = abandoned(state, 0)
+    if (left) this.driver.command({ type: 'assist', ids: state.entities.filter((e) => e.owner === 0 && e.kind === 'villager').slice(0, 1).map((e) => e.id), buildingId: left.id })
     // druhá kasárna, jak radí text
     if (this.seen.at(-1) === 'army' && state.players[0].wood > 400 && state.entities.filter((e) => e.owner === 0 && e.kind === 'barracks').length < 2) {
       const at = this.free('barracks', this.town())
@@ -102,13 +105,16 @@ class Newbie {
   private guideAt = (): number => GOALS.findIndex((g) => g.id === this.seen.at(-1))
   private town = (): Entity => this.state.entities.find((e) => e.owner === 0 && e.kind === 'townCenter')!
 
-  private free(kind: 'house' | NonNullable<Commander['placement']['kind']>, near: { x: number; y: number }): { x: number; y: number } {
-    for (let r = 1; r < 15; r++)
-      for (let dy = -r; dy <= r; dy++)
-        for (let dx = -r; dx <= r; dx++) {
-          const [x, y] = [Math.round(near.x) + dx, Math.round(near.y) + dy]
-          if (Math.max(Math.abs(dx), Math.abs(dy)) === r && siteFree(this.state, 0, kind, x, y)) return { x, y }
-        }
+  // mezi budovami nechává uličku, ať k žádné nezazdí cestu; když to nejde, staví natěsno
+  private free(kind: NonNullable<Commander['placement']['kind']>, near: { x: number; y: number }): { x: number; y: number } {
+    for (const gap of [1, 0])
+      for (let r = 1; r < 15; r++)
+        for (let dy = -r; dy <= r; dy++)
+          for (let dx = -r; dx <= r; dx++) {
+            const [x, y] = [Math.round(near.x) + dx, Math.round(near.y) + dy]
+            const around = [-gap, 0, gap].flatMap((i) => [-gap, 0, gap].map((j) => [x + i, y + j]))
+            if (Math.max(Math.abs(dx), Math.abs(dy)) === r && around.every(([a, b]) => siteFree(this.state, 0, kind, a, b))) return { x, y }
+          }
     throw new Error(`pro ${kind} není místo`)
   }
 
@@ -126,6 +132,16 @@ class Newbie {
 }
 
 describe('průvodce ve skutečném zápase', () => {
+  it.each([12345, 6666])('stačí na to klidné tempo, jeden krok za tři vteřiny (mapa %i)', (seed) => {
+    const eva = new Newbie(seed)
+    while (!eva.state.over && eva.state.tick < 2 * MINUTES * 60 * 20) {
+      eva.obey()
+      eva.sense()
+      eva.wait(3)
+    }
+    expect(eva.state.winners).toEqual([0])
+  })
+
   it.each([12345, 77, 2024])('kdo dělá, co říká, splní všechny cíle po řadě a vyhraje (mapa %i)', (seed) => {
     const eva = new Newbie(seed)
     while (!eva.state.over && eva.state.tick < MINUTES * 60 * 20) {

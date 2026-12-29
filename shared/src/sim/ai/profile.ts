@@ -28,6 +28,31 @@ export interface Profile {
 }
 
 export const PROFILES: Record<Difficulty, Profile> = {
+  // první zápas: dá čas se rozkoukat a stačí na něj klidné tempo
+  beginner: {
+    think: 60,
+    workers: 10,
+    queue: 1,
+    centers: 1,
+    producers: 1,
+    armyAt: 9,
+    armyShare: 0.4,
+    scoutAt: 600,
+    firstAttack: 900,
+    waveGap: 180,
+    wave: { first: 3, growth: 1, max: 8 },
+    army: 8,
+    ages: { feudal: { workers: 10, from: 720 } },
+    kinds: 1,
+    rethink: 240,
+    upgrades: 0,
+    rams: 0,
+    castle: false,
+    all: false,
+    shelter: false,
+    help: false,
+    careful: false,
+  },
   easy: {
     think: 50,
     workers: 14,
@@ -107,11 +132,11 @@ export type Temper = 'attacker' | 'builder' | 'balanced'
 
 const TEMPERS: readonly Temper[] = ['balanced', 'attacker', 'builder']
 
-/** Losuje se ze semínka zápasu. Lehký soupeř útočník být nesmí. */
+/** Losuje se ze semínka zápasu. Lehký soupeř ani soupeř pro začátečníky útočník být nesmí. */
 export function temperOf(seed: number, player: number, level: Difficulty): Temper {
   const mixed = Math.imul(seed ^ (player * 0x9e3779b1), 0x85ebca6b) >>> 16
   const temper = TEMPERS[mixed % TEMPERS.length]
-  return level === 'easy' && temper === 'attacker' ? 'balanced' : temper
+  return (level === 'easy' || level === 'beginner') && temper === 'attacker' ? 'balanced' : temper
 }
 
 /** Úprava profilu podle povahy. Dřív, než má obtížnost v tabulce, neútočí ani útočník. */

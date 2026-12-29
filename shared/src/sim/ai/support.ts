@@ -18,6 +18,7 @@ import { Wish, allowed, raise } from './wish'
 // Mniši a věže: k vojsku přidají léčení, přetahování a pevný bod tam, kde už někdo útočil.
 
 const SUPPORT: Record<Difficulty, { monks: number; towers: number }> = {
+  beginner: { monks: 0, towers: 0 },
   easy: { monks: 0, towers: 0 },
   medium: { monks: 1, towers: 0 },
   hard: { monks: 3, towers: 2 },
