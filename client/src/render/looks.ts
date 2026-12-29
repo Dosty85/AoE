@@ -1,5 +1,6 @@
 import { buildProgress, Entity, isUnit } from '@shared/sim/state'
 import { UNITS } from '@shared/data/units'
+import type { WildKind } from '@shared/data/wild'
 import { GameMap, tileAt } from '@shared/types'
 import { wallPieces } from '../../../tools/art/buildings/pieces.js'
 import { Anim, Manifest } from './frames'
@@ -28,7 +29,17 @@ const ALIAS: Record<string, string> = {
   palisade: 'palisadeWall',
   tower: 'watchTower',
 }
-const artName = (kind: string): string => ALIAS[kind] ?? kind
+
+/** Kdo zastupuje postavy bez hráče, než dostanou vlastní model. S modelem řádek zmizí. */
+export const WILD_STANDIN: Partial<Record<WildKind, string>> = {
+  kraken: 'fishingShip',
+  giant: 'golem',
+  san: 'brnoDragon',
+  trojanHorse: 'batteringRam',
+  merchant: 'monk',
+  piper: 'villager',
+}
+const artName = (kind: string): string => ALIAS[kind] ?? WILD_STANDIN[kind as WildKind] ?? kind
 
 /** Řady vylepšení. Kdo nemá vlastní obrázky, vypadá jako soused v řadě. */
 const LINES = [

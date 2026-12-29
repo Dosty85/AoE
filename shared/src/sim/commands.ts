@@ -27,6 +27,7 @@ import type { Command } from './step'
 import { startUnloading } from './transport'
 import { drop } from './victory'
 import { afloat, onShore, shoreFree } from './water'
+import { isSpared } from './wild'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
 const AUTO_CREW = 3
@@ -188,7 +189,7 @@ function attack(state: GameState, ids: number[], targetId: number): void {
       startHunting(state, e, foe)
       continue
     }
-    if (e.id === foe.id || foe.hp <= 0 || !foreign) continue
+    if (e.id === foe.id || foe.hp <= 0 || !foreign || isSpared(foe)) continue
     if (isMonk(e) ? !monkTarget(state, e, foe) : !defOf(e.kind).attack) continue
     clearOrders(e)
     if (canSee(state, e.owner, foe)) Object.assign(e, { target: foe.id, seenAt: state.tick })

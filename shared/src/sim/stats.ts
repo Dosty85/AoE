@@ -164,11 +164,14 @@ function defOfPlayer(p: Player, kind: EntityKind): EntityDef {
 export const unitDef = (p: Player, kind: UnitKind): UnitDef => defOfPlayer(p, kind) as UnitDef
 export const buildingDef = (p: Player, kind: BuildingKind): BuildingDef => defOfPlayer(p, kind) as BuildingDef
 
-/** Skutečné hodnoty entity podle jejího majitele. */
-export function defFor(state: GameState, e: Entity): EntityDef {
-  const p = state.players[e.owner]
-  return p ? defOfPlayer(p, e.kind) : rawDef(e.kind)
+/** Skutečné hodnoty druhu podle majitele, bez majitele platí tabulka. */
+export function defUnder(state: GameState, owner: number, kind: EntityKind): EntityDef {
+  const p = state.players[owner]
+  return p ? defOfPlayer(p, kind) : rawDef(kind)
 }
+
+/** Skutečné hodnoty entity podle jejího majitele. */
+export const defFor = (state: GameState, e: Entity): EntityDef => defUnder(state, e.owner, e.kind)
 
 export function techDef(p: Player, id: TechId): TechDef {
   const sheet = sheetOf(p)

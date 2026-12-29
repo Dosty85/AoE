@@ -5,7 +5,9 @@ import { baseOf } from '@shared/data/effects'
 import type { ClassTag } from '@shared/data/defs'
 import { TECHS, TECH_IDS, TechId } from '@shared/data/techs'
 import { UNITS, UNIT_KINDS, UnitKind } from '@shared/data/units'
+import { WILD_KINDS, WildKind } from '@shared/data/wild'
 import { EntityKind, defOf, isAnimal, isUnit } from '@shared/sim/state'
+import { isWild } from '@shared/sim/wild'
 import { ResourceKind } from '@shared/types'
 
 // Jména jsou v tabulkách v shared/src/data, tady jsou krátká vysvětlení ke všemu, co hráč ve hře potká.
@@ -155,14 +157,24 @@ const ANIMAL_HINT: Record<AnimalKind, string> = {
   wolf: 'Napadne každého, kdo se přiblíží.',
 }
 
+const WILD_HINT: Record<WildKind, string> = {
+  kraken: 'Číhá v hloubce a stahuje lodě pod hladinu.',
+  giant: 'Pomalý obr, jehož rána zasáhne všechny kolem. Na jednoho je moc silný.',
+  san: 'Dračice, která plive oheň. Dokud spí, nech ji být.',
+  trojanHorse: 'Dřevěný kůň, kterého tu někdo nechal. Kdo ví, co je uvnitř.',
+  merchant: 'Pocestný s nákladem zboží. Nikomu neublíží.',
+  piper: 'Hraje na píšťalu a nikomu nepatří.',
+}
+
 const kindText = (k: EntityKind): Text => {
   const { name } = defOf(k)
   if (isAnimal(k)) return { name, hint: ANIMAL_HINT[k as AnimalKind] }
+  if (isWild(k)) return { name, hint: WILD_HINT[k] }
   return { name, hint: isUnit(k) ? (UNIT_HINT[k] ?? UNIT_HINT[baseOf(k)] ?? '') : BUILDING_HINT[k] }
 }
 
 /** Jméno a krátké vysvětlení každé jednotky a budovy. */
-export const KIND_TEXT = Object.fromEntries([...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS].map((k) => [k, kindText(k)])) as Record<EntityKind, Text>
+export const KIND_TEXT = Object.fromEntries([...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS, ...WILD_KINDS].map((k) => [k, kindText(k)])) as Record<EntityKind, Text>
 
 const techText = (id: TechId): Text => {
   const { name, replaces } = TECHS[id]

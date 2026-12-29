@@ -111,7 +111,7 @@ function pickItems(state: GameState): void {
     let best: Entity | null = null
     let bd = PICK_RANGE
     for (const e of state.entities) {
-      if (!isWorker(e)) continue
+      if (!isWorker(e) || e.owner < 0) continue // poutník nemá kam zlato dát
       const d = Math.sqrt((e.x - item.x) ** 2 + (e.y - item.y) ** 2)
       if (d > bd || (best && d === bd)) continue
       bd = d

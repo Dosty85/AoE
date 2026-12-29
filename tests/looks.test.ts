@@ -3,9 +3,10 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BuildingKind, BUILDINGS, BUILDING_KINDS } from '@shared/data/buildings'
 import { UNIT_KINDS } from '@shared/data/units'
+import { WILD_KINDS } from '@shared/data/wild'
 import { createEntity, Entity, spawn } from '@shared/sim/state'
 import { coreAtlases, Manifest, teamFrame, unitAtlases } from '../client/src/render/frames'
-import { animOf, Around, atlasFor, buildingLook, Catalog, dockTurn, drawnAs, farmStage, gateAxis, lookOf, portraitOf, rubbleOf, Site, spin, wallTiles } from '../client/src/render/looks'
+import { animOf, Around, atlasFor, buildingLook, Catalog, dockTurn, drawnAs, farmStage, gateAxis, lookOf, portraitOf, rubbleOf, Site, spin, wallTiles, WILD_STANDIN } from '../client/src/render/looks'
 import { UNITS } from '../tools/art/units/index.js'
 import { emptyGame } from './helpers'
 
@@ -125,6 +126,14 @@ describe('podoba jednotky', () => {
       expect(portraitOf(cat, kind), kind).not.toBe(null)
     }
     expect(portraitOf(cat, 'zeppelin')).toBe(null)
+  })
+
+  it('postavu bez hráče zastoupí jiná jednotka, dokud nemá vlastní model', () => {
+    for (const kind of WILD_KINDS) {
+      const art = WILD_STANDIN[kind] ?? kind
+      expect(atlasFor(cat, kind), kind).toBe(art)
+      expect(portraitOf(cat, kind), kind).toBe(`portrait_${art}`)
+    }
   })
 
   it('animaci vybírá podle práce a nákladu', () => {

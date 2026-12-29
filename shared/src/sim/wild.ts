@@ -1,0 +1,15 @@
+import { WILD_UNITS, WildKind } from '../data/wild'
+import { Entity, EntityKind, isAnimal } from './state'
+
+// Postavy bez hráče. Nepřítel (nájezdník, obr, vzbuzená saň) bojuje s každým, neutrála nechá každý být.
+
+export const isWild = (k: EntityKind): k is WildKind => k in WILD_UNITS
+
+/** Zvíře nebo neutrál: nikdo se do něj nepustí sám od sebe. */
+export const leaveAlone = (e: Entity): boolean => e.neutral || isAnimal(e.kind)
+
+/** Neutrál, na kterého hráč smí zaútočit rozkazem: trojský kůň a spící saň. */
+export const mayStrike = (e: Entity): boolean => e.neutral && (e.kind === 'trojanHorse' || e.kind === 'san')
+
+/** Neutrál, na kterého neplatí ani rozkaz. */
+export const isSpared = (e: Entity): boolean => e.neutral && !mayStrike(e)

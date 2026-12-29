@@ -9,6 +9,7 @@ import { countFall } from './score'
 import { dist } from './shots'
 import { canSee, lostSight } from './sight'
 import { spotFinder } from './spots'
+import { isWild } from './wild'
 
 const HEAL_RANGE = 4
 const HEAL_RATE = 3 // zdraví za sekundu
@@ -24,10 +25,10 @@ export const isMonk = (e: Entity): boolean => defOf(e.kind).classes.includes('mo
 
 const wounded = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].healable && e.hp > 0 && e.hp < e.maxHp
 
-/** Dá se cizí jednotka přetáhnout? Budovy, stroje, zvířata, jiní mniši a loď s nákladem ne. Golem se jen zastaví. */
+/** Dá se cizí jednotka přetáhnout? Budovy, stroje, zvířata, příšery, neutrálové, jiní mniši a loď s nákladem ne. Golem se jen zastaví. */
 export function convertible(e: Entity): boolean {
   const { classes } = defOf(e.kind)
-  return isUnit(e.kind) && !isAnimal(e.kind) && !(classes.includes('ship') && e.garrison.length) && !classes.includes('siege') && !classes.includes('heavySiege') && !classes.includes('monk')
+  return isUnit(e.kind) && !isAnimal(e.kind) && !isWild(e.kind) && !e.neutral && !(classes.includes('ship') && e.garrison.length) && !classes.includes('siege') && !classes.includes('heavySiege') && !classes.includes('monk')
 }
 
 /** Komu mnich na rozkaz pomůže nebo ublíží. Léčí i spojence. S relikvií v rukou nic z toho neumí. */

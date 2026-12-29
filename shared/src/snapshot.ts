@@ -5,6 +5,7 @@ import { ShotKind } from './data/defs'
 import { AGES } from './data/ages'
 import { TechId } from './data/techs'
 import { UNIT_KINDS } from './data/units'
+import { WILD_KINDS } from './data/wild'
 import { CivId, FogMode } from './match'
 import { shotFor } from './shotView'
 import { allied, openGates } from './sim/diplomacy'
@@ -21,7 +22,7 @@ import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, P
 // Server drží pro každého klienta, co mu naposledy poslal, a posílá jen rozdíly. Spojení zachovává pořadí,
 // takže potvrzování není potřeba.
 
-const KINDS: readonly EntityKind[] = [...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS]
+const KINDS: readonly EntityKind[] = [...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS, ...WILD_KINDS]
 
 type Value = number | string | null | readonly (number | string | null)[]
 
@@ -76,6 +77,7 @@ const FIELDS: readonly Field[] = [
   field<number>((e, mine) => (mine ? STANCES.indexOf(e.stance) : 0), (e, v) => (e.stance = STANCES[v])),
   field<number>((e, mine) => (mine ? FORMATIONS.indexOf(e.formation) : 0), (e, v) => (e.formation = FORMATIONS[v])),
   field<number>((e, mine) => (mine && isLoose(e) ? 1 : 0), (e, v) => (e.loose = v === 1)),
+  field<number>((e) => (e.neutral ? 1 : 0), (e, v) => (e.neutral = v === 1)),
 ]
 
 const STEPS: readonly PlanStep['type'][] = ['move', 'attackMove', 'patrol', 'unload', 'gather', 'attack', 'garrison', 'assist', 'guard', 'relic', 'attackGround']

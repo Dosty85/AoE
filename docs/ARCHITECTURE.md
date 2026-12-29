@@ -42,6 +42,8 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 - **`water.ts`** — kdo patří na vodu (`afloat`, `groundFor`) a kde smí stát přístav. **`transport.ts`** — nakládání a vyložení.
 - **`herds.ts`** — rozmístění zvířat, **`wildlife.ts`** — jejich chování, **`hunt.ts`** — lov. Zvíře je `Entity` s `isAnimal`, divoké má
   majitele -1. Zabité zůstává ve stavu s `hp` 0 a `food`, dokud ho někdo nesní nebo se nezkazí.
+- **`wild.ts`** — postavy bez hráče (majitel -1). S `neutral` samy nebojují a nikdo se do nich sám nepustí, bez něj jsou
+  nepřítel všech. Tabulka je v `data/wild.ts`.
 - **`spots.ts`** — místa k stání po půl dlaždici. Kdo těží, staví nebo bojuje, zabere si vlastní.
 - **`economy.ts`**, **`build.ts`**, **`combat.ts`** — těžba a výcvik, stavba a opravy, boj a střely.
 - **`diplomacy.ts`** — vztahy po dvojicích. Kdo smí na koho, rozhoduje všude jen `hostile(state, a, b)`, nikdy porovnání

@@ -1,10 +1,12 @@
 import { SIM_HZ } from '../constants'
 import { Attack, EntityDef, ShotKind } from '../data/defs'
+import type { UnitDef } from '../data/units'
 import { hostile } from './diplomacy'
 import { speedOf } from './movement'
 import { roll } from './rng'
-import { Entity, GameState, Shot, Vec, defOf, entityById, footprintDist, isAnimal, isUnit } from './state'
-import { buildingDef, civOf, defFor, unitDef } from './stats'
+import { Entity, GameState, Shot, Vec, defOf, entityById, footprintDist, isUnit } from './state'
+import { civOf, defFor, defUnder } from './stats'
+import { leaveAlone } from './wild'
 
 const SPEED: Record<ShotKind, number> = { arrow: 18, bolt: 22, axe: 16, stone: 6, ball: 28 } // dlaždic za sekundu
 const HIT = 0.5 // jak blízko dopadu musí cíl být
@@ -18,7 +20,7 @@ export const dist = (a: Vec, b: Vec): number => Math.sqrt((a.x - b.x) ** 2 + (a.
 /** Brnění a třídy cíle. Rozložený trebuchet má jiné než složený. */
 function shieldOf(state: GameState, e: Entity): Pick<EntityDef, 'armour' | 'classes' | 'classArmor'> {
   const def = defFor(state, e)
-  const unpacked = isUnit(e.kind) && e.mode === 'unpacked' ? unitDef(state.players[e.owner], e.kind).unpacked : undefined
+  const unpacked = isUnit(e.kind) && e.mode === 'unpacked' ? (def as UnitDef).unpacked : undefined
   return unpacked ? { ...def, ...unpacked } : def
 }
 
@@ -105,14 +107,15 @@ export function launch(state: GameState, e: Entity, target: Entity, attack: Atta
   })
 }
 
-const foesOf = (state: GameState, owner: number): Entity[] =>
-  state.entities.filter((o) => hostile(state, owner, o.owner) && o.hp > 0)
+/** Koho může střela trefit. Neutrála jen ta, která na něj mířila (`aim`). */
+const foesOf = (state: GameState, owner: number, aim: number = NOBODY): Entity[] =>
+  state.entities.filter((o) => hostile(state, owner, o.owner) && o.hp > 0 && (!o.neutral || o.id === aim))
 
-/** Plošný zásah: uprostřed naplno, ke kraji slábne na polovinu. Kámen zraní i vlastní a spojence. */
-export function blast(state: GameState, at: Vec, owner: number, attack: Attack, hurt: Hurt, by: Entity | undefined, skip?: Entity): void {
+/** Plošný zásah: uprostřed naplno, ke kraji slábne na polovinu. Kámen zraní i vlastní a spojence, neutrála jen když mířil na něj (`aim`). */
+export function blast(state: GameState, at: Vec, owner: number, attack: Attack, hurt: Hurt, by: Entity | undefined, skip?: Entity, aim: number = NOBODY): void {
   const radius = attack.blast!
   for (const o of [...state.entities]) {
-    if (o === skip || o === by || o.hp <= 0) continue
+    if (o === skip || o === by || o.hp <= 0 || (o.neutral && o.id !== aim)) continue
     if (!hostile(state, owner, o.owner) && (!attack.friendlyFire || !isUnit(o.kind))) continue
     const d = footprintDist(o, at.x, at.y)
     if (d > radius) continue
@@ -125,7 +128,7 @@ export function hurtsOwnMore(state: GameState, e: Entity, target: Entity, attack
   let own = 0
   let foes = 0
   for (const o of state.entities) {
-    if ((!isUnit(o.kind) || isAnimal(o.kind)) && o !== target) continue
+    if ((!isUnit(o.kind) || leaveAlone(o)) && o !== target) continue
     if (footprintDist(o, target.x, target.y) > attack.blast!) continue
     if (!hostile(state, e.owner, o.owner)) own++
     else foes++
@@ -138,7 +141,7 @@ function pierceLine(state: GameState, s: Shot, attack: Attack, hurt: Hurt, by: E
   const length = dist(s.from, s.to)
   if (length === 0) return
   const [ux, uy] = [(s.to.x - s.from.x) / length, (s.to.y - s.from.y) / length]
-  const hit = foesOf(state, s.owner)
+  const hit = foesOf(state, s.owner, s.target)
     .map((o) => ({ o, along: (o.x - s.from.x) * ux + (o.y - s.from.y) * uy }))
     .filter(({ o, along }) => {
       const at = Math.min(along, attack.range)
@@ -149,10 +152,9 @@ function pierceLine(state: GameState, s: Shot, attack: Attack, hurt: Hurt, by: E
 }
 
 function land(state: GameState, s: Shot, hurt: Hurt): void {
-  const p = state.players[s.owner]
-  const attack = (isUnit(s.unit) ? unitDef(p, s.unit) : buildingDef(p, s.unit)).attack!
+  const attack = defUnder(state, s.owner, s.unit).attack!
   const by = entityById(state, s.by)
-  if (attack.blast) return blast(state, s.to, s.owner, attack, hurt, by)
+  if (attack.blast) return blast(state, s.to, s.owner, attack, hurt, by, undefined, s.target)
   if (attack.through) return pierceLine(state, s, attack, hurt, by)
   const target = entityById(state, s.target)
   if (target && hostile(state, s.owner, target.owner) && footprintDist(target, s.to.x, s.to.y) <= HIT) return hurt(state, target, s.damage, s.owner, by)

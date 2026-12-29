@@ -70,7 +70,8 @@ export interface Rally extends Vec {
 
 export interface Entity {
   id: number
-  owner: number // index hráče, -1 = neutrál/příroda
+  owner: number // index hráče, -1 = nikdo: zvíře, neutrál nebo nepřítel všech
+  neutral: boolean // jen bez majitele: sám nebojuje a nikdo se do něj sám nepustí, viz wild.ts
   kind: EntityKind
   x: number // pozice ve world-tile souřadnicích (float), střed dlaždice = celé číslo
   y: number
@@ -319,6 +320,7 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
   return {
     id,
     owner,
+    neutral: false,
     kind,
     x,
     y,

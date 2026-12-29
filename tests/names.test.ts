@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { BUILDING_KINDS } from '@shared/data/buildings'
 import { TECH_IDS } from '@shared/data/techs'
 import { UNIT_KINDS } from '@shared/data/units'
+import { WILD_KINDS } from '@shared/data/wild'
 import { KIND_TEXT, TECH_TEXT, itemName } from '../client/src/ui/names'
 
 describe('texty ke všemu, co hráč ve hře potká', () => {
-  const all = [...[...UNIT_KINDS, ...BUILDING_KINDS].map((k) => [k, KIND_TEXT[k]] as const), ...TECH_IDS.map((t) => [t, TECH_TEXT[t]] as const)]
+  const all = [...[...UNIT_KINDS, ...BUILDING_KINDS, ...WILD_KINDS].map((k) => [k, KIND_TEXT[k]] as const), ...TECH_IDS.map((t) => [t, TECH_TEXT[t]] as const)]
 
   it('každá jednotka, budova i výzkum má jméno a krátké vysvětlení', () => {
     for (const [id, { name, hint }] of all) {

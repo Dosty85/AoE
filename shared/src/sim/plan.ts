@@ -1,6 +1,7 @@
 import { allied, hostile } from './diplomacy'
 import { knownById } from './sight'
 import { Entity, GameState, entityById, isAnimal, isUnit } from './state'
+import { isSpared } from './wild'
 
 // Rozkazy zadané se Shiftem. Každá jednotka má vlastní frontu a další si vezme, až je volná (viz planSystem).
 
@@ -35,7 +36,7 @@ export function mayOrder(state: GameState, player: number, step: PlanStep): bool
     case 'attack': {
       const foe = known(step.targetId)
       // vlastní zvíře se smí porazit
-      return !!foe && (hostile(state, player, foe.owner) || (own(foe.id) && isAnimal(foe.kind)))
+      return !!foe && !isSpared(foe) && (hostile(state, player, foe.owner) || (own(foe.id) && isAnimal(foe.kind)))
     }
     case 'garrison':
       return own(step.targetId)
