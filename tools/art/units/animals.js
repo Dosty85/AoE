@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import * as G from './gear.js'
-import { ball, box, clamp, cone, coneZ, cylY, finish, joint, limb, loft, mix, PI, put, ring, sin, cos, smooth } from './rig.js'
+import { abs, ball, box, clamp, cone, coneZ, cylY, finish, joint, kit, limb, loft, max, mix, PI, put, ring, sin, cos, smooth } from './rig.js'
 import { beast, fall, go, REST, stand } from './beasts.js'
 import { rng } from '../studio.js'
 import { crop, cycle } from './unit.js'
@@ -298,6 +298,56 @@ const brnoDragon = {
   build: (team, anim, t, dir) => finish(dragon(team, anim, t), dir, 1.12),
 }
 
+/** Velryba vyplavená na břeh: tmavý hřbet, světlé vrásčité břicho, ploutve rozhozené po písku a ocas svěšený. */
+const whale = {
+  anims: { idle: { frames: 1, time: 1 } },
+  box: crop(170, 170, 110, 90),
+  reach: 2.4,
+  faces: [2], // leží pořád stejně, viz WHALE.face
+  build(_team, _anim, _t, dir) {
+    const g = new THREE.Group()
+    const [BACK, SIDE, BELLY, GROOVE] = [0x35506a, 0x456583, 0xd9dfdc, 0xa3b0b2]
+    const body = joint(g, 0, 0, 0)
+    body.rotation.z = 0.2 // převalená na bok, ať je vidět břicho
+    const rings = [[0.16, -1.5, 0.02, 0.02], [0.18, -1.42, 0.09, 0.08], [0.23, -1.1, 0.15, 0.15], [0.32, -0.7, 0.27, 0.27], [0.4, -0.2, 0.41, 0.4], [0.42, 0.3, 0.47, 0.44], [0.41, 0.75, 0.45, 0.42], [0.37, 1.1, 0.36, 0.35], [0.32, 1.36, 0.21, 0.23], [0.3, 1.47, 0.03, 0.04]]
+    const fine = []
+    for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < 4; k++) fine.push(rings[i].map((v, j) => mix(v, rings[i + 1][j], k / 4)))
+    fine.push(rings.at(-1))
+    loft(body, fine, SIDE, {
+      amount: 0.05, seg: 34, tint: (y, z, x) => {
+        const line = 0.4 - max(0, z - 0.7) * 0.12 // kde začíná světlé břicho
+        if (z > -0.5 && y < line) return Math.round(Math.atan2(y - 0.42, abs(x)) * 16) % 2 ? BELLY : GROOVE
+        return y > 0.62 ? BACK : SIDE
+      },
+    })
+    // tlama, oko a dýchací otvor
+    for (const s of [-1, 1]) {
+      kit(body, 5, (k) => {
+        const at = (u) => { const z = mix(1.44, 0.72, u); const w = z > 1.1 ? mix(0.36, 0.12, (z - 1.1) / 0.36) : mix(0.45, 0.36, (z - 0.75) / 0.35); return [s * w * 1.0, 0.35 + 0.1 * u * u, z] }
+        for (let i = 0; i < 9; i++) k.beam(...at(i / 9), ...at((i + 1) / 9), 0.03, 0x1d2c3a, { vary: 0 })
+      })
+      put(body, ball(0.034), 0x0f151b, s * 0.436, 0.52, 0.66)
+      put(body, ball(0.011), 0xf4f8fa, s * 0.462, 0.535, 0.672)
+      // prsní ploutev
+      const fin = joint(body, s * 0.42, 0.2, 0.42)
+      fin.rotation.set(0.1, s * 0.5, s * -0.32)
+      put(fin, ball(1, 0.36, 0.035, 0.13), SIDE, s * 0.28, 0, -0.06)
+      put(fin, ball(1, 0.3, 0.02, 0.09), BELLY, s * 0.28, -0.022, -0.05)
+      // půlka ocasu
+      const fluke = joint(g, s * 0.02, 0.2, -1.42)
+      fluke.rotation.set(-0.34, s * 0.62, s * 0.12)
+      put(fluke, ball(1, 0.36, 0.035, 0.15), BACK, s * 0.27, 0, -0.03)
+      put(fluke, ball(1, 0.14, 0.028, 0.09), BACK, s * 0.52, 0, -0.1, 0, s * 0.5, 0)
+    }
+    put(body, ball(0.05, 1, 0.4, 1.5), 0x1d2c3a, 0, 0.84, 0.62)
+    put(body, ball(1, 0.03, 0.1, 0.16), BACK, 0, 0.71, -0.62, -0.35, 0, 0) // hřbetní ploutvička
+    // chaluhy
+    const r = rng(8)
+    for (let i = 0; i < 9; i++) put(g, ball(1), r.pick([0x4f6b34, 0x3f5a2c]), (i % 2 ? 1 : -1) * r(0.5, 0.75), 0.01, r(-1, 1.2), 0, r(3), 0).scale.set(0.02, 0.015, r(0.08, 0.17))
+    return finish(g, dir, 1.02)
+  },
+}
+
 export const ANIMALS = {
   sheep: animal({ model: sheep, speed: 0.7, stride: 0.95, graze: [1.05, 0.35], r: 0.14, h: 0.3 }),
   deer: animal({ model: deer, speed: 1.4, stride: 2.2, gait: 'canter', graze: [1.75, 0.2], r: 0.1, h: 0.55 }),
@@ -319,5 +369,6 @@ export const ANIMALS = {
   }),
   turkey: animal({ model: turkey, speed: 0.7, stride: 0.5, gait: 'walk', graze: [1.6, 0.4], r: 0.09, h: 0.2 }),
   fish: shoal,
+  whale,
   brnoDragon,
 }

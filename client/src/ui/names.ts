@@ -156,6 +156,7 @@ const ANIMAL_HINT: Record<AnimalKind, string> = {
   deer: 'Před lovcem utíká. Vesničan z ní má jídlo.',
   boar: 'Hodně jídla, ale brání se. Osamělého vesničana zabije.',
   wolf: 'Napadne každého, kdo se přiblíží.',
+  whale: 'Vyplavilo ji moře. Hodně jídla pro vesničany, ale časem se zkazí.',
 }
 
 const WILD_HINT: Record<WildKind, string> = {

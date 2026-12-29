@@ -2,7 +2,7 @@ import { TILE_W } from '@shared/constants'
 import { STORM } from '@shared/data/nature'
 import type { SeenEvent } from '@shared/sim/nature'
 import type { FogLook } from '@shared/sim/nature/fog'
-import type { GameState } from '@shared/sim/state'
+import type { GameState, Vec } from '@shared/sim/state'
 import { GameMap, TerrainKind, tileAt } from '@shared/types'
 import { Container, Graphics, GraphicsContext, Sprite, Texture } from 'pixi.js'
 import { Rect } from '../render/fauna'
@@ -13,6 +13,7 @@ import { calm } from '../render/life'
 import { hash } from '../render/scatter'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
+import { meteorWarn } from '../render/gifts'
 import { DROPS, Flash, WeatherLook, boltLight, boltLines, clear, justFell, nearness, raindrops, scorch, skyEvents, warnLeft, weatherOf } from '../render/weather'
 import { settings } from '../settings'
 import { showSprite } from './spriteKit'
@@ -47,7 +48,8 @@ function painted(width: number, height: number, paint: (c: CanvasRenderingContex
   return Texture.from(canvas)
 }
 
-const softSpot = (): Texture =>
+/** Měkké kolečko, základ světel a stínů. */
+export const softSpot = (): Texture =>
   painted(128, 128, (c) => {
     const g = c.createRadialGradient(64, 64, 0, 64, 64, 64)
     g.addColorStop(0, '#fff')
@@ -256,6 +258,7 @@ export class NatureLayer {
     this.fitRings()
     let used = 0
     for (const e of events) {
+      if (e.kind === 'meteor' && e.at) this.drawRing((this.strikes[used++] ??= this.strike()), e.at, meteorWarn(e, this.tick), false)
       if (e.kind !== 'storm' || !e.marks) continue
       for (const m of e.marks) {
         const s = (this.strikes[used++] ??= this.strike())
@@ -271,18 +274,7 @@ export class NatureLayer {
     const { x, y } = tileToWorld(m.x, m.y)
     const left = warnLeft(m, tick)
     const light = boltLight(m, tick)
-    // bouřka jen na pohled neublíží, před čím by kruh varoval
-    const warns = left > 0 && !show
-    s.ring.visible = s.timer.visible = s.rim.visible = s.hand.visible = s.sign.visible = warns
-    if (warns) {
-      for (const g of [s.ring, s.timer, s.rim, s.hand]) g.position.set(x, y)
-      s.rim.alpha = 0.55
-      s.timer.scale.set(left)
-      s.hand.scale.set(left)
-      const size = Math.max(1, 0.85 / this.zoom)
-      s.sign.scale.set(size)
-      s.sign.position.set(x, y - 74 * size + (this.still ? 0 : Math.sin(this.time * 7) * 5))
-    }
+    this.drawRing(s, m, show ? 0 : left) // bouřka jen na pohled neublíží, před čím by kruh varoval
     s.scar.visible = tick >= m.at && !WET.has(tileAt(this.map, m.x, m.y)?.terrain)
     s.scar.position.set(x, y)
     s.scar.alpha = 0.7 * scorch(m, tick, until)
@@ -293,6 +285,22 @@ export class NatureLayer {
     s.glow.position.set(x, y)
     s.bolt.position.set(x, y)
     s.glow.alpha = s.bolt.alpha = Math.min(1, light * 1.6)
+  }
+
+  /** Kruh s odpočtem na místě, kam něco dopadne. `left` 0 = zmizí. Výstrahu má jen to, co ublíží. */
+  private drawRing(s: Strike, at: Vec, left: number, harms = true): void {
+    if (!harms) this.hide(s) // na tomhle místě mohl být předtím blesk
+    const { x, y } = tileToWorld(at.x, at.y)
+    s.ring.visible = s.timer.visible = s.rim.visible = s.hand.visible = left > 0
+    s.sign.visible = left > 0 && harms
+    if (!left) return
+    for (const g of [s.ring, s.timer, s.rim, s.hand]) g.position.set(x, y)
+    s.rim.alpha = 0.55
+    s.timer.scale.set(left)
+    s.hand.scale.set(left)
+    const size = Math.max(1, 0.85 / this.zoom)
+    s.sign.scale.set(size)
+    s.sign.position.set(x, y - 74 * size + (this.still ? 0 : Math.sin(this.time * 7) * 5))
   }
 
   private drawBolt(s: Strike, seed: number): void {

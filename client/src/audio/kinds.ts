@@ -127,7 +127,9 @@ interface Cries {
   select?: SoundName // jen kdo může někomu patřit
   attack?: SoundName // jen kdo útočí na lidi
 }
-export const CRIES: Record<AnimalKind, Cries> = {
+/** Kdo z nich má hlas. Velrybu vyplaví moře už mrtvou. */
+export type Crier = Exclude<AnimalKind, 'whale'>
+export const CRIES: Record<Crier, Cries> = {
   sheep: { idle: 'sheep', hurt: 'sheep_hurt', die: 'sheep_die', select: 'select_sheep' },
   turkey: { idle: 'turkey', hurt: 'turkey_hurt', die: 'turkey_die', select: 'select_turkey' },
   deer: { idle: 'deer', hurt: 'deer_hurt', die: 'deer_die' },

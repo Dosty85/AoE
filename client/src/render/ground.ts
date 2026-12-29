@@ -2,6 +2,7 @@ import { BufferImageSource, GlProgram, Mesh, MeshGeometry, Shader, UniformGroup 
 import { TILE_H, TILE_W } from '@shared/constants'
 import { Biome } from '@shared/match'
 import { GameMap } from '@shared/types'
+import { WORLD_VERT, overMap } from './fog'
 import { groundWeights, tread } from './groundMap'
 import { Sprites } from './sprites'
 
@@ -15,18 +16,6 @@ const SEAS: Record<Biome, { deep: number[]; shallow: number[]; bank: number[]; i
   jungle: { deep: [0.03, 0.4, 0.48], shallow: [0.24, 0.72, 0.66], bank: [1.1, 1.07, 1.02] },
   snow: { deep: [0.1, 0.2, 0.29], shallow: [0.3, 0.44, 0.52], bank: [1, 1, 1], ice: true },
 }
-
-const VERT = `#version 300 es
-in vec2 aPosition;
-in vec2 aUV;
-out vec2 vWorld;
-uniform mat3 uProjectionMatrix;
-uniform mat3 uWorldTransformMatrix;
-uniform mat3 uTransformMatrix;
-void main() {
-  vWorld = aPosition;
-  gl_Position = vec4((uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(aPosition, 1.)).xy, 0., 1.);
-}`
 
 const FRAG = `#version 300 es
 precision highp float;
@@ -137,7 +126,7 @@ export class Ground {
     })
     const g = sprites.grounds
     const shader = new Shader({
-      glProgram: GlProgram.from({ vertex: VERT, fragment: FRAG, name: 'ground' }),
+      glProgram: GlProgram.from({ vertex: WORLD_VERT, fragment: FRAG, name: 'ground' }),
       resources: {
         ground: this.uniforms,
         uKinds: this.kinds,
@@ -148,14 +137,7 @@ export class Ground {
         uSand: g.sand,
       },
     })
-    const half = (map.size / 2 + MARGIN) * TILE_W
-    const [top, bottom] = [-(MARGIN + 0.5) * TILE_H, (map.size + MARGIN) * TILE_H]
-    const geometry = new MeshGeometry({
-      positions: new Float32Array([-half, top, half, top, half, bottom, -half, bottom]),
-      uvs: new Float32Array(8),
-      indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
-    })
-    this.mesh = new Mesh({ geometry, shader })
+    this.mesh = new Mesh({ geometry: overMap(map.size, MARGIN), shader })
   }
 
   update(time: number): void {

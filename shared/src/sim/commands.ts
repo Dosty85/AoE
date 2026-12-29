@@ -19,7 +19,7 @@ import { groupMove, halt, keepPace, rerouteAround, spotsInFormation } from './mo
 import { PlanStep, append, isFree, mayOrder } from './plan'
 import { settle } from './purse'
 import { pushRelics, startFetching } from './relics'
-import { canSee, isExplored, knownById, secretlyCleared } from './sight'
+import { canSee, isExplored, knownById, secretlyCleared, secretlyGrown } from './sight'
 import { hasStance, setStance, returning } from './stance'
 import { Formation, canForm, middleOf } from './formation'
 import { startBombarding } from './bombard'
@@ -28,8 +28,9 @@ import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
 import { startUnloading } from './transport'
 import { drop } from './victory'
+import { startVisit } from './visit'
 import { afloat, onShore, shoreFree } from './water'
-import { isSpared, staysPut } from './wild'
+import { isMerchant, isSpared, staysPut } from './wild'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
 const AUTO_CREW = 3
@@ -113,6 +114,14 @@ function hiddenLegend(state: GameState, player: number, gx: number, gy: number, 
   return legend && !sitesFor(state, player).some((s) => s.id === legend.id) ? legend : undefined
 }
 
+/** Překáží stavbě ložisko, o kterém hráč neví? */
+function hiddenOre(state: GameState, player: number, gx: number, gy: number, radius: number): boolean {
+  for (let y = gy - radius; y <= gy + radius; y++) {
+    for (let x = gx - radius; x <= gx + radius; x++) if (tileAt(state.map, x, y)?.resource && secretlyGrown(state, player, x, y)) return true
+  }
+  return false
+}
+
 /** Stavitelé se jdou podívat na místa, kde se stavět nedalo, a pak případně stavět. */
 function goLook(state: GameState, player: number, { ids, queue }: { ids: number[]; queue?: true }, spots: Vec[], site?: Entity): void {
   const [at] = spots
@@ -126,17 +135,17 @@ function goLook(state: GameState, player: number, { ids, queue }: { ids: number[
   for (const step of rest) append(crew, step, () => false)
 }
 
-/** Místo zabírá budova, stojící postava nebo legendární místo, o kterém hráč neví. Z mlčení by ji poznal, tak se tam stavitelé jdou podívat. */
+/** Místo zabírá budova, stojící postava, legendární místo nebo ložisko, o kterém hráč neví. Z mlčení by ji poznal, tak se tam stavitelé jdou podívat. */
 function lookAtSite(state: GameState, cmd: Extract<Command, { type: 'build' }>): void {
   const { player, kind: wanted, gx, gy } = cmd
   const p = state.players[player]
   if (!p || p.out) return
   const kind = currentKind(p, wanted)
   const reach = BUILDING_RADIUS[kind]
-  const legend = hiddenLegend(state, player, gx, gy, reach)
-  if ((cmd.queue || siteUnder(state, gx, gy, reach)) && !legend) return
+  const secret = !!hiddenLegend(state, player, gx, gy, reach) || hiddenOre(state, player, gx, gy, reach)
+  if ((cmd.queue || siteUnder(state, gx, gy, reach)) && !secret) return
   const inWay = state.entities.filter((e) => (isUnit(e.kind) ? staysPut(e) && standsOn(e, gx, gy, reach) : Math.max(Math.abs(e.x - gx), Math.abs(e.y - gy)) <= reach + e.radius))
-  if ((!inWay.length && !legend) || inWay.some((e) => knownById(state, player, e.id))) return
+  if ((!inWay.length && !secret) || inWay.some((e) => knownById(state, player, e.id))) return
   if (!siteKnown(state, player, kind, gx, gy) || buildBlock(state, player, kind)) return
   goLook(state, player, cmd, [{ x: gx, y: gy }])
 }
@@ -214,7 +223,7 @@ function rally(state: GameState, id: number, gx: number, gy: number): void {
   if (!b || isUnit(b.kind) || !tile) return
   // shromaždiště na budově samotné = zrušit
   const self = Math.max(Math.abs(gx - b.x), Math.abs(gy - b.y)) <= b.radius
-  b.rally = self ? null : { x: gx, y: gy, resource: isExplored(state, b.owner, gx, gy) ? tile.resource : null, beast: preyNear(state, b.owner, gx, gy)?.kind as AnimalKind | undefined }
+  b.rally = self ? null : { x: gx, y: gy, resource: isExplored(state, b.owner, gx, gy) && !secretlyGrown(state, b.owner, gx, gy) ? tile.resource : null, beast: preyNear(state, b.owner, gx, gy)?.kind as AnimalKind | undefined }
 }
 
 function enqueue(p: Player, b: Entity, kind: TrainItem['kind'], { cost, time }: { cost: Cost; time: number }): void {
@@ -228,6 +237,10 @@ function attack(state: GameState, ids: number[], targetId: number): void {
   for (const e of units(state, ids)) {
     const foe = knownById(state, e.owner, targetId)
     if (!foe) continue
+    if (isMerchant(foe)) {
+      startVisit(state, [e], foe.id) // nebojuje se s ním, okrade se
+      continue
+    }
     const foreign = hostile(state, e.owner, foe.owner)
     if (isAnimal(foe.kind) && isWorker(e) && (foreign || foe.owner === e.owner)) {
       clearOrders(e)
@@ -461,6 +474,9 @@ function execute(state: GameState, cmd: Command): void {
     }
     case 'relic':
       startFetching(state, units(state, cmd.ids), cmd.gx, cmd.gy)
+      break
+    case 'visit':
+      startVisit(state, units(state, cmd.ids), cmd.targetId, cmd.gift)
       break
     case 'ungarrison': {
       const host = entityById(state, cmd.id)

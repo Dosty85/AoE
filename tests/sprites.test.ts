@@ -1,13 +1,13 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Biome } from '../shared/src/match'
+import { Biome, NatureLevel } from '../shared/src/match'
 import { CIVS } from '../shared/src/civs'
 import { baseFace, coreAtlases, frameAt, Manifest, NEXT_UNITS, teamFrame, unitAtlases } from '../client/src/render/frames'
 import { BIOMES, decorFor, decorKinds, resourceSprite, treeKinds } from '../client/src/render/scatter'
 import { buildingsOf, frameName, framesOf } from '../tools/art/buildings/index.js'
 import { PROJECTILES, UNITS } from '../tools/art/units/index.js'
-import { HORSE, LAIR } from '../shared/src/data/nature'
+import { HORSE, LAIR, WHALE } from '../shared/src/data/nature'
 import { emptyGame, newMatch, putResource } from './helpers'
 
 const dir = resolve(__dirname, '../client/public/sprites')
@@ -35,6 +35,8 @@ describe('sada spritů', () => {
   it('trojský kůň je vyfocený jen z té strany, ze které stojí', () => {
     expect(UNITS.trojanHorse.faces).toEqual([HORSE.face])
     expect(baseFace('trojanHorse')).toBe(HORSE.face) // jinak by na něj nešlo kliknout
+    expect(UNITS.whale.faces).toEqual([WHALE.face])
+    expect(baseFace('whale')).toBe(WHALE.face)
     expect(Object.keys(manifest.atlases.trojanHorse.frames).every((n) => n.split('_')[2] === `${HORSE.face}`)).toBe(true)
   })
 
@@ -106,6 +108,14 @@ describe('sada spritů', () => {
     expect(jobs.filter((j) => j.startsWith('nation_')).sort()).toEqual(['nation_franks', 'nation_shared'])
     expect(jobs.filter((j) => j.startsWith('nature_'))).toEqual(['nature_snow'])
     expect(jobs.filter((j) => j in manifest.units)).toEqual(['villager'])
+  })
+
+  it('vrak a meteorit se stáhnou, jen když je zapnutá Příroda', () => {
+    const jobs = (nature?: NatureLevel) => coreAtlases(manifest, { biome: 'temperate', civs: ['britons'], nature }).map((x) => x.job)
+    expect(jobs()).not.toContain('sites')
+    expect(jobs('off')).toEqual(jobs())
+    expect(jobs('low').filter((j) => !jobs().includes(j))).toEqual(['sites'])
+    for (const n of ['wreck', 'meteor', 'crater']) expect(manifest.atlases.sites.frames).toHaveProperty(n)
   })
 
   it('jednotka na vyžádání: do 1,5 MB ke stažení a 60 MB v grafické kartě', () => {

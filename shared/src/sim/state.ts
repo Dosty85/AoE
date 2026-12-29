@@ -10,7 +10,7 @@ import { STOCKS } from '../match'
 import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
 import type { Duty } from './bell'
-import type { NatureKind, SiteKind } from '../data/nature'
+import type { Gift, NatureKind, SiteKind } from '../data/nature'
 import type { SeenSite } from './legends/sites'
 import type { NatureState, SeenEvent } from './nature'
 import type { PlanStep } from './plan'
@@ -41,7 +41,7 @@ export interface Vec {
  * Trvalý úkol jednotky. Boj na obranu ho jen přeruší (viz `target`), pak se k němu jednotka vrátí.
  * Obyčejný přesun je 'idle' s cestou.
  */
-export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow' | 'guard' | 'relic' | 'bombard'
+export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow' | 'guard' | 'relic' | 'bombard' | 'visit'
 
 /** Trebuchet jezdí jen složený a střílí jen rozložený. */
 export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
@@ -81,16 +81,17 @@ export interface Entity {
   maxHp: number
   path: Vec[] // zbývající waypointy (středy dlaždic, poslední může být kdekoli v dlaždici)
   pace: number // tempo skupiny, se kterou jde, 0 = jde sama; v boji neplatí
-  route?: Vec[] // zvíře z události: kudy ještě jde, viz wildlife.ts
+  route?: Vec[] // zvíře z události nebo kupec: kudy ještě jde, viz wildlife.ts a merchant.ts
   shun?: Vec // od tohohle místa se cestou drží dál, viz wayTo
   // --- jednotky ---
   task: UnitTask
   gather: GatherTarget | null
-  carry: number
+  carry: number // u kupce zlato, o které ho jde okrást
   carryKind: ResourceKind | null
-  site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, za kým jde ovce, nebo koho doprovází
+  site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, za kým jde ovce, koho doprovází, nebo koho jde navštívit
+  gift?: Gift // co nese na obětiště, viz visit.ts
   relics: number // relikvie, které nese mnich nebo má klášter, viz relics.ts
-  dest: Vec | null // kam jde útok za pochodu nebo hlídka, na které místo střílí stroj, kde leží relikvie, nebo kde má loď vyložit
+  dest: Vec | null // kam jde útok za pochodu nebo hlídka, na které místo střílí stroj, kde leží relikvie, kde byl naposledy navštívený, nebo kde má loď vyložit
   post: Vec | null // druhý konec trasy hlídky, nebo místo, na které se obranný voják vrací
   plan: PlanStep[] // další rozkazy, viz plan.ts
   duty: Duty | null // k čemu se vrátí, až dozvoní poplach, viz bell.ts

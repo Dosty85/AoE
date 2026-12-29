@@ -128,9 +128,9 @@ export class App {
     clearTimeout(this.preloading)
     this.preloading = setTimeout(() => {
       if (!this.lobbyUi || !this.room) return
-      const { mapType, slots } = this.room
+      const { mapType, slots, nature } = this.room
       const civs = slots.filter((s) => s.type === 'human' || s.type === 'bot').map((s) => s.civ).filter((id) => Object.hasOwn(CIVS, id)) // vylosovaný ještě není
-      preload({ biome: MAPS[mapType].biome, civs }).catch(() => {})
+      preload({ biome: MAPS[mapType].biome, civs, nature }).catch(() => {})
     }, PRELOAD_MS)
   }
 

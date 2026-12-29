@@ -106,8 +106,8 @@ export class SelectionPanel {
     const civ = e.owner === me ? undefined : CIVS[state.players[e.owner]?.civ]?.name
     setText(this.owner, playerName(this.settings, e.owner) + (civ ? `, ${civ}` : ''))
     this.color.style.background = playerColor(this.settings, e.owner)
-    this.hp.root.hidden = false
-    this.hp.set(info.hp / info.maxHp)
+    this.hp.root.hidden = !info.maxHp // vyplavená velryba zdraví nemá
+    this.hp.set(info.hp / (info.maxHp || 1))
     this.showStats(info)
     this.showQueue(e)
     this.showCrew(e, defFor(state, e).garrison)
@@ -150,7 +150,7 @@ export class SelectionPanel {
     if (key === this.statsKey) return
     this.statsKey = key
     const pair = (label: string, value: string): HTMLElement => el('span', '', `${label} `, el('b', '', value))
-    const rows = [pair('Zdraví', `${info.hp}/${info.maxHp}`), ...info.stats.map((s) => pair(s.label, s.value))]
+    const rows = [...(info.maxHp ? [pair('Zdraví', `${info.hp}/${info.maxHp}`)] : []), ...info.stats.map((s) => pair(s.label, s.value))]
     if (info.load) {
       const load = el('span', 'load', 'Nese ', el('b', '', `${info.load.amount}/${info.load.max}`), this.icons.resource(info.load.kind))
       load.title = RESOURCE_TEXT[info.load.kind]

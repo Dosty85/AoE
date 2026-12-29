@@ -6,7 +6,6 @@ const MARGIN = 4 // o kolik dlaždic přesahuje mapu, povrch pod ní přesahuje 
 
 export const WORLD_VERT = `#version 300 es
 in vec2 aPosition;
-in vec2 aUV;
 out vec2 vWorld;
 uniform mat3 uProjectionMatrix;
 uniform mat3 uWorldTransformMatrix;
@@ -46,15 +45,16 @@ void main() {
   finalColor = vec4(vec3(.11, .12, .15) * dim * (1. - dark), 1. - (1. - dark) * (1. - dim));
 }`
 
-/** Jedna plocha přes celou mapu, souřadnice jsou px světa. */
-export function overMap(size: number): MeshGeometry {
-  const half = (size / 2 + MARGIN) * TILE_W
-  const [top, bottom] = [-(MARGIN + 0.5) * TILE_H, (size + MARGIN) * TILE_H]
-  return new MeshGeometry({
+/** Jedna plocha přes celou mapu a `margin` dlaždic kolem, souřadnice jsou px světa. */
+export function overMap(size: number, margin = MARGIN): MeshGeometry {
+  const half = (size / 2 + margin) * TILE_W
+  const [top, bottom] = [-(margin + 0.5) * TILE_H, (size + margin) * TILE_H]
+  const geometry = new MeshGeometry({
     positions: new Float32Array([-half, top, half, top, half, bottom, -half, bottom]),
-    uvs: new Float32Array(8),
     indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
   })
+  delete geometry.attributes.aUV // WORLD_VERT ho nečte a PixiJS by na to upozorňoval
+  return geometry
 }
 
 /** Mlha přes zem a všechno, co na ní leží. Jedna plocha s jednou malou texturou, 4 bajty na dlaždici. */

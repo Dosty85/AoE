@@ -4,19 +4,18 @@ import { FOG, NATURE } from '@shared/data/nature'
 import { defaultSettings, FogMode, MAPS, MapType, Mood } from '@shared/match'
 import { startEvent, startNature } from '@shared/sim/nature'
 import { fogLook, sightFactor } from '@shared/sim/nature/fog'
-import { canSee, seesTile } from '@shared/sim/sight'
+import { canSee, seesTile, startFog } from '@shared/sim/sight'
 import { Entity, GameState, spawn } from '@shared/sim/state'
 import { defFor } from '@shared/sim/stats'
-import { foggyGame, run } from './helpers'
+import { emptyGame, foggyGame, run } from './helpers'
 
 const LOOK = 0.3 // s, za tak dlouho se výhled jistě přepočítá
 const { warn, lasts } = NATURE.fog
 
 /** Mapa 40 × 40 s mlhou války a přírodou, která sama nic neplánuje. */
-function game(mood: Mood = 'both', mode: FogMode = 'hidden'): GameState {
-  const s = foggyGame(mode)
+function game(mood: Mood = 'both', mode: FogMode = 'hidden', s = foggyGame(mode)): GameState {
   const [player] = defaultSettings().players
-  startNature(s, defaultSettings({ nature: 'high', mood, players: [player, player] }), 1)
+  startNature(s, defaultSettings({ nature: 'high', mood, players: s.players.map(() => player) }), 1)
   s.nature!.nextAt = Infinity
   return s
 }
@@ -95,6 +94,23 @@ describe('mlha', () => {
     }
     for (const mood of ['both', 'harsh'] as const) expect(during(mood)[1], mood).toBeLessThan(0.7)
     for (const mood of ['good', 'show'] as const) expect(during(mood), mood).toEqual([true, 1])
+  })
+
+  it('spojenec vidí i v mlze to, co jeho spojenci, a taky o 40 % míň', () => {
+    const map = emptyGame(40, 3)
+    for (const [p, x, y] of [[0, 3, 36], [1, 36, 3], [2, 36, 36]]) spawn(map, p, 'townCenter', x, y)
+    startFog(map, 'hidden')
+    const s = game('both', 'hidden', map)
+    s.pacts[0].state = 'ally' // hráči 0 a 1, třetí je nepřítel, jinak by zápas skončil
+    const scout = spawn(s, 1, 'scoutCavalry', 20, 20)
+    const { sight } = defFor(s, scout)
+    const sees = (tiles: number): boolean[] => [0, 1, 2].map((p) => seesTile(s, p, 20 + scout.radius + tiles, 20))
+    run(s, LOOK)
+    expect(sees(sight)).toEqual([true, true, false])
+    startEvent(s, 'fog')
+    run(s, warn + LOOK)
+    expect(sees(sight)).toEqual([false, false, false])
+    expect(sees(Math.floor(sight * FOG.sight))).toEqual([true, true, false])
   })
 
   it('dvě mlhy naráz nezkrátí výhled dvakrát a varují jednou zprávou všechny', () => {
