@@ -37,6 +37,11 @@ const NEWS: Record<string, { name: SoundName; who: Who }> = {
   out: { name: 'player_out', who: 'all' },
   resigned: { name: 'player_out', who: 'all' },
   gift: { name: 'coins', who: 'other' },
+  // příroda: kdo co dostane, rozhoduje `to`
+  omen: { name: 'age_foe', who: 'all' }, // vlastní zvuk zatím není
+  harmless: { name: 'marble', who: 'all' },
+  prize: { name: 'bounty', who: 'mine' },
+  lost: { name: 'wonder_lost', who: 'mine' },
 }
 
 /** Čím se zpráva ozve hráči `me`, null = nijak. Nový věk se pozná ze stavu hráčů, ne odsud. */

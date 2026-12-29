@@ -82,6 +82,7 @@ describe('zprávy ze hry', () => {
   it('každý druh zprávy se svému hráči ozve právě jednou, věk hlásí stav hráčů', () => {
     const KINDS: Record<NewsKind, number> = {
       relic: 0, relicLost: 0, alarm: 0, calm: 0, bells: 0, apostles: 0, marble: 0, marbleTaken: 0, bounty: 0, migrants: 0, derby: 0, age: 0, wonder: 0, wonderLost: 0,
+      omen: 0, harmless: 0, prize: 0, lost: 0,
       offer: 1, declined: 1, expired: 1, ally: 1, ending: 1, dissolved: 1, war: 1, out: 1, resigned: 1, gift: 1,
     }
     for (const [kind, me] of Object.entries(KINDS)) {

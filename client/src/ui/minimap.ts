@@ -1,9 +1,11 @@
+import { NATURE } from '@shared/data/nature'
 import { Biome } from '@shared/match'
+import type { SeenEvent } from '@shared/sim/nature'
 import { GameMap, TerrainKind } from '@shared/types'
 import { Entity, Vec, isUnit } from '@shared/sim/state'
 import { FogLevels } from '../render/fogLevels'
 import { el } from './dom'
-import { miniToTile, tileToMini, viewOnMini } from './minimapView'
+import { areaOnMini, miniToTile, tileToMini, viewOnMini } from './minimapView'
 
 const TERRAIN_COLOR: Record<TerrainKind, string> = {
   grass: '#5aa045',
@@ -105,6 +107,7 @@ export class Minimap {
   update(
     entities: Entity[],
     relics: readonly Vec[],
+    events: readonly SeenEvent[],
     world: { x: number; y: number; scale: number },
     screen: { width: number; height: number },
     dt: number,
@@ -143,6 +146,7 @@ export class Minimap {
     }
 
     for (const r of relics) this.drawRelic(tileToMini(r.x, r.y, size, width), unit * 1.6)
+    for (const ev of events) this.drawEvent(ev, width)
 
     const v = viewOnMini(world, screen, size, width)
     // tmavý okraj, ať je rámeček vidět i na sněhu
@@ -165,6 +169,27 @@ export class Minimap {
     ctx.lineWidth = 1.5
     ctx.stroke()
     ctx.fill()
+  }
+
+  /** Kde se něco děje: kruh a dráha. Bez místa není co kreslit. */
+  private drawEvent({ kind, show, at, radius, path }: SeenEvent, width: number): void {
+    if (!at) return
+    const { ctx } = this
+    const { size } = this.map
+    const a = areaOnMini(at, radius!, size, width)
+    ctx.beginPath()
+    ctx.ellipse(a.x, a.y, a.rx, a.ry, 0, 0, Math.PI * 2)
+    path?.forEach((p, i) => {
+      const { x, y } = tileToMini(p.x, p.y, size, width)
+      if (i) ctx.lineTo(x, y)
+      else ctx.moveTo(x, y)
+    })
+    // škoda oranžově, ostatní světle, obojí s tmavým okrajem
+    for (const [color, w] of [['rgba(0,0,0,.7)', 3.5], [NATURE[kind].harm && !show ? '#ff8a1e' : '#d8f0ff', 1.75]] as const) {
+      ctx.strokeStyle = color
+      ctx.lineWidth = w
+      ctx.stroke()
+    }
   }
 
   private drawPings(dt: number, width: number): void {

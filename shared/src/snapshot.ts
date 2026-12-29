@@ -11,6 +11,7 @@ import { shotFor } from './shotView'
 import { allied, openGates } from './sim/diplomacy'
 import { bellRings } from './sim/bell'
 import { NEWS_KEPT } from './sim/customs'
+import { SeenEvent, eventsFor } from './sim/nature'
 import { knownRelics } from './sim/relics'
 import { PlanStep, goalOf } from './sim/plan'
 import { Summary, noScore } from './sim/score'
@@ -180,6 +181,7 @@ export interface SnapMsg {
   relics?: number[] // relikvie na zemi, o kterých vím, dvojice x a y, všechny, když se něco změní
   items?: Item[] // všechny věci na zemi, když se něco změní
   news?: News[] // nové zprávy
+  events?: SeenEvent[] // běžící události přírody, všechny, když se něco změní
   depleted?: number[] // nově vytěžené dlaždice
   amounts?: number[] // kolik zbývá na viditelných dlaždicích, dvojice dlaždice a množství, viz amounts.ts
   over?: { winners: number[]; truce: boolean; summary: Summary }
@@ -224,6 +226,7 @@ export class SnapshotEncoder {
   private lastNews = 0
   private items = ''
   private relics = ''
+  private events = '[]'
   private wonder: GameState['wonder'] = null
   private bell = false
   private seen: Partial<Record<'pacts' | 'offers' | 'scores', string>> = {}
@@ -319,6 +322,10 @@ export class SnapshotEncoder {
     const relics = knownRelics(state, this.me).flatMap((r) => [r.x, r.y])
     if (relics.join() !== this.relics) msg.relics = relics
     this.relics = relics.join()
+    const events = eventsFor(state, this.me)
+    const running = JSON.stringify(events)
+    if (running !== this.events) msg.events = events
+    this.events = running
     const news = state.news.filter((n) => n.id > this.lastNews && (!n.to || n.to.includes(this.me))).map((n) => this.place(state, n))
     if (news.length) this.lastNews = news[news.length - 1].id
     const depleted = knownCleared(state, this.me).filter((i) => !this.cleared.has(i))
@@ -354,8 +361,9 @@ export class SnapshotEncoder {
     this.sight = now
   }
 
-  /** Zpráva o tom, co se stalo v mlze, je bez místa. */
+  /** Zpráva o tom, co se stalo v mlze, je bez místa. U přírody o místě rozhodla už simulace. */
   private place(state: GameState, n: News): News {
+    if (n.kind === 'omen' || n.kind === 'harmless') return n
     if (n.x === undefined || n.y === undefined || seesTile(state, this.me, Math.round(n.x), Math.round(n.y))) return n
     const { x: _x, y: _y, ...rest } = n
     return rest
@@ -405,6 +413,7 @@ export class SnapshotDecoder {
       state.fog = null
       state.ringing = false
       state.relics = []
+      state.seenEvents = []
       Object.assign(state, msg.rules)
     }
     state.tick = msg.tick
@@ -439,6 +448,7 @@ export class SnapshotDecoder {
     if (msg.bell !== undefined) state.ringing = msg.bell
     if (msg.relics) state.relics = msg.relics.flatMap((x, i, all) => (i % 2 ? [] : [{ x, y: all[i + 1] }]))
     if (msg.items) state.items = msg.items
+    if (msg.events) state.seenEvents = msg.events
     // rozhraní čte zprávy, až když kreslí, mezitím jich mohlo přijít víc
     if (msg.news) state.news = [...state.news, ...msg.news].filter((n) => state.tick - n.tick < NEWS_KEPT)
     msg.prices?.forEach((v, i) => (state.prices[GOODS[i]] = v))

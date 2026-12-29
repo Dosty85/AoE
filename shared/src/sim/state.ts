@@ -10,7 +10,8 @@ import { STOCKS } from '../match'
 import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
 import type { Duty } from './bell'
-import type { NatureState } from './nature'
+import type { NatureKind } from '../data/nature'
+import type { NatureState, SeenEvent } from './nature'
 import type { PlanStep } from './plan'
 import type { Fog } from './sight'
 import type { Formation } from './formation'
@@ -161,6 +162,7 @@ export type NewsKind = 'bells' | 'apostles' | 'marble' | 'marbleTaken' | 'bounty
   | 'relic' | 'relicLost'
   | 'alarm' | 'calm' // zvon v Town Center
   | 'offer' | 'declined' | 'expired' | 'ally' | 'ending' | 'dissolved' | 'war' | 'out' | 'resigned' | 'gift'
+  | 'omen' | 'harmless' | 'prize' | 'lost' // příroda: varování, jen na pohled, odměna, ztráta
 
 export interface News {
   id: number
@@ -174,6 +176,7 @@ export interface News {
   goods?: ResourceKind // co přišlo darem
   amount?: number // u relikvie kolik jich má
   total?: number // a kolik jich v zápase je
+  nature?: NatureKind // která událost
 }
 
 /** Vztah dvojice, a < b. Výpověď (`ending`) končí válkou. */
@@ -220,6 +223,7 @@ export interface GameState {
   prices: Record<Goods, number> // zlato za stovku na tržišti
   rng: number // stav generátoru náhody, viz roll()
   nature: NatureState | null // null = vypnutá i s Legendami; klient ji nezná, viz nature.ts
+  seenEvents: SeenEvent[] // běžící události; zná jen klient ze snapshotu
   // --- vztahy ---
   teams: (number | null)[] // týmy ze začátku zápasu
   diplomacy: NonNullable<MatchSettings['diplomacy']>
@@ -242,7 +246,7 @@ export interface GameState {
 export function createState(map: GameMap, seed = 1): GameState {
   const prices = { wood: 100, food: 100, stone: 130 }
   return {
-    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, maxPop: 200, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed, nature: null,
+    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, maxPop: 200, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed, nature: null, seenEvents: [],
     teams: [], diplomacy: 'locked', victory: 'shared', pacts: [], offers: [], fog: null,
     tallies: [], scores: [], timeline: [], marks: [],
     over: false, winners: [], truce: false, summary: null,

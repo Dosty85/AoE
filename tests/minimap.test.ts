@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { miniToTile, tileToMini, viewOnMini } from '../client/src/ui/minimapView'
+import { areaOnMini, miniToTile, tileToMini, viewOnMini } from '../client/src/ui/minimapView'
 import { tileToWorld } from '../client/src/render/iso'
 
 const W = 240
@@ -45,5 +45,18 @@ describe('minimapa', () => {
     expect(v.y).toBe(0)
     expect(v.h).toBeGreaterThan(0)
     expect(v.y + v.h).toBeLessThanOrEqual(W / 2)
+  })
+})
+
+describe('oblast na minimapě', () => {
+  it('kruh na mapě je elipsa 2 : 1 se středem na dlaždici', () => {
+    const a = areaOnMini({ x: 10, y: 6 }, 10, 48, 192)
+    expect(a).toMatchObject(tileToMini(10, 6, 48, 192))
+    expect(a.rx).toBeCloseTo(tileToMini(10 + 10 / Math.SQRT2, 6 - 10 / Math.SQRT2, 48, 192).x - a.x)
+    expect(a.ry).toBeCloseTo(a.rx / 2)
+  })
+
+  it('i malé místo je vidět', () => {
+    expect(areaOnMini({ x: 10, y: 6 }, 0, 48, 180).rx).toBe(5)
   })
 })

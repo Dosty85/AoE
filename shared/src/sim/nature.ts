@@ -1,8 +1,11 @@
 import { SIM_HZ } from '../constants'
-import { AIMED, CROWD, DRAWS, GIFTS_FROM, NATURE, NatureKind, PACE, SHOWS, SWAY, TAMED, calmOf } from '../data/nature'
+import { AIMED, CROWD, DRAWS, GIFTS_FROM, MARK_AHEAD, NATURE, NatureKind, OPEN, PACE, SHOWS, SWAY, TAMED, calmOf } from '../data/nature'
 import { MapType, MatchSettings, Mood, NATURES, NatureLevel } from '../match'
+import { tell } from './customs'
+import { allied } from './diplomacy'
 import { eligible, mayHarm, victim } from './nature/fair'
 import { chance, pick } from './nature/luck'
+import { seesTile } from './sight'
 import type { GameState, Vec } from './state'
 
 // Příroda: kdy co přijde a na koho. Co která událost dělá, je v nature/, čísla v data/nature.ts.
@@ -21,6 +24,20 @@ export interface NatureEvent {
   marks?: { x: number; y: number; at: number }[]
   ids?: number[]
   toll: Record<number, { units: number; buildings: number }> // co komu zničila, viz CAPS
+}
+
+/** Co o události ví klient. Místo, dráhu a blesky jen kdo je smí znát. */
+export interface SeenEvent {
+  id: number
+  kind: NatureKind
+  start: number
+  on: number
+  until: number
+  show: boolean
+  at?: Vec
+  radius?: number
+  path?: Vec[]
+  marks?: NatureEvent['marks']
 }
 
 /** Celý zůstává na serveru, klient z něj dostane jen to, co smí vidět. */
@@ -110,6 +127,7 @@ export function startEvent(state: GameState, kind: NatureKind, target?: number |
   const on = state.tick + warn * SIM_HZ
   const ev: NatureEvent = { id: state.nextId++, kind, start: state.tick, on, until: on + lasts * SIM_HZ, targets: who === null ? [] : [who], show, toll: {}, ...spot }
   nature.events.push(ev)
+  announce(state, ev)
   if (seeks) {
     const hit = nature.hits[who!]
     hit.count++
@@ -117,6 +135,35 @@ export function startEvent(state: GameState, kind: NatureKind, target?: number |
   }
   if (ev.on <= state.tick) rule.begin?.(state, ev)
   return ev
+}
+
+/** Smí hráč právě teď znát, kde to je? */
+const knowsPlace = (state: GameState, ev: NatureEvent, me: number): boolean =>
+  OPEN.has(ev.kind) || ev.targets.some((t) => allied(state, me, t)) || seesTile(state, me, Math.round(ev.at.x), Math.round(ev.at.y))
+
+/** Kdo smí znát místo, dostane zprávu s ním, ostatní jen že se něco děje. Že to jde na něj, ví jen cíl. */
+function announce(state: GameState, ev: NatureEvent): void {
+  const news = ev.show ? 'harmless' : 'omen'
+  const send = (to: number[], at?: Vec, player = -1): void => {
+    if (to.length) tell(state, news, player, at, { nature: ev.kind, to })
+  }
+  const others = state.players.map((p) => p.id).filter((p) => !ev.targets.includes(p))
+  for (const t of ev.targets) send([t], ev.at, t)
+  send(others.filter((p) => knowsPlace(state, ev, p)), ev.at)
+  send(others.filter((p) => !knowsPlace(state, ev, p)))
+}
+
+/** Běžící události očima hráče. Vždy kopie, do stavu serveru klient nesahá. */
+export function eventsFor(state: GameState, me: number): SeenEvent[] {
+  return (state.nature?.events ?? []).map((ev) => {
+    const { id, kind, start, on, until, show, at, radius, path, marks } = ev
+    const seen: SeenEvent = { id, kind, start, on, until, show }
+    if (!knowsPlace(state, ev, me)) return seen
+    Object.assign(seen, { at: { x: at.x, y: at.y }, radius })
+    if (path) seen.path = path.map(({ x, y }) => ({ x, y }))
+    if (marks) seen.marks = marks.filter((m) => m.at - state.tick <= MARK_AHEAD * SIM_HZ).map(({ x, y, at }) => ({ x, y, at }))
+    return seen
+  })
 }
 
 /** Zkusí pár druhů, co se nevejde, to přeskočí. Ve velké hře se škodlivá stane u dvou hráčů naráz. */

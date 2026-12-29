@@ -29,6 +29,10 @@ export const NATURE: Record<NatureKind, { harm: boolean; from: NatureLevel | nul
 /** Škodlivé, které míří na jednoho hráče. Ostatní platí pro všechny, nebo je na někoho pošle ten, kdo je spouští. */
 export const AIMED: ReadonlySet<NatureKind> = new Set<NatureKind>(['storm', 'pack', 'raid', 'tornado'])
 
+/** Místo znají všichni. U ostatních jen cíl, jeho spojenci a kdo tam vidí. */
+export const OPEN: ReadonlySet<NatureKind> = new Set<NatureKind>(['meteor', 'fog', 'rainbow'])
+export const MARK_AHEAD = 3 // tak dlouho předem klient pozná, kam udeří blesk
+
 /** Co chodí v Rázu Jen na efekt. */
 export const SHOWS: readonly NatureKind[] = ['storm', 'fog', 'rainbow']
 /** Škodlivé, které v Rázu Pozitivní přijdou jen na pohled. */

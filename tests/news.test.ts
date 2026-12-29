@@ -8,14 +8,14 @@ import type { CardItem } from '../client/src/input/commandCard'
 import { ageState, attackText, clock, newsLine, newsText, refusal, wonderText } from '../client/src/ui/newsText'
 import { emptyGame } from './helpers'
 
-const KINDS: NewsKind[] = ['relic', 'relicLost', 'alarm', 'calm', 'bells', 'apostles', 'marble', 'marbleTaken', 'bounty', 'migrants', 'derby', 'age', 'wonder', 'wonderLost']
+const KINDS: NewsKind[] = ['relic', 'relicLost', 'alarm', 'calm', 'bells', 'apostles', 'marble', 'marbleTaken', 'bounty', 'migrants', 'derby', 'age', 'wonder', 'wonderLost', 'omen', 'harmless', 'prize', 'lost']
 
 describe('zprávy ze hry', () => {
   it('každá má text pro mě i pro ostatní, bez dlouhých pomlček', () => {
     const s = emptyGame()
     for (const kind of KINDS) {
       for (const player of [0, 1]) {
-        const { title, text } = newsText({ id: 1, tick: 1, kind, player }, s, 0, null)!
+        const { title, text } = newsText({ id: 1, tick: 1, kind, player, nature: 'storm' }, s, 0, null)!
         expect(title, kind).toBeTruthy()
         expect(title + text, kind).not.toMatch(/[—–]/)
       }

@@ -1,4 +1,5 @@
 import { AGES, Age } from '@shared/data/ages'
+import { NATURE, NatureKind } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
 import { MatchSettings } from '@shared/match'
@@ -23,6 +24,26 @@ const talk = (title: string, bad = false): Told => ({ title, text: '', big: fals
 
 const GOODS: Record<ResourceKind, string> = { wood: 'dřeva', food: 'jídla', gold: 'zlata', stone: 'kamene' }
 
+/** Jak se události říká, co hlásí s místem a bez něj a co s ní. */
+const NATURE_TEXT: Record<NatureKind, { name: string; here: string; far: string; hint: string }> = {
+  storm: { name: 'bouřka', here: 'Stahuje se bouřka.', far: 'Někde se stahuje bouřka.', hint: 'Uhni z kruhu blesku a opravuj, co hoří.' },
+  fire: { name: 'požár', here: 'Hoří les.', far: 'Někde hoří les.', hint: 'Odveď lidi od stromů.' },
+  fog: { name: 'mlha', here: 'Houstne mlha.', far: 'Někde houstne mlha.', hint: 'Všichni uvidí na kratší kus.' },
+  pack: { name: 'vlčí smečka', here: 'Vyjí vlci.', far: 'Někde vyjí vlci.', hint: 'Měj po ruce vojáky, nebo zazvoň.' },
+  raid: { name: 'nájezdníci', here: 'Blíží se nájezdníci.', far: 'Někde troubí nájezdníci.', hint: 'Pošli vojáky k vesničanům. Za poražené je zlato.' },
+  tornado: { name: 'tornádo', here: 'Blíží se tornádo.', far: 'Někde se zvedá tornádo.', hint: 'Uhni z jeho dráhy.' },
+  rainbow: { name: 'duha', here: 'Duha a vláha.', far: 'Někde je duha.', hint: 'Pole teď nesou rychleji.' },
+  herd: { name: 'tah zvěře', here: 'Táhne zvěř.', far: 'Někde táhne zvěř.', hint: 'Kdo ji uloví, má maso.' },
+  pilgrims: { name: 'poutníci', here: 'U cesty čekají poutníci.', far: 'Někde čekají poutníci.', hint: 'Přidají se k tomu, kdo k nim dojde první.' },
+  merchant: { name: 'kupec', here: 'Přijel kupec.', far: 'Někde jede kupec.', hint: 'Hlídej ho vojákem a bude ti platit.' },
+  mercenary: { name: 'žoldák', here: 'U ohně sedí žoldák.', far: 'Někde čeká žoldák.', hint: 'Za 80 zlata je tvůj.' },
+  meteor: { name: 'meteorit', here: 'Padá meteorit.', far: 'Někde padá meteorit.', hint: 'Zůstane po něm zlato.' },
+  wreck: { name: 'vrak lodi', here: 'Na břehu leží vrak.', far: 'Někde ztroskotala loď.', hint: 'Zlato z něj sebere první vesničan.' },
+  whale: { name: 'velryba', here: 'Na mělčině uvázla velryba.', far: 'Někde uvázla velryba.', hint: 'Je na ní spousta jídla, ale kazí se.' },
+  piper: { name: 'krysař', here: 'Píská krysař.', far: 'Někde píská krysař.', hint: 'Pošli k němu vojáka a uteče.' },
+  giant: { name: 'obr', here: 'Třese se zem, jde obr.', far: 'Někde se třese zem.', hint: 'Kdo ho skolí, bere zlato.' },
+}
+
 /** Nadpis a text na jednom řádku. */
 export const newsLine = ({ title, text }: Pick<Told, 'title' | 'text'>): string =>
   text ? `${title}${/[.!?:]$/.test(title) ? '' : '.'} ${text}` : title
@@ -34,7 +55,7 @@ export const attackText = (target: EntityKind, beast: boolean): string =>
 const ageTech = (age: Age): TechId | undefined => (Object.keys(TECHS) as TechId[]).find((t) => TECHS[t].advances === age)
 
 /** Co hráči říct ke zprávě ze simulace, null = nemá o ní vědět. */
-export function newsText({ kind, player, other: second, to, goods, amount, total }: News, state: GameState, me: number, settings: MatchSettings | null): Told | null {
+export function newsText({ kind, player, other: second, to, goods, amount, total, x, nature }: News, state: GameState, me: number, settings: MatchSettings | null): Told | null {
   if (to && !to.includes(me)) return null
   const mine = player === me
   const forMe = mine || second === me
@@ -99,6 +120,22 @@ export function newsText({ kind, player, other: second, to, goods, amount, total
           : { title: `${who} má div`, text: 'Je to spojenec, pomoz mu ho ubránit.', big: true, bad: false }
     case 'wonderLost':
       return mine ? line('Tvůj div padl.', 'Odpočet se ruší.', true) : line(`${who}: div padl, hraje se dál.`)
+    case 'omen': {
+      const { here, far, hint } = NATURE_TEXT[nature!]
+      return x === undefined ? line(far) : line(here, hint, mine && NATURE[nature!].harm)
+    }
+    case 'harmless': {
+      const { here, far } = NATURE_TEXT[nature!]
+      return line(x === undefined ? far : here, 'Jen na pohled, nic neudělá.')
+    }
+    case 'prize': {
+      const { name } = NATURE_TEXT[nature!]
+      return line(mine ? `Odměna je tvoje: ${name}.` : `${who} má odměnu: ${name}.`)
+    }
+    case 'lost': {
+      const { name } = NATURE_TEXT[nature!]
+      return mine ? line(`Máš ztrátu: ${name}.`, '', true) : line(`${who} má ztrátu: ${name}.`)
+    }
   }
 }
 
