@@ -83,6 +83,20 @@ Zblízka se na budovu dosáhne na 1.3 dlaždice. Kde se čísla liší od dokume
 - Zeď se dostaví celá, teprve pak se jde na další rozkaz. Kdo se schová, pokračuje ve frontě, až vyjde ven.
 - **Hlídka** chodí mezi místem, kde stála, a cílem. Cestou bojuje jako útok za pochodu a pak se vrátí na trasu. S dalším rozkazem ve frontě skončí na nejbližším konci trasy.
 
+## Zvon
+- Tlačítko `Z` v hotovém Town Center pošle všechny vesničany do nejbližšího Town Center, věže nebo hradu, kde je místo. Na koho nezbylo,
+  čeká u nejbližšího. Vojáků a lodí se netýká, každý hráč má svůj.
+- Druhé zazvonění pustí ven ty, které zvon schoval, a vrátí je k práci i s rozkazy ve frontě. Když je původní zdroj pryč, najdou nejbližší stejný.
+- Kdo mezitím dostane vlastní rozkaz, toho se druhé zazvonění už netýká.
+
+## Relikvie
+- Leží na mapě od začátku: na velikosti 48 tři, na 72 čtyři a na 96 pět, pro tři a čtyři hráče nejmíň tolik, kolik má mapa souměrných rohů.
+  Všichni to k nim mají podobně daleko, nejblíž 12 dlaždic od Town Center. Na Ostrovech má každý hráč svoje na vlastním ostrově.
+- Zvedne je jen mnich. S relikvií jde o čtvrtinu pomaleji (`RELIC_SLOW`), neléčí, nepřemlouvá a do ničeho jiného než lodi se neschová. Když padne, zůstane ležet.
+- V klášteře vydělává každá 0,5 zlata za sekundu (`RELIC_GOLD`), asi jako 40 % vesničana u zlata. Zbořený klášter své relikvie pustí na zem.
+- Uložení a ztrátu se dozví všichni. V mlze zůstane relikvie tam, kde ji hráč viděl naposledy, i kdyby ji už někdo odnesl.
+- Do skóre jde zlato z nich a 25 bodů aktivity za každou, nejvíc kolik jich hráč měl naráz. Vyhrát se jimi nedá.
+
 ## Populace
 5 základ + 5 za každý hotový dům, strop `MAX_POP = 200`. Počítají se i jednotky ve frontě a schované.
 Zrušení výcviku vrátí celou cenu.
@@ -154,6 +168,7 @@ rozkopaný štatl, turisté, náplava, apoštolové každých 10 minut, vyhazov�
 - Na pobřeží staví přístav, jen když blízko zná dost ryb, vojsko posílá po souši. Na mapách bez moře lodě nestaví.
 - Kdo na ostrově nemá suroviny ani loď a pět minut nemůže nic změnit, vzdá se, pokud nemá spojence.
 - Střední vycvičí jednoho mnicha, těžký až tři: léčí a přetahují drahé jednotky, přes moře nejezdí.
+- Mnichy posílá i pro relikvie, o kterých ví, když u nich není nepřátelský voják ani dostřel cizí budovy a nejsou blíž k nepříteli.
 - Těžký postaví až dvě věže tam, kde na něj někdo útočil.
 - Nabídku spojenectví posuzuje podle toho, co viděl. Zbytek cizí síly odhaduje.
 
@@ -191,7 +206,10 @@ Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72 a 96, dva až čty�
 | Shromaždiště | pravý klik s vybranou budovou, která cvičí. Na surovině, vlastní ovci, srně nebo zabitém zvířeti se vesničani rovnou pustí do práce, k živému kanci jen dojdou |
 | Pomoc se stavbou, oprava | pravý klik vesničanem na vlastní rozestavěnou nebo poškozenou budovu nebo na Golema |
 | Posádka | pravý klik na Town Center, věž, hrad nebo vůz, do ostatních budov Alt + pravý klik. `C` zamíří schování nebo vypustí všechny ven |
+| Vypustit jednoho | klik na jeho obrázek v panelu budovy, se Shiftem všechny stejné |
+| Zvon | `Z` s vybraným Town Center, podruhé zpátky do práce |
 | Mnich | pravý klik na vlastního zraněného léčí, na cizí jednotku přemlouvá |
+| Relikvie | pravý klik mnichem na relikvii ji zvedne, pravý klik na vlastní klášter ji uloží |
 | Tržiště | horní řada kupuje, prostřední prodává po stovce, se Shiftem pětkrát |
 | Věk | tlačítko nahoře ukazuje postup, klik vybere Town Center |
 | Fronta | jednotky i výzkumy, Shift = pět jednotek najednou, klik na obrázek zruší a vrátí cenu |

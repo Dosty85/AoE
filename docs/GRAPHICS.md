@@ -31,6 +31,7 @@ Zbytek sady zůstane, jak byl. Naráz běží dva prohlížeče, `ART_JOBS=6` ji
 | `icons.js` | předměty na ikony v panelu |
 | `nature.js` | krajiny (`LANDS`): stromy, zlato, kámen, keře, podrost |
 | `life.js` | ptáci, ryby, motýli, listí a vločky, plameny a kouř |
+| `relic.js` | relikvie na zemi, atlas `relic` |
 | `units/` | jednotky, zvířata, lodě a střely, seznam je v `units/index.js` |
 | `ground.js` | navazující povrchy každé krajiny: tráva, louka, les, hlína, písek |
 | `render.mjs` | spustí všechno a zapíše sadu |
