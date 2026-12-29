@@ -6,7 +6,7 @@ import type { SimDriver } from '../game/driver'
 import type { Manifest } from '../render/frames'
 import { tileToWorld, worldToTile } from '../render/iso'
 import { settings, volumes } from '../settings'
-import { Ambience } from './ambience'
+import { Ambience, LOUD } from './ambience'
 import type { SoundName } from './bank'
 import { Mood, styleOf } from './compose'
 import { Moment, SoundEvent, capture, soundEvents } from './events'
@@ -19,6 +19,7 @@ import { orderSound, selectSound } from './orders'
 import { Rhythm } from './rhythm'
 import { Ear, Place, hear, waterNear } from './spatial'
 import { Voices } from './voices'
+import { Wildlife } from './wildlife'
 
 /** Co zvuk potřebuje vědět o hře. */
 export interface Listened {
@@ -96,6 +97,7 @@ class GameAudio {
     this.game = game
     const { driver, scene } = game
     const rhythm = new Rhythm(game.units)
+    const wildlife = new Wildlife()
     const meter = new MoodMeter()
     const send = driver.command
     driver.command = (c: Command) => {
@@ -135,13 +137,16 @@ class GameAudio {
         const s = selectSound(state.entities.filter((e: Entity) => chosen.has(e.id)))
         if (s) this.play(s)
       }
+      // za okrajem obrazovky zvuk ztrácí výšky, zvíře tam hráč nevidí
+      const call = this.battle <= LOUD ? wildlife.advance(state, dt, (e) => !this.placeOf(e).dull) : null
+      if (call) heard.push(call)
       this.playAll(heard)
       this.air(game)
     }
     scene.app.ticker.add(update)
     // zvuky boje a krajiny se stáhnou na pozadí, na začátku zápasu ještě nejsou potřeba
     void this.library.load('krajina').then(() => this.begin(), () => {})
-    void this.library.load('boj').catch(() => {})
+    for (const tape of ['boj', 'zver', 'rozkazy'] as const) void this.library.load(tape).catch(() => {})
     this.begin()
 
     const detach = (): void => {

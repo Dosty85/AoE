@@ -8,6 +8,7 @@ import type { SoundName } from '../client/src/audio/bank'
 import { capture, soundEvents } from '../client/src/audio/events'
 import { Rhythm } from '../client/src/audio/rhythm'
 import { hear, waterNear } from '../client/src/audio/spatial'
+import { Wildlife } from '../client/src/audio/wildlife'
 import { MAX_VOICES, Voices } from '../client/src/audio/voices'
 import { orderSound, selectSound } from '../client/src/audio/orders'
 import { GROUP_MAX, MIX } from '../client/src/audio/mix'
@@ -125,13 +126,46 @@ describe('zvuky z rozdílu dvou stavů', () => {
     expect(names(s, () => hurt.hp++)).toEqual(['chant_heal'])
   })
 
-  it('zvířata se necvičí, nepřetahují ani nenaříkají', () => {
+  it('zvířata se necvičí ani nepřetahují a mršina už nenaříká', () => {
     const s = emptyGame()
     let sheep!: Entity
     expect(names(s, () => (sheep = spawn(s, 0, 'sheep', 5, 5)))).toEqual([])
     expect(names(s, () => (sheep.owner = 1))).toEqual([])
     sheep.hp = 0
     expect(names(s, () => kill(s, sheep))).toEqual([])
+  })
+
+  it('zasažené zvíře se ozve, zabité jinak, a zůstane ležet nebo zmizí', () => {
+    const s = emptyGame()
+    const [boar, wolf] = [spawn(s, -1, 'boar', 5, 5), spawn(s, -1, 'wolf', 9, 5)]
+    expect(heard(s, () => (boar.hp -= 5))).toEqual([{ name: 'boar_hurt', x: 5, y: 5 }])
+    expect(names(s, () => (boar.hp = 0))).toEqual(['boar_die'])
+    expect(names(s, () => vanish(s, boar))).toEqual([])
+    expect(names(s, () => kill(s, wolf))).toEqual(['wolf_die'])
+  })
+
+  it('zvíře, které jen zmizelo z dohledu, neumírá', () => {
+    const s = emptyGame()
+    const deer = spawn(s, -1, 'deer', 5, 5)
+    deer.hp = 2
+    expect(names(s, () => vanish(s, deer))).toEqual([])
+    expect(names(s, () => s.entities.push(deer))).toEqual([])
+  })
+
+  it('vlk a kanec varují, když se rozběhnou na člověka, při návratu domů ne', () => {
+    for (const kind of ['wolf', 'boar'] as const) {
+      const s = emptyGame()
+      const beast = Object.assign(spawn(s, -1, kind, 5, 5), { act: 'idle' })
+      expect(names(s, () => (beast.act = 'walk')), kind).toEqual([])
+      const v = spawn(s, 0, 'villager', 9, 5)
+      beast.act = 'idle'
+      expect(heard(s, () => (beast.act = 'walk')), kind).toEqual([{ name: `${kind}_attack`, x: 5, y: 5 }])
+      expect(names(s, () => (beast.act = 'fight')), kind).toEqual([])
+      expect(names(s, () => (beast.act = 'walk')), kind).toEqual([])
+      beast.act = 'idle'
+      v.x = 19
+      expect(names(s, () => (beast.act = 'walk')), kind).toEqual([])
+    }
   })
 
   it('zápalná loď vybuchne, i když byla celá, jiná loď se jen potopí', () => {
@@ -297,6 +331,34 @@ describe('rytmus práce', () => {
   })
 })
 
+describe('hlasy zvířat', () => {
+  /** Co se ozve za `sec` sekund. */
+  const calls = (s: GameState, sec: number, seen: (e: Entity) => boolean = () => true) => {
+    const herd = new Wildlife(() => 0.5)
+    return Array.from({ length: sec * 60 }, () => herd.advance(s, 1 / 60, seen)).flatMap((h) => (h ? [h] : []))
+  }
+
+  it('zvíře na obrazovce se ozve jen občas, i když je jich celé stádo', () => {
+    const s = emptyGame()
+    for (let i = 0; i < 8; i++) spawn(s, 0, 'sheep', i, 5)
+    const out = calls(s, 120)
+    expect(new Set(out.map((h) => h.name))).toEqual(new Set(['sheep']))
+    expect(out.length).toBeGreaterThanOrEqual(4)
+    expect(out.length).toBeLessThanOrEqual(12)
+  })
+
+  it('mimo obrazovku, mrtvá a útočící zvířata mlčí, lidé taky', () => {
+    const s = emptyGame()
+    spawn(s, 0, 'villager', 3, 3)
+    spawn(s, -1, 'sheep', 5, 5).hp = 0
+    Object.assign(spawn(s, -1, 'wolf', 6, 5), { act: 'fight' })
+    expect(calls(s, 60)).toEqual([])
+    const deer = spawn(s, -1, 'deer', 8, 5)
+    expect(calls(s, 60, (e) => e !== deer)).toEqual([])
+    expect(calls(s, 60)[0]).toEqual({ name: 'deer', x: 8, y: 5 })
+  })
+})
+
 describe('odkud je zvuk slyšet', () => {
   const cam = { x: 0, y: 0, halfW: 800, halfH: 450, zoom: 1 }
 
@@ -399,6 +461,15 @@ describe('výběr a rozkazy', () => {
     expect(selectSound([v, sol, ...riders])).toBe('select_horse')
     expect(selectSound([spawn(s, 0, 'house', 12, 12, 5)])).toBe('click')
     expect(selectSound([])).toBeNull()
+  })
+
+  it('vlastní ovce při výběru zabečí, divoké a mrtvé zvíře jen cvakne, lidé mají přednost', () => {
+    const s = emptyGame()
+    const [sheep, turkey, wild, wolf, v] = [spawn(s, 0, 'sheep', 1, 1), spawn(s, 0, 'turkey', 2, 1), spawn(s, -1, 'sheep', 3, 1), spawn(s, -1, 'wolf', 4, 1), spawn(s, 0, 'villager', 5, 1)]
+    expect([sheep, turkey, wild, wolf].map((e) => selectSound([e]))).toEqual(['select_sheep', 'select_turkey', 'click', 'click'])
+    expect(selectSound([sheep, turkey, v])).toBe('select_villager')
+    sheep.hp = 0
+    expect(selectSound([sheep])).toBe('click')
   })
 
   it('rozkaz zní podle příkazu a podle toho, kdo ho dostal', () => {

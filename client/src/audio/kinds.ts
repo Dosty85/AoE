@@ -1,3 +1,4 @@
+import type { AnimalKind } from '@shared/data/animals'
 import { BUILDINGS, BuildingDef } from '@shared/data/buildings'
 import type { Age } from '@shared/data/ages'
 import type { ClassTag, ShotKind } from '@shared/data/defs'
@@ -102,7 +103,7 @@ export const TRAINED: Record<Exclude<Voice, 'beast'>, SoundName> = {
   golem: 'golem_wake',
 }
 
-/** Zvíře padne potichu, ozvala se už rána. */
+/** Zvířata mají vlastní hlasy v CRIES. */
 export const FALLEN: Record<Exclude<Voice, 'beast'>, SoundName> = {
   villager: 'death',
   soldier: 'death',
@@ -116,6 +117,22 @@ export const FALLEN: Record<Exclude<Voice, 'beast'>, SoundName> = {
   tram: 'death_tram',
   dragon: 'dragon_roar',
   golem: 'collapse_stone',
+}
+
+/** Jak se zvíře ozve: samo od sebe, zasažené, zabité, při výběru a než zaútočí. */
+interface Cries {
+  idle: SoundName
+  hurt: SoundName
+  die: SoundName
+  select?: SoundName // jen kdo může někomu patřit
+  attack?: SoundName // jen kdo útočí na lidi
+}
+export const CRIES: Record<AnimalKind, Cries> = {
+  sheep: { idle: 'sheep', hurt: 'sheep_hurt', die: 'sheep_die', select: 'select_sheep' },
+  turkey: { idle: 'turkey', hurt: 'turkey_hurt', die: 'turkey_die', select: 'select_turkey' },
+  deer: { idle: 'deer', hurt: 'deer_hurt', die: 'deer_die' },
+  boar: { idle: 'boar', hurt: 'boar_hurt', die: 'boar_die', attack: 'boar_attack' },
+  wolf: { idle: 'wolf', hurt: 'wolf_hurt', die: 'wolf_die', attack: 'wolf_attack' },
 }
 
 /** Zvuk chůze a po kolika sekundách se opakuje. Pěší jdou potichu. */
