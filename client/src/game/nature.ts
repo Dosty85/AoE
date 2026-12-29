@@ -1,10 +1,13 @@
 import { TILE_W } from '@shared/constants'
 import { STORM } from '@shared/data/nature'
 import type { SeenEvent } from '@shared/sim/nature'
+import type { FogLook } from '@shared/sim/nature/fog'
 import type { GameState } from '@shared/sim/state'
 import { GameMap, TerrainKind, tileAt } from '@shared/types'
 import { Container, Graphics, GraphicsContext, Sprite, Texture } from 'pixi.js'
 import { Rect } from '../render/fauna'
+import { FogLayer } from '../render/fog'
+import { Haze, HazeLook } from '../render/haze'
 import { tileToWorld, worldToGrid } from '../render/iso'
 import { calm } from '../render/life'
 import { hash } from '../render/scatter'
@@ -19,7 +22,12 @@ const SHADE = 0.34 // nejtmavší šero, jednotky musí být pořád vidět
 const RAIN = { alpha: 0.55, slant: 0.16, length: 30, slow: 900, fast: 1400 } // rychlosti v px za sekundu
 const SPLASHES = 36
 const SPLASH_TIME = 0.4 // s
-const HAZE = 0.3 // nejhustší mlha a písek
+/** Mlha podle mapy. V dohledu řídká, ať jsou jednotky vidět. */
+const HAZES: Record<FogLook, HazeLook> = {
+  mist: { color: [0.87, 0.9, 0.91], far: 0.66, near: 0.24, streaks: 0 },
+  sand: { color: [0.82, 0.62, 0.34], far: 0.74, near: 0.34, streaks: 1 },
+  rain: { color: [0.5, 0.58, 0.66], far: 0.62, near: 0.24, streaks: 0 },
+}
 const BOW = 0.27 // jednotky pod duhou musí být vidět
 const FLASH = 0.4
 const EASE = 3 // jak rychle počasí dojde za kamerou, víc = rychleji
@@ -83,7 +91,7 @@ export class NatureLayer {
   private shade = new Sprite(Texture.WHITE) // šero přes mapu, ale ne přes pruhy zdraví
   private high = new Container() // nad jednotkami
   private sky = new Container() // přes obrazovku, pod výběrovým rámečkem
-  private haze = new Sprite(Texture.WHITE)
+  private haze: Haze | null = null // vznikne s první mlhou
   private flash = new Sprite(Texture.WHITE)
   private bow: Sprite | null = null
   private spot: Texture | null = null
@@ -109,6 +117,8 @@ export class NatureLayer {
     private scene: Scene,
     private art: Sprites,
     private map: GameMap,
+    private fog: FogLayer,
+    private mist: FogLook,
   ) {
     const { world, overlay, app, ui, decals } = scene
     this.shade.tint = 0x0c1630
@@ -116,7 +126,7 @@ export class NatureLayer {
     decals.addChild(this.low)
     world.addChildAt(this.shade, world.getChildIndex(overlay))
     overlay.addChild(this.high)
-    this.sky.addChild(this.haze, this.flash)
+    this.sky.addChild(this.flash)
     app.stage.addChildAt(this.sky, app.stage.getChildIndex(ui))
     this.show(false)
   }
@@ -134,7 +144,7 @@ export class NatureLayer {
     const { gx, gy } = worldToGrid((view.x0 + view.x1) / 2, (view.y0 + view.y1) / 2)
     this.eye.x = gx
     this.eye.y = gy
-    weatherOf(seenEvents, tick, this.eye, this.want)
+    weatherOf(seenEvents, tick, this.eye, this.want, this.mist)
     let most = 0
     for (const k of KEYS) {
       this.look[k] += (this.want[k] - this.look[k]) * (1 - Math.exp(-passed * EASE))
@@ -153,17 +163,14 @@ export class NatureLayer {
   // ---------- přes obrazovku ----------
 
   private drawSky(view: Rect, now: number): void {
-    const { dark, rain, fog, sand, rainbow: bow } = this.look
+    const { dark, rain, fog, sand, pour, rainbow: bow } = this.look
     const { width, height } = this.scene.app.screen
     this.shade.visible = dark > 0
     this.shade.alpha = dark * SHADE
     this.shade.position.set(view.x0, view.y0)
     this.shade.setSize(view.x1 - view.x0, view.y1 - view.y0)
 
-    this.haze.visible = fog + sand > 0
-    this.haze.tint = sand > fog ? 0xd8b070 : 0xdde4e8
-    this.haze.alpha = Math.max(fog, sand) * HAZE
-    this.haze.setSize(width, height)
+    this.drawHaze(Math.max(fog, sand, pour))
 
     const lit = this.flashes.level(now)
     this.flash.visible = lit > 0
@@ -171,8 +178,19 @@ export class NatureLayer {
     this.flash.setSize(width, height)
 
     this.drawBow(bow, width, height)
-    this.drawRain(rain, width, height)
-    this.drawSplashes(rain, view)
+    const drops = raindrops(rain, this.still, pour)
+    this.drawRain(drops, width, height)
+    this.drawSplashes(drops, view)
+  }
+
+  /** Pod šerem, ale nad jednotkami, pruhy zdraví nezakryje. */
+  private drawHaze(power: number): void {
+    if (power && !this.haze) {
+      const { world } = this.scene
+      this.haze = new Haze(this.fog, HAZES[this.mist])
+      world.addChildAt(this.haze.mesh, world.getChildIndex(this.shade))
+    }
+    this.haze?.update(power, this.still ? 0 : this.time)
   }
 
   private drawBow(strength: number, width: number, height: number): void {
@@ -189,9 +207,8 @@ export class NatureLayer {
   }
 
   /** Kapky jsou funkce času, jedou s mapou a co vyjede z obrazu, vrátí se na druhé straně. */
-  private drawRain(rain: number, width: number, height: number): void {
-    const n = raindrops(rain, this.still)
-    while (this.drops.length < Math.min(n, DROPS)) this.drops.push(this.sky.addChildAt(this.drop(this.drops.length), 0))
+  private drawRain(n: number, width: number, height: number): void {
+    while (this.drops.length < n) this.drops.push(this.sky.addChildAt(this.drop(this.drops.length), 0))
     const { x, y } = this.scene.world
     const [w, h] = [width + 80, height + 80]
     for (let i = 0; i < this.drops.length; i++) {
@@ -214,8 +231,8 @@ export class NatureLayer {
   }
 
   /** Kroužky, kde kapky dopadly. */
-  private drawSplashes(rain: number, view: Rect): void {
-    const n = Math.round((raindrops(rain, this.still) / DROPS) * SPLASHES)
+  private drawSplashes(drops: number, view: Rect): void {
+    const n = Math.round((drops / DROPS) * SPLASHES)
     while (this.splashes.length < n) this.splashes.push(this.low.addChild(new Sprite()))
     const [w, h] = [view.x1 - view.x0, view.y1 - view.y0]
     for (let i = 0; i < this.splashes.length; i++) {
@@ -326,6 +343,7 @@ export class NatureLayer {
 
   destroy(): void {
     this.bow?.texture.destroy(true)
+    this.haze?.destroy()
     for (const c of [this.low, this.shade, this.high, this.sky]) c.destroy({ children: true })
     for (const c of [this.ringShape, this.timerShape, this.signShape]) c.destroy()
     this.spot?.destroy(true)

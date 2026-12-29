@@ -4,6 +4,7 @@ import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
 import { MatchSettings } from '@shared/match'
 import { hostile } from '@shared/sim/diplomacy'
+import { FogLook, fogLook } from '@shared/sim/nature/fog'
 import { BuildingKind, Entity, EntityKind, GameState, News } from '@shared/sim/state'
 import type { ResourceKind } from '@shared/types'
 import type { CardItem } from '../input/commandCard'
@@ -24,8 +25,15 @@ const talk = (title: string, bad = false): Told => ({ title, text: '', big: fals
 
 const GOODS: Record<ResourceKind, string> = { wood: 'dřeva', food: 'jídla', gold: 'zlata', stone: 'kamene' }
 
+interface NatureText {
+  name: string
+  here: string
+  far: string
+  hint: string
+}
+
 /** Jak se události říká, co hlásí s místem a bez něj a co s ní. */
-const NATURE_TEXT: Record<NatureKind, { name: string; here: string; far: string; hint: string }> = {
+const NATURE_TEXT: Record<NatureKind, NatureText> = {
   storm: { name: 'bouřka', here: 'Stahuje se bouřka.', far: 'Někde se stahuje bouřka.', hint: 'Uhni z kruhu blesku a opravuj, co hoří.' },
   fire: { name: 'požár', here: 'Hoří les.', far: 'Někde hoří les.', hint: 'Odveď lidi od stromů.' },
   fog: { name: 'mlha', here: 'Houstne mlha.', far: 'Někde houstne mlha.', hint: 'Všichni uvidí na kratší kus.' },
@@ -42,6 +50,17 @@ const NATURE_TEXT: Record<NatureKind, { name: string; here: string; far: string;
   whale: { name: 'velryba', here: 'Na mělčině uvázla velryba.', far: 'Někde uvázla velryba.', hint: 'Je na ní spousta jídla, ale kazí se.' },
   piper: { name: 'krysař', here: 'Píská krysař.', far: 'Někde píská krysař.', hint: 'Pošli k němu vojáka a uteče.' },
   giant: { name: 'obr', here: 'Třese se zem, jde obr.', far: 'Někde se třese zem.', hint: 'Kdo ho skolí, bere zlato.' },
+}
+
+/** Na některých mapách je místo mlhy něco jiného. */
+const FOG_TEXT: Record<Exclude<FogLook, 'mist'>, NatureText> = {
+  sand: { ...NATURE_TEXT.fog, name: 'písečná bouře', here: 'Zvedá se písečná bouře.', far: 'Někde se zvedá písečná bouře.' },
+  rain: { ...NATURE_TEXT.fog, name: 'liják', here: 'Žene se liják.', far: 'Někde se žene liják.' },
+}
+
+function natureText(kind: NatureKind, settings: MatchSettings | null): NatureText {
+  const look = kind === 'fog' && settings ? fogLook(settings.mapType) : 'mist'
+  return look === 'mist' ? NATURE_TEXT[kind] : FOG_TEXT[look]
 }
 
 /** Nadpis a text na jednom řádku. */
@@ -123,19 +142,19 @@ export function newsText({ kind, player, other: second, to, goods, amount, total
     case 'wonderLost':
       return mine ? line('Tvůj div padl.', 'Odpočet se ruší.', true) : line(`${who}: div padl, hraje se dál.`)
     case 'omen': {
-      const { here, far, hint } = NATURE_TEXT[nature!]
+      const { here, far, hint } = natureText(nature!, settings)
       return x === undefined ? line(far) : line(here, hint, mine && NATURE[nature!].harm)
     }
     case 'harmless': {
-      const { here, far } = NATURE_TEXT[nature!]
+      const { here, far } = natureText(nature!, settings)
       return line(x === undefined ? far : here, 'Jen na pohled, nic neudělá.')
     }
     case 'prize': {
-      const { name } = NATURE_TEXT[nature!]
+      const { name } = natureText(nature!, settings)
       return line(mine ? `Odměna je tvoje: ${name}.` : `${who} má odměnu: ${name}.`)
     }
     case 'lost': {
-      const { name } = NATURE_TEXT[nature!]
+      const { name } = natureText(nature!, settings)
       return mine ? line(`Máš ztrátu: ${name}.`, '', true) : line(`${who} má ztrátu: ${name}.`)
     }
   }

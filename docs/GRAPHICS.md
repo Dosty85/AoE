@@ -133,6 +133,9 @@ leží sníh.
 - **Počasí** (`render/weather.ts`, `game/nature.ts`): déšť, šero, blesky a duha z událostí přírody, sílí a slábnou podle toho,
   jak blízko se hráč dívá. Kreslí se ve hře, atlas nemají. Záblesk přes celou obrazovku je nejvýš jednou za 2 s a jde vypnout
   v nastavení. Při omezených animacích déšť nepadá, zbude šero.
+- **Mlha, písečná bouře a liják** (`render/haze.ts`): jedna plocha se shaderem nad jednotkami a pod pruhy zdraví. Čte stejný výhled jako
+  mlha války: kam hráč nevidí, je hustá, kolem jeho lidí řídká, a černá mapa zůstane černá. Podobu podle mapy určuje `fogLook`.
+  Při omezených animacích stojí.
 
 - **Obrys zakrytých jednotek** (`game/outline.ts`, `render/cover.ts`, `render/outlineMesh.ts`): kde jednotku kryje strom nebo
   budova, nakreslí se kraj její postavy v barvě hráče. Pro každou takovou dvojici je jeden čtyřúhelník v jejich průniku a

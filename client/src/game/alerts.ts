@@ -1,4 +1,4 @@
-import { NATURE } from '@shared/data/nature'
+import { EVERYWHERE, NATURE } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
 import { hostile } from '@shared/sim/diplomacy'
 import { unspoiled } from '@shared/sim/nature/harm'
@@ -12,8 +12,11 @@ export type Alert =
   | { kind: 'news'; news: News }
   | { kind: 'tech'; tech: TechId }
 
+/** Je to po celé mapě? Pak není kam skákat ani co ukázat. */
+const everywhere = ({ nature }: News): boolean => !!nature && EVERYWHERE.has(nature)
+
 /** Blikne zpráva na minimapě červeně? U přírody jen před škodou, značku události minimapa kreslí tak jako tak. */
-export const pings = ({ kind, nature }: News): boolean => !nature || (kind !== 'harmless' && NATURE[nature].harm)
+export const pings = (n: News): boolean => !n.nature || (n.kind !== 'harmless' && NATURE[n.nature].harm && !everywhere(n))
 
 const QUIET = 10 // s; tak dlouho se stejný útok nehlásí znovu
 const NEAR = 12 // dlaždic; co je dál, je jiný útok
@@ -66,9 +69,10 @@ export class Alerts {
   /** Zprávy ze simulace, každá jednou. Po síti přijde jen poslední várka, proto se pamatuje číslo. */
   private news(state: GameState): Alert[] {
     const fresh = state.news.filter((n) => n.id > this.lastNews)
-    for (const { id, x, y } of fresh) {
+    for (const n of fresh) {
+      const { id, x, y } = n
       this.lastNews = id
-      if (x !== undefined && y !== undefined) this.last = { x, y }
+      if (x !== undefined && y !== undefined && !everywhere(n)) this.last = { x, y }
     }
     return fresh.map((news) => ({ kind: 'news', news }))
   }

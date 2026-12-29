@@ -1,6 +1,7 @@
 import { SIM_HZ } from '@shared/constants'
-import { MARK_AHEAD, NatureKind } from '@shared/data/nature'
+import { EVERYWHERE, MARK_AHEAD, NatureKind } from '@shared/data/nature'
 import type { SeenEvent } from '@shared/sim/nature'
+import type { FogLook } from '@shared/sim/nature/fog'
 import type { Vec } from '@shared/sim/state'
 import { GameMap, tileAt } from '@shared/types'
 import { hash } from './scatter'
@@ -14,16 +15,17 @@ export interface WeatherLook {
   fog: number
   sand: number
   rainbow: number
+  pour: number // liják, přidává se k dešti
 }
 
 const EASE = 5 * SIM_HZ // tak dlouho počasí doznívá, a když nemá varování, i nabíhá
 const FADE = 12 // tolik dlaždic za kruhem už počasí není
-const EVERYWHERE: ReadonlySet<NatureKind> = new Set<NatureKind>(['fog', 'rainbow'])
 
-/** Co která událost dělá s počasím. Písek čeká na písečnou bouři. */
-const LOOKS: Partial<Record<NatureKind, readonly (keyof WeatherLook)[]>> = { storm: ['dark', 'rain'], fog: ['fog'], rainbow: ['rainbow'] }
+/** Co která událost dělá s počasím. Mlha podle mapy. */
+const LOOKS: Partial<Record<NatureKind, readonly (keyof WeatherLook)[]>> = { storm: ['dark', 'rain'], rainbow: ['rainbow'] }
+const FOGS: Record<FogLook, readonly (keyof WeatherLook)[]> = { mist: ['fog'], sand: ['sand'], rain: ['dark', 'rain', 'pour'] }
 
-export const clear = (): WeatherLook => ({ dark: 0, rain: 0, fog: 0, sand: 0, rainbow: 0 })
+export const clear = (): WeatherLook => ({ dark: 0, rain: 0, fog: 0, sand: 0, rainbow: 0, pour: 0 })
 
 /** Jak je událost právě silná: nabíhá po dobu varování, v posledních sekundách doznívá. */
 const strength = ({ start, on, until }: SeenEvent, tick: number): number =>
@@ -37,12 +39,12 @@ export function nearness({ kind, at, radius = 0 }: SeenEvent, eye: Vec): number 
 
 /**
  * Počasí tam, kam se hráč dívá (`eye` v dlaždicích), bez `eye` všude. Víc událostí se nesčítá, platí nejsilnější.
- * `out` se přepíše a vrátí, ať se v každém snímku nevyrábí nový objekt.
+ * `out` se přepíše a vrátí, ať se v každém snímku nevyrábí nový objekt. `mist` = čím je na téhle mapě mlha.
  */
-export function weatherOf(events: readonly SeenEvent[], tick: number, eye?: Vec, out = clear()): WeatherLook {
-  out.dark = out.rain = out.fog = out.sand = out.rainbow = 0
+export function weatherOf(events: readonly SeenEvent[], tick: number, eye?: Vec, out = clear(), mist: FogLook = 'mist'): WeatherLook {
+  out.dark = out.rain = out.fog = out.sand = out.rainbow = out.pour = 0
   for (const e of events) {
-    const looks = LOOKS[e.kind]
+    const looks = e.kind === 'fog' ? FOGS[mist] : LOOKS[e.kind]
     if (!looks) continue
     const v = strength(e, tick) * (eye ? nearness(e, eye) : 1)
     for (const k of looks) out[k] = Math.max(out[k], v)
@@ -102,9 +104,10 @@ export function boltLines(seed: number): Vec[][] {
 }
 
 export const DROPS = 220
+export const POUR = 380 // o tolik víc v lijáku
 
 /** Kolik kapek padá. Při omezených animacích žádná, déšť pak poznáš jen podle šera. */
-export const raindrops = (rain: number, still: boolean): number => (still ? 0 : Math.round(rain * DROPS))
+export const raindrops = (rain: number, still: boolean, pour = 0): number => (still ? 0 : Math.round(rain * DROPS + pour * POUR))
 
 const NONE: readonly Vec[] = []
 

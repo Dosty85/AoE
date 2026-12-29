@@ -1,6 +1,7 @@
 import { SIM_HZ } from '@shared/constants'
 import { Container } from 'pixi.js'
 import { rateOf } from '@shared/match'
+import { fogLook } from '@shared/sim/nature/fog'
 import { canSee } from '@shared/sim/sight'
 import { GameState, News, isUnit, popCap, popUsed } from '@shared/sim/state'
 import { audio } from '../audio/audio'
@@ -102,7 +103,7 @@ export class GameView {
     this.entities = new EntityLayer(art, this.ground, scene.objects, litter, undergrowth, state.map, this.levels)
     this.fires = new FireLayer(art, this.entities, scene.objects)
     this.relics = new RelicLayer(art, scene.objects, this.levels)
-    this.nature = new NatureLayer(scene, art, state.map)
+    this.nature = new NatureLayer(scene, art, state.map, this.fog, fogLook(match.mapType))
     this.shots = new ShotLayer(art, this.entities)
     scene.overlay.addChild(this.shots.view, this.life.high)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)

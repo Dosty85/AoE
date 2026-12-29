@@ -79,7 +79,7 @@ Pořadí v `step`: diplomacie → pohyb a rozestupy → těžba → stavba → v
 
 ### Mlha války (`sight.ts`)
 `state.fog` drží na dlaždici bity hráčů: kdo ji vidí (`seen`) a kdo ji zná (`explored`). Výhled se přepočítá každý pátý krok,
-změna spojenectví, prohra a konec zápasu platí hned. `fog: null` znamená, že každý vidí všechno, tak začínají testy bez nastavení zápasu.
+změna spojenectví, prohra a konec zápasu platí hned. V mlze od přírody ho všem zkrátí `sightFactor` (`nature/fog.ts`). `fog: null` znamená, že každý vidí všechno, tak začínají testy bez nastavení zápasu.
 
 - Dotazy: `canSee(state, hráč, entita)`, `seesTile`, `isExplored`, `knownTo` (vše, o čem hráč ví), `knownById`, `knownCleared`,
   `exploredPercent`. Majitel -1 (příroda) vidí všechno.

@@ -1,6 +1,8 @@
 import { SIM_HZ } from '../constants'
+import { FOG } from '../data/nature'
 import type { FogMode } from '../match'
 import { sharesSight } from './diplomacy'
+import { sightFactor } from './nature/fog'
 import { Entity, GameState, Vec, createEntity, entityById, isUnit } from './state'
 import { defFor } from './stats'
 
@@ -154,6 +156,9 @@ function stamp(seen: Uint8Array, size: number, e: Entity, sight: number): void {
   }
 }
 
+/** Výhled v mlze. Kdo i jinak vidí nejvýš tak daleko, kolik v ní zbude nejmíň, tomu zůstane. */
+const dimmed = (sight: number, factor: number): number => (factor < 1 ? Math.min(sight, Math.max(FOG.least, sight * factor)) : sight)
+
 /** Budova v paměti: jen to, co je na ní vidět zvenku. */
 const ghostOf = (b: Entity): Entity =>
   Object.assign(createEntity(b.id, b.owner, b.kind, b.x, b.y), { hp: b.hp, maxHp: b.maxHp, buildLeft: b.buildLeft, face: b.face })
@@ -161,8 +166,9 @@ const ghostOf = (b: Entity): Entity =>
 function look(state: GameState, fog: Fog, share: number[]): void {
   const { map, players, entities } = state
   const [before, eyesBefore, after] = [fog.seen, fog.share, fog.spare.fill(0)]
+  const factor = sightFactor(state)
   for (const e of entities) {
-    if (e.owner >= 0) stamp(after, map.size, e, e.buildLeft > 0 ? SITE_SIGHT : defFor(state, e).sight)
+    if (e.owner >= 0) stamp(after, map.size, e, e.buildLeft > 0 ? SITE_SIGHT : dimmed(defFor(state, e).sight, factor))
   }
   // kdo co viděl, si pamatují i ti, kdo se právě dívali s ním; padlému už se nic nepřipisuje
   const reveals = new Uint8Array(1 << players.length)

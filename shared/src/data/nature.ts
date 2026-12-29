@@ -31,6 +31,8 @@ export const AIMED: ReadonlySet<NatureKind> = new Set<NatureKind>(['storm', 'pac
 
 /** Místo znají všichni: dobré události a mlha. U ostatních jen cíl, jeho spojenci a kdo tam vidí. */
 export const OPEN: ReadonlySet<NatureKind> = new Set<NatureKind>(['fog', 'rainbow', 'meteor', 'herd', 'pilgrims', 'merchant', 'mercenary', 'wreck', 'whale'])
+/** Po celé mapě, na místě nezáleží. */
+export const EVERYWHERE: ReadonlySet<NatureKind> = new Set<NatureKind>(['fog', 'rainbow'])
 export const MARK_AHEAD = 3 // tak dlouho předem klient pozná, kam udeří blesk
 
 /** Co chodí v Rázu Jen na efekt. */
@@ -84,3 +86,5 @@ export const BLAZE = { hit: 0.2, burn: 0.15, lasts: 30, floor: 0.1 }
 export const WILDFIRE = { least: 3, most: 6, hurts: 2, reach: 1.5, hall: 12 }
 /** Duha: jak často přijde po bouřce a kolikrát rychleji pak nesou pole. */
 export const RAINBOW = { after: 0.5, boost: 1.25 }
+/** Mlha: jaký díl výhledu zbude a kolik dlaždic nejmíň. */
+export const FOG = { sight: 0.6, least: 3 }

@@ -1,4 +1,5 @@
 import { CIV_DEFS } from '@shared/data/civs'
+import { fogLook } from '@shared/sim/nature/fog'
 import { isExplored } from '@shared/sim/sight'
 import type { Entity, GameState } from '@shared/sim/state'
 import type { Command } from '@shared/sim/step'
@@ -222,10 +223,10 @@ class GameAudio {
     if (!this.ambience || !this.mixer) return
     const ear = this.ear(game)
     const t = worldToTile(ear.x, ear.y)
-    const { state, me } = game.driver
-    const { rain } = weatherOf(state.seenEvents, state.tick, { x: t.gx, y: t.gy }, this.weather)
+    const { state, me, settings: match } = game.driver
+    const { rain, sand } = weatherOf(state.seenEvents, state.tick, { x: t.gx, y: t.gy }, this.weather, fogLook(match.mapType))
     // moře pod černou mapou neprozradí ani šumění
-    const bird = this.ambience.update(isExplored(state, me, t.gx, t.gy) ? waterNear(state.map, t.gx, t.gy) : 0, this.battle, rain)
+    const bird = this.ambience.update(isExplored(state, me, t.gx, t.gy) ? waterNear(state.map, t.gx, t.gy) : 0, this.battle, rain, sand)
     if (bird) this.start(bird, { gain: 0.4 + Math.random() * 0.6, pan: Math.random() * 1.6 - 0.8, dull: 0 }, this.mixer.buses.ambient)
   }
 

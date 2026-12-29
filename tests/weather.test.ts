@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { SIM_HZ } from '@shared/constants'
 import { NATURE, NatureKind } from '@shared/data/nature'
 import type { SeenEvent } from '@shared/sim/nature'
-import { DROPS, Flash, boltLight, boltLines, burningTrees, raindrops, scorch, warnLeft, weatherOf } from '../client/src/render/weather'
+import type { FogLook } from '@shared/sim/nature/fog'
+import { DROPS, Flash, POUR, boltLight, boltLines, burningTrees, clear, raindrops, scorch, warnLeft, weatherOf } from '../client/src/render/weather'
 import { emptyGame, putResource } from './helpers'
 
 const START = 1000
@@ -17,7 +18,7 @@ const after = (sec: number): number => START + sec * SIM_HZ
 
 describe('počasí z událostí', () => {
   it('bez událostí je jasno', () => {
-    expect(weatherOf([], after(3))).toEqual({ dark: 0, rain: 0, fog: 0, sand: 0, rainbow: 0 })
+    expect(weatherOf([], after(3))).toEqual({ dark: 0, rain: 0, fog: 0, sand: 0, rainbow: 0, pour: 0 })
   })
 
   it('bouřka nabíhá celé varování a posledních 5 s doznívá', () => {
@@ -26,7 +27,16 @@ describe('počasí z událostí', () => {
     expect([0, 7.5, 15, 40, 55].map(dark)).toEqual([0, 0.5, 1, 1, 1])
     expect(dark(57.5)).toBeCloseTo(0.5)
     expect(dark(60)).toBe(0)
-    expect(weatherOf([storm], after(30))).toEqual({ dark: 1, rain: 1, fog: 0, sand: 0, rainbow: 0 })
+    expect(weatherOf([storm], after(30))).toEqual({ dark: 1, rain: 1, fog: 0, sand: 0, rainbow: 0, pour: 0 })
+  })
+
+  it('mlha je podle mapy mlha, písek, nebo liják, houstne celé varování a je všude stejná', () => {
+    const fog = event('fog')
+    const at = (sec: number, look: FogLook) => weatherOf([fog], after(sec), { x: 90, y: 90 }, undefined, look)
+    expect([0, 5, 10, 65, 67.5, 70].map((sec) => at(sec, 'mist').fog)).toEqual([0, 0.5, 1, 1, 0.5, 0])
+    expect(at(30, 'mist')).toEqual({ ...clear(), fog: 1 })
+    expect(at(30, 'sand')).toEqual({ ...clear(), sand: 1 })
+    expect(at(30, 'rain')).toEqual({ ...clear(), dark: 1, rain: 1, pour: 1 })
   })
 
   it('víc bouřek naráz není víc než jedna, platí ta silnější', () => {
@@ -135,6 +145,9 @@ describe('déšť', () => {
   it('kapek přibývá se silou, je jich omezeně a při omezených animacích žádná', () => {
     expect([0, 0.5, 1].map((r) => raindrops(r, false))).toEqual([0, DROPS / 2, DROPS])
     expect(raindrops(1, true)).toBe(0)
+    // liják je hustší než bouřka
+    expect(raindrops(1, false, 1)).toBe(DROPS + POUR)
+    expect(raindrops(1, true, 1)).toBe(0)
   })
 })
 

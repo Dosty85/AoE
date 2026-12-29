@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SIM_HZ } from '@shared/constants'
+import { defaultSettings, MapType } from '@shared/match'
 import { gainTech } from '@shared/sim/research'
 import { NewsKind, spawn } from '@shared/sim/state'
 import { capture, soundEvents } from '../client/src/audio/events'
@@ -51,6 +52,10 @@ describe('zprávy ze hry', () => {
     expect(a.observe(s, 1)).toMatchObject([{ kind: 'news', news: { id: 7 } }])
     expect(a.last).toEqual({ x: 4, y: 5 })
     expect(a.observe(s, 2)).toEqual([])
+    // mlha je všude, není kam skákat
+    s.news = [{ id: 8, tick: 4, kind: 'omen', nature: 'fog', player: -1, x: 10, y: 10 }]
+    expect(a.observe(s, 2)).toHaveLength(1)
+    expect(a.last).toEqual({ x: 4, y: 5 })
     s.news = [{ id: 9, tick: 5, kind: 'bells', player: 1 }]
     expect(a.observe(s, 3)).toMatchObject([{ news: { id: 9 } }])
   })
@@ -60,7 +65,16 @@ describe('zprávy ze hry', () => {
     expect(pings({ ...at, kind: 'marble' })).toBe(true)
     expect(pings({ ...at, kind: 'omen', nature: 'storm' })).toBe(true)
     expect(pings({ ...at, kind: 'omen', nature: 'pilgrims' })).toBe(false)
+    expect(pings({ ...at, kind: 'omen', nature: 'fog' })).toBe(false) // je po celé mapě
     expect(pings({ ...at, kind: 'harmless', nature: 'storm' })).toBe(false)
+  })
+
+  it('mlhu nazve podle mapy', () => {
+    const omen = { id: 1, tick: 1, kind: 'omen' as const, nature: 'fog' as const, player: -1, x: 4, y: 5 }
+    const title = (mapType: MapType): string => newsText(omen, emptyGame(), 0, defaultSettings({ mapType }))!.title
+    expect((['arena', 'coast', 'islands'] as const).map(title)).toEqual(['Houstne mlha.', 'Zvedá se písečná bouře.', 'Žene se liják.'])
+    expect(newsText({ ...omen, kind: 'harmless' }, emptyGame(), 0, defaultSettings({ mapType: 'arabia' }))).toMatchObject({ title: 'Zvedá se písečná bouře.', bad: false })
+    expect(newsText(omen, emptyGame(), 0, null)!.title).toBe('Houstne mlha.')
   })
 
   it('hotový výzkum ohlásí, věk nechá na zprávě a co bylo na začátku, přejde', () => {
