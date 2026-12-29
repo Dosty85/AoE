@@ -5,8 +5,9 @@ import { isExplored, seesTile } from '../sight'
 import { Entity, Vec, entityById, footprintDist, isDropoff, isWorker } from '../state'
 import { isMerchant } from '../wild'
 import { guards } from './army'
-import { findSite, reachable, terrain, unsafe } from './ground'
+import { findSite, legends, reachable, terrain, unsafe } from './ground'
 import type { Gift } from './memory'
+import { noteSite, offering } from './legends'
 import { heard, resume, returnOf, stormy } from './nature'
 import { campsFor, isCenter, isRam } from './roles'
 import { View, dist, dodges, isFree, workerCount } from './view'
@@ -30,12 +31,12 @@ const AROUND = 2 // dlaždic kolem místa, které musí vidět, než řekne, že
 const PAUSE = 60 * SIM_HZ // jak dlouho po napadení pro tentýž dar nikdo nejde
 const RELIEF = 30 * SIM_HZ // za jak dlouho vyrazí nový zvěd, když ten první šel k meteoritu
 
+/** Je to k cizí základně blíž než k vlastní? Tam se nechodí. */
+export const theirs = (v: View, at: Vec): boolean => v.foes.some((f) => isCenter(f.kind) && dist(f, at) < Math.max(RIVAL, dist(v.home, at) * 0.8))
+
 /** Smí si pro to počítač téhle obtížnosti dojít a vyplatí se to? */
 export function worthIt(v: View, at: Vec): boolean {
-  const far = dist(v.home, at)
-  if (v.profile.gifts === 'home' && far > HOME) return false
-  // k cizí základně blíž než k vlastní se nechodí
-  if (v.foes.some((f) => isCenter(f.kind) && dist(f, at) < Math.max(RIVAL, far * 0.8))) return false
+  if ((v.profile.gifts === 'home' && dist(v.home, at) > HOME) || theirs(v, at)) return false
   return !unsafe(v, at) && reachable(v, { ...at, radius: 0 })
 }
 
@@ -53,18 +54,21 @@ function around({ state: { map } }: View, at: Vec, test: (x: number, y: number) 
 
 const move = ({ x, y }: Vec): PlanStep => ({ type: 'move', tx: Math.round(x), ty: Math.round(y) })
 
-interface Job {
+export const giftAt = (kind: Gift['kind'], at: Vec, on: number, until: number): Gift => ({ kind, at, on, half: (on + until) / 2, until, ids: [], back: [], to: null, since: 0, spots: new Map(), again: [], rest: 0, over: false })
+
+export interface Job {
   men: number
   who: 'worker' | 'soldier' | 'any' | 'scout'
   step: PlanStep
 }
 
 /** Co se s darem dá zrovna dělat. Null = nic. Co viděl prázdné, to si zapamatuje, ať se tam z mlhy nevrací. */
-function jobAt(v: View, g: Gift): Job | null {
+function jobAt(v: View, g: Gift, id: number): Job | null {
   const { state, me, player, profile } = v
   const { kind, at, half } = g
   if (kind === 'pilgrims') return { men: 1, who: 'any', step: move(at) }
-  if (kind === 'wreck') {
+  if (kind === 'altar') return offering(v, g, id)
+  if (kind === 'wreck' || kind === 'lair') {
     const piles = state.items.filter((i) => i.kind === 'gold' && dist(i, at) < PILE && seesTile(state, me, Math.round(i.x), Math.round(i.y)))
     if (!piles.length && around(v, at, (x, y) => seesTile(state, me, x, y))) g.over = true
     if (g.over) return null
@@ -163,17 +167,18 @@ export function fetchGifts(v: View, foes: readonly Entity[]): void {
     if (!e.at || !KINDS.has(e.kind)) continue
     const g = mem.gifts.get(e.id)
     if (g) g.at = e.at // meteorit mohl uhnout stavbě
-    else mem.gifts.set(e.id, { kind: e.kind, at: e.at, on: e.on, half: (e.on + e.until) / 2, until: e.until, ids: [], back: [], to: null, since: 0, spots: new Map(), again: [], rest: 0, over: false })
+    else mem.gifts.set(e.id, giftAt(e.kind, e.at, e.on, e.until))
   }
+  for (const s of legends(v)) noteSite(v, s)
   for (const [id, g] of mem.gifts) {
     // ložisko z meteoritu leží, dokud ho crater neodškrtne
-    const lasts = events.some((e) => e.id === id) || (g.kind === 'wreck' && state.tick < g.until + LATER) || (g.kind === 'meteor' && !g.over)
+    const lasts = events.some((e) => e.id === id) || (g.kind === 'wreck' && state.tick < g.until + LATER) || (g.kind === 'meteor' && !g.over) || g.kind === 'altar' || g.kind === 'lair'
     const alive = g.ids.filter((i) => entityById(state, i)?.owner === v.me)
     // koho zabil blesk nebo tornádo, toho nikdo nepřepadl
     if (g.ids.some((i) => !alive.includes(i) && !stormy(v, g.spots.get(i)))) ambushed(v, g)
     g.ids = alive
-    const busy = foes.length > 0 && !g.back.length
-    const job = lasts && !g.over && state.tick >= g.rest && !busy && worthIt(v, g.at) ? jobAt(v, g) : null
+    const busy = foes.length > 0 && (!g.back.length || g.kind === 'altar')
+    const job = lasts && !g.over && state.tick >= g.rest && !busy && worthIt(v, g.at) ? jobAt(v, g, id) : null
     if (!job) {
       release(v, g)
       if (!lasts && !g.ids.length) mem.gifts.delete(id)
@@ -184,6 +189,7 @@ export function fetchGifts(v: View, foes: readonly Entity[]): void {
       const men = foes.length ? [] : pick(v, job, g.at)
       if (men.length < job.men || g.ids.length) continue
       g.ids = men.map((e) => e.id)
+      g.since = state.tick
       g.back = v.workers.includes(men[0]) ? returnOf(men[0]) : []
       v.workers = v.workers.filter((w) => !men.includes(w))
     }

@@ -1,22 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { SIM_DT, SIM_HZ } from '@shared/constants'
-import { MARK_AHEAD, STORM } from '@shared/data/nature'
-import { Difficulty, defaultSettings } from '@shared/match'
+import { BUILDINGS } from '@shared/data/buildings'
+import { ALTAR, LAIR, MARK_AHEAD, STORM, SiteKind } from '@shared/data/nature'
+import { Difficulty, Mood, defaultSettings } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
 import { defend, launch, leadWaves, threats } from '@shared/sim/ai/army'
+import { findSite, unsafe } from '@shared/sim/ai/ground'
+import { forecast } from '@shared/sim/ai/forecast'
+import { tiptoe } from '@shared/sim/ai/legends'
 import { dodge, mend } from '@shared/sim/ai/nature'
 import { PROFILES } from '@shared/sim/ai/profile'
 import { scout } from '@shared/sim/ai/scout'
 import { View, look } from '@shared/sim/ai/view'
+import { placeHorse } from '@shared/sim/legends/horse'
+import { placeLair } from '@shared/sim/legends/lair'
+import { Site } from '@shared/sim/legends/sites'
 import { NatureEvent, eventsFor, startEvent, startNature } from '@shared/sim/nature'
 import { startFog } from '@shared/sim/sight'
-import { Entity, GameState, Vec, spawn } from '@shared/sim/state'
+import { Entity, GameState, UnitKind, Vec, entityById, spawn } from '@shared/sim/state'
 import { Command, applyCommand, step } from '@shared/sim/step'
 import { freeGame, putResource } from './helpers'
 
 const settingsOf = (bot: Difficulty, nature: 'off' | 'high' = 'high') => {
   const set = defaultSettings()
-  return { ...set, nature, players: [{ ...set.players[0], bot }, { ...set.players[0], bot: null }] }
+  return { ...set, nature, legends: nature !== 'off', players: [{ ...set.players[0], bot }, { ...set.players[0], bot: null }] }
 }
 
 /** Počítač má Town Center vlevo nahoře, soupeř vpravo. Příroda sama nic neplánuje, události spouští test. */
@@ -387,5 +394,313 @@ describe('počítač a nepřátelé bez hráče', () => {
     expect(eyes(s).wild).toEqual([wolf])
     expect(threats(eyes(s))).toEqual([wolf])
     expect(eyes(s).wild).not.toContain(other)
+  })
+})
+
+describe('počítač a legendy', () => {
+  const LEVELS = ['beginner', 'easy', 'medium', 'hard'] as const
+  const AT = { x: 20, y: 18 }
+  const gapTo = (e: Vec, at: Vec): number => Math.hypot(e.x - at.x, e.y - at.y)
+
+  function legend(s: GameState, kind: SiteKind, at: Vec = AT): Site {
+    const site: Site = { id: s.nextId++, kind, ...at, radius: kind === 'lair' ? 2 : 1, readyAt: 0, tries: {} }
+    s.nature!.sites.push(site)
+    if (kind === 'lair') placeLair(s)
+    if (kind === 'horse') placeHorse(s)
+    return site
+  }
+  const troop = (s: GameState, n: number, kind: UnitKind = 'knight'): Entity[] => Array.from({ length: n }, (_, i) => spawn(s, 0, kind, 7 + (i % 6), 6 + Math.floor(i / 6)))
+
+  describe('obětiště', () => {
+    /** Vesnice s dost lidmi u dřeva. */
+    function village(mood: Mood = 'both'): { s: GameState; site: Site; men: Entity[] } {
+      const s = game()
+      s.nature!.mood = mood
+      spawn(s, 0, 'lumberCamp', 8, 14)
+      const men = Array.from({ length: 30 }, (_, i) => {
+        const y = 10 + (i % 15)
+        putResource(s.map, 12, y, 'wood', 1e6)
+        const m = spawn(s, 0, 'villager', i < 15 ? 11 : 13, y)
+        applyCommand(s, { type: 'gather', ids: [m.id], gx: 12, gy: y })
+        return m
+      })
+      return { s, site: legend(s, 'altar', { x: 22, y: 14 }), men }
+    }
+    /** Hraje a zásoby drží pořád stejné. */
+    const live = (s: GameState, bot: Difficulty, seconds: number, stock: Partial<Record<'food' | 'wood' | 'gold', number>>, each?: () => void): Command[] =>
+      play(s, bot, seconds, () => {
+        Object.assign(s.players[0], { food: 0, wood: 0, gold: 0, ...stock })
+        each?.()
+      }).filter((c) => c.type === 'visit')
+    const { food, wood, gold } = ALTAR.price
+
+    it('těžký obětuje nejvýš dvakrát, jen když je klid a má na to dvojnásobek surovin', () => {
+      const poor = village()
+      expect(live(poor.s, 'hard', 30, { food: food * 2 - 1 })).toEqual([])
+
+      const { s, site, men } = village()
+      live(s, 'hard', 400, { food: food * 2 })
+      expect(site.tries[0]).toBe(2)
+      expect(men.filter((m) => m.hp > 0 && m.task === 'idle')).toEqual([]) // nosič je zase v práci
+
+      const raided = village()
+      for (let i = 0; i < 2; i++) spawn(raided.s, 1, 'soldier', 30, 3 + i)
+      play(raided.s, 'hard', 1)
+      raided.s.entities.filter((e) => e.owner === 1 && e.kind === 'soldier').forEach((e) => Object.assign(e, { x: 9, y: 3, hp: 1e6, maxHp: 1e6 }))
+      expect(live(raided.s, 'hard', 20, { food: 1000 })).toEqual([])
+
+      const warring = village()
+      const { mem } = look(warring.s, 0, 'hard', () => {})
+      const man = spawn(warring.s, 0, 'soldier', 30, 30)
+      mem.waves = [{ ids: [man.id], foe: 1, phase: 'march', stage: { x: 50, y: 50 }, since: 0 }]
+      expect(live(warring.s, 'hard', 3, { food: 1000 })).toEqual([])
+    })
+
+    it.each(LEVELS)('%s: ostatní nikdy, a v Drsné ani těžký', (bot) => {
+      const { s, site } = village()
+      live(s, bot, 40, { food: 1000 })
+      expect(site.tries[0]).toBe(bot === 'hard' ? 1 : undefined)
+      const harsh = village('harsh')
+      expect(live(harsh.s, bot, 20, { food: 1000 })).toEqual([])
+    })
+
+    it('vybere, co zrovna pomůže', () => {
+      const stock = { food: 1000, wood: 1000, gold: 1000 }
+      const all: [string, (s: GameState) => void][] = [
+        ['food', () => {}],
+        ['wood', (s) => void [0, 1, 2].forEach((i) => (spawn(s, 0, 'barracks', 5 + 5 * i, 28).hp = 1))],
+        ['gold', (s) => troop(s, 12, 'soldier').forEach((e) => (e.hp = 5))],
+      ]
+      for (const [gift, prepare] of all) {
+        const { s } = village()
+        prepare(s)
+        const [first] = live(s, 'hard', 1.1, stock)
+        expect(first).toMatchObject({ gift })
+      }
+    })
+
+    it('jídlo za rychlejší práci dá, až když se to s tolika vesničany vrátí', () => {
+      const { s, men } = village()
+      s.entities = s.entities.filter((e) => !men.slice(0, 10).includes(e))
+      expect(live(s, 'hard', 3, { food: 1000 })).toEqual([])
+    })
+
+    it('na co nemá dvojnásobek, to neobětuje a nic jiného místo toho', () => {
+      const { s } = village()
+      for (let i = 0; i < 3; i++) spawn(s, 0, 'barracks', 5 + 5 * i, 28).hp = 1
+      expect(live(s, 'hard', 3, { food: 1000, wood: wood * 2 - 1, gold: gold * 2 })).toEqual([])
+    })
+  })
+
+  describe('saň', () => {
+    it('na saň jde těžký s 25 a víc vojáky a bez hrozby, ostatní nikdy', () => {
+      for (const bot of LEVELS) {
+        for (const n of [PROFILES.hard.dragon - 1, PROFILES.hard.dragon]) {
+          const s = game()
+          const site = legend(s, 'lair')
+          troop(s, n)
+          play(s, bot, 60)
+          expect([bot, n, !!site.taken]).toEqual([bot, n, bot === 'hard' && n === 25])
+        }
+      }
+    })
+
+    it('s hrozbou doma nevyrazí, a když přijde cestou, otočí se', () => {
+      const s = game()
+      const site = legend(s, 'lair', { x: 34, y: 30 })
+      const men = troop(s, 30)
+      const raid = Array.from({ length: 6 }, (_, i) => spawn(s, 1, 'champion', 3 + i, 12))
+      for (const e of raid) Object.assign(e, { hp: 1e5, maxHp: 1e5 })
+      play(s, 'hard', 3)
+      expect(look(s, 0, 'hard', () => {}).mem.waves).toEqual([])
+      s.entities = s.entities.filter((e) => !raid.includes(e))
+      play(s, 'hard', 2)
+      expect(look(s, 0, 'hard', () => {}).mem.waves).toMatchObject([{ lair: site.id, phase: 'march' }])
+      s.entities.push(...raid)
+      play(s, 'hard', 2)
+      expect(look(s, 0, 'hard', () => {}).mem.waves).toEqual([])
+      expect(entityById(s, site.unit!)!.neutral).toBe(true)
+      expect(men.length).toBe(30)
+    })
+
+    it('napřed se sejdou, pak útočí naráz, doma někdo zůstane a zlato pak sebere vesničan', () => {
+      const s = game()
+      const site = legend(s, 'lair', { x: 30, y: 26 })
+      const san = entityById(s, site.unit!)!
+      const men = troop(s, 30)
+      const slow = spawn(s, 0, 'longSwordsman', 7, 12)
+      spawn(s, 0, 'villager', 3, 7)
+      let near = 0
+      let home = Infinity
+      play(s, 'hard', 45, () => {
+        if (san.neutral) return
+        near ||= [...men, slow].filter((e) => gapTo(e, site) < 14).length
+        home = Math.min(home, [...men, slow].filter((e) => gapTo(e, { x: 3, y: 3 }) < 14).length)
+      })
+      expect(site.taken).toBe(true)
+      expect(near).toBeGreaterThanOrEqual(20)
+      expect(home).toBeGreaterThan(0)
+      play(s, 'hard', 60)
+      expect(s.items.filter((i) => i.kind === 'gold')).toEqual([])
+    })
+
+    it('když prohrává, stáhne se a pět minut na ni nejde', () => {
+      const s = game()
+      const site = legend(s, 'lair')
+      const men = troop(s, 30)
+      const { mem } = look(s, 0, 'hard', () => {})
+      mem.nextWave = Infinity
+      let tick = 0
+      play(s, 'hard', 60, () => {
+        if (!tick && mem.waves[0]?.phase === 'assault') for (const e of men) e.hp = 6
+        if (!tick && mem.waves[0]?.phase === 'retreat') tick = s.tick
+      })
+      expect(tick).toBeGreaterThan(0)
+      expect(site.taken).toBeUndefined()
+      for (const e of men) if (e.hp > 0) e.hp = e.maxHp
+      troop(s, 30)
+      const before = s.tick
+      play(s, 'hard', 270 - (before - tick) / SIM_HZ, () => expect(mem.waves.filter((w) => w.phase !== 'retreat')).toEqual([]))
+      play(s, 'hard', 60)
+      expect(site.taken).toBe(true)
+    })
+
+    it('kam nedojde po zemi, tam nejde', () => {
+      const s = game()
+      const site = legend(s, 'lair', { x: 30, y: 30 })
+      for (let y = 0; y < 60; y++) spawn(s, 1, 'stoneWall', 24, y)
+      troop(s, 30)
+      play(s, 'hard', 20)
+      expect(look(s, 0, 'hard', () => {}).mem.waves.filter((w) => w.lair === site.id)).toEqual([])
+    })
+
+    it('k jeskyni nestaví ani tam netěží, dokud v ní saň je', () => {
+      const s = game()
+      const site = legend(s, 'lair')
+      const eyes = (): View => look(s, 0, 'hard', () => {})
+      const beside = { x: AT.x + 3, y: AT.y }
+      expect(unsafe(eyes(), beside)).toBe(true)
+      expect(unsafe(eyes(), { x: AT.x + 7, y: AT.y })).toBe(false)
+      for (const kind of ['house', 'castle'] as const) {
+        const spot = findSite(eyes(), kind, AT, 14)!
+        // i kdo staví z rohu, stojí dál, než kde by ji vzbudil
+        expect(gapTo(spot, AT) - (BUILDINGS[kind].radius + 1) * Math.SQRT2).toBeGreaterThan(LAIR.near)
+      }
+      site.taken = true
+      expect(unsafe(eyes(), beside)).toBe(false)
+    })
+
+    it('vlna projde kolem ní tak, aby ji nevzbudila', () => {
+      for (const known of [true, false]) {
+        const s = game()
+        s.entities.find((e) => e.owner === 1)!.y = 55
+        const site = legend(s, 'lair', { x: 29, y: 28 })
+        const san = entityById(s, site.unit!)!
+        if (!known) site.kind = 'henge' // o jeskyni neví, tak jde rovně
+        const men = troop(s, 24, 'soldier')
+        const { mem } = look(s, 0, 'hard', () => {})
+        s.tick = 20 * 60 * SIM_HZ
+        mem.scoutAt = Infinity
+        mem.lairAt = Infinity
+        let least = Infinity
+        play(s, 'hard', 45, () => {
+          for (const e of men) least = Math.min(least, gapTo(e, san))
+        })
+        expect(Math.max(...men.map((e) => e.x))).toBeGreaterThan(40)
+        expect(least > LAIR.near).toBe(known)
+      }
+    })
+  })
+
+  describe('obchvat jeskyně', () => {
+    /** Kudy pošle 24 vojáků. */
+    function route(s: GameState, men: Entity[], to: Vec): Command[] {
+      const sent: Command[] = []
+      const v = look(s, 0, 'hard', (c) => sent.push(c))
+      tiptoe(v)({ type: 'attackMove', ids: men.map((e) => e.id), tx: to.x, ty: to.y })
+      return sent
+    }
+    const LEGS = [{ type: 'attackMove' }, { type: 'attackMove', queue: true }]
+
+    it('vede i daleko od ní, když jinudy cesta není', () => {
+      const s = game()
+      legend(s, 'lair', { x: 32, y: 28 })
+      for (let y = 0; y < 60; y++) if (Math.abs(y - 28) > 1 && Math.abs(y - 50) > 1) spawn(s, 1, 'stoneWall', 24, y)
+      expect(route(s, troop(s, 24, 'soldier'), { x: 50, y: 28 })).toMatchObject(LEGS)
+    })
+
+    it('počítá i s tím, že uprostřed skupiny stojí budova nebo že je kdo stranou', () => {
+      const s = game()
+      legend(s, 'lair', { x: 29, y: 28 })
+      const men = [[4, 8], [12, 8], [4, 16], [12, 16]].map(([x, y]) => spawn(s, 0, 'soldier', x, y))
+      spawn(s, 0, 'castle', 8, 12)
+      expect(route(s, men, { x: 50, y: 48 })).toMatchObject(LEGS)
+      const t = game()
+      legend(t, 'lair', { x: 29, y: 28 })
+      const wide = [...troop(t, 23, 'soldier'), spawn(t, 0, 'soldier', 18, 28)]
+      expect(route(t, wide, { x: 50, y: 10 })).toMatchObject(LEGS.slice(0, 1))
+      expect(route(t, wide, { x: 50, y: 26 })).toMatchObject(LEGS)
+    })
+  })
+
+  it('odhad boje se saní počítá s ohněm do okolí a s tím, že se k ní všichni nevejdou', () => {
+    const s = game()
+    const san = spawn(s, -1, 'san', 40, 40)
+    const chance = (n: number, kind: UnitKind): number => forecast(s, troop(s, n, kind), [san])
+    // změřeno v opravdových bojích: 25 rytířů ji porazí skoro beze ztrát, 25 vojáků, pikenýrů nebo lučištníků padne
+    expect(chance(25, 'knight')).toBeGreaterThan(0.6)
+    for (const kind of ['soldier', 'pikeman', 'archer'] as const) expect(chance(25, kind)).toBeLessThan(0)
+  })
+
+  it('koně a meč nechají všichni být', () => {
+    for (const bot of LEVELS) {
+      const s = game()
+      const horse = entityById(s, legend(s, 'horse', { x: 14, y: 8 }).unit!)!
+      const sword = legend(s, 'sword', { x: 18, y: 8 })
+      spawn(s, 0, 'watchTower', 14, 11)
+      const men = [...troop(s, 28), spawn(s, 0, 'mangonel', 12, 14), spawn(s, 0, 'archer', 13, 14)]
+      applyCommand(s, { type: 'attackMove', ids: men.map((e) => e.id), tx: 24, ty: 8 })
+      Object.assign(s.players[0], { food: 2000, wood: 2000, gold: 2000 })
+      const sent = play(s, bot, 60)
+      expect([bot, horse.hp]).toEqual([bot, horse.maxHp])
+      expect(sent.filter((c) => ('targetId' in c && c.targetId === horse.id) || c.type === 'visit' || c.type === 'attackGround')).toEqual([])
+      expect(sword.tries).toEqual({})
+    }
+  })
+
+  it('jde jen k místům, která prozkoumal', () => {
+    for (const kind of ['altar', 'lair'] as const) {
+      const s = game()
+      startFog(s, 'hidden')
+      legend(s, kind, { x: 32, y: 30 })
+      troop(s, 30)
+      for (let i = 0; i < 28; i++) spawn(s, 0, 'villager', 3 + (i % 7), 14 + Math.floor(i / 7))
+      look(s, 0, 'hard', () => {}).mem.scoutAt = Infinity
+      const goes = (): boolean => play(s, 'hard', 5, () => (s.players[0].food = 1000)).some((c) => c.type === 'visit') || look(s, 0, 'hard', () => {}).mem.waves.some((w) => w.lair !== undefined)
+      expect([kind, goes()]).toEqual([kind, false])
+      const spy = spawn(s, 0, 'villager', 32, 27)
+      play(s, 'hard', 0.5)
+      s.entities = s.entities.filter((e) => e !== spy)
+      expect([kind, goes()]).toEqual([kind, true])
+    }
+  })
+
+  it('za nepřítelem bez hráče nejde vojsko od Town Center dál než 20 dlaždic', () => {
+    const s = game()
+    spawn(s, 0, 'miningCamp', 3, 21)
+    const men = troop(s, 20)
+    const beast = spawn(s, -1, 'san', 8, 11)
+    beast.stance = 'passive'
+    const hall = { x: 3, y: 3 }
+    let least = Infinity
+    let most = 0
+    play(s, 'hard', 40, () => {
+      beast.hp = beast.maxHp
+      if (s.tick % 4 === 0 && beast.y < 34) beast.y += 0.25 // odchází
+      for (const e of men) if (e.hp > 0) most = Math.max(most, gapTo(e, hall))
+      least = Math.min(least, ...men.filter((e) => e.hp > 0).map((e) => gapTo(e, beast)))
+    })
+    expect(least).toBeLessThan(3) // bránili se
+    expect(most).toBeLessThanOrEqual(20)
   })
 })

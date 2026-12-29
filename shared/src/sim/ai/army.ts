@@ -9,8 +9,9 @@ import { nowDef, trainable } from './choice'
 import { afloat } from '../water'
 import { forecast } from './forecast'
 import { Wave, memoryOf } from './memory'
-import { reachable, terrain, waveLand } from './ground'
+import { den, reachable, terrain, waveLand } from './ground'
 import { embark, explores } from './landing'
+import { AVOID, slay } from './legends'
 import { statsOf, usualArmy } from './recall'
 import { FIGHTERS, RESOURCES, WORKERS, isBreaker, isCenter, isFighter, isRam, isWall } from './roles'
 import { lair, unchecked } from './scout'
@@ -20,10 +21,11 @@ import { View, dist, dodges, isFree, middle, once, queued, seconds } from './vie
 
 const GUARD = 9 // jak daleko od budovy už nepřítel ohrožuje základnu
 const OUTING = 15 // dál od budov se na nájezdníky a vlky nechodí
+const HALL = 18 // a dál od Town Center taky ne, než přijde další rozhodnutí, popojdou ještě kousek
 const STAGE = 14 // kolik dlaždic před cílem se vlna seřadí
-const CLOSE = 10 // co je takhle blízko vlny, s tím bojuje
-const PATIENCE = 20 // s, jak dlouho se čeká na opozdilce
-const LOSING = -0.35 // odhad, při kterém se opatrný soupeř stáhne
+export const CLOSE = 10 // co je takhle blízko vlny, s tím bojuje
+export const PATIENCE = 20 // s, jak dlouho se čeká na opozdilce
+export const LOSING = -0.35 // odhad, při kterém se opatrný soupeř stáhne
 const WINNING = 0.25 // odhad, při kterém opatrný soupeř vyrazí
 const TOGETHER = 0.4 // o kolik víc láká soupeř, na kterého jde i spojenec
 const NEARBY = 8 // cíl pochodu tak blízko budovy platí za cestu k ní
@@ -65,7 +67,7 @@ export function guards(v: View): Entity[] {
   return v.army.filter((e) => !away.has(e.id) && !abroad(v, e))
 }
 
-const ids = (es: readonly Entity[]): number[] => es.map((e) => e.id)
+export const ids = (es: readonly Entity[]): number[] => es.map((e) => e.id)
 
 /** Kde se vojsko schází: před základnou směrem ke středu mapy. */
 export function musterPoint(v: View): Vec {
@@ -81,10 +83,17 @@ const shooters = (v: View, near: Vec): Entity[] =>
     return range !== undefined && footprintDist(b, near.x, near.y) <= range + 2
   })
 
+/** Nejbližší Town Center, bez něj domov. */
+const hall = (v: View, at: Vec): Vec => v.centers.reduce<Vec>((a, b) => (dist(b, at) < dist(a, at) ? b : a), v.centers[0] ?? v.home)
+
 /** Obrana základny. Vojáci jdou proti nepříteli, a když je silnější, počkají na něj u střílející budovy. */
 export function defend(v: View, foes: Entity[]): void {
   const home = guards(v)
-  const close = foes.filter((f) => f.owner >= 0 || v.built.some((b) => footprintDist(b, f.x, f.y) < OUTING))
+  // za nepřítelem bez hráče se nechodí daleko, ani když utíká
+  const far = (e: Vec): boolean => dist(e, hall(v, e)) > HALL
+  const strays = home.filter((e) => v.wild.some((f) => f.id === e.target && far(f)))
+  if (strays.length) v.send({ type: 'move', ids: ids(strays), tx: Math.round(v.home.x), ty: Math.round(v.home.y) })
+  const close = foes.filter((f) => f.owner >= 0 || (!far(f) && v.built.some((b) => footprintDist(b, f.x, f.y) < OUTING)))
   if (!close.length || !home.length) return
   const near = close.sort((a, b) => dist(a, v.home) - dist(b, v.home) || a.id - b.id)[0]
   const pack = [...v.foes.filter((f) => isFighter(f.kind)), ...v.wild.filter((f) => !afloat(f.kind))].filter((f) => dist(f, near) < CLOSE + 4)
@@ -162,7 +171,7 @@ export function mainTarget(v: View, foe: number, from: Vec = v.home, land?: Uint
 /** Vyšle vlnu, když je čas a dost lidí. */
 export function launch(v: View): void {
   const { mem, profile, state } = v
-  if (seconds(state) < profile.firstAttack || state.tick < mem.nextWave) return
+  if (seconds(state) < profile.firstAttack || state.tick < mem.nextWave || mem.waves.some((w) => w.lair !== undefined)) return
   if (canRaise(v, 1) && !spent(v)) mem.dry = null
   else mem.dry ??= state.tick
   if (v.apart) return embark(v)
@@ -191,7 +200,9 @@ function sendWave(v: View, men: Entity[], foe: number): void {
   const { mem, profile, state } = v
   const goal = mainTarget(v, foe)!
   const path = findPath(terrain(v), v.home.x, v.home.y, goal.x, goal.y)
-  const stage = path[Math.max(0, path.length - STAGE)] ?? v.home
+  const lair = den(v)
+  // ani u spící saně se nečeká
+  const stage = path.slice(0, Math.max(0, path.length - STAGE) + 1).filter((at) => !lair || dist(at, lair) > AVOID).pop() ?? v.home
   mem.waves.push({ ids: ids(men), foe, phase: 'march', stage, since: state.tick })
   mem.sent++
   mem.nextWave = state.tick + profile.waveGap * SIM_HZ
@@ -203,12 +214,13 @@ export function leadWaves(v: View): void {
   for (const w of v.mem.waves) {
     const men = w.ids.map((id) => entityById(v.state, id)).filter((e): e is Entity => !!e && e.owner === v.me)
     w.ids = ids(men)
-    if (men.length && !explores(v, w, men)) lead(v, w, men)
+    if (w.lair !== undefined) slay(v, w, men)
+    else if (men.length && !explores(v, w, men)) lead(v, w, men)
   }
   v.mem.waves = v.mem.waves.filter((w) => w.ids.length)
 }
 
-function enter(v: View, w: Wave, phase: Wave['phase']): void {
+export function enter(v: View, w: Wave, phase: Wave['phase']): void {
   w.phase = phase
   w.since = v.state.tick
 }
@@ -284,7 +296,7 @@ function search(v: View, w: Wave, men: Entity[]): boolean {
 }
 
 /** Napřed vojáci poblíž, pak hlavní budova. Beranidla a kanony se nerozptylují a buší. */
-function assault(v: View, men: Entity[], goal: Entity, fighters: Entity[]): void {
+export function assault(v: View, men: Entity[], goal: Entity, fighters: Entity[]): void {
   const ordered = (e: Entity): boolean => e.target === goal.id
   const breakers = men.filter((e) => isBreaker(e.kind) && !ordered(e))
   if (breakers.length && !isUnit(goal.kind)) v.send({ type: 'attack', ids: ids(breakers), targetId: goal.id })

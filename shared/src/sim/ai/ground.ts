@@ -1,6 +1,9 @@
 import { BUILDINGS, BuildingKind } from '../../data/buildings'
+import { LAIR } from '../../data/nature'
+import { UNITS } from '../../data/units'
 import { tileAt } from '../../types'
 import { canPlace, siteFree } from '../commands'
+import { SeenSite, sitesFor } from '../legends/sites'
 import { Ground, walkable } from '../pathfinding'
 import { Entity, GameState, Vec, footprintDist, isUnit } from '../state'
 import { Wave } from './memory'
@@ -117,9 +120,23 @@ export function waveLand(v: View, w: Wave, from: Vec): Uint16Array {
   return w.land.field
 }
 
-/** Místo, kde by na vesničany mohl někdo útočit. */
-export const unsafe = (v: View, at: Vec): boolean =>
-  v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || covered(v.state, v.foes, at)
+/** Legendární místa, o kterých ví. */
+export const legends = (v: View): SeenSite[] => once(v, 'legends', () => sitesFor(v.state, v.me))
+
+/** Jeskyně, ve které je podle něj saň. */
+export const den = (v: View): SeenSite | undefined => legends(v).find((s) => s.kind === 'lair' && !s.taken)
+
+/** Vzbudil by ji ten, kdo tam pracuje? Kolem budovy se staví ze všech stran. Vzbuzená je nebezpečná všude, kam doletí její oheň. */
+function stirs(v: View, at: Vec, radius: number): boolean {
+  const lair = den(v)
+  if (!lair) return false
+  const reach = v.wild.some((e) => e.kind === 'san') ? LAIR.leash + UNITS.san.attack!.range : LAIR.near + 0.5 + (radius + 1) * 1.5
+  return dist2(lair, at) < reach ** 2
+}
+
+/** Místo, kde by na vesničany mohl někdo útočit. `radius` má budova, která by tam stála. */
+export const unsafe = (v: View, at: Vec, radius = 0): boolean =>
+  stirs(v, at, radius) || v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || covered(v.state, v.foes, at)
 
 /** Dostřelí sem některá z budov? */
 export const covered = (state: GameState, foes: readonly Entity[], at: Vec): boolean =>
@@ -157,7 +174,7 @@ export function findSite(v: View, kind: BuildingKind, near: Vec, reach: number, 
   found.sort((a, b) => a.score - b.score)
   // u velké budovy skoro vždycky něco stojí na dvou stranách, stačí když ji jde obejít
   const open = (s: Vec): boolean => keepsWay(map, s.x, s.y, radius) || (radius > 1 && passable(map, s.x, s.y, radius))
-  return found.find((s) => open(s) && siteFree(v.state, v.me, kind, s.x, s.y) && !unsafe(v, s)) ?? null
+  return found.find((s) => open(s) && siteFree(v.state, v.me, kind, s.x, s.y) && !unsafe(v, s, radius)) ?? null
 }
 
 /** Stála by budova moc blízko skladu nebo budovy, ze které vycházejí jednotky? */

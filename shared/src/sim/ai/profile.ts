@@ -28,6 +28,8 @@ export interface Profile {
   careful: boolean // útočí, až když mu to vychází, a prohranou vlnu stáhne
   gifts: 'home' | 'map' // pro které dary přírody si dojde: jen u základny, nebo po celé mapě
   trade: 'none' | 'hire' | 'all' // najímá žoldáky, a kdo umí všechno, i hlídá kupce
+  offerings: number // kolikrát za zápas nejvýš obětuje bohovi
+  dragon: number // s kolika vojáky jde na spící saň, 0 = nikdy
   dodge: 'none' | 'workers' | 'all' // kdo uhne z místa, kam uhodí blesk, a z dráhy tornáda
 }
 
@@ -59,6 +61,8 @@ export const PROFILES: Record<Difficulty, Profile> = {
     careful: false,
     gifts: 'home',
     trade: 'none',
+    offerings: 0,
+    dragon: 0,
     dodge: 'none',
   },
   easy: {
@@ -87,6 +91,8 @@ export const PROFILES: Record<Difficulty, Profile> = {
     careful: false,
     gifts: 'home',
     trade: 'none',
+    offerings: 0,
+    dragon: 0,
     dodge: 'none',
   },
   medium: {
@@ -115,6 +121,8 @@ export const PROFILES: Record<Difficulty, Profile> = {
     careful: false,
     gifts: 'map',
     trade: 'hire',
+    offerings: 0,
+    dragon: 0,
     dodge: 'workers',
   },
   hard: {
@@ -143,6 +151,8 @@ export const PROFILES: Record<Difficulty, Profile> = {
     careful: true,
     gifts: 'map',
     trade: 'all',
+    offerings: 2,
+    dragon: 25,
     dodge: 'all',
   },
 }

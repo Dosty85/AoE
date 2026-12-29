@@ -12,6 +12,7 @@ import { wishes } from './ai/plan'
 import { barter, spend, tendBuildings } from './ai/production'
 import { comeBack, dodge, mend } from './ai/nature'
 import { fetchGifts } from './ai/gifts'
+import { seekLair, tiptoe } from './ai/legends'
 import { fetchRelics } from './ai/relics'
 import { scout } from './ai/scout'
 import { shelter } from './ai/shelter'
@@ -39,6 +40,7 @@ export function runBots(state: GameState, settings: MatchSettings, send: (cmd: C
     if (part === 0 && PROFILES[bot].help) proposeTreaty(state, settings, me, (c) => send(c, me))
     const nature = (settings.nature ?? 'off') !== 'off' || !!settings.legends
     const v = look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType, nature)
+    if (settings.legends) v.send = tiptoe(v)
     comeBack(v)
     PARTS[part](v)
   })
@@ -61,6 +63,7 @@ function fight(v: View): void {
   patrol(v)
   // pár otravů u základny útok nezdrží
   if (foes.length * 4 <= guards(v).length) launch(v)
+  seekLair(v, foes)
   if (foes.length) return
   help(v)
   muster(v)
