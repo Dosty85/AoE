@@ -26,6 +26,7 @@ export interface NatureEvent {
   on: number // krok, kdy začne účinek
   until: number // krok, kdy skončí
   targets: number[] // hráči, na které míří, prázdné = nikdo nebo všichni
+  owner?: number // komu dobrá událost patří, třeba na jeho ostrově; ostatní o ní nevědí, dokud ji neuvidí
   show: boolean // jen na pohled
   path?: Vec[]
   marks?: { x: number; y: number; at: number }[]
@@ -64,8 +65,8 @@ export interface NatureState {
   wanted: number | null // kdo okradl kupce, na toho půjdou příští nájezdníci
 }
 
-/** Kde událost je a co se o ní ví předem. */
-export type Place = Pick<NatureEvent, 'at' | 'radius'> & Partial<NatureEvent>
+/** Kde událost je a co se o ní ví předem. Každé místo v `others` je hned další událost téhož druhu, třeba pro každý ostrov jedna. */
+export type Place = Pick<NatureEvent, 'at' | 'radius'> & Partial<NatureEvent> & { others?: Place[] }
 
 /** Co událost dělá. `place` najde místo, null = nevejde se. */
 export interface Rule {

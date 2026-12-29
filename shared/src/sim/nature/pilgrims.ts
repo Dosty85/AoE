@@ -1,9 +1,8 @@
 import { PILGRIMS } from '../../data/nature'
 import type { NatureEvent, Place, Rule } from '../nature'
 import { dist } from '../shots'
-import { Entity, GameState, Vec, isAnimal, isUnit } from '../state'
+import { Entity, GameState, isAnimal, isUnit } from '../state'
 import { afloat } from '../water'
-import { startEvent } from './events'
 import { probe } from './places'
 import { depart, isLonely, joinPlayer, lodgings, meetingSpot, settle, tellPrize, untilTaken, waiting } from './visitors'
 
@@ -14,21 +13,16 @@ function place(state: GameState): Place | null {
     const at = meetingSpot(state)
     return at && { at, radius }
   }
-  const { bases, homes, fits } = lodgings(state)
+  const { owners, bases, homes, fits } = lodgings(state)
   // ostrov je malý, stačí, když se hned k někomu nepřidají
   const spots = bases.map((b, i) => homes[i] && probe(state, b, isle, (t) => fits(t, homes[i]) && isLonely(state, t, 2 * joins)))
-  if (!spots.length || spots.some((at) => !at)) return null
-  const [at, ...path] = spots as Vec[]
-  return { at, radius, ...(path.length && { path }) }
+  const places = spots.flatMap((at, i) => (at ? [{ at, radius, owner: owners[i] }] : []))
+  if (!places.length || places.length < spots.length) return null
+  const [first, ...others] = places
+  return { ...first, others }
 }
 
-/** `path` tu nejsou cesty, ale místa na ostatních ostrovech: každé je hned vlastní událost, ať ho každý vidí na mapě. */
-function begin(state: GameState, ev: NatureEvent): void {
-  const { path = [], radius } = ev
-  delete ev.path
-  settle(state, ev, 'villager', ev.at, PILGRIMS.count)
-  for (const at of path) startEvent(state, 'pilgrims', null, { at, radius })
-}
+const begin = (state: GameState, ev: NatureEvent): void => void settle(state, ev, 'villager', ev.at, PILGRIMS.count)
 
 /** Přidají se k tomu, kdo je první do dosahu, ve stejném kroku k nejbližšímu. */
 function tick(state: GameState, ev: NatureEvent): void {

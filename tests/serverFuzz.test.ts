@@ -122,13 +122,14 @@ describe('náhodné příkazy', () => {
   let everVisited = 0
   const MAPS: MapType[] = ['arabia', 'islands', 'coast', 'arena']
   it.each(MAPS.map((mapType, i) => [mapType, 100 + i] as const))('mapa %s: pravidla vydrží cokoli', (mapType, seed) => {
+    const wild = mapType !== 'arena' // jedna mapa zůstává bez přírody
     const rng = new RNG(seed)
     const rand = (): number => rng.next()
     const pick: Pick = (list) => list[Math.floor(rand() * list.length)]
     const players = ['britons', 'saracens', 'brnane', 'vikings'].map((civ, i) => ({ name: `h${i}`, civ, color: i, bot: i === 3 ? ('hard' as const) : null }))
-    const match = new Match({ seed, mapType, size: 48, players, wonders: false, diplomacy: 'free', victory: 'shared', nature: 'medium', legends: true })
+    const match = new Match({ seed, mapType, size: 48, players, wonders: false, diplomacy: 'free', victory: 'shared', ...(wild && { nature: 'medium' as const, legends: true }) })
     const { state } = match
-    state.nature!.nextAt = Infinity // pocestné volá test, ať jich je dost a u lidí
+    if (state.nature) state.nature.nextAt = Infinity // pocestné volá test, ať jich je dost a u lidí
     enrich(state, pick)
     const seen = state.entities.map((e) => e.id) // i ti, kdo už padli nebo se schovali
     const encoders = players.map((_, i) => new SnapshotEncoder(i))
@@ -138,7 +139,7 @@ describe('náhodné příkazy', () => {
     let carried = 0
     let queued = 0
     for (let tick = 0; tick < 700 && !state.over; tick++) {
-      if (tick % 100 === 20) {
+      if (wild && tick % 100 === 20) {
         const { x, y } = pick(state.entities.filter((e) => e.owner >= 0 && isUnit(e.kind)))
         const spot = nearestWalkable(groundFor(state.map, { owner: -1, kind: 'villager' }), Math.round(x) + 5, Math.round(y))
         for (const kind of ['mercenary', 'merchant', 'pilgrims'] as const) if (spot) startEvent(state, kind, undefined, { at: spot, radius: 2, ...(kind === 'merchant' && { path: [spot, state.map.starts[0], state.map.starts[1]] }) })

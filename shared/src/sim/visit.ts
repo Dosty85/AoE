@@ -24,7 +24,7 @@ export const VISITS: { mercenary: Visit<Entity>; merchant: Visit<Entity>; altar?
 const RETRY = 0.5 // s mezi hledáními cesty
 const STRAY = 0.75 // o kolik se cíl smí pohnout, než se k němu hledá nová
 
-/** Podle čeho se pozná, kdo pocestný je. Klient jeho událost s postavou spojit neumí. */
+/** Podle čeho se pozná, kdo pocestný je. Klient jeho událost s postavou spojit neumí, proto druh nesmí mít žádný jiný neutrál. */
 const FIGURES: Partial<Record<EntityKind, VisitKind>> = { [MERCENARY.looks]: 'mercenary', merchant: 'merchant' }
 
 /** Co hráč na místě ví: druh návštěvy a cíl, jak ho právě zná. Null = nic, co by se dalo navštívit, nebo o tom neví. */
@@ -71,7 +71,8 @@ function arrive(state: GameState, e: Entity, kind: VisitKind, targetId: number):
 function approach(state: GameState, e: Entity): void {
   const id = e.site!
   const seen = visitTarget(state, e.owner, id)
-  if (!seen && knownById(state, e.owner, id)) return clearOrders(e) // vidí, že ho mezitím získal jiný
+  // vidí, že ho mezitím získal nebo okradl jiný; chudý jde dál, zlato může přijít cestou
+  if (knownById(state, e.owner, id) && visitBlock(state, e.owner, id, e.gift, e) === 'gone') return clearOrders(e)
   if (seen) e.dest = { x: seen.at.x, y: seen.at.y }
   // koho ztratil z očí, toho jde hledat tam, kde byl naposledy
   const goal = { ...e.dest!, radius: seen?.at.radius ?? 0 }
@@ -84,5 +85,5 @@ function approach(state: GameState, e: Entity): void {
 }
 
 export function visitSystem(state: GameState, _dt: number): void {
-  for (const e of state.entities) if (e.task === 'visit' && e.target === null) approach(state, e)
+  for (const e of state.entities) if (e.task === 'visit' && e.target === null && e.hp > 0 && !state.players[e.owner].out) approach(state, e)
 }

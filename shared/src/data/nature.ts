@@ -81,7 +81,7 @@ export const MERCHANT = { gold: 150, guard: 6, pays: 1, band: 5, radius: 4 }
 export const MERCENARY = {
   price: 80,
   radius: 2,
-  looks: 'manAtArms',
+  looks: 'manAtArms', // POZOR: podle něj se žoldák pozná (visit.ts), jiný neutrál tohohle druhu by šel najmout
   troop: { dark: 'manAtArms', feudal: 'berserk', castle: 'eliteBerserk', imperial: 'eliteBerserk' },
 } as const satisfies { troop: Record<Age, UnitKind>; looks: UnitKind } & Record<string, unknown>
 

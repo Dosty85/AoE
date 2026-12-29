@@ -3,7 +3,7 @@ import { SIM_DT, SIM_HZ } from '@shared/constants'
 import { MERCENARY, NatureKind } from '@shared/data/nature'
 import { UNITS } from '@shared/data/units'
 import { MapType, MatchSettings, Mood, defaultSettings } from '@shared/match'
-import { candidates, startEvent, startNature } from '@shared/sim/nature'
+import { candidates, eventsFor, startEvent, startNature } from '@shared/sim/nature'
 import type { NatureEvent } from '@shared/sim/nature'
 import { rerouteAround } from '@shared/sim/movement'
 import { goalOf } from '@shared/sim/plan'
@@ -564,5 +564,135 @@ describe('kde se pocestní objeví', () => {
     const has = (mood: Mood, map: MapType): NatureKind[] => kinds.filter((k) => candidates('high', mood, map).includes(k))
     expect((['both', 'good', 'harsh', 'show'] as const).map((m) => has(m, 'arabia'))).toEqual([kinds, kinds, [], []])
     expect((['both', 'good', 'harsh', 'show'] as const).map((m) => has(m, 'islands'))).toEqual([['pilgrims'], ['pilgrims'], [], []])
+  })
+})
+
+describe('kdo přišel pozdě ke kupci', () => {
+  /** Osm vojáků hráče 0 kousek od kupce uprostřed cesty. */
+  function band(): { s: GameState; man: Entity; men: Entity[] } {
+    const s = game()
+    const { man } = trade(s)
+    run(s, 85)
+    return { s, man, men: Array.from({ length: 8 }, (_, i) => spawn(s, 0, i < 4 ? 'soldier' : 'knight', man.x + 4 + (i % 4), man.y + 2 + (i >> 2))) }
+  }
+  const robbed = (s: GameState, man: Entity): void => {
+    for (let i = 0; i < 20 * SIM_HZ && man.carry; i++) step(s, SIM_DT)
+    expect(man.carry).toBe(0)
+  }
+
+  it('zbytek skupiny ho po okradení nehoní a fronta pokračuje', () => {
+    for (const order of [visit, (men: Entity[], on: Entity): Command => ({ type: 'attack', ids: men.map((e) => e.id), targetId: on.id })]) {
+      const { s, man, men } = band()
+      applyCommand(s, order(men, man))
+      applyCommand(s, { type: 'move', ids: [men[3].id], tx: 30, ty: 45, queue: true })
+      robbed(s, man)
+      step(s, SIM_DT)
+      expect(men.filter((e) => e.task === 'visit')).toEqual([])
+      const from = men.map(({ x, y }) => ({ x, y }))
+      run(s, 15)
+      men.forEach((e, i) => i !== 3 && expect(dist(e, from[i]), `voják ${i}`).toBeLessThan(2))
+      expect(men[3].y).toBeGreaterThan(43)
+    }
+  })
+
+  it('ani soupeř, kterého o něj připravili', () => {
+    const { s, man, men } = band()
+    const rival = spawn(s, 1, 'soldier', man.x + 12, man.y)
+    for (const e of [...men, rival]) e.stance = 'passive' // ať se cestou nepoperou
+    applyCommand(s, visit(men, man))
+    applyCommand(s, visit(rival, man))
+    robbed(s, man)
+    step(s, SIM_DT)
+    expect(rival).toMatchObject({ task: 'idle', path: [] })
+  })
+
+  it('kdo je cestou chudý, jde dál, zlato může přijít', () => {
+    const s = game()
+    const { merc } = camp(s)
+    const man = spawn(s, 0, 'villager', 20, 30)
+    applyCommand(s, visit(man, merc))
+    s.players[0].gold = 0
+    run(s, 1)
+    expect(man.task).toBe('visit')
+    s.players[0].gold = 80
+    run(s, 8)
+    expect(merc.owner).toBe(0)
+  })
+})
+
+it('zbořený návštěvník ani hráč, který se vzdal, už nikoho nenajme', () => {
+  for (const cmd of [(e: Entity): Command => ({ type: 'demolish', id: e.id }), (): Command => ({ type: 'resign', player: 0 })]) {
+    const s = game({}, 60, 3)
+    const { merc } = camp(s)
+    const man = spawn(s, 0, 'villager', 29, 30)
+    applyCommand(s, visit(man, merc))
+    applyCommand(s, cmd(man))
+    step(s, SIM_DT)
+    expect(merc.owner).toBe(-1)
+    expect(s.players[0].gold).toBe(200)
+  }
+})
+
+it('zazděný kupec se po otevření zdi zase rozejde, i okradený', () => {
+  for (const rob of [false, true]) {
+    const s = game()
+    const { man } = trade(s)
+    run(s, 20)
+    const [cx, cy] = [Math.round(man.x), Math.round(man.y)]
+    const walls: Entity[] = []
+    for (let y = cy - 2; y <= cy + 2; y++) for (let x = cx - 2; x <= cx + 2; x++) if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) === 2) walls.push(spawn(s, 1, 'stoneWall', x, y))
+    rerouteAround(s, walls)
+    if (rob) applyCommand(s, visit(spawn(s, 0, 'soldier', cx, cy + 1), man))
+    run(s, 40)
+    expect(man.carry).toBe(rob ? 0 : 150)
+    expect(dist(man, { x: cx, y: cy })).toBeLessThan(2)
+    for (const w of walls) applyCommand(s, { type: 'demolish', id: w.id })
+    run(s, 12)
+    expect(entityById(s, man.id) ? dist(man, { x: cx, y: cy }) : 99, rob ? 'okradený' : 'na cestě').toBeGreaterThan(3)
+  }
+})
+
+describe('událost, která někomu patří', () => {
+  it('na Ostrovech zná místo poutníků jen jejich hráč, spojenec a kdo tam vidí', () => {
+    const s = real('islands', 1, 4)
+    s.diplomacy = 'free'
+    befriend(s, 2, 3)
+    startFog(s, 'hidden')
+    const before = s.news.length
+    startEvent(s, 'pilgrims')
+    const all = s.nature!.events
+    const hits = JSON.stringify(s.nature!.hits)
+    const seen = (me: number): (number | undefined)[] => eventsFor(s, me).map((e) => all.find((o) => o.id === e.id)!.owner)
+    expect(all.map((e) => e.owner)).toEqual([0, 1, 2, 3])
+    expect([0, 1, 2, 3].map(seen)).toEqual([[0], [1], [2, 3], [2, 3]])
+    expect(eventsFor(s, 0)[0]).toMatchObject({ at: all[0].at, radius: 2 })
+    expect(eventsFor(s, 0)[0]).not.toHaveProperty('owner')
+    // každému jedna zpráva, ta jeho
+    const told = s.news.slice(before).filter((n) => n.kind === 'omen')
+    expect(told.map((n) => [n.player, n.to, n.x, n.y])).toEqual(all.map((e) => [-1, [e.owner], e.at.x, e.at.y]))
+    // žádná škoda a nic do střídání
+    expect(all.every((e) => !e.targets.length)).toBe(true)
+    expect(JSON.parse(hits)).toEqual(all.map(() => ({ count: 0, calmUntil: 0 })))
+    // co dojde klientovi
+    const view = emptyGame(96, 4)
+    new SnapshotDecoder(0).apply(view, JSON.parse(JSON.stringify(new SnapshotEncoder(0).encode(s))) as SnapMsg)
+    expect(view.seenEvents.map((e) => e.id)).toEqual([all[0].id])
+    // kdo tam dohlédne, ten o ní ví taky
+    spawn(s, 0, 'soldier', all[1].at.x + 4, all[1].at.y)
+    run(s, 1)
+    expect(seen(0)).toEqual([0, 1])
+  })
+
+  it('platí pro každý veřejný druh, bez majitele zná místo dál každý', () => {
+    const s = game({}, 60, 3)
+    startFog(s, 'hidden')
+    for (const kind of ['herd', 'mercenary'] as const) {
+      s.nature!.events = []
+      startEvent(s, kind, undefined, { at: { x: 30, y: 30 }, radius: 1, owner: 1, path: [{ x: 30, y: 30 }] })
+      expect([0, 1, 2].map((me) => eventsFor(s, me).length), kind).toEqual([0, 1, 0])
+      s.nature!.events = []
+      startEvent(s, kind, undefined, { at: { x: 30, y: 30 }, radius: 1, path: [{ x: 30, y: 30 }] })
+      expect([0, 1, 2].map((me) => eventsFor(s, me)[0].at), kind).toEqual([0, 1, 2].map(() => ({ x: 30, y: 30 })))
+    }
   })
 })

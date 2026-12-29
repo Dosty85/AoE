@@ -12,6 +12,7 @@ import { depart, settle, tellPrize, waiting } from './visitors'
 
 const TRIES = 8 // cest, než se to vzdá
 const DRAWS = 100 // dlaždic u jednoho kraje
+const RETRY = 1 // s, po kterých zazděný znovu zkusí, jestli se už dá projít
 
 /** Kdo kupce hlídá nebo okrade: voják na souši. */
 export const isSoldier = (e: Entity): boolean => hasStance(e.kind) && !afloat(e.kind)
@@ -54,7 +55,7 @@ function begin(state: GameState, ev: NatureEvent): void {
   for (const man of settle(state, ev, 'merchant', start, 1)) Object.assign(man, { route, carry: MERCHANT.gold, carryKind: 'gold' })
 }
 
-/** Jde svou cestou tak rychle, aby mu vyšla na celou událost, okradený běží naplno. Kam se dojít nedá, to vynechá. True = došel. */
+/** Jde svou cestou tak rychle, aby mu vyšla na celou událost, okradený běží naplno. Kam se dojít nedá, to vynechá, jen o cíl u kraje se pokouší pořád. True = došel. */
 function travel(state: GameState, ev: NatureEvent, man: Entity): boolean {
   const { route } = man
   if (!route?.length) return false
@@ -63,12 +64,13 @@ function travel(state: GameState, ev: NatureEvent, man: Entity): boolean {
     man.path = []
     if (!route.length) return true
   }
-  if (man.path.length) return false
+  if (man.path.length || man.pathCd > 0) return false
   const path = wayTo(state, man, route[0]) ?? wayTo(state, man, route[0], undefined, 0)
   if (!path) {
     // zastavěný cíl: místo něj kus vedle u téhož kraje
-    const other = route.length === 1 ? edgeNear(state, man, route[0]) : null
-    route.splice(0, 1, ...(other ? [other] : []))
+    if (route.length > 1) route.shift()
+    else route[0] = edgeNear(state, man, route[0]) ?? route[0]
+    man.pathCd = RETRY
     return false
   }
   const stops = [man, ...path, ...route.slice(1)]
@@ -109,7 +111,8 @@ export function rob(state: GameState, thief: Entity, man: Entity): void {
   const { size } = state.map
   const ground = groundOf(state.map, -1)
   const { end } = explore(ground, man.x, man.y, (x, y) => Math.min(x, y, size - 1 - x, size - 1 - y) < MERCHANT.band)
-  Object.assign(man, { carry: 0, carryKind: null, path: [], route: end < 0 ? [] : [{ x: end % size, y: Math.floor(end / size) }] })
+  // zazděný zatím ke kraji nemůže, nechá si původní cíl
+  Object.assign(man, { carry: 0, carryKind: null, path: [], pathCd: 0, route: end < 0 ? man.route!.slice(-1) : [{ x: end % size, y: Math.floor(end / size) }] })
 }
 
 export const merchant: Rule = { place, begin, tick, end: depart }
