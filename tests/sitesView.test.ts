@@ -3,7 +3,7 @@ import { SITES, SiteKind } from '@shared/data/nature'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { stillThere, viewPick } from '../client/src/input/inspect'
 import { PickTarget, groundTarget, maskFromAlpha } from '../client/src/input/picking'
-import { siteStones } from '../client/src/game/sites'
+import { siteRing, siteStones } from '../client/src/game/sites'
 import { SITE_COLOR } from '../client/src/palette'
 import { SITE_TEXT } from '../client/src/ui/names'
 import { tileToWorld } from '../client/src/render/iso'
@@ -20,6 +20,24 @@ describe('legendární místo na obrazovce', () => {
     expect(viewPick([], [], [], ...at(10, 10), sites)).toEqual({ site: 9 })
     expect(viewPick([], [], [], ...at(11, 10), sites)).toEqual({ site: 9 })
     expect(viewPick([], [], [], ...at(13, 10), sites)).toBe(null)
+  })
+
+  it('klik i obrys jsou stejný kruh, dlaždice v rohu k němu nepatří', () => {
+    for (const radius of [1, 2]) {
+      const target = [groundTarget({ ...site, radius })]
+      for (let y = -3; y <= 3; y++) {
+        for (let x = -3; x <= 3; x++) {
+          expect(viewPick([], [], [], ...at(10 + x, 10 + y), target)).toEqual(Math.hypot(x, y) <= radius ? { site: 9 } : null)
+        }
+      }
+      const { rx, ry } = siteRing(radius)
+      const mid = tileToWorld(10, 10)
+      for (let a = 0; a < 6; a += 0.5) {
+        const edge = (k: number): [number, number, number] => [mid.x + Math.cos(a) * rx * k, mid.y + Math.sin(a) * ry * k, 10]
+        expect(viewPick([], [], [], ...edge(0.99), target)).toEqual({ site: 9 })
+        expect(viewPick([], [], [], ...edge(1.01), target)).toBe(null)
+      }
+    }
   })
 
   it('kdo na něm stojí, má přednost', () => {

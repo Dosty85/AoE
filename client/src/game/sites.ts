@@ -2,15 +2,21 @@ import { Container, Graphics } from 'pixi.js'
 import type { SiteKind } from '@shared/data/nature'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { SITE_COLOR } from '../palette'
-import type { Point } from '../input/picking'
+import { Point, RIM } from '../input/picking'
 import { FogLevels, tintOf } from '../render/fogLevels'
 import { depth, tileToWorld } from '../render/iso'
+
+/** Kruh místa na zemi, v projekci elipsa. Poloosy v px. */
+export function siteRing(radius: number): { rx: number; ry: number } {
+  const rx = (radius + RIM) * 64 * Math.SQRT2
+  return { rx, ry: rx / 2 }
+}
 
 /** Kde stojí kameny kolem místa, v px od jeho středu, zadní první. */
 export function siteStones(radius: number): Point[] {
   const count = 6 + radius * 3
-  const rx = (radius + 0.4) * 90 // kruh na zemi je v projekci elipsa
-  const stones = Array.from({ length: count }, (_, i) => (i * 2 * Math.PI) / count).map((a) => ({ x: Math.cos(a) * rx, y: (Math.sin(a) * rx) / 2 }))
+  const { rx, ry } = siteRing(radius)
+  const stones = Array.from({ length: count }, (_, i) => (i * 2 * Math.PI) / count).map((a) => ({ x: Math.cos(a) * rx, y: Math.sin(a) * ry }))
   return stones.sort((a, b) => a.y - b.y)
 }
 

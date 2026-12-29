@@ -6,7 +6,7 @@ import type { NatureState } from '../nature'
 import { tilesAround } from '../nature/places'
 import { waysFrom } from '../relicSpots'
 import { dist } from '../shots'
-import { hasSeen } from '../sight'
+import { seesTile } from '../sight'
 import { GameState, Vec, footprintDist } from '../state'
 
 export { DRAWN } from '../../data/nature'
@@ -48,6 +48,7 @@ function draw(state: GameState): SiteKind[] {
 interface Spot extends Vec {
   ratio: number
   air: number
+  reach: number // kolik hráčů tam na začátku dojde, na Ostrovech doplují všichni
 }
 
 const spread = (far: readonly number[]): number => (Math.max(...far) < Infinity ? Math.max(...far) / Math.min(...far) : Infinity)
@@ -65,7 +66,8 @@ function spotsOn({ map, nature }: GameState, ways: readonly Float64Array[]): Spo
       if (Math.min(...far) < SITE.hall) continue
       const air = spread(far)
       // na Ostrovech se jede lodí, tam platí vzdušná čára
-      out.push({ x, y, air, ratio: isles ? air : spread(ways.map((cost) => cost[y * size + x])) })
+      const walk = isles ? far : ways.map((cost) => cost[y * size + x])
+      out.push({ x, y, air, ratio: spread(walk), reach: walk.filter((d) => d < Infinity).length })
     }
   }
   return out
@@ -99,9 +101,12 @@ function roomFor(state: GameState, spots: readonly Spot[], kind: SiteKind): Spot
     if (room.length) return room
   }
   if (!isMust(state.nature!, kind)) return []
-  // těsná mapa: odstup od relikvií a zvířat neplatí, a když se nikam nedostanou všichni pěšky, rozhodne vzdušná čára
-  const open = spots.filter((at) => isOpen(state, at, radius))
-  const by = open.some((at) => at.ratio < Infinity) ? 'ratio' : 'air'
+  // těsná mapa: odstup od relikvií a zvířat neplatí, a když se nikam nedostanou všichni pěšky,
+  // bere se, kam jich dojde nejvíc, a mezi tím rozhodne vzdušná čára
+  const free = spots.filter((at) => isOpen(state, at, radius))
+  const most = free.reduce((max, at) => Math.max(max, at.reach), 0)
+  const open = free.filter((at) => at.reach === most)
+  const by = most === state.map.starts.length ? 'ratio' : 'air'
   const best = open.reduce((min, at) => Math.min(min, at[by]), Infinity)
   return open.filter((at) => at[by] === best)
 }
@@ -122,13 +127,24 @@ export function placeSites(state: GameState, ways = waysFrom(state.map)): void {
 
 export const siteById = (state: GameState, id: number): Site | undefined => state.nature?.sites.find((s) => s.id === id)
 
-/** Zná hráč místo? Stačí, že někdy viděl jeho kus. */
-const knows = (state: GameState, me: number, s: SeenSite): boolean => tilesAround(state, s, s.radius).some((t) => hasSeen(state, me, t.x, t.y))
+/** Vidí hráč právě teď aspoň kus místa? */
+const sees = (state: GameState, me: number, s: SeenSite): boolean => tilesAround(state, s, s.radius).some((t) => seesTile(state, me, t.x, t.y))
 
-/** Místa, o kterých hráč ví, a jen to, co o nich vědět smí. */
+/** Místa, o kterých hráč ví, a jen to, co o nich vědět smí. Co je v mlze, je takové, jaké ho viděl naposledy. */
 export function sitesFor(state: GameState, me: number): SeenSite[] {
-  const known = state.nature?.sites.filter((s) => knows(state, me, s)) ?? []
-  return known.map(({ id, kind, x, y, radius, readyAt, taken }) => ({ id, kind, x, y, radius, readyAt, ...(taken && { taken }) }))
+  const { nature } = state
+  if (!nature?.sites.length) return []
+  const now = nature.sites
+    .filter((s) => sees(state, me, s))
+    .map(({ id, kind, x, y, radius, readyAt, taken }): SeenSite => ({ id, kind, x, y, radius, readyAt, ...(taken && { taken }) }))
+  const before = (nature.known[me] ?? []).filter((s) => !sees(state, me, s))
+  return [...now, ...before].sort((a, b) => a.id - b.id)
+}
+
+/** Každý si zapamatuje, co z míst právě vidí. Paměť je ve stavu hry, takže o ni nepřijde ani ten, kdo vypadl. */
+export function rememberSites(state: GameState): void {
+  const { nature, players } = state
+  if (nature?.sites.length) nature.known = players.map((p) => sitesFor(state, p.id))
 }
 
 /** Legendární místo, do kterého by zasáhla budova. Klient najde jen to, o kterém ví. */
