@@ -1,7 +1,7 @@
 import { SIM_HZ } from '../constants'
 import { AIMED, CROWD, DRAWS, GIFTS_FROM, NATURE, NatureKind, PACE, SHOWS, SWAY, TAMED, calmOf } from '../data/nature'
 import { MapType, MatchSettings, Mood, NATURES, NatureLevel } from '../match'
-import { mayHarm, victim } from './nature/fair'
+import { eligible, mayHarm, victim } from './nature/fair'
 import { chance, pick } from './nature/luck'
 import type { GameState, Vec } from './state'
 
@@ -83,8 +83,10 @@ const isShow = (mood: Mood, kind: NatureKind): boolean => mood === 'show' || (mo
 /** Vylosuje druh, v Rázu Obojí napřed jestli škodlivý, nebo dobrý. Null = teď nesmí žádný. */
 function draw(state: GameState, failed: readonly NatureKind[]): NatureKind | null {
   const { level, mood, mapType } = state.nature!
-  const calm = !mayHarm(state)
-  const open = candidates(level, mood, mapType).filter((k) => RULES[k] && !failed.includes(k) && !(calm && NATURE[k].harm && !isShow(mood, k)))
+  const harmful = mayHarm(state)
+  const aimed = harmful && eligible(state).length > 0 // bez oběti by cílené druhy jen spotřebovaly pokusy
+  const allowed = (k: NatureKind): boolean => !NATURE[k].harm || isShow(mood, k) || (AIMED.has(k) ? aimed : harmful)
+  const open = candidates(level, mood, mapType).filter((k) => RULES[k] && !failed.includes(k) && allowed(k))
   const sides = mood === 'both' ? [true, false].map((harm) => open.filter((k) => NATURE[k].harm === harm)) : [open]
   const full = sides.filter((side) => side.length)
   return full.length ? pick(state, pick(state, full)) : null
@@ -92,24 +94,26 @@ function draw(state: GameState, failed: readonly NatureKind[]): NatureKind | nul
 
 /**
  * Spustí událost, začíná varováním. Bez `target` si škodlivá najde oběť podle pravidel férovosti, null = nemíří na nikoho.
- * Vrátí null, když se nenašlo místo nebo oběť.
+ * Do střídání a klidu se počítá jen oběť, kterou si našla sama. Vrátí null, když se nenašlo místo nebo oběť.
  */
 export function startEvent(state: GameState, kind: NatureKind, target?: number | null): NatureEvent | null {
   const { nature } = state
   const rule = RULES[kind]
   if (!nature || !rule) return null
   const show = isShow(nature.mood, kind)
-  const aimed = AIMED.has(kind) && !show
-  const who = target === undefined && aimed ? victim(state) : (target ?? null)
-  if (target === undefined && aimed && who === null) return null
+  const seeks = target === undefined && AIMED.has(kind) && !show
+  const who = seeks ? victim(state) : (target ?? null)
+  if (seeks && who === null) return null
   const spot = rule.place(state, who)
   if (!spot) return null
-  const { harm, warn, lasts } = NATURE[kind]
+  const { warn, lasts } = NATURE[kind]
   const on = state.tick + warn * SIM_HZ
   const ev: NatureEvent = { id: state.nextId++, kind, start: state.tick, on, until: on + lasts * SIM_HZ, targets: who === null ? [] : [who], show, toll: {}, ...spot }
   nature.events.push(ev)
-  if (harm && !show) {
-    for (const p of ev.targets) Object.assign(nature.hits[p], { count: nature.hits[p].count + 1, calmUntil: ev.until + calmOf(nature.level) * SIM_HZ })
+  if (seeks) {
+    const hit = nature.hits[who!]
+    hit.count++
+    hit.calmUntil = Math.max(hit.calmUntil, ev.until + calmOf(nature.level) * SIM_HZ)
   }
   if (ev.on <= state.tick) rule.begin?.(state, ev)
   return ev

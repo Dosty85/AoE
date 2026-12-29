@@ -14,11 +14,17 @@ function workers(state: GameState): number[] {
   return n
 }
 
+/** Na koho teď škodlivá událost smí mířit. */
+export function eligible(state: GameState): number[] {
+  const { hits } = state.nature!
+  const count = workers(state)
+  return state.players.filter((p) => !p.out && count[p.id] > FEW_WORKERS && hits[p.id].calmUntil <= state.tick).map((p) => p.id)
+}
+
 /** Na koho míří další škodlivá událost: na koho jich přišlo nejmíň, při shodě náhodně. Null = na nikoho teď nesmí. */
 export function victim(state: GameState): number | null {
   const { hits } = state.nature!
-  const count = workers(state)
-  const open = state.players.filter((p) => !p.out && count[p.id] > FEW_WORKERS && hits[p.id].calmUntil <= state.tick).map((p) => p.id)
+  const open = eligible(state)
   if (!open.length) return null
   const least = Math.min(...open.map((p) => hits[p].count))
   return pick(state, open.filter((p) => hits[p].count === least))

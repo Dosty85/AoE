@@ -105,10 +105,11 @@ function alarm(state: GameState, victim: Entity, foe: Entity): void {
 }
 
 const hurt: Hurt = (state, target, damage, owner, by) => {
-  if (owner < 0 && isSacred(target)) return
+  const wild = owner < 0 && state.nature !== null // bez přírody škodí zvířata jako vždycky
+  if (wild && isSacred(target)) return
   target.hp -= damage
   target.hurtAt = state.tick
-  target.hurtBy = owner < 0 ? BY_NATURE : owner
+  target.hurtBy = wild ? BY_NATURE : owner
   if (!by || !hostile(state, by.owner, target.owner)) return
   if (isAnimal(target.kind)) provoke(state, target, by)
   else alarm(state, target, by)

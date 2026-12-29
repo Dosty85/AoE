@@ -8,7 +8,8 @@ import { chance } from '@shared/sim/nature/luck'
 import { findSpot } from '@shared/sim/nature/places'
 import { candidates, NatureEvent, natureSystem, Rule, RULES, startEvent, startNature } from '@shared/sim/nature'
 import { createMatch } from '@shared/sim/setup'
-import { entityById, GameState, spawn } from '@shared/sim/state'
+import { regionsFor } from '@shared/sim/spots'
+import { defOf, entityById, GameState, spawn } from '@shared/sim/state'
 import { applyCommand } from '@shared/sim/step'
 import { SnapshotEncoder } from '@shared/snapshot'
 import { LocalDriver } from '../client/src/game/driver'
@@ -336,6 +337,33 @@ describe('výběr oběti', () => {
     expect(draws(s, 10)).toEqual([])
   })
 
+  it('když vybrat nejde nikdo, přijde místo cílených vždycky mlha', () => {
+    rules(['pack', 'raid', 'storm', 'tornado', 'fog'])
+    const s = game({ mood: 'harsh' })
+    s.entities = []
+    const events = draws(s, 40)
+    expect(events).toHaveLength(40)
+    expect(kindsOf(events)).toEqual(['fog'])
+  })
+
+  it('do střídání se počítá jen oběť, kterou vybrala příroda sama', () => {
+    rules(['fire', 'pack', 'giant'])
+    const s = game()
+    const before = structuredClone(s.nature!.hits)
+    for (const kind of ['fire', 'pack', 'giant'] as const) expect(startEvent(s, kind, 1)!.targets).toEqual([1])
+    expect(s.nature!.hits).toEqual(before)
+    const [who] = startEvent(s, 'pack')!.targets
+    expect(s.nature!.hits[who].count).toBe(1)
+  })
+
+  it('klid se další událostí nikdy nezkrátí', () => {
+    const s = game()
+    const long = s.tick + 60 * MINUTE
+    rules(['pack'], { place: (_, target) => ((s.nature!.hits[target!].calmUntil = long), { at: { x: 5, y: 5 }, radius: 3 }) })
+    const [who] = startEvent(s, 'pack')!.targets
+    expect(s.nature!.hits[who]).toEqual({ count: 1, calmUntil: long })
+  })
+
   it('pro pět a víc hráčů míří škodlivá událost na dva', () => {
     rules(['pack', 'fog'])
     const strike = (players: number): NatureEvent[][] => {
@@ -457,8 +485,8 @@ describe('zásahy', () => {
     expect(s.tallies[0].kills).toBe(1)
   })
 
-  it('útočník bez majitele Town Center ani divu nic neubere, domu ano a skóre se nehne', () => {
-    const s = freeGame(2)
+  /** Vlci u Town Center, domu a divu. Dům spadne do dvou sekund, ostatní koušou dál. */
+  function bitten(s: GameState) {
     const hall = s.entities.find((e) => e.owner === 0)!
     const [house, wonder] = [spawn(s, 0, 'house', 20, 20), spawn(s, 0, 'wonder', 28, 20)]
     s.tallies[0].builtValue = 500
@@ -466,12 +494,21 @@ describe('zásahy', () => {
     const full = [hall.hp, wonder.hp]
     for (const b of [hall, house, wonder]) spawn(s, -1, 'wolf', b.x + b.radius + 1, b.y).target = b.id
     run(s, 1.5)
-    expect(house.hp).toBeLessThan(5)
-    expect(house.hurtBy).toBe(BY_NATURE)
+    const { hurtBy } = house
     run(s, 5)
-    expect([hall.hp, wonder.hp]).toEqual(full)
     expect(entityById(s, house.id)).toBeUndefined()
-    expect(s.tallies[0].builtValue).toBe(500)
+    return { hurtBy, lost: [hall, wonder].map((e, i) => full[i] - e.hp), builtValue: s.tallies[0].builtValue }
+  }
+
+  it('s přírodou útočník bez majitele Town Center ani divu nic neubere, domu ano a skóre se nehne', () => {
+    expect(bitten(wake(freeGame(2)))).toEqual({ hurtBy: BY_NATURE, lost: [0, 0], builtValue: 500 })
+  })
+
+  it('bez přírody zvířata škodí jako dřív', () => {
+    const { hurtBy, lost, builtValue } = bitten(freeGame(2))
+    expect(hurtBy).toBe(-1)
+    expect(lost.every((hp) => hp > 0)).toBe(true)
+    expect(builtValue).toBe(500 - Object.values(defOf('house').cost).reduce((a, b) => a + b, 0))
   })
 })
 
@@ -514,6 +551,31 @@ describe('odhození', () => {
     const house = spawn(s, 0, 'house', 10, 5)
     toss(s, house, { x: 9, y: 5 }, 3)
     expect([house.x, house.y]).toEqual([10, 5])
+  })
+})
+
+describe('oblasti mapy', () => {
+  it('v jednom kroku se počítají jednou a nová stavba je hned změní', () => {
+    const s = game()
+    const e = spawn(s, 0, 'soldier', 10, 10)
+    const label = regionsFor(s, 0, false)
+    toss(s, e, { x: 9, y: 10 }, 1)
+    expect(regionsFor(s, 0, false)).toBe(label)
+    s.players[0].wood = 1000
+    applyCommand(s, { type: 'buildLine', player: 0, ids: [], kind: 'palisadeWall', gx: 13, gy: 0, tx: 13, ty: 19 })
+    expect(regionsFor(s, 0, false)).not.toBe(label)
+    toss(s, e, { x: 10, y: 10 }, 5)
+    expect([e.x, e.y]).toEqual([12, 10])
+  })
+
+  it('strom, který v kroku teprve zmizel, neotevře cestu do zavřených dlaždic', () => {
+    const s = game()
+    for (const x of [10, 11, 13]) putResource(s.map, x, 10, 'wood')
+    const e = spawn(s, 0, 'soldier', 10, 10)
+    regionsFor(s, 0, false)
+    Object.assign(s.map.tiles[10 * s.map.size + 10], { resource: null, amount: 0, blocked: false }) // právě shořel
+    toss(s, e, { x: 9, y: 10 }, 3)
+    expect(s.map.tiles[e.y * s.map.size + e.x].blocked).toBe(false)
   })
 })
 

@@ -57,7 +57,9 @@ function hold({ taken, held }: Survey, id: number, spots: number[]): void {
   held.set(id, spots)
 }
 
-function regionsFor(state: GameState, { regions, gates }: Survey, owner: number, water: boolean): Uint16Array {
+/** Oblasti, mezi kterými hráč nepřejde, 0 = neprůchodná dlaždice. V jednom kroku se počítají jednou. */
+export function regionsFor(state: GameState, owner: number, water: boolean): Uint16Array {
+  const { regions, gates } = surveyOf(state)
   const key = water ? 'water' : gates ? `${owner}` : 'all'
   let label = regions.get(key)
   if (!label) regions.set(key, (label = labelRegions(groundOf(state.map, gates ? owner : -1, water))))
@@ -95,7 +97,7 @@ export function roomNear(state: GameState, e: Entity, x: number, y: number): Vec
   const goal = nearestWalkable(map, inMap(x), inMap(y))
   if (!goal) return { x, y }
   const survey = surveyOf(state)
-  const label = regionsFor(state, survey, e.owner, ship)
+  const label = regionsFor(state, e.owner, ship)
   const mine = survey.held.get(e.id) ?? []
   const spots = (gx: number, gy: number): number[] => spotsIn(gx, gy).map((s) => spotOf(map, s.x, s.y))
   let best = goal
@@ -124,7 +126,7 @@ export function spotFinder(state: GameState, e: Entity): SpotFinder {
   const map = groundFor(state.map, e)
   const ship = afloat(e.kind)
   const survey = surveyOf(state)
-  const label = regionsFor(state, survey, e.owner, ship)
+  const label = regionsFor(state, e.owner, ship)
   const { taken } = survey
   const mine = survey.held.get(e.id) ?? []
   const free = (i: number): boolean => taken[i] - (mine.includes(i) ? 1 : 0) === 0

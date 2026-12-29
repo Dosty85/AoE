@@ -1,7 +1,8 @@
-import { labelRegions, nearestWalkable } from '../pathfinding'
+import { nearestWalkable, walkable } from '../pathfinding'
 import { dist } from '../shots'
+import { regionsFor } from '../spots'
 import type { Entity, GameState, Vec } from '../state'
-import { groundFor } from '../water'
+import { afloat, groundFor } from '../water'
 import { chance, pick } from './luck'
 
 const TRIES = 400 // dlaždic, než se hledání vzdá
@@ -23,12 +24,14 @@ export function landing(state: GameState, e: Entity, from: Vec, tiles: number): 
   const { size } = ground
   const start = nearestWalkable(ground, Math.round(e.x), Math.round(e.y))
   if (!start) return null
-  const label = labelRegions(ground)
+  const label = regionsFor(state, e.owner, afloat(e.kind))
+  const home = label[start.y * size + start.x]
+  if (!home) return null // dlaždice se otevřela až v tomhle kroku
   const far = dist(e, from)
   const way = far > 0 ? { x: (e.x - from.x) / far, y: (e.y - from.y) / far } : pick(state, AROUND)
   for (let d = tiles; d >= 1; d--) {
     const [x, y] = [Math.round(e.x) + Math.round(way.x * d), Math.round(e.y) + Math.round(way.y * d)]
-    if (x >= 0 && y >= 0 && x < size && y < size && label[y * size + x] === label[start.y * size + start.x]) return { x, y }
+    if (walkable(ground, x, y) && label[y * size + x] === home) return { x, y }
   }
   return null
 }
