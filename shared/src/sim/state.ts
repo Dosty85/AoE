@@ -8,6 +8,7 @@ import { ANIMALS, AnimalKind } from '../data/animals'
 import { UNITS, UnitKind } from '../data/units'
 import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
+import type { PlanStep } from './plan'
 import type { Fog } from './sight'
 import { Mark, Sample, Score, Summary, Tally, freshTally, noScore } from './score'
 import { buildingDef, defFor, economyOf } from './stats'
@@ -33,7 +34,7 @@ export interface Vec {
  * Trvalý úkol jednotky. Boj na obranu ho jen přeruší (viz `target`), pak se k němu jednotka vrátí.
  * Obyčejný přesun je 'idle' s cestou.
  */
-export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'garrison' | 'unload' | 'follow'
+export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow'
 
 /** Trebuchet jezdí jen složený a střílí jen rozložený. */
 export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
@@ -77,7 +78,10 @@ export interface Entity {
   carry: number
   carryKind: ResourceKind | null
   site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, nebo za kým jde ovce
-  dest: Vec | null // kam jde útok za pochodu, nebo kde má loď vyložit
+  dest: Vec | null // kam jde útok za pochodu nebo hlídka, nebo kde má loď vyložit
+  post: Vec | null // druhý konec trasy hlídky
+  plan: PlanStep[] // další rozkazy, viz plan.ts
+  goal: PlanStep | null // co právě plní; zná jen klient ze snapshotu, viz goalOf
   // --- boj ---
   target: number | null // id zaměřeného nepřítele
   home: Vec | null // odkud se samo pustilo do boje, null = cíl určil hráč
@@ -304,6 +308,9 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     carryKind: null,
     site: null,
     dest: null,
+    post: null,
+    plan: [],
+    goal: null,
     target: null,
     home: null,
     aim: null,
@@ -363,7 +370,7 @@ export function entityById(state: GameState, id: number): Entity | undefined {
   return undefined
 }
 
-/** Zruší úkoly jednotky. Náklad v ruce zůstane. */
+/** Zruší, co jednotka dělá. Náklad v ruce a další rozkazy ve frontě zůstanou. */
 export function clearOrders(e: Entity): void {
-  Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, target: null, home: null, aim: null, path: [], pathCd: 0 })
+  Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, post: null, target: null, home: null, aim: null, path: [], pathCd: 0 })
 }

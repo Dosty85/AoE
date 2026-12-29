@@ -13,9 +13,10 @@ import { letOut, startHiding } from './garrison'
 import { give, trade } from './market'
 import { isMonk, monkTarget } from './monk'
 import { groupMove, halt, rerouteAround } from './movement'
+import { append, isFree, mayOrder } from './plan'
 import { settle } from './purse'
 import { canSee, isExplored, knownById } from './sight'
-import { forgetSurvey } from './spots'
+import { forgetSurvey, roomNear } from './spots'
 import { buildingDef, currentKind, techDef, unitDef } from './stats'
 import type { Command } from './step'
 import { startUnloading } from './transport'
@@ -25,6 +26,7 @@ import { afloat, onShore, shoreFree } from './water'
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
 const AUTO_CREW = 3
 const MAX_LINE = 60 // dílků zdi na jeden příkaz
+const STARTS = 30 // kolik jednotek jednoho hráče si v jednom kroku vezme další rozkaz z fronty, hledání cest něco stojí
 
 export { canAfford } from './purse'
 
@@ -73,7 +75,7 @@ const workers = (state: GameState, ids: number[]): Entity[] => units(state, ids)
 function pickBuilders(state: GameState, player: number, gx: number, gy: number): Entity[] {
   const all = state.entities
     .filter((e) => e.owner === player && isWorker(e) && e.task !== 'build')
-    .map((e) => ({ e, idle: e.task === 'idle' && !e.path.length && e.target === null, d: Math.hypot(e.x - gx, e.y - gy) }))
+    .map((e) => ({ e, idle: isFree(e) && !e.plan.length, d: Math.hypot(e.x - gx, e.y - gy) }))
     .sort((a, b) => a.d - b.d)
   const idle = all.filter((c) => c.idle && c.d <= AUTO_IDLE).slice(0, AUTO_CREW)
   return (idle.length ? idle : all.slice(0, 1)).map((c) => c.e)
@@ -95,8 +97,13 @@ function place(state: GameState, player: number, wanted: BuildingKind, gx: numbe
 }
 
 /** Pošle na stavbu vybrané vesničany, a když hráč nikoho nevybral, někoho najde. */
-function sendCrew(state: GameState, player: number, ids: number[], site: Entity): void {
-  const chosen = workers(state, ids).filter((e) => e.owner === player)
+function sendCrew(state: GameState, player: number, { ids, queue }: { ids: number[]; queue?: true }, site: Entity): void {
+  let chosen = workers(state, ids).filter((e) => e.owner === player)
+  if (queue && chosen.length) {
+    // těžba sama nekončí, od ní se jde stavět hned
+    chosen = append(chosen, { type: 'assist', buildingId: site.id }, (e) => isFree(e) || e.task === 'gather')
+    if (!chosen.length) return
+  } else for (const e of chosen) e.plan = []
   for (const e of chosen.length ? chosen : pickBuilders(state, player, site.x, site.y)) {
     const { gather } = e
     clearOrders(e)
@@ -122,7 +129,7 @@ function buildLine(state: GameState, cmd: Extract<Command, { type: 'buildLine' }
   const sites = lineTiles(cmd.gx, cmd.gy, cmd.tx, cmd.ty).map((t) => place(state, cmd.player, cmd.kind, t.gx, t.gy)).filter((s) => s !== null)
   if (!sites.length) return
   rerouteAround(state, sites)
-  sendCrew(state, cmd.player, cmd.ids, sites[0])
+  sendCrew(state, cmd.player, cmd, sites[0])
 }
 
 function demolish(state: GameState, id: number): void {
@@ -181,6 +188,34 @@ function marchTo(state: GameState, movers: Entity[], tx: number, ty: number): vo
 
 export function applyCommand(state: GameState, cmd: Command): void {
   forgetSurvey(state)
+  if (!('ids' in cmd) || cmd.type === 'build' || cmd.type === 'buildLine') return execute(state, cmd)
+  const crew = units(state, cmd.ids)
+  if (cmd.type === 'stop' || !cmd.queue) {
+    for (const e of crew) e.plan = []
+    return execute(state, cmd)
+  }
+  const { ids: _ids, queue: _queue, ...step } = cmd
+  const now = append(crew, step)
+  if (now.length) execute(state, { ...step, ids: now.map((e) => e.id) })
+}
+
+/** Kdo je volný a má další rozkaz, pustí se do něj. Co už neplatí, to přeskočí. */
+export function planSystem(state: GameState): void {
+  const started = new Map<number, number>()
+  for (const e of state.entities) {
+    if (!e.plan.length || !isFree(e)) continue
+    const n = started.get(e.owner) ?? 0
+    if (n >= STARTS) continue
+    started.set(e.owner, n + 1)
+    const step = e.plan.shift()!
+    if (!mayOrder(state, e.owner, step)) continue
+    // každý dojde ve vlastní chvíli, proto si volné místo hledá sám
+    const place = step.type === 'move' || step.type === 'attackMove' || step.type === 'patrol' ? roomNear(state, e, step.tx, step.ty) : null
+    execute(state, { ...step, ...(place && { tx: place.x, ty: place.y }), ids: [e.id] } as Command)
+  }
+}
+
+function execute(state: GameState, cmd: Command): void {
   switch (cmd.type) {
     case 'move': {
       const movers = units(state, cmd.ids)
@@ -192,6 +227,13 @@ export function applyCommand(state: GameState, cmd: Command): void {
       const movers = units(state, cmd.ids)
       movers.forEach(clearOrders)
       marchTo(state, movers, cmd.tx, cmd.ty)
+      break
+    }
+    case 'patrol': {
+      const movers = units(state, cmd.ids)
+      movers.forEach(clearOrders)
+      marchTo(state, movers, cmd.tx, cmd.ty)
+      for (const e of movers) Object.assign(e, { task: 'patrol', post: { x: e.x, y: e.y } })
       break
     }
     case 'attack':
@@ -253,7 +295,7 @@ export function applyCommand(state: GameState, cmd: Command): void {
       const site = place(state, cmd.player, cmd.kind, cmd.gx, cmd.gy)
       if (!site) break
       rerouteAround(state, [site])
-      sendCrew(state, cmd.player, cmd.ids, site)
+      sendCrew(state, cmd.player, cmd, site)
       break
     }
     case 'buildLine':

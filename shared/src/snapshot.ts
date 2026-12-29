@@ -8,6 +8,7 @@ import { CivId, FogMode } from './match'
 import { shotFor } from './shotView'
 import { allied, openGates } from './sim/diplomacy'
 import { NEWS_KEPT } from './sim/customs'
+import { PlanStep, goalOf } from './sim/plan'
 import { Summary, noScore } from './sim/score'
 import { blankFog, canSee, knownCleared, knownTo, seesTile } from './sim/sight'
 import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Rally, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, entityById, isAnimal, setBuildingBlocked } from './sim/state'
@@ -62,7 +63,34 @@ const FIELDS: readonly Field[] = [
     (e, v) => (e.rally = v && { x: v[0] as number, y: v[1] as number, resource: v[2] as Rally['resource'] }),
   ),
   field<number>((e) => (e.chant > 0 ? 1 : 0), (e, v) => (e.chant = v)), // jen jestli mnich zpívá, kvůli zvuku
+  // rozkazy ve frontě a ten, který se právě plní, opět jen pro majitele
+  field<number[]>((e, mine) => (mine ? e.plan.flatMap(packStep) : []), (e, v) => (e.plan = unpackSteps(v))),
+  field<number[]>((e, mine) => packGoal(mine ? goalOf(e) : null), (e, v) => (e.goal = unpackSteps(v)[0] ?? null)),
 ]
+
+const STEPS: readonly PlanStep['type'][] = ['move', 'attackMove', 'patrol', 'unload', 'gather', 'attack', 'garrison', 'assist']
+
+/** Rozkaz jako trojice: druh a dlaždice, nebo druh, id cíle a nula. */
+function packStep(s: PlanStep): number[] {
+  const [a, b] = 'tx' in s ? [s.tx, s.ty] : 'gx' in s ? [s.gx, s.gy] : ['targetId' in s ? s.targetId : s.buildingId, 0]
+  return [STEPS.indexOf(s.type), round(a, 10), round(b, 10)]
+}
+
+function packGoal(goal: PlanStep | null): number[] {
+  return goal ? packStep(goal) : []
+}
+
+function unpackSteps(v: readonly number[]): PlanStep[] {
+  const out: PlanStep[] = []
+  for (let i = 0; i < v.length; i += 3) {
+    const [type, a, b] = [STEPS[v[i]], v[i + 1], v[i + 2]]
+    if (type === 'gather') out.push({ type, gx: a, gy: b })
+    else if (type === 'assist') out.push({ type, buildingId: a })
+    else if (type === 'attack' || type === 'garrison') out.push({ type, targetId: a })
+    else out.push({ type, tx: a, ty: b })
+  }
+  return out
+}
 
 function unpackQueue(v: readonly (string | number)[]): TrainItem[] {
   const out: TrainItem[] = []

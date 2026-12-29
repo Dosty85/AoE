@@ -6,6 +6,7 @@ import { UNIT_KINDS } from '@shared/data/units'
 import type { MapType } from '@shared/match'
 import { PROTOCOL, ServerMsg } from '@shared/protocol'
 import { groundFor } from '@shared/sim/water'
+import { MAX_PLAN } from '@shared/sim/plan'
 import { nearestWalkable } from '@shared/sim/pathfinding'
 import { RNG } from '@shared/sim/rng'
 import { Entity, GameState, entityById, isAnimal, isUnit, popCap, spawn } from '@shared/sim/state'
@@ -18,7 +19,7 @@ import { parseMessage } from '../server/src/messages'
 
 type Pick = <T>(list: readonly T[]) => T
 
-const TYPES = ['move', 'attackMove', 'gather', 'attack', 'stop', 'assist', 'train', 'train', 'research', 'cancelTrain', 'build', 'build', 'buildLine', 'garrison', 'garrison', 'ungarrison', 'unload', 'trade', 'rally', 'demolish', 'diplomacy', 'gift'] as const
+const TYPES = ['move', 'attackMove', 'patrol', 'gather', 'attack', 'stop', 'assist', 'train', 'train', 'research', 'cancelTrain', 'build', 'build', 'buildLine', 'garrison', 'garrison', 'ungarrison', 'unload', 'trade', 'rally', 'demolish', 'diplomacy', 'gift'] as const
 const BROKEN: readonly unknown[] = [null, true, '1', '', '__proto__', 'constructor', 'toString', [], {}, [[1]], -1, 0.5, 1e9, -1e9, 1e308, 2 ** 53, -0, 'x'.repeat(300)]
 
 const inside = (list: Entity[]): Entity[] => list.flatMap((e) => [e, ...inside(e.garrison)])
@@ -50,6 +51,7 @@ function randomCommand(state: GameState, me: number, rand: () => number, pick: P
     act: pick(['offer', 'accept', 'accept', 'decline', 'cancel']),
     amount: pick([100, 500, -100, 0.1, 1e9]),
   }
+  if (rand() < 0.4) cmd.queue = true
   if (rand() < 0.1) cmd[pick(Object.keys(cmd))] = pick(BROKEN)
   return cmd
 }
@@ -77,6 +79,7 @@ function check(state: GameState): void {
     if (!(e.owner >= -1 && e.owner < state.players.length) || (e.owner < 0 && !isAnimal(e.kind))) throw new Error(`${what} patří ${e.owner}`)
     if (!Number.isFinite(e.hp) || e.hp > e.maxHp + 1e-6 || !tileOk(state, e.x) || !tileOk(state, e.y)) throw new Error(`${what}: zdraví ${e.hp}/${e.maxHp}, místo ${e.x} ${e.y}`)
     if (!(e.buildLeft >= 0) || !(e.carry >= 0)) throw new Error(`${what}: stavba ${e.buildLeft}, náklad ${e.carry}`)
+    if (e.plan.length > MAX_PLAN || e.goal) throw new Error(`${what}: ve frontě ${e.plan.length} rozkazů`)
     for (const g of e.garrison) if (g.owner !== e.owner) throw new Error(`${g.kind} hráče ${g.owner} sedí v ${what} hráče ${e.owner}`)
   }
   for (let i = 1; i < state.entities.length; i++) if (state.entities[i - 1].id >= state.entities[i].id) throw new Error('entity nejsou seřazené')
@@ -105,6 +108,7 @@ describe('náhodné příkazy', () => {
     const encoders = players.map((_, i) => new SnapshotEncoder(i))
     const before = players.map((_, i) => ({ people: people(state, i), cap: popCap(state, i) }))
     let passed = 0
+    let queued = 0
     for (let tick = 0; tick < 700 && !state.over; tick++) {
       const owners = new Map(inside(state.entities).map((e) => [e.id, e.owner]))
       for (let n = Math.floor(rand() * 6); n > 0; n--) {
@@ -113,7 +117,10 @@ describe('náhodné příkazy', () => {
         // vlastní město si hráč nezboří, jinak by zápas hned skončil
         if (cmd.type === 'demolish' && entityById(state, cmd.id as number)?.kind === 'townCenter') continue
         const msg = parseMessage(JSON.stringify({ t: 'cmd', cmd }))
-        if (msg?.t === 'cmd' && match.command(me, msg.cmd)) passed++
+        if (msg?.t === 'cmd' && match.command(me, msg.cmd)) {
+          passed++
+          if ('queue' in msg.cmd && msg.cmd.queue) queued++
+        }
       }
       match.tick()
       check(state)
@@ -129,6 +136,7 @@ describe('náhodné příkazy', () => {
       })
     }
     expect(passed).toBeGreaterThan(300)
+    expect(queued).toBeGreaterThan(50)
   }, 30_000)
 })
 

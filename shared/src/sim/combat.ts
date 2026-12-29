@@ -9,6 +9,7 @@ import { allied, hostile } from './diplomacy'
 import { letOut } from './garrison'
 import { weaponFor } from './hunt'
 import { Hurt, dist, hurtsOwnMore, landShots, launch, smash } from './shots'
+import { isFree } from './plan'
 import { countFall } from './score'
 import { canSee, lostSight } from './sight'
 import { onFreeTile, spotFinder } from './spots'
@@ -86,7 +87,8 @@ function giveUp(state: GameState, e: Entity): void {
   if (home && e.task === 'idle') e.path = findPath(groundFor(state.map, e), e.x, e.y, home.x, home.y)
 }
 
-const idle = (e: Entity): boolean => e.task === 'idle' && e.target === null && !e.path.length
+/** Volný a bez dalšího rozkazu ve frontě: smí si sám najít boj. */
+const idle = (e: Entity): boolean => e.task === 'idle' && isFree(e) && !e.plan.length
 const aggressive = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].aggressive
 
 /** Napadená jednotka se brání a nečinní vojáci poblíž jí pomůžou, i spojenečtí. Kdo je spojenec obou, zůstane stranou. */
@@ -100,7 +102,7 @@ function alarm(state: GameState, victim: Entity, foe: Entity): void {
   const now = victim.target === null ? undefined : entityById(state, victim.target)
   // od budovy, kterou si vybral sám, se obrátí proti jednotce
   if (now && !(victim.home && !isUnit(now.kind) && isUnit(foe.kind))) return
-  const ordered = victim.task === 'idle' && victim.path.length > 0 && !now // přesun na rozkaz hráče
+  const ordered = victim.task === 'idle' && (victim.path.length > 0 || victim.plan.length > 0) && !now // přesun na rozkaz hráče
   if (!ordered && victim.pathCd <= 0) engage(state, victim, foe)
 }
 
@@ -217,7 +219,7 @@ function unitFight(state: GameState, e: Entity, def: UnitDef, weapon: Attack): v
     foe = undefined
   }
   if (!foe) {
-    const looks = e.task === 'attackMove' || (aggressive(e) && idle(e))
+    const looks = e.task === 'attackMove' || e.task === 'patrol' || (aggressive(e) && idle(e))
     if (!looks || e.pathCd > 0 || (state.tick + e.id) % SCAN_EVERY) return
     foe = enemyInSight(state, e, sight) ?? undefined
     if (!foe) return
@@ -287,13 +289,21 @@ export function combatSystem(state: GameState, dt: number): void {
   }
 }
 
-/** Útok za pochodu: po boji pokračuje k cíli, na místě skončí. */
+/** Vyrazí k cíli pochodu. False = už tam je, nebo se blíž nedostane. */
+function march(state: GameState, e: Entity): boolean {
+  if (e.dest && dist(e, e.dest) > 1) e.path = findPath(groundFor(state.map, e), e.x, e.y, e.dest.x, e.dest.y)
+  return e.path.length > 0
+}
+
+/** Útok za pochodu: po boji pokračuje k cíli, na místě skončí. Hlídka se tam otočí, dokud na ni nečeká další rozkaz. */
 export function attackMoveSystem(state: GameState): void {
   for (const e of state.entities) {
-    if (e.task !== 'attackMove' || e.target !== null || e.path.length) continue
-    const path = e.dest && dist(e, e.dest) > 1 ? findPath(groundFor(state.map, e), e.x, e.y, e.dest.x, e.dest.y) : []
-    if (path.length) e.path = path
-    else Object.assign(e, { task: 'idle', dest: null })
+    if ((e.task !== 'attackMove' && e.task !== 'patrol') || e.target !== null || e.path.length || march(state, e)) continue
+    if (e.task === 'patrol' && !e.plan.length) {
+      Object.assign(e, { dest: e.post, post: e.dest })
+      if (march(state, e)) continue
+    }
+    Object.assign(e, { task: 'idle', dest: null, post: null })
   }
 }
 

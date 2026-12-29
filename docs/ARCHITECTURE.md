@@ -55,9 +55,13 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 - **`mapgen.ts`** + **`rng.ts`** — mapa ze seedu. Běží na serveru i v prohlížeči, proto jen základní aritmetika a `sqrt`.
 - **`setup.ts`** — `createMatch` (celý začátek) a `matchMap` (jen krajina, budovy dostane klient ze snapshotu).
 
+- **`plan.ts`** — rozkazy zadané se Shiftem (`queue: true` v příkazu). Každá jednotka má svou frontu `plan`, kroky jsou totéž co příkazy,
+  jen bez `ids`. `planSystem` (v `commands.ts`) dá volné jednotce další krok, nejvýš třiceti jednotkám hráče za krok hry. `mayOrder` rozhoduje, jestli
+  hráč takový rozkaz smí dát: ptá se server při zadání i fronta ve chvíli, kdy na krok dojde. `clearOrders` ruší jen to, co jednotka dělá, frontu maže příkaz bez `queue`.
+
 `task` je trvalý úkol jednotky, `target` boj, který ho jen přeruší. Nečinná jednotka má `task` i `act` rovné `idle`.
 
-Pořadí v `step`: diplomacie → pohyb a rozestupy → těžba → stavba → výcvik → boj a střely → útok za pochodu → `removeDead` →
+Pořadí v `step`: diplomacie → pohyb a rozestupy → těžba → stavba → výcvik → další rozkaz z fronty → boj a střely → útok za pochodu → `removeDead` →
 činnost pro animace → skóre → `checkVictory` → výhled.
 
 ### Mlha války (`sight.ts`)
@@ -88,7 +92,7 @@ server odpoví `version` a hráč obnoví stránku. Otisky vkládá build (`tool
   postaví stejnou mapu) a `snap`.
 - **`snap`** nese 20× za sekundu změny od minulé zprávy (`shared/src/snapshot.ts`). Server má pro každého klienta `SnapshotEncoder`,
   klient `SnapshotDecoder`. Po návratu hráče začíná nový. První zpráva má `full` a nese všechno. Entita se posílá jako id, maska polí a jen změněné
-  hodnoty. Frontu, shromaždiště, úkol a zásoby dostane jen majitel, skóre majitel a spojenci,
+  hodnoty. Frontu budovy, shromaždiště, úkol, rozkazy ve frontě (`plan`), právě plněný rozkaz (`goal`) a zásoby dostane jen majitel, skóre majitel a spojenci,
   nabídku spojenectví jen ti dva. Posílá se jen to, co vrátí `knownTo`: co je v mlze, k hráči vůbec nedorazí. Totéž platí pro
   věci na zemi, vytěžené zdroje, místa ve zprávách a střely (`shotView.ts` nechá jen viditelný kus letu a zamlčí střelce).
   `del` jsou padlí, `hid` ti, kdo jen zmizeli z dohledu nebo se schovali. Podle toho klient pozná, kde má nechat mrtvolu. Čísla všech hráčů přijdou až s koncem zápasu (`over.summary`). 200 jednotek, z nichž 50 jde, je asi 0,13 Mb/s.
@@ -137,7 +141,7 @@ shared/src/
   snapshot.ts         # změnové snapshoty, filtr podle mlhy
   shotView.ts         # střela očima hráče
   data/{units,buildings,maps,defs}.ts
-  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,step,water,transport,herds,wildlife,hunt,sight}.ts
+  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,plan,step,water,transport,herds,wildlife,hunt,sight}.ts
   match.ts, lobby.ts, civs.ts   # nastavení zápasu, pravidla místnosti, národy
 client/
   index.html
@@ -145,7 +149,7 @@ client/
   src/net/connection.ts       # WebSocket s automatickým návratem
   src/render/{iso,sprites,sheets,looks,smoke,ground,groundMap,fog,fogLevels,scatter,motion,scene,camera,orderMarks}.ts
   src/settings.ts             # nastavení hráče v localStorage, subscribe pro změny
-  src/input/{picking,orders,placement,selection,groups,hotkeys,commandCard}.ts   # rozhodování o vstupu, bez PixiJS a testované
+  src/input/{picking,orders,placement,selection,groups,hotkeys,commandCard,route}.ts   # rozhodování o vstupu, bez PixiJS a testované
   src/game/{view,driver,session}.ts   # view jen skládá vrstvy a řídí smyčku
   src/game/{entities,decor,overlays,ghost,spriteKit}.ts   # kreslení
   src/game/{controls,commander,picker,alerts,cleanup}.ts  # události, příkazy, upozornění, úklid

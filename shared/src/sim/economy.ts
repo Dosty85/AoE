@@ -86,7 +86,8 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
   const farm = farmOf(state, tgt)
   const prey = preyOf(state, tgt)
   const tile = tgt.animal === undefined ? tileAt(state.map, tgt.gx, tgt.gy) : undefined
-  const gone = tgt.animal !== undefined ? !prey : tgt.farm !== undefined ? !farm : !tile || tile.resource !== tgt.kind || tile.amount <= 0
+  const waits = e.plan.length > 0 // má další rozkaz, za vytěžené už náhradu nehledá
+  const gone = tgt.animal !== undefined ? !prey : tgt.farm !== undefined ? !farm || (waits && farm.food <= 0) : !tile || tile.resource !== tgt.kind || tile.amount <= 0
   const load = loadOf(state, e)
 
   // plný náklad nebo zdroj došel a něco nesu → odnést do dropoffu
@@ -97,7 +98,8 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
       state.players[e.owner][kind] += Math.floor(e.carry)
       countGathered(state, e.owner, kind, Math.floor(e.carry))
       e.carry = 0
-      startGathering(state, e, tgt)
+      if (gone && waits) rest(e)
+      else startGathering(state, e, tgt)
       return
     }
     const path = pathToDropoff(state, e, kind)
@@ -107,7 +109,8 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
   }
 
   if (gone) {
-    startGathering(state, e, tgt)
+    if (waits) rest(e)
+    else startGathering(state, e, tgt)
     return
   }
 

@@ -21,7 +21,13 @@ const oneOf = <T>(list: readonly T[], v: unknown): v is T => list.includes(v as 
 
 /** Příkaz složený jen ze známých a ověřených polí, nebo null. */
 export function parseCommand(c: unknown): Command | null {
-  if (!isRaw(c)) return null
+  const cmd = isRaw(c) ? parse(c) : null
+  if (!cmd || (c as Raw).queue === undefined) return cmd
+  // zařadit do fronty jde jen rozkaz jednotkám
+  return (c as Raw).queue === true && 'ids' in cmd && cmd.type !== 'stop' ? { ...cmd, queue: true } : null
+}
+
+function parse(c: Raw): Command | null {
   switch (c.type) {
     case 'move':
       return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'move', ids: c.ids, tx: c.tx, ty: c.ty } : null
@@ -50,6 +56,8 @@ export function parseCommand(c: unknown): Command | null {
       return oneOf(GOODS, c.goods) && typeof c.buy === 'boolean' ? { type: 'trade', player: -1, goods: c.goods, buy: c.buy } : null
     case 'attackMove':
       return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'attackMove', ids: c.ids, tx: c.tx, ty: c.ty } : null
+    case 'patrol':
+      return isIds(c.ids) && isCoord(c.tx) && isCoord(c.ty) ? { type: 'patrol', ids: c.ids, tx: c.tx, ty: c.ty } : null
     case 'stop':
       return isIds(c.ids) ? { type: 'stop', ids: c.ids } : null
     case 'assist':

@@ -2,6 +2,7 @@ import { Entity, GameState, clearOrders, defOf, entityById, isAnimal, isUnit } f
 import { UNITS, UnitKind } from '../data/units'
 import { allied, hostile } from './diplomacy'
 import { letOut } from './garrison'
+import { isFree } from './plan'
 import { refresh } from './research'
 import { roll } from './rng'
 import { countFall } from './score'
@@ -44,7 +45,7 @@ function convert(state: GameState, monk: Entity, victim: Entity): void {
   letOut(state, victim)
   countFall(state, victim, monk.owner)
   clearOrders(victim)
-  victim.owner = monk.owner
+  Object.assign(victim, { owner: monk.owner, plan: [] })
   refresh(state, victim)
 }
 
@@ -78,7 +79,7 @@ export function monkSystem(state: GameState, dt: number): void {
   for (const e of state.entities) {
     if (!isMonk(e)) continue
     if (e.target === null) {
-      if (e.task === 'idle' && !e.path.length && (state.tick + e.id) % SCAN_EVERY === 0) Object.assign(e, { target: patient(state, e)?.id ?? null, seenAt: state.tick })
+      if (isFree(e) && !e.plan.length && (state.tick + e.id) % SCAN_EVERY === 0) Object.assign(e, { target: patient(state, e)?.id ?? null, seenAt: state.tick })
       continue
     }
     const o = entityById(state, e.target)

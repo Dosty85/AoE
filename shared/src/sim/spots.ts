@@ -85,6 +85,35 @@ function freeSpot(map: GameMap, free: (spot: number) => boolean, goal: Goal, ran
   return best
 }
 
+const CROWD = 8 // jak daleko od cíle ještě hledat volnou dlaždici
+
+/** Dlaždice u cíle, na které nikdo nestojí a nikam na ni nejde. Rovnou ji jednotce zabere. */
+export function roomNear(state: GameState, e: Entity, x: number, y: number): Vec {
+  const map = groundFor(state.map, e)
+  const ship = afloat(e.kind)
+  const inMap = (v: number): number => Math.max(0, Math.min(map.size - 1, Math.round(v)))
+  const goal = nearestWalkable(map, inMap(x), inMap(y))
+  if (!goal) return { x, y }
+  const survey = surveyOf(state)
+  const label = regionsFor(state, survey, e.owner, ship)
+  const mine = survey.held.get(e.id) ?? []
+  const spots = (gx: number, gy: number): number[] => spotsIn(gx, gy).map((s) => spotOf(map, s.x, s.y))
+  let best = goal
+  let bd = Infinity
+  for (let gy = Math.max(0, goal.y - CROWD); gy <= Math.min(map.size - 1, goal.y + CROWD); gy++) {
+    for (let gx = Math.max(0, goal.x - CROWD); gx <= Math.min(map.size - 1, goal.x + CROWD); gx++) {
+      const d = (gx - goal.x) ** 2 + (gy - goal.y) ** 2
+      if (d >= bd || label[gy * map.size + gx] !== label[goal.y * map.size + goal.x]) continue
+      if (ship && (gx + gy + goal.x + goal.y) % 2) continue // lodě ob dlaždici, jsou dlouhé
+      if (spots(gx, gy).some((i) => survey.taken[i] - (mine.includes(i) ? 1 : 0) > 0)) continue
+      bd = d
+      best = { x: gx, y: gy }
+    }
+  }
+  hold(survey, e.id, spots(best.x, best.y))
+  return best
+}
+
 export type SpotFinder = (goal: Goal, range: number) => Vec[] | null
 
 /**

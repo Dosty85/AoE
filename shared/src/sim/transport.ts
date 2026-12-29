@@ -37,6 +37,7 @@ function toShore(state: GameState, ship: Entity, to: Vec): Vec[] | null {
 
 /** Kdo se k lodi nedostane suchou nohou, pro toho si přijede. */
 export function fetchCrew(state: GameState, ship: Entity, first: Entity): void {
+  ship.plan = [] // nástup má přednost před dalšími zastávkami
   const { size } = state.map
   const label = labelRegions(groundOf(state.map, ship.owner))
   const region = (p: Vec | null): number => (p ? label[Math.round(p.y) * size + Math.round(p.x)] : 0)
