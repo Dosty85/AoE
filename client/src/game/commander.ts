@@ -1,12 +1,13 @@
+import { canForm } from '@shared/sim/formation'
 import { hasStance } from '@shared/sim/stance'
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
 import { NEXT_FARM, gatherAt, isFarm } from '@shared/sim/farm'
-import { Command, siteKnown } from '@shared/sim/step'
+import { Command, canQueue, siteKnown } from '@shared/sim/step'
 import { CardAction, CardItem, commandCard, trainPlan } from '../input/commandCard'
 import { ControlGroups } from '../input/groups'
 import { KeyAction, ViewAction } from '../input/hotkeys'
 import { Viewed, stillThere } from '../input/inspect'
-import { Hover, Order, resolveAttackMove, resolveGuard, resolveHide, resolveOrder, resolvePatrol } from '../input/orders'
+import { Hover, Order, resolveAttackGround, resolveAttackMove, resolveGuard, resolveHide, resolveOrder, resolvePatrol } from '../input/orders'
 import { Placement } from '../input/placement'
 import { IdleWho, demolishPlan, idleIds, nextIdle } from '../input/selection'
 import { settings } from '../settings'
@@ -25,7 +26,7 @@ export interface CommanderUi {
 }
 
 /** Rozkaz jednotkám do fronty, ostatní příkazy beze změny. */
-const queued = (c: Command): Command => ('ids' in c && c.type !== 'stop' && c.type !== 'stance' ? { ...c, queue: true } : c)
+const queued = (c: Command): Command => (canQueue(c) ? { ...c, queue: true } : c)
 
 /** Výběr hráče a příkazy, které z něj vzniknou. Neví nic o myši ani o kreslení. */
 export class Commander {
@@ -35,7 +36,7 @@ export class Commander {
   /** Cizí věc nebo zdroj, který si hráč jen prohlíží. Rozkazy nedostává, proto není ve výběru. */
   viewed: Viewed | null = null
   /** Rozkaz, který dostane cíl dalším levým klikem do mapy. */
-  aim: 'attackMove' | 'patrol' | 'guard' | 'garrison' | null = null
+  aim: 'attackMove' | 'patrol' | 'guard' | 'garrison' | 'attackGround' | null = null
 
   private groups = new ControlGroups()
   private page = 0
@@ -130,6 +131,7 @@ export class Commander {
       case 'patrol':
       case 'guard':
       case 'garrison':
+      case 'attackGround':
         this.stopAiming()
         this.aim = action.type
         break
@@ -138,6 +140,9 @@ export class Commander {
         break
       case 'stance':
         this.driver.command({ type: 'stance', ids: this.selection().filter((e) => hasStance(e.kind)).map((e) => e.id), stance: action.stance })
+        break
+      case 'formation':
+        this.driver.command({ type: 'formation', ids: this.selection().filter((e) => canForm(e.kind)).map((e) => e.id), formation: action.formation })
         break
       case 'bell':
       case 'bellOff':
@@ -228,9 +233,10 @@ export class Commander {
   }
 
   /** Příkaz, který by teď vydal klik: při míření levý, jinak pravý. `hide` = drží se Alt. */
-  orderFor(hover: Hover, hide = false): Order {
+  orderFor(hover: Hover, hide = false, queue = false): Order {
     const selection = this.selection()
     if (this.aim === 'attackMove') return resolveAttackMove(this.state, selection, hover)
+    if (this.aim === 'attackGround') return resolveAttackGround(this.state, selection, hover, queue)
     if (this.aim === 'patrol') return resolvePatrol(this.state, selection, hover)
     if (this.aim === 'guard') return resolveGuard(selection, hover)
     if (this.aim === 'garrison') return resolveHide(this.state, selection, hover)
@@ -239,11 +245,12 @@ export class Commander {
 
   /** Vydá rozkaz. `queue` = drží se Shift: zařadí se za ostatní a zamířit jde rovnou znovu. */
   issue(hover: Hover, hide = false, queue = false): Order {
-    const order = this.orderFor(hover, hide)
+    const order = this.orderFor(hover, hide, queue)
     for (const c of order.commands) this.driver.command(queue ? queued(c) : c)
     this.countFields(order)
     if (order.kind === 'none' && (hide || this.aim === 'garrison')) this.ui.refuse('Tam se schovat nejde')
     if (order.kind === 'none' && this.aim === 'guard') this.ui.refuse('Doprovodit jde jen vlastní nebo spojenecká jednotka či budova')
+    if (order.kind === 'none' && this.aim === 'attackGround') this.ui.refuse('Tak blízko stroj nedostřelí, zamiř dál nebo s ním popojeď')
     if (queue) this.aimed = true
     else this.aim = null
     return order

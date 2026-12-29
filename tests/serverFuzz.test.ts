@@ -10,6 +10,7 @@ import { MAX_PLAN } from '@shared/sim/plan'
 import { nearestWalkable } from '@shared/sim/pathfinding'
 import { relicsAll } from '@shared/sim/relics'
 import { RNG } from '@shared/sim/rng'
+import { FORMATIONS, canForm } from '@shared/sim/formation'
 import { STANCES, hasStance } from '@shared/sim/stance'
 import { Entity, GameState, entityById, isAnimal, isUnit, popCap, spawn } from '@shared/sim/state'
 import { SnapshotEncoder } from '@shared/snapshot'
@@ -21,7 +22,7 @@ import { parseMessage } from '../server/src/messages'
 
 type Pick = <T>(list: readonly T[]) => T
 
-const TYPES = ['move', 'attackMove', 'patrol', 'gather', 'attack', 'guard', 'stance', 'stop', 'assist', 'train', 'train', 'research', 'cancelTrain', 'build', 'build', 'buildLine', 'garrison', 'garrison', 'ungarrison', 'ungarrison', 'bell', 'bell', 'relic', 'relic', 'unload', 'trade', 'rally', 'demolish', 'diplomacy', 'gift'] as const
+const TYPES = ['move', 'attackMove', 'patrol', 'gather', 'attack', 'guard', 'attackGround', 'formation', 'stance', 'stop', 'assist', 'train', 'train', 'research', 'cancelTrain', 'build', 'build', 'buildLine', 'garrison', 'garrison', 'ungarrison', 'ungarrison', 'bell', 'bell', 'relic', 'relic', 'unload', 'trade', 'rally', 'demolish', 'diplomacy', 'gift'] as const
 const BROKEN: readonly unknown[] = [null, true, '1', '', '__proto__', 'constructor', 'toString', [], {}, [[1]], -1, 0.5, 1e9, -1e9, 1e308, 2 ** 53, -0, 'x'.repeat(300)]
 
 const inside = (list: Entity[]): Entity[] => list.flatMap((e) => [e, ...inside(e.garrison)])
@@ -47,6 +48,7 @@ function randomCommand(state: GameState, me: number, rand: () => number, pick: P
     targetId: some(type === 'garrison' || type === 'guard' ? mine : state.entities),
     id: some(mine),
     stance: pick(STANCES),
+    formation: pick(FORMATIONS),
     index: Math.floor(rand() * 4) - 1,
     goods: pick(['wood', 'food', 'stone', 'gold']),
     buy: rand() < 0.5,
@@ -70,7 +72,7 @@ function enrich(state: GameState, pick: Pick): void {
   for (const p of state.players) {
     Object.assign(p, { wood: 5000, food: 5000, gold: 5000, stone: 5000, age: AGES[3] })
     const { x, y } = state.map.starts[p.id]
-    for (const kind of ['monk', 'monk', 'batteringRam', 'trebuchet', 'soldier', 'knight', 'transportShip', 'galley', 'fishingShip', ...Array.from({ length: 6 }, () => pick(UNIT_KINDS))] as const) {
+    for (const kind of ['monk', 'monk', 'batteringRam', 'trebuchet', 'soldier', 'knight', 'transportShip', 'galley', 'mangonel', 'cannonGalleon', 'fishingShip', ...Array.from({ length: 6 }, () => pick(UNIT_KINDS))] as const) {
       const spot = nearestWalkable(groundFor(state.map, { owner: p.id, kind }), x + pick([-3, 0, 3]), y + pick([-3, 0, 3]))
       if (spot) spawn(state, p.id, kind, spot.x, spot.y)
     }
@@ -95,6 +97,7 @@ function check(state: GameState): void {
     if (!(e.buildLeft >= 0) || !(e.carry >= 0)) throw new Error(`${what}: stavba ${e.buildLeft}, náklad ${e.carry}`)
     if (e.plan.length > MAX_PLAN || e.goal) throw new Error(`${what}: ve frontě ${e.plan.length} rozkazů`)
     if (!STANCES.includes(e.stance) || (e.stance !== 'aggressive' && !hasStance(e.kind))) throw new Error(`${what} má postoj ${e.stance}`)
+    if (!FORMATIONS.includes(e.formation) || (e.formation !== 'none' && !canForm(e.kind))) throw new Error(`${what} má formaci ${e.formation}`)
     for (const g of e.garrison) if (g.owner !== e.owner) throw new Error(`${g.kind} hráče ${g.owner} sedí v ${what} hráče ${e.owner}`)
   }
   for (let i = 1; i < state.entities.length; i++) if (state.entities[i - 1].id >= state.entities[i].id) throw new Error('entity nejsou seřazené')

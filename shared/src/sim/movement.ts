@@ -1,6 +1,7 @@
 import { UNITS, UnitDef } from '../data/units'
 import { Entity, GameState, UnitKind, Vec, isUnit } from './state'
 import { Ground, explore, findPath, nearestWalkable, straightPath, walkable } from './pathfinding'
+import { extentOf, formUp, formationOf, headingOf, middleOf, settleIn } from './formation'
 import { slowZones, slowed } from './customs'
 import { RELIC_SLOW } from './relics'
 import { onFreeTile } from './spots'
@@ -161,21 +162,27 @@ function marchTogether(state: GameState, units: Entity[], tx: number, ty: number
   ty = clamp(ty)
   let goal = nearestWalkable(map, tx, ty)
   let rest = units
+  const formation = map.water ? 'none' : formationOf(units)
+  const face = formation === 'none' ? null : headingOf(units, middleOf(units), { x: tx, y: ty })
   while (rest.length && goal) {
     const starts = new Map(rest.map((e) => [e, tileOf(state, e)]))
     const waiting = new Set(starts.values())
+    const wide = face === null ? 0 : extentOf(formUp(rest, formation, face, goal), goal) + 1
+    const enough = Math.max(rest.length, 4 * (wide + 1) ** 2) // kolem formace i kus navíc pro ty, kterým něco překáží
     const free: number[] = [] // dlaždice kolem cíle od nejbližší
     const field = explore(map, goal.x, goal.y, (gx, gy) => {
       const i = gy * map.size + gx
       if (!map.water || (gx + gy + goal!.x + goal!.y) % 2 === 0) free.push(i) // lodě ob dlaždici, jsou dlouhé
       waiting.delete(i)
-      return !waiting.size && free.length >= rest.length
+      return !waiting.size && free.length >= (face === null ? rest.length : enough)
     })
     const cost = (e: Entity): number => field.cost[starts.get(e)!]
     const reached = rest.filter((e) => cost(e) < Infinity).sort((a, b) => cost(a) - cost(b) || a.id - b.id)
-    const near = Math.ceil(Math.sqrt(reached.length)) + 1
+    const near = Math.max(wide, Math.ceil(Math.sqrt(reached.length)) + 1)
+    const spots = face === null || !reached.length ? null : settleIn(formUp(reached, formation, face, goal), free, map.size)
     reached.forEach((e, i) => {
-      const spot = free[Math.min(i, free.length - 1)]
+      const spot = spots?.get(e) ?? free[Math.min(i, free.length - 1)]
+      e.front = face
       const from = starts.get(e)!
       e.path = branch(map, [at(map.size, from), ...field.pathBack(from)], [at(map.size, spot), ...field.pathBack(spot)], near)
       // kdo vychází ze staveniště, projde nejdřív jeho okrajem
@@ -204,6 +211,20 @@ function branch(map: Ground, route: Vec[], fromSpot: Vec[], near: number): Vec[]
     if (join !== undefined) return [...route.slice(1, i + 1), ...fromSpot.slice(0, join).reverse()]
   }
   return route.slice(1)
+}
+
+/** Místa ve formaci pro rozkaz, který teprve čeká ve frontě: každý na něj dojde sám. Null = formaci nemají. */
+export function spotsInFormation(state: GameState, units: Entity[], from: Vec, tx: number, ty: number): Map<Entity, Vec> | null {
+  const formation = formationOf(units)
+  if (formation === 'none' || units.some((e) => afloat(e.kind))) return null
+  const map = groundFor(state.map, units[0])
+  const goal = nearestWalkable(map, tx, ty)
+  if (!goal) return null
+  const wanted = formUp(units, formation, headingOf(units, from, goal), goal)
+  const enough = Math.max(units.length, 4 * (extentOf(wanted, goal) + 2) ** 2)
+  const open: number[] = []
+  explore(map, goal.x, goal.y, (gx, gy) => open.push(gy * map.size + gx) >= enough)
+  return new Map([...settleIn(wanted, open, map.size)].map(([e, i]) => [e, at(map.size, i)]))
 }
 
 const at = (size: number, i: number): Vec => ({ x: i % size, y: Math.floor(i / size) })
@@ -242,7 +263,11 @@ export function rerouteAround(state: GameState, sites: readonly { x: number; y: 
     const [{ e, end }] = lost
     const along = (o: (typeof lost)[number]): boolean => o.e.owner === e.owner && Math.max(Math.abs(o.end.x - end.x), Math.abs(o.end.y - end.y)) <= SAME_WAY
     const group = lost.filter(along)
-    if (group.length > 1) groupMove(state, group.map((o) => o.e), end.x, end.y)
+    if (group.length > 1) {
+      const movers = group.map((o) => o.e)
+      const to = formationOf(movers) === 'none' ? end : middleOf(group.map((o) => o.end)) // srovnaní se srovnají znovu kolem téhož středu
+      groupMove(state, movers, to.x, to.y)
+    }
     else e.path = findPath(groundFor(state.map, e), e.x, e.y, end.x, end.y)
     lost = lost.filter((o) => !along(o))
   }

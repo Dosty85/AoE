@@ -14,6 +14,7 @@ import { monkSystem } from './monk'
 import { relicSystem, rememberRelics } from './relics'
 import { scoreSystem } from './score'
 import { sightSystem } from './sight'
+import type { Formation } from './formation'
 import type { Stance } from './stance'
 import { transportSystem } from './transport'
 import { checkVictory } from './victory'
@@ -38,6 +39,8 @@ export type Command =
   | ({ type: 'patrol'; ids: number[]; tx: number; ty: number } & Queued) // tam a zpátky, cestou bojují
   | ({ type: 'guard'; ids: number[]; targetId: number } & Queued) // doprovod vlastní nebo spojenecké jednotky či budovy
   | { type: 'stance'; ids: number[]; stance: Stance } // do čeho se pustí samy, rozkazy ani frontu nemění
+  | { type: 'formation'; ids: number[]; formation: Formation } // jak se srovnají v cíli, 'none' = jako dosud
+  | ({ type: 'attackGround'; ids: number[]; tx: number; ty: number } & Queued) // stroje střílí na místo
   | { type: 'stop'; ids: number[] }
   | ({ type: 'assist'; ids: number[]; buildingId: number } & Queued) // pomoz stavět, oprav, mnich vyléčí
   | { type: 'research'; buildingId: number; tech: TechId } // věk, vylepšení linie nebo technologie
@@ -54,6 +57,12 @@ export type Command =
   | { type: 'resign'; player: number }
   | { type: 'diplomacy'; player: number; to: number; act: 'offer' | 'accept' | 'decline' | 'cancel' } // cancel = vypovědět spojenectví nebo stáhnout nabídku
   | { type: 'gift'; player: number; to: number; goods: ResourceKind; amount: number } // suroviny spojenci
+
+type Instant = 'stop' | 'stance' | 'formation'
+
+/** Dá se příkaz zařadit do fronty? Jen rozkaz jednotkám, postoj, formace a stop platí hned. */
+export const canQueue = (c: Command): c is Extract<Exclude<Command, { type: Instant }>, { ids: number[] }> =>
+  'ids' in c && c.type !== 'stop' && c.type !== 'stance' && c.type !== 'formation'
 
 /** Jeden krok simulace o pevný čas dt (sekundy). */
 export function step(state: GameState, dt: number): void {

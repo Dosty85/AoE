@@ -53,6 +53,7 @@ function doing(state: GameState, e: Entity): string {
   if (e.task === 'relic') return 'Jde pro relikvii'
   if (e.task === 'garrison') return 'Jde se schovat'
   if (isUnit(e.kind) && UNITS[e.kind].unpacked && e.act !== 'fight') return MODE_TEXT[e.mode]
+  if (e.task === 'bombard') return e.act === 'fight' ? 'Střílí na zem' : 'Jede na dostřel'
   if (e.act === 'fight') {
     if (!isMonk(e)) return 'Bojuje'
     const to = e.target === null ? undefined : entityById(state, e.target)

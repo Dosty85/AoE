@@ -6,6 +6,7 @@ import { gatherAt } from '@shared/sim/farm'
 import { canHide } from '@shared/sim/garrison'
 import { isMonk, monkTarget } from '@shared/sim/monk'
 import { brings } from '@shared/sim/relics'
+import { canBombard, tooNear } from '@shared/sim/bombard'
 import { hasStance } from '@shared/sim/stance'
 import { Entity, GameState, footprintDist, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
@@ -31,9 +32,9 @@ export interface Hover {
 /** Druhy značek na zemi. */
 export type OrderKind = 'move' | 'gather' | 'attack' | 'attackMove' | 'patrol' | 'guard' | 'assist' | 'rally' | 'none'
 /** Druhy rozkazů. Jemnější než značky, každý má svůj kurzor. */
-export type Deed = OrderKind | 'garrison' | 'heal' | 'convert' | 'relic'
+export type Deed = OrderKind | 'garrison' | 'heal' | 'convert' | 'relic' | 'attackGround'
 
-const MARK: Partial<Record<Deed, OrderKind>> = { garrison: 'rally', heal: 'assist', convert: 'attack', relic: 'gather' }
+const MARK: Partial<Record<Deed, OrderKind>> = { garrison: 'rally', heal: 'assist', convert: 'attack', relic: 'gather', attackGround: 'attack' }
 
 /** Jakou značkou se rozkaz potvrdí na zemi. */
 export const markOf = (deed: Deed): OrderKind => MARK[deed] ?? (deed as OrderKind)
@@ -143,6 +144,13 @@ export function resolvePatrol(state: GameState, selection: Entity[], { ground: {
   const units = selection.filter((e) => isUnit(e.kind))
   if (!units.length || !tileAt(state.map, gx, gy)) return NONE
   return { kind: 'patrol', commands: [{ type: 'patrol', ids: idsOf(units), tx: gx, ty: gy }] }
+}
+
+/** Klik v režimu útoku na zem: stroje střílí na dlaždici pod kurzorem. Kdo k ní má moc blízko, zůstane stát. Ve frontě se to pozná, až na rozkaz dojde. */
+export function resolveAttackGround(state: GameState, selection: Entity[], { ground: { gx, gy } }: Hover, queue = false): Order {
+  const able = selection.filter((e) => canBombard(e.kind) && (queue || !tooNear(state, e, { x: gx, y: gy })))
+  if (!able.length || !tileAt(state.map, gx, gy)) return NONE
+  return { kind: 'attackGround', commands: [{ type: 'attackGround', ids: idsOf(able), tx: gx, ty: gy }] }
 }
 
 /** Klik v režimu doprovodu: na vlastní nebo spojeneckou jednotku či budovu, jinam nic. */
