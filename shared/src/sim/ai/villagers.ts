@@ -6,6 +6,7 @@ import { pickSource } from './economy'
 import { forecast } from './forecast'
 import { ambushed } from './gifts'
 import { menace } from './giant'
+import { stirs } from './ground'
 import { RESOURCES, isBrute } from './roles'
 import { View, dist, dodges, middle } from './view'
 
@@ -36,7 +37,8 @@ export function protectWorkers(v: View, foes: Entity[]): void {
   const crowd = outside.filter((w) => near.some((f) => dist(w, f) < TOGETHER))
   const guns = v.built.filter((b) => footprintDist(b, at.x, at.y) <= (defFor(state, b).attack?.range ?? -1))
   const help = v.army.filter((e) => dist(e, at) < TOGETHER)
-  if (forecast(state, [...crowd, ...help, ...guns], near) > EASY_WIN) {
+  // rvačka u jeskyně by vzbudila saň
+  if (!near.some((f) => stirs(v, f)) && forecast(state, [...crowd, ...help, ...guns], near) > EASY_WIN) {
     for (const f of near) {
       const ids = crowd.filter((w) => w.target === null && closest(near, w) === f).map((w) => w.id)
       if (ids.length) v.send({ type: 'attack', ids, targetId: f.id })

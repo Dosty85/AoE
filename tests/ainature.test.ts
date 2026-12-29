@@ -728,6 +728,19 @@ describe('počítač a legendy', () => {
       expect(men.filter((e) => e.hp <= 0)).toEqual([])
     })
 
+    it.each(LEVELS)('%s: vesničané se za útočníkem k ní nerozběhnou', (bot) => {
+      const s = game()
+      const san = entityById(s, legend(s, 'lair', { x: 14, y: 14 }).unit!)!
+      spawn(s, 0, 'house', 20, 18)
+      const foe = Object.assign(spawn(s, 1, 'soldier', 14, 16.2), { stance: 'passive' })
+      const folk = Array.from({ length: 12 }, (_, i) => spawn(s, 0, 'villager', 13 + (i % 4), 9 + (i >> 2)))
+      applyCommand(s, { type: 'attack', ids: folk.map((e) => e.id), targetId: foe.id })
+      play(s, bot, 40, () => {
+        Object.assign(foe, { x: 14, y: 16.2, hp: foe.maxHp })
+        expect(san.neutral).toBe(true)
+      })
+    })
+
     it('vojsko neposílá přímo k ní', () => {
       const s = game()
       const site = legend(s, 'lair', { x: 14, y: 14 })

@@ -106,7 +106,8 @@ export function stepAside(v: View): void {
   const lair = den(v)
   if (!lair || lair.numb || v.wild.some((e) => e.kind === 'san')) return
   const hunters = v.mem.waves.flatMap((w) => (w.lair === undefined ? [] : w.ids))
-  for (const e of v.army) {
+  const chasing = v.workers.filter((e) => e.target !== null)
+  for (const e of [...v.army, ...chasing]) {
     if (dist(e, lair) > LAIR.near + 0.5 || hunters.includes(e.id) || (e.target === null && e.path.length)) continue
     const to = aside(v, lair, e)
     v.send({ type: 'move', ids: [e.id], tx: to.x, ty: to.y })
