@@ -11,7 +11,8 @@ import { afloat, groundFor } from '../water'
 import { chance, pick } from './luck'
 
 const TRIES = 400 // dlaždic, než se hledání vzdá
-const AROUND: readonly Vec[] = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]].map(([x, y]) => ({ x, y }))
+/** Osm směrů popořadě dokola. Losuje se z nich i obchází, na pořadí proto záleží. */
+export const AROUND: readonly Vec[] = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]].map(([x, y]) => ({ x, y }))
 
 /** Náhodná dlaždice, která vyhovuje. Null = ani po mnoha pokusech žádná. */
 export function findSpot(state: GameState, fits: (at: Vec) => boolean): Vec | null {
@@ -55,7 +56,7 @@ function reachers(state: GameState, living: readonly Entity[]): (at: Vec) => num
 }
 
 /** Kde má hráč základnu: Town Center, když o něj přišel, tak kde začínal. */
-export const baseOf = (state: GameState, player: number): Vec | undefined =>
+export const baseOf = (state: GameState, player: number): Vec =>
   state.entities.find((e) => e.owner === player && e.kind === 'townCenter') ?? state.map.starts[player]
 
 /** Od čeho se drží odstup CLEAR: místa základen a každé Town Center, i rozestavěné. */

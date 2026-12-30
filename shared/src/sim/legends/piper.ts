@@ -7,8 +7,8 @@ import { startEvent } from '../nature/events'
 import { mayHarm } from '../nature/fair'
 import { chance, pick } from '../nature/luck'
 import { isSoldier } from '../nature/merchant'
-import { probe, skirting, tilesAround, wayOn, wayTo } from '../nature/places'
-import { baseOf, depart, settle, waiting } from '../nature/visitors'
+import { AROUND, baseOf, probe, skirting, tilesAround, wayOn, wayTo } from '../nature/places'
+import { depart, settle, waiting } from '../nature/visitors'
 import { Ground, explore, findPath, groundOf, labelRegions } from '../pathfinding'
 import { isFree } from '../plan'
 import { dist } from '../shots'
@@ -35,7 +35,6 @@ const SURE = 0.3 // o kolik blíž, než kam je slyšet, musí při hledání ce
 const REPATH = 10 // kroků mezi hledáním cesty na místo v řadě
 const NEAR = 1.2 // tak blízko svému místu v řadě už jde rovně
 const RETRY = 1 // s, po kterých zazděný znovu zkusí utéct
-const TURNS: readonly Vec[] = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]].map(([x, y]) => ({ x, y }))
 
 /** Kdy přijde: čas si vylosuje, až když na něj může dojít, a co nejde hned, to zkouší znovu. */
 export function piperSystem(state: GameState): void {
@@ -52,7 +51,7 @@ export function piperSystem(state: GameState): void {
 function brink(state: GameState, band: number = PIPER.band): (x: number, y: number) => boolean {
   const { map } = state
   const wet = (t?: MapTile): boolean => t?.terrain === 'water'
-  if (state.nature!.mapType === 'islands') return (x, y) => TURNS.some((d) => wet(tileAt(map, x + Math.round(d.x), y + Math.round(d.y))))
+  if (state.nature!.mapType === 'islands') return (x, y) => AROUND.some((d) => wet(tileAt(map, x + Math.round(d.x), y + Math.round(d.y))))
   return (x, y) => Math.min(x, y, map.size - 1 - x, map.size - 1 - y) < band
 }
 
@@ -101,26 +100,26 @@ function around(state: GameState, base: Vec, keep: number, lies: (t: Vec) => boo
     const start = probe(state, pass, PIPER.legs, (t) => edge(t.x, t.y) && area(t) === area(pass) && owned.every((e) => dist(e, t) > PIPER.unseen))
     if (!start) continue
     // zastávky v osmi směrech, pokud tam je kudy jít
-    const stops: (Vec | undefined)[] = TURNS.map((d) => {
+    const stops: (Vec | undefined)[] = AROUND.map((d) => {
       const at = { x: base.x + d.x * (keep + 1), y: base.y + d.y * (keep + 1) }
       return ring.filter((t) => area(t) === area(pass) && dist(t, at) <= 2).sort((a, b) => dist(a, at) - dist(b, at))[0]
     })
-    const first = TURNS.reduce((best, d, n) => {
+    const first = AROUND.reduce((best, d, n) => {
       const along = (k: Vec): number => k.x * (pass.x - base.x) + k.y * (pass.y - base.y)
-      return along(d) > along(TURNS[best]) ? n : best
+      return along(d) > along(AROUND[best]) ? n : best
     }, 0)
     // na každou stranu, dokud základna nesahá ke kraji nebo k vodě
     const round = (turn: number): Vec[] => {
       const out: Vec[] = []
-      for (let n = 1; n < TURNS.length; n++) {
-        const next = stops[(first + turn * n + TURNS.length) % TURNS.length]
+      for (let n = 1; n < AROUND.length; n++) {
+        const next = stops[(first + turn * n + AROUND.length) % AROUND.length]
         if (!next) break
         out.push(next)
       }
       return out
     }
     const one = round(1)
-    const way = [pass, ...one, ...(one.length < TURNS.length - 1 ? round(-1) : [])]
+    const way = [pass, ...one, ...(one.length < AROUND.length - 1 ? round(-1) : [])]
     if (!walk(start, way)) continue
     return { at: start, radius: PIPER.radius, until: state.tick + PIPER.stays * SIM_HZ, piper: { keep, way, trail: [], flock: [], heard: [] } }
   }

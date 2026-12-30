@@ -11,21 +11,19 @@ import { regionsFor } from '../spots'
 import { Entity, GameState, Vec, clearOrders, defOf, entityById, isUnit, isWorker } from '../state'
 import { Band, areaOf, leaveBand, reaches } from './band'
 import { isSacred } from './harm'
-import { bases, probe, release } from './places'
+import { baseOf, bases, probe, release } from './places'
 
 const AREAS = 4 // oddělených částí mapy, než se hledání místa vzdá
 const TRIES = 3 // hledání v každé z nich: základna bývá v rohu, většina pokusů padne mimo mapu
 const THINK = SIM_HZ // jak často se rozhlédnou, na koho jít
 const STRAY = 2 // o kolik dlaždic smí kořist popojít, než se cesta hledá znovu
 
-const homeOf = (state: GameState, player: number): Vec => state.entities.find((e) => e.owner === player && e.kind === 'townCenter') ?? state.map.starts[player]
-
 /** Stojí za plenění? Dům, tábor, mlýn, pole a rozestavěná věž. */
 const isLoot = (e: Entity): boolean => PLUNDER.has(e.kind) || (UNFINISHED.has(e.kind) && e.buildLeft > 0)
 
 /** Koho a co oběť má venku: vesničany a za nimi budovy, obojí od nejvzdálenějších od základny. */
 function preyOf(state: GameState, player: number): Entity[] {
-  const home = homeOf(state, player)
+  const home = baseOf(state, player)
   const own = state.entities.filter((e) => e.owner === player && e.hp > 0)
   const far = (list: Entity[]): Entity[] => list.map((e) => ({ e, d: dist(e, home) })).sort((a, b) => b.d - a.d).map(({ e }) => e)
   return [...far(own.filter(isWorker)), ...far(own.filter(isLoot))]
@@ -85,7 +83,7 @@ function place(state: GameState, target: number | null): Place | null {
     if (area && !goals.has(area)) goals.set(area, at)
   }
   if (!goals.size) return null
-  const home = homeOf(state, target)
+  const home = baseOf(state, target)
   const owned = state.entities.filter((e) => e.owner >= 0)
   const avoid = bases(state)
   for (const apart of RAID.unseen) {
