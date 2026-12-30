@@ -168,8 +168,8 @@ nerozhodne.** Všechna čísla jsou v `shared/src/data/nature.ts`.
 - Na Town Center ani div příroda a příšery nesáhnou, nikdo kvůli nim neprohraje.
 - První dobrá událost přijde nejdřív ve 3. minutě, škodlivá v 5. Dvě minuty před vítězstvím divem už nic škodlivého nezačne.
 - Před škodou přijde varování: zpráva, zvuk a značka na minimapě. Místo zná jen cíl, jeho spojenci a kdo tam vidí, ostatní vědí
-  jen, že se něco děje. O dobrých událostech a mlze vědí všichni. Jen na Ostrovech patří poutníci, vrak i velryba vždycky jednomu hráči
-  a ostatní se o nich nedozvědí, dokud je sami neuvidí.
+  jen, že se něco děje. O dobrých událostech a mlze vědí všichni. Jen na Ostrovech patří poutníci, vrak i velryba vždycky jednomu hráči,
+  vědí o nich on a jeho spojenci a ostatní, až když je sami uvidí.
 - Bouřka, požár a tornádo vezmou jednomu hráči nejvýš 3 jednotky a 1 budovu, obr všem dohromady 8 a 2. Komu by zásah vzal víc, tomu zůstane 1 HP.
 - Škodlivá událost jde na toho, na koho jich zatím přišlo nejmíň. Pak má 4 minuty klid, na Hodně 3. Kdo má 5 a méně vesničanů, toho si nevybere.
   Od pěti hráčů míří na dva naráz.
@@ -241,9 +241,12 @@ Ví o přírodě jen to, co by na jeho místě věděl člověk. Rozdíly jsou v
 | Poutníci, vrak, meteorit, velryba | jen u základny | po celé mapě | po celé mapě |
 | Žoldák, kupec | ne | najme žoldáka | najme žoldáka, hlídá kupce |
 | Obětiště | ne | ne | nejvýš dvakrát, jen z přebytku |
-| Saň | nechá být | nechá být | když má aspoň 25 vojáků, je klid a vychází mu to |
+| Saň | nechá být | nechá být | když má aspoň 25 vojáků, je klid, nechodí obr a vychází mu to |
+| Před obrem a vzbuzenou saní vesničané utečou | ano | ano | ano |
 
-Na Ostrovech neobětuje nikdo, k obětišti se tam dá jen lodí. Koně, Excalibur a Stonehenge nechává být každý. Proti vlkům, nájezdníkům a obrovi se brání jako proti jinému útoku.
+Na Ostrovech neobětuje nikdo, k obětišti se tam dá jen lodí. Koně, Excalibur a Stonehenge nechává být každý.
+Proti vlkům a nájezdníkům se brání jako proti jinému útoku. Na obra jde vojsko společně a jen tehdy, když ho podle odhadu skolí dřív, než se nasytí. Jinak se mu vyhne
+u Town Center. Ke spící sani nikdo nechodí pracovat a vojsko ji obchází.
 
 ## Populace
 5 základ + 5 za každý hotový dům, strop si volí místnost: 100, 200 (výchozí) nebo 300 (`state.maxPop`). Počítají se i jednotky ve frontě a schované.

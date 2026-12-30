@@ -12,7 +12,7 @@
 // MAPA=islands hraje jen na jedné mapě, NAROD=franks,mayans pustí z ligy jen zápasy těchto národů, STEJNY=1 dá mimo ligu oběma stejný.
 // PRIRODA=low|medium|high, LEGENDY=1 a RAZ=both|good|harsh|show zapnou přírodu. Vypíše se pak první škodlivá událost a na koho šla,
 // návštěva obra a kolik vesničanů kdo ztratil. Zápas, který do hodiny neskončil, je označený ZASEKNUTÝ.
-import { appendFileSync, readFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, realpathSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { SIM_DT, SIM_HZ } from '../shared/src/constants'
 import { Difficulty, MAPS, MOODS, MapSize, MapType, MatchSettings, Mood, NATURES, NatureLevel, minSize } from '../shared/src/match'
@@ -306,4 +306,4 @@ function main(): void {
   console.log(`vycvičeno: ${mix(done.flatMap((r) => r.armies), 40)}`)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main() // i přes odkaz
