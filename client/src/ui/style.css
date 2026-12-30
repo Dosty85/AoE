@@ -253,6 +253,9 @@
   pointer-events: none;
   text-shadow: 0 1px 2px #000, 0 0 5px #000;
 }
+/* na užším okně by se zprávy pletly s oznámeními uprostřed */
+@media (max-width: 1214px) { .game-chat:not(.writing) { width: calc(50vw - 225px); } }
+@media (max-width: 800px) { .game-chat:not(.writing) { top: 270px; width: calc(100vw - 24px); } }
 .game-chat .chat-log { max-height: 180px; overflow: hidden; }
 .game-chat .chat-line { transition: opacity 0.6s; }
 .game-chat .chat-line.old { display: none; }
