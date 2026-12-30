@@ -4,6 +4,7 @@ import { raids } from './nature/band'
 import { isSacred } from './nature/harm'
 import { findPath } from './pathfinding'
 import { Entity, EntityKind, GameState, Vec, footprintDist, isUnit } from './state'
+import { canClose } from './spots'
 import { defFor } from './stats'
 import { weaponFor } from './hunt'
 import { groundFor } from './water'
@@ -37,8 +38,11 @@ export function takes(state: GameState, e: Entity, foe: Entity, hit = false): bo
   const range = weaponFor(e, foe, defFor(state, e).attack)?.range ?? 0
   if (e.stance === 'stand') return inReach(state, e, foe) && footprintDist(foe, e.x, e.y) >= (UNITS[e.kind as keyof typeof UNITS].attack?.minRange ?? 0)
   const { x, y } = placeOf(e)
-  // stavby nechá saň být, dokud na ni nestřílejí
-  if (e.leash) return (isUnit(foe.kind) || (hit && !isSacred(foe))) && footprintDist(foe, x, y) <= e.leash + range - SPOT
+  // stavby nechá saň být, dokud na ni nestřílejí, a na koho ze svého kruhu nedosáhne, třeba za hradbou nebo na moři, na toho nejde
+  if (e.leash) {
+    if (!isUnit(foe.kind) && (!hit || isSacred(foe))) return false
+    return footprintDist(foe, x, y) <= e.leash + range - SPOT && (inReach(state, e, foe) || canClose(state, e, foe, range, { x, y, within: e.leash }))
+  }
   const prey = e.ambush && isUnit(foe.kind) && allied(state, foe.owner, e.ambush.of) ? e.ambush.within : 0
   return footprintDist(foe, x, y) <= Math.max(prey, hit ? CHASE + range : Math.max(ZONE, range))
 }

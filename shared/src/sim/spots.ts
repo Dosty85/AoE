@@ -88,6 +88,31 @@ function freeSpot(map: GameMap, free: (spot: number) => boolean, goal: Goal, ran
   return best
 }
 
+/** Všechna místa v dosahu cíle, která leží ve stejné oblasti, podle dlaždice. */
+function spotsBy(map: GameMap, label: Uint16Array, region: number, free: (spot: number) => boolean, goal: Goal, range: number, ship: boolean, ring?: Vec & { within: number }): Map<number, Vec> {
+  const reach = goal.radius + Math.ceil(range + HALF_TILE)
+  const [cx, cy] = [Math.round(goal.x), Math.round(goal.y)]
+  const spots = new Map<number, Vec>()
+  for (let gy = Math.max(0, cy - reach); gy <= Math.min(map.size - 1, cy + reach); gy++) {
+    for (let gx = Math.max(0, cx - reach); gx <= Math.min(map.size - 1, cx + reach); gx++) {
+      if (label[gy * map.size + gx] !== region) continue
+      const s = freeSpot(map, free, goal, range, gx, gy, ship, ring)
+      if (s) spots.set(gy * map.size + gx, s)
+    }
+  }
+  return spots
+}
+
+/** Dostala by se jednotka na dostřel, kdyby jí nikdo nestál v cestě? Totéž co spotFinder, jen bez hledání cesty. */
+export function canClose(state: GameState, e: Entity, goal: Goal, range: number, ring?: Vec & { within: number }): boolean {
+  const map = groundFor(state.map, e)
+  const ship = afloat(e.kind)
+  const home = nearestWalkable(map, Math.round(e.x), Math.round(e.y))
+  if (!home) return false
+  const label = regionsFor(state, e.owner, ship)
+  return spotsBy(map, label, label[home.y * map.size + home.x], () => true, goal, range, ship, ring).size > 0
+}
+
 const CROWD = 8 // jak daleko od cíle ještě hledat volnou dlaždici
 
 /** Dlaždice u cíle, na které nikdo nestojí a nikam na ni nejde. Rovnou ji jednotce zabere. */
@@ -139,16 +164,7 @@ export function spotFinder(state: GameState, e: Entity, ring?: Vec & { within: n
   return (goal, range) => {
     if (standing && footprintDist(goal, e.x, e.y) <= range && free(spotOf(map, e.x, e.y))) return []
     // napřed levně: je v dosahu cíle vůbec nějaké volné místo ve stejné oblasti?
-    const reach = goal.radius + Math.ceil(range + HALF_TILE)
-    const [cx, cy] = [Math.round(goal.x), Math.round(goal.y)]
-    const spots = new Map<number, Vec>()
-    for (let gy = Math.max(0, cy - reach); gy <= Math.min(map.size - 1, cy + reach); gy++) {
-      for (let gx = Math.max(0, cx - reach); gx <= Math.min(map.size - 1, cx + reach); gx++) {
-        if (label[gy * map.size + gx] !== region) continue
-        const s = freeSpot(map, free, goal, range, gx, gy, ship, ring)
-        if (s) spots.set(gy * map.size + gx, s)
-      }
-    }
+    const spots = spotsBy(map, label, region, free, goal, range, ship, ring)
     if (!spots.size) return null
     const r = explore(
       map,

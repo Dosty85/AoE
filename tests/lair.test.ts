@@ -9,7 +9,7 @@ import { createMatch } from '@shared/sim/setup'
 import { smash } from '@shared/sim/shots'
 import { Entity, GameState, News, entityById, spawn } from '@shared/sim/state'
 import { applyCommand } from '@shared/sim/step'
-import { befriend, emptyGame, foggyGame, freeGame, run } from './helpers'
+import { befriend, emptyGame, flood, foggyGame, freeGame, run } from './helpers'
 
 const settings = (over: Partial<MatchSettings> = {}): MatchSettings => defaultSettings({ legends: true, ...over })
 
@@ -273,6 +273,53 @@ describe('honí', () => {
       expect(san.hp, `${i}`).toBeLessThan(1200)
       expect(man.hp, `${i}`).toBeLessThan(man.maxHp)
       expect(out, `${i}`).toBeLessThan(12.3)
+    }
+  })
+
+  /** `hits` střel od nich po jedné za čtvrt sekundy. */
+  function shoot(s: GameState, by: Entity, san: Entity, hits = 40): void {
+    for (let i = 0; i < hits; i++) {
+      arrow(s, by, san)
+      run(s, 0.25)
+    }
+  }
+
+  it('loď, ke které nemůže, jí neublíží, a u samého břehu ano', () => {
+    for (const [x, safe] of [[34, true], [28, false]] as const) {
+      const s = emptyGame(60)
+      flood(s.map, 27, 0, 59, 59)
+      const { san } = withAwake(s)
+      const ship = Object.assign(spawn(s, 0, 'galley', x, 20), { hp: 5000, maxHp: 5000, stance: 'passive' })
+      shoot(s, ship, san)
+      expect([san.hp === san.maxHp, ship.hp === ship.maxHp], `${x}`).toEqual([safe, safe])
+    }
+  })
+
+  it('střelec za hradbou jí neublíží, jen když na něj přes ni nedosáhne', () => {
+    for (const [x, safe] of [[33, true], [29, false]] as const) {
+      const s = emptyGame(60)
+      const { san } = withAwake(s)
+      for (let y = 0; y < 60; y++) spawn(s, 0, 'stoneWall', 27, y)
+      const archer = dummy(s, x, 20)
+      shoot(s, archer, san)
+      expect([san.hp === san.maxHp, archer.hp === archer.maxHp], `${x}`).toEqual([safe, safe])
+    }
+  })
+
+  it('kdo na ni střílí odkud nesmí, ten ji ani nevzbudí a od jiného neodláká', () => {
+    const s = emptyGame(60)
+    flood(s.map, 27, 0, 59, 59)
+    const { san } = withSan(s)
+    const ship = Object.assign(spawn(s, 0, 'galley', 34, 20), { hp: 5000, maxHp: 5000, stance: 'passive' })
+    shoot(s, ship, san)
+    expect(san).toMatchObject({ neutral: true, hp: 1200 })
+    const man = dummy(s, 20, 24)
+    san.hurtBy = 0
+    run(s, 0.5)
+    for (let i = 0; i < 20; i++) {
+      arrow(s, ship, san)
+      run(s, 0.25)
+      expect(san.target).toBe(man.id)
     }
   })
 
