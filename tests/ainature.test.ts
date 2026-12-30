@@ -13,6 +13,7 @@ import { dodge, mend } from '@shared/sim/ai/nature'
 import { PROFILES } from '@shared/sim/ai/profile'
 import { scout } from '@shared/sim/ai/scout'
 import { protectWorkers } from '@shared/sim/ai/villagers'
+import { memoryOf } from '@shared/sim/ai/memory'
 import { View, look } from '@shared/sim/ai/view'
 import { placeHorse } from '@shared/sim/legends/horse'
 import { placeLair } from '@shared/sim/legends/lair'
@@ -741,6 +742,21 @@ describe('počítač a legendy', () => {
       })
     })
 
+    it('na nepřítele u ní vesničany nepošle', () => {
+      for (const near of [false, true]) {
+        const s = game()
+        if (near) legend(s, 'lair', { x: 14, y: 14 })
+        const foe = spawn(s, 1, 'soldier', 14, 17)
+        spawn(s, 0, 'house', 20, 18)
+        for (let i = 0; i < 12; i++) spawn(s, 0, 'villager', 13 + (i % 4), 19 + (i >> 2))
+        const sent: Command[] = []
+        const v = look(s, 0, 'hard', (c) => sent.push(c), 'balanced', 'arabia', true)
+        protectWorkers(v, threats(v))
+        expect(sent.some((c) => c.type === 'attack' && c.targetId === foe.id)).toBe(!near)
+        expect(sent.length).toBeGreaterThan(0)
+      }
+    })
+
     it('vojsko neposílá přímo k ní', () => {
       const s = game()
       const site = legend(s, 'lair', { x: 14, y: 14 })
@@ -1033,8 +1049,102 @@ describe('počítač a obr', () => {
     strides(s, { x: 17, y: 6 })
     const army = men(s, 10, 'soldier')
     const spy = spawn(s, 1, 'scoutCavalry', 3, 11)
-    play(s, 'hard', 40, () => void Object.assign(spy, { hp: spy.maxHp, x: 3, y: 11, stance: 'passive' }))
+    const sent = play(s, 'hard', 40, () => void Object.assign(spy, { hp: spy.maxHp, x: 3, y: 11, stance: 'passive' }))
     expect(dead(army)).toBe(0)
+    expect(sent.filter((c) => c.type === 'attack')).toEqual([])
+  })
+
+  it.each(LEVELS)('%s: nájezdu se brání i vojsko, které se před obrem schovává, ale k obrovi nejde', (bot) => {
+    const [alone, both] = [false, true].map((comes) => {
+      const s = game()
+      spawn(s, 0, 'house', 14, 4)
+      const giant = comes ? strides(s, { x: 17, y: 6 }).giant : null
+      const stay = (): void => void (giant && Object.assign(giant, { x: 17, y: 6 }))
+      const army = men(s, 16, 'manAtArms')
+      play(s, bot, 8, stay)
+      expect(army.every((e) => e.stance === (comes ? 'passive' : 'aggressive'))).toBe(true)
+      const hp = giant?.hp
+      const folk = Array.from({ length: 6 }, (_, i) => spawn(s, 0, 'villager', 2 + i, 8))
+      const foes = Array.from({ length: 4 }, (_, i) => spawn(s, 1, 'knight', 2 + i, 13))
+      applyCommand(s, { type: 'attackMove', ids: foes.map((e) => e.id), tx: 3, ty: 7 })
+      const sent = play(s, bot, 40, stay)
+      expect(dead(foes)).toBe(4)
+      expect(giant?.hp).toBe(hp)
+      expect(sent.filter((c) => c.type === 'attack' && c.targetId === giant?.id)).toEqual([])
+      // po nájezdu se zase schová
+      if (giant) expect(army.filter((e) => e.hp > 0).every((e) => e.stance === 'passive' && gapTo(e, giant) > 10)).toBe(true)
+      return { army: dead(army), folk: dead(folk) }
+    })
+    expect(both.army).toBeLessThan(8)
+    expect(both.folk).toBeLessThanOrEqual(alone.folk + 1)
+  })
+
+  it.each(LEVELS)('%s: za nájezdníkem, který stojí u obra, nejde', (bot) => {
+    const s = game()
+    spawn(s, 0, 'house', 14, 4)
+    const { giant } = strides(s, { x: 17, y: 6 })
+    const army = men(s, 10, 'soldier')
+    const foe = spawn(s, 1, 'knight', 15, 6)
+    const house = s.entities.find((e) => e.kind === 'house')!
+    play(s, bot, 20, () => {
+      Object.assign(giant, { x: 17, y: 6 })
+      Object.assign(foe, { x: 15, y: 6, hp: foe.maxHp, target: house.id, act: 'fight' })
+    })
+    expect(dead(army)).toBe(0)
+    expect(army.every((e) => gapTo(e, giant) > 9)).toBe(true)
+  })
+
+  it('útočí i ten, kdo teď jen jde, ale před chvílí někoho zranil; kdo je dál od obra, ten se brání sám', () => {
+    for (const ago of [2, 10]) {
+      const s = game()
+      strides(s, { x: 17, y: 6 })
+      s.tick += 60 * SIM_HZ
+      s.nature!.events.find((e) => e.kind === 'giant')!.until = s.tick + 30 * SIM_HZ
+      const [safe, close] = [spawn(s, 0, 'soldier', 4, 7), spawn(s, 0, 'soldier', 12, 6)]
+      men(s, 6, 'soldier', 3, 6)
+      const foe = spawn(s, 1, 'knight', 3, 11)
+      Object.assign(spawn(s, 0, 'villager', 4, 10), { hurtBy: 1, hurtAt: s.tick - ago * SIM_HZ })
+      const sent: Command[] = []
+      const v = look(s, 0, 'easy', (c) => sent.push(c), 'balanced', 'arabia', true)
+      fendOff(v, threats(v))
+      const stance = (e: Entity): string | undefined => sent.flatMap((c) => (c.type === 'stance' && c.ids.includes(e.id) ? [c.stance] : []))[0]
+      expect(sent.some((c) => c.type === 'attack' && c.targetId === foe.id)).toBe(ago === 2)
+      expect([stance(safe), stance(close)]).toEqual([ago === 2 ? 'defensive' : 'passive', 'passive'])
+    }
+  })
+
+  it('kdo při jeho odchodu uhýbal blesku, ten se pak taky zase smí bít', () => {
+    const s = game()
+    spawn(s, 0, 'house', 14, 4)
+    const { giant, ev } = strides(s, { x: 17, y: 6 })
+    const army = men(s, 10, 'soldier')
+    play(s, 'hard', 8)
+    threaten(s, { x: Math.round(army[0].x), y: Math.round(army[0].y) })
+    let dodgers = 0
+    play(s, 'hard', 1.5, () => (dodgers = Math.max(dodgers, memoryOf(s, 0).dodging.size)))
+    expect(dodgers).toBeGreaterThan(0)
+    ev.until = s.tick
+    s.entities = s.entities.filter((e) => e !== giant)
+    play(s, 'hard', 20)
+    expect(army.filter((e) => e.hp > 0).every((e) => e.stance === 'aggressive')).toBe(true)
+    expect(memoryOf(s, 0).quiet.size).toBe(0)
+  })
+
+  it.each(LEVELS)('%s: dokud stojí na jednom místě, vesničané se k němu nevracejí', (bot) => {
+    const s = game()
+    spawn(s, 0, 'lumberCamp', 12, 16)
+    for (let y = 12; y < 22; y++) putResource(s.map, 16, y, 'wood', 900)
+    const folk = Array.from({ length: 6 }, (_, i) => spawn(s, 0, 'villager', 15, 14 + i))
+    for (const m of folk) applyCommand(s, { type: 'gather', ids: [m.id], gx: 16, gy: m.y })
+    const { giant } = strides(s, { x: 19, y: 16 })
+    const stay = (): void => void Object.assign(giant, { x: 19, y: 16, atkCd: 9 })
+    play(s, bot, 12, stay)
+    let least = Infinity
+    play(s, bot, 60, () => {
+      stay()
+      least = Math.min(least, ...folk.map((m) => gapTo(m, giant)))
+    })
+    expect(least).toBeGreaterThan(8)
   })
 
   it('kdo se mu vyhýbá, ten u Town Center stojí a nepřechází', () => {

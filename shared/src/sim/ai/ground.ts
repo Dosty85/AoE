@@ -6,6 +6,7 @@ import { canPlace, siteFree } from '../commands'
 import { SeenSite, sitesFor } from '../legends/sites'
 import { Ground, walkable } from '../pathfinding'
 import { Entity, GameState, Vec, footprintDist, isUnit } from '../state'
+import { menace } from './giant'
 import { Wave } from './memory'
 import { knownGround, statsOf } from './recall'
 import { View, once } from './view'
@@ -139,7 +140,7 @@ export function stirs(v: View, at: Vec, radius = 0, run = 0): boolean {
 
 /** Místo, kde by na vesničany mohl někdo útočit. `radius` má budova, která by tam stála, `run` je, kam až může utéct zvěř. */
 export const unsafe = (v: View, at: Vec, radius = 0, run = 0): boolean =>
-  stirs(v, at, radius, run) || v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || covered(v.state, v.foes, at)
+  stirs(v, at, radius, run) || v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || trampled(v, at) || covered(v.state, v.foes, at)
 
 /** Dostřelí sem některá z budov? */
 export const covered = (state: GameState, foes: readonly Entity[], at: Vec): boolean =>
@@ -148,6 +149,12 @@ export const covered = (state: GameState, foes: readonly Entity[], at: Vec): boo
     const range = statsOf(state, f).attack?.range
     return range !== undefined && footprintDist(f, at.x, at.y) < range + 3
   })
+
+/** Je to tak blízko obra, že by odtamtud vesničan zase utíkal? */
+function trampled(v: View, at: Vec): boolean {
+  const giant = once(v, 'menace', () => menace(v))
+  return !!giant && dist2(giant, at) < 81
+}
 
 const dist2 = (a: Vec, b: Vec): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 
