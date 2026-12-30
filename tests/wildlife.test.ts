@@ -207,7 +207,7 @@ it('klient vidí totéž co server: majitele, zabití i zbývající maso', () =
 })
 
 describe.each(Object.keys(MAPS) as MapType[])('zvířata na mapě %s', (mapType) => {
-  it.each([48, 72, 96, 120, 144] as MapSize[])('velikost %i: každý má totéž a dosažitelné, vlci jsou daleko', (size) => {
+  it.each([48, 72, 96, 120, 144, 168] as MapSize[])('velikost %i: každý má totéž a dosažitelné, vlci jsou daleko', (size) => {
     for (const count of size < 96 ? [2, 3, 4] : [2, 3, 4, 6, 8])
       for (const seed of [5, 7922]) {
         if (mapType === 'blackForest' && size === 48 && count > 2) continue

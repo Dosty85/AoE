@@ -13,7 +13,7 @@ import { faults, fieldOf, lay, reachAt, wantedOn } from '../tools/mista'
 import { emptyGame, flood, foggyGame, putResource, run } from './helpers'
 
 const TYPES = Object.keys(MAPS) as MapType[]
-const SIZES: readonly MapSize[] = [48, 72, 96, 120, 144]
+const SIZES: readonly MapSize[] = [48, 72, 96, 120, 144, 168]
 const [someone] = defaultSettings().players
 
 const settings = (players = 2, over: Partial<MatchSettings> = {}): MatchSettings =>
@@ -31,7 +31,7 @@ function tilesOf({ x, y, radius }: Pick<Site, 'x' | 'y' | 'radius'>): { x: numbe
 
 describe('co se vylosuje', () => {
   it('počty podle velikosti a Rázu', () => {
-    expect(DRAWN).toEqual({ 48: 2, 72: 3, 96: 4, 120: 5, 144: 5 })
+    expect(DRAWN).toEqual({ 48: 2, 72: 3, 96: 4, 120: 5, 144: 5, 168: 5 })
     for (const size of SIZES) {
       expect(sitesOf(legends(2, { size }))).toHaveLength(DRAWN[size])
       expect(sitesOf(legends(2, { size, mood: 'good' }))).toHaveLength(Math.min(DRAWN[size], 4))

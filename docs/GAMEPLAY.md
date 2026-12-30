@@ -145,7 +145,7 @@ Nastavuje je zakladatel v místnosti, tabulky jsou v `shared/src/match.ts`. Co s
 - **Doba:** Standard je temný věk s domem a kasárnami, Temný věk začíná bez nich. Feudální, Hradní a Imperiální začnou rovnou
   v tom věku, Post-Imperial má i všechno vyzkoumané.
 - **Všechny technologie:** každý má celý společný strom a žádný bonus národa. Zvláštní jednotky a technologie má dál jen jejich národ.
-- **Příroda, Legendy a Ráz:** viz [Příroda a Legendy](#příroda-a-legendy). První zápas s průvodcem je má vypnuté.
+- **Události přírody a Legendy:** viz [Příroda a Legendy](#příroda-a-legendy). První zápas s průvodcem je má vypnuté.
 
 ## Příroda a Legendy
 Dvě na sobě nezávislé volby, obě jsou na začátku vypnuté a hra se pak chová, jako by nebyly. Hlavní pravidlo: **zabolí, ale
@@ -153,16 +153,19 @@ nerozhodne.** Všechna čísla jsou v `shared/src/data/nature.ts`.
 
 | Volba | Hodnoty |
 |---|---|
-| **Příroda** | Vůbec, Málo (událost průměrně po 10 minutách), Středně (po 5), Hodně (po 2,5). Rozestup kolísá o 30 % |
-| **Legendy** | Ne, Ano: legendární místa, krysař a výjevy |
-| **Ráz** | platí pro obě: Obojí, Pozitivní, Drsné, Jen na efekt |
+| **Události přírody** (`nature`) | Žádné, Občas (událost průměrně po 10 minutách), Často (po 5), Velmi často (po 2,5). Rozestup kolísá o 30 % |
+| **Legendy** (`legends`) | Ne, Ano: legendární místa, krysař a výjevy |
+| **Jaké budou** (`mood`) | platí pro obě: Dobré i škodlivé, Jen dobré, Jen škodlivé, Jen na pohled. V kódu a níž se tomu říká Ráz |
 
 | Ráz | Příroda | Legendy |
 |---|---|---|
-| Obojí | škodlivé a dobré události půl na půl | všechno, jak je popsané níž |
-| Pozitivní | jen dobré, bouřka a mlha jen na pohled | v koni je vždycky zlato, bůh se nerozzlobí, saň a krysař nejsou |
-| Drsné | jen škodlivé, odměna za poražené zůstává | v koni jsou vždycky vojáci, obětiště nežehná a obr přijde sám, Excalibur a Stonehenge nejsou |
-| Jen na efekt | bouřka, mlha a duha bez vlivu na hru | jen výjevy |
+| Dobré i škodlivé | škodlivé a dobré události půl na půl | všechno, jak je popsané níž |
+| Jen dobré | jen dobré, bouřka a mlha jen na pohled | v koni je vždycky zlato, bůh se nerozzlobí, saň a krysař nejsou |
+| Jen škodlivé | jen škodlivé, odměna za poražené zůstává | v koni jsou vždycky vojáci, obětiště nežehná a obr přijde sám, Excalibur a Stonehenge nejsou |
+| Jen na pohled | bouřka, mlha a duha bez vlivu na hru | jen výjevy |
+
+V místnosti pod volbami vždycky stojí jednou větou, co vybrané nastavení udělá (`client/src/ui/natureText.ts`), a tlačítko „Co je co?“
+otevře nápovědu s popisem všech událostí a míst.
 
 ### Co příroda nesmí
 - Na Town Center ani div příroda a příšery nesáhnou, nikdo kvůli nim neprohraje.
@@ -171,7 +174,7 @@ nerozhodne.** Všechna čísla jsou v `shared/src/data/nature.ts`.
   jen, že se něco děje. O dobrých událostech a mlze vědí všichni. Jen na Ostrovech patří poutníci, vrak i velryba vždycky jednomu hráči,
   vědí o nich on a jeho spojenci a ostatní, až když je sami uvidí.
 - Bouřka, požár a tornádo vezmou jednomu hráči nejvýš 3 jednotky a 1 budovu, obr všem dohromady 8 a 2. Komu by zásah vzal víc, tomu zůstane 1 HP.
-- Škodlivá událost jde na toho, na koho jich zatím přišlo nejmíň. Pak má 4 minuty klid, na Hodně 3. Kdo má 5 a méně vesničanů, toho si nevybere.
+- Škodlivá událost jde na toho, na koho jich zatím přišlo nejmíň. Pak má 4 minuty klid, na Velmi často 3. Kdo má 5 a méně vesničanů, toho si nevybere.
   Od pěti hráčů míří na dva naráz.
 - Co zničí příroda, to se do skóre nepočítá. Zlato z odměn taky ne, vytěžený meteorit a maso z velryby ano.
 - Kdo si o škodu řekne sám (rozbije koně, vzbudí saň, pošle loď k chobotnici), toho pravidla o čase, stropu a střídání nechrání.
@@ -179,17 +182,17 @@ nerozhodne.** Všechna čísla jsou v `shared/src/data/nature.ts`.
 ### Škodlivé události
 | Událost | Od | Varování | Co se stane | Co s tím |
 |---|---|---|---|---|
-| **Bouřka** | Málo | 15 s | 45 s, okruh 10 dlaždic, 4 blesky. Zásah 40 HP, do 1,5 dlaždice 10 HP a odhození. Budova ztratí 20 % a za 30 s požáru dalších 15 %, pod 10 % neklesne | kruh na zemi je vidět 3 s předem, uhnout z něj. Oprava oheň hned uhasí |
+| **Bouřka** | Občas | 15 s | 45 s, okruh 10 dlaždic, 4 blesky. Zásah 40 HP, do 1,5 dlaždice 10 HP a odhození. Budova ztratí 20 % a za 30 s požáru dalších 15 %, pod 10 % neklesne | kruh na zemi je vidět 3 s předem, uhnout z něj. Oprava oheň hned uhasí |
 | **Požár lesa** | z blesku | není | 3 až 6 stromů shoří za 40 s, dřevo je pryč a vznikne průchod. Kdo stojí vedle, ztrácí 2 HP/s | odejít. Do 12 dlaždic od Town Center a v prstenci Arény nehoří |
-| **Mlha** | Málo | 10 s | 60 s vidí všichni o 40 % míň, nejmíň 3 dlaždice, dostřel zůstává. Na Arábii a Pobřeží je to písečná bouře, na Yucatánu a Ostrovech liják | hodí se na přepadení |
-| **Smečka** | Málo | 15 s | 4 vlci, na Hodně 6, projdou kolem kraje základny a za 90 s se usadí jinde | vojáci, zvon |
-| **Nájezdníci** | Středně | 25 s | podle nejvyššího věku na mapě 3, 4, 6 nebo 8 mužů jde na vesničany a krajní budovy, po 90 s utečou | za každého zabitého 15 zlata, za celou bandu navíc 60 |
-| **Tornádo** | Hodně | 12 s | 40 s jde rychlostí vesničana po dráze, která je celá vidět předem. Jednotka ztratí 15 HP, odletí o 3 až 5 dlaždic a 2 s leží, budova ztratí 30 %, loď 25 % | uhnout z dráhy, k Town Center blíž než na 6 dlaždic nejde |
+| **Mlha** | Občas | 10 s | 60 s vidí všichni o 40 % míň, nejmíň 3 dlaždice, dostřel zůstává. Na Arábii a Pobřeží je to písečná bouře, na Yucatánu a Ostrovech liják | hodí se na přepadení |
+| **Smečka** | Občas | 15 s | 4 vlci, na Velmi často 6, projdou kolem kraje základny a za 90 s se usadí jinde | vojáci, zvon |
+| **Nájezdníci** | Často | 25 s | podle nejvyššího věku na mapě 3, 4, 6 nebo 8 mužů jde na vesničany a krajní budovy, po 90 s utečou | za každého zabitého 15 zlata, za celou bandu navíc 60 |
+| **Tornádo** | Velmi často | 12 s | 40 s jde rychlostí vesničana po dráze, která je celá vidět předem. Jednotka ztratí 15 HP, odletí o 3 až 5 dlaždic a 2 s leží, budova ztratí 30 %, loď 25 % | uhnout z dráhy, k Town Center blíž než na 6 dlaždic nejde |
 
-**Chobotnice** není událost. Od úrovně Středně hlídá na Pobřeží a Ostrovech od 5. minuty jedno hluboké místo s rybami, od mapy 96 dvě, a bubliny ji prozradí.
+**Chobotnice** není událost. Od úrovně Často hlídá na Pobřeží a Ostrovech od 5. minuty jedno hluboké místo s rybami, od mapy 96 dvě, a bubliny ji prozradí.
 Loď, která je do 4 dlaždic od ní 8 sekund, chytí a za 20 s ji stáhne. Pustí ji, když chobotnici někdo ubere 100 z 300 HP.
 Za zabití je 200 zlata, nová přijde za 4 minuty. Transport s nákladem nechá být.
-V Rázu Pozitivní a Jen na efekt není.
+Když jsou události Jen dobré nebo Jen na pohled, není.
 
 Smečka, nájezdníci, tah zvěře, kupec, žoldák ani meteorit na Ostrovech nejsou.
 
@@ -197,13 +200,13 @@ Smečka, nájezdníci, tah zvěře, kupec, žoldák ani meteorit na Ostrovech ne
 | Událost | Od | Co se stane |
 |---|---|---|
 | **Duha a vláha** | po bouřce | v polovině případů, 90 s nesou všechna pole o 25 % rychleji |
-| **Tah zvěře** | Málo | 8 srn přejde přes střed mapy |
-| **Poutníci** | Málo | 2 vesničani se přidají k tomu, kdo k nim první dojde, i nad strop populace. Na Ostrovech čekají u každého zvlášť |
-| **Vrak** | Málo | 3 hromádky po 60 zlata na břehu, Pobřeží, Řeky a Ostrovy |
-| **Velryba** | Málo | 600 jídla na mělčině, pomalu se kazí, Pobřeží a Ostrovy |
-| **Kupec** | Středně | jde 3 minuty přes mapu. Čí voják je do 6 dlaždic, dostává 1 zlato za sekundu. Kdo ho okrade, má hned 150, ale příští nájezdníci jdou na něj |
-| **Žoldák** | Středně | silný voják u ohně, kdo první zaplatí 80 zlata, tomu patří |
-| **Meteorit** | Středně | 12 s předem je vidět, kam dopadne, vždycky daleko od základen. Zůstanou 3 dlaždice po 400 zlata |
+| **Tah zvěře** | Občas | 8 srn přejde přes střed mapy |
+| **Poutníci** | Občas | 2 vesničani se přidají k tomu, kdo k nim první dojde, i nad strop populace. Na Ostrovech čekají u každého zvlášť |
+| **Vrak** | Občas | 3 hromádky po 60 zlata na břehu, Pobřeží, Řeky a Ostrovy |
+| **Velryba** | Občas | 600 jídla na mělčině, pomalu se kazí, Pobřeží a Ostrovy |
+| **Kupec** | Často | jde 3 minuty přes mapu. Čí voják je do 6 dlaždic, dostává 1 zlato za sekundu. Kdo ho okrade, má hned 150, ale příští nájezdníci jdou na něj |
+| **Žoldák** | Často | silný voják u ohně, kdo první zaplatí 80 zlata, tomu patří |
+| **Meteorit** | Často | 12 s předem je vidět, kam dopadne, vždycky daleko od základen. Zůstanou 3 dlaždice po 400 zlata |
 
 ### Legendární místa
 Stojí na mapě od začátku a hráč je musí najít. Na velikosti 48 jsou dvě, na 72 tři, na 96 čtyři a na větších pět, pokud jich Ráz tolik dovolí. Na Ostrovech je jedno,
@@ -288,9 +291,11 @@ Když jsou všichni živí navzájem spojenci, vyhráli společně. V pevném t�
 Když má zápas zapnuté `wonders`, vyhraje i ten, kdo postaví div a 5 minut ho ubrání.
 
 ## Spojenci
-Režim se volí v místnosti: každý sám, 2 na 2, lidé proti počítačům, vlastní týmy (až čtyři). Když zakladatel
+Režim se volí v místnosti: každý sám, dva týmy, lidé proti počítačům, vlastní týmy (až čtyři). Když zakladatel
 vypne „Zamčené týmy“, vztahy se za hry mění v panelu F4, a to v každém režimu (dál „volná diplomacie“).
 
+- **Dva týmy:** na výběr je jen Tým 1 a Tým 2 pro dva až osm hráčů. Kdo přijde, dostane se do menšího. Týmy nemusí být stejně
+  velké, místnost na to jen upozorní.
 - Spojenectví vzniká souhlasem obou, nabídka platí 30 s, po odmítnutí jde zopakovat za minutu.
 - Zrušení dá 45 s výpovědi: ještě se neútočí a brány jsou průchozí, ale už si nepomáhají. Po začátku války jde nová dohoda za 2 minuty.
 - Spojenci na sebe neútočí, projdou si branami, brání se, léčí se a opravují si budovy. Kameny zraní i spojence.
@@ -333,7 +338,7 @@ rozkopaný štatl, turisté, náplava, apoštolové každých 10 minut, vyhazov�
   a je silnější i než ten, komu nabízí. Témuž hráči jednou za šest minut a nejvýš třikrát za zápas.
 
 ## Mapy
-Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72, 96, 120 a 144, dva až osm hráčů. Pátý a další hráč má základnu
+Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72, 96, 120, 144 a 168, dva až osm hráčů. Pátý a další hráč má základnu
 uprostřed strany mapy, proto je pro víc než čtyři nejmenší velikost 96, v Temném lese 120 (`minSize`). Recepty jsou v `shared/src/data/maps.ts`.
 
 - Každá základna má kolem sebe totéž, jen pootočené: dva lesy, keře, zlato, kámen a pár osamocených stromů do 10 dlaždic.
@@ -361,7 +366,7 @@ Ceny, klávesy a jména berou texty z tabulek (`client/src/guide/goals.ts`). `te
 | Výběr | levý klik na jednotku nebo budovu / tažení rámečkem (jen vlastní jednotky), Shift přidá nebo ubere. Dvojklik nebo Ctrl + klik vezme všechny stejné na obrazovce, rámeček dá přednost vojsku |
 | Prohlížení | levý klik na cizí jednotku, budovu, zvíře, strom nebo ložisko ukáže, co o nich víš. Rozkazy nedostávají, u soupeře jsou čísla bez jeho vylepšení |
 | Skupiny | Ctrl nebo Alt + 1–9 uloží, Shift + číslo přidá, číslo vybere, dvakrát rychle přesune kameru |
-| Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V` pole panelu, `Delete` rozpustit nebo zbořit, mezerník poslední událost, `P` pauza (zapne i zruší ji kdokoli, kdo ještě hraje), `F2` přehled národů, `F4` diplomacie, `F10` nabídka, `Esc` zrušit |
+| Zkratky | `H` Town Center, `.` nečinný vesničan, `,` nečinný voják, `Q W E R T / A S D F G / Z X C V` pole panelu, `Delete` rozpustit nebo zbořit, mezerník poslední událost, `P` pauza (zapne i zruší ji kdokoli, kdo ještě hraje), `F1` nápověda, `F2` přehled národů, `F4` diplomacie, `F10` nabídka, `Esc` zrušit |
 | Pohyb | pravý klik na zem |
 | Těžba | pravý klik vesničanem na zdroj nebo vlastní pole |
 | Lov, porážka ovce | pravý klik vesničanem na zvíře |

@@ -1,0 +1,17 @@
+/* Nápověda: stejná v menu i ve hře, velikosti podle písma okolí. */
+.help { display: flex; flex-direction: column; gap: 0.7em; min-height: 0; text-align: left; }
+.help-tabs { display: flex; gap: 0.4em; }
+.help-tab { padding: 0.4em 1em; border: 1px solid #1d1209; border-radius: 0.3em; background: rgba(0, 0, 0, 0.3); color: inherit; font: inherit; cursor: pointer; }
+.help-tab:hover { background: rgba(255, 220, 150, 0.16); }
+.help-tab[aria-selected='true'] { background: #ecdcb4; color: #2f1f10; font-weight: 600; text-shadow: none; }
+.help :focus-visible { outline: 2px solid #ffd24a; outline-offset: 2px; }
+.help-body { height: min(34em, 62vh); overflow-y: auto; padding-right: 0.5em; }
+.help-body p { margin: 0; }
+.help-intro { line-height: 1.45; }
+.help-body h4 { margin: 0.9em 0 0.5em; padding-bottom: 0.2em; border-bottom: 1px solid rgba(240, 207, 124, 0.35); font-size: 1.1em; color: #f0cf7c; }
+.help-body ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(19em, 1fr)); gap: 0.7em 1.4em; margin: 0; padding: 0; list-style: none; }
+.help-body li.with-picture { display: grid; grid-template-columns: 3.5em 1fr; gap: 0.7em; align-items: start; }
+.help-body li p { font-size: 0.94em; line-height: 1.35; color: #e6d6ac; }
+.help-body li small { margin-left: 0.6em; font-size: 0.82em; color: #d9c08a; }
+/* v obrázku je mřížka 6 × 4 */
+.help-body i { width: 3.5em; height: 3.5em; border-radius: 0.3em; background: url('./help.webp') calc(var(--x) * 20%) calc(var(--y) * 100% / 3) / 600% 400%, linear-gradient(#cdbb8b, #a9935f); }

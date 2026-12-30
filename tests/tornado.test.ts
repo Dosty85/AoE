@@ -92,7 +92,7 @@ describe('dráha tornáda', () => {
     expect(s.news.find((n) => n.nature === 'tornado' && n.to!.includes(0))).toMatchObject(ev.at)
   })
 
-  it.each([48, 72, 96, 144] as const)('mapa %i: od kraje, 8 až 14 dlaždic od Town Center cíle a od žádného ne blíž než 6', (size: MapSize) => {
+  it.each([48, 72, 96, 144, 168] as const)('mapa %i: od kraje, 8 až 14 dlaždic od Town Center cíle a od žádného ne blíž než 6', (size: MapSize) => {
     const lengths: number[] = []
     for (let seed = 1; seed <= 12; seed++) {
       const [player] = defaultSettings().players

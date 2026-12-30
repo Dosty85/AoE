@@ -7,7 +7,7 @@ import { isUnit } from '@shared/sim/state'
 import { GameMap, ResourceKind, StartSpot, tileAt } from '@shared/types'
 
 const TYPES = Object.keys(MAPS) as MapType[]
-const SIZES: MapSize[] = [48, 72, 96, 120, 144]
+const SIZES: MapSize[] = [48, 72, 96, 120, 144, 168]
 /** S kolika hráči se na téhle velikosti hraje. */
 const crowds = (size: MapSize): number[] => (size < 96 ? [2, 3, 4] : [2, 3, 4, 5, 6, 8])
 const cases = TYPES.flatMap((type) => SIZES.map((size) => [type, size] as const))
@@ -143,4 +143,13 @@ it('začátek zápasu nic nepoloží přes sebe na žádné mapě', () => {
 it('temný les pro víc než dva chce aspoň střední mapu', () => {
   expect([minSize('blackForest', 2), minSize('blackForest', 3), minSize('arabia', 4)]).toEqual([48, 72, 48])
   for (const type of TYPES) expect([minSize(type, 5), minSize(type, 8)]).toEqual(type === 'blackForest' ? [120, 120] : [96, 96])
+})
+
+// semínka, na kterých členitý břeh spojil sousední ostrovy a vnitřní moře se vysušilo
+it.each([[120, 182140], [144, 87112], [168, 7922]] as const)('ostrovy o velikosti %i se nespojí ani při členitém břehu', (size, seed) => {
+  for (const players of [3, 4]) {
+    const map = generateMap(seed, size, 'islands', players)
+    const label = labelRegions(map)
+    expect(new Set(map.starts.map((s) => label[s.y * size + s.x])).size).toBe(players)
+  }
 })

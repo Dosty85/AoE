@@ -73,6 +73,9 @@ npm run art -- nation_franks                                                    
 npm run art -- nations                                                             # všechny a společný
 ```
 
+**Ikona a nápověda.** `node tools/art/ui.mjs` udělá z hotových spritů obrázky do nápovědy (`client/src/ui/help.webp`)
+a z `client/public/favicon.svg` ikony v PNG. Pustit po změně spritů, které v nápovědě jsou, nebo ikony.
+
 **Atlasy.** `nation_<národ>` má `civ` v manifestu, `nation_shared` ho nemá a patří do každého zápasu (pole, palisáda,
 staveniště, trosky).
 

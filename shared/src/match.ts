@@ -1,7 +1,7 @@
 // Nastavení zápasu: skládá se v místnosti, server ho pošle klientům a obě strany z něj postaví stejnou mapu.
 
 export type MapType = 'arabia' | 'blackForest' | 'goldRush' | 'yucatan' | 'coast' | 'rivers' | 'arena' | 'islands'
-export type MapSize = 48 | 72 | 96 | 120 | 144
+export type MapSize = 48 | 72 | 96 | 120 | 144 | 168
 export type Biome = 'temperate' | 'autumn' | 'mediterranean' | 'jungle' | 'snow'
 export type Difficulty = 'beginner' | 'easy' | 'medium' | 'hard'
 export type CivId = string // seznam národů je v civs.ts
@@ -21,7 +21,7 @@ export const MAPS: Record<MapType, { name: string; hint: string; biome: Biome; n
   islands: { name: 'Ostrovy', hint: 'Každý má svůj ostrov, bez lodí se nikam nedostane.', biome: 'jungle', naval: true, apart: true },
 }
 
-export const MAP_SIZES: Record<MapSize, string> = { 48: 'Malá', 72: 'Střední', 96: 'Velká', 120: 'Obrovská', 144: 'Gigantická' }
+export const MAP_SIZES: Record<MapSize, string> = { 48: 'Malá', 72: 'Střední', 96: 'Velká', 120: 'Obrovská', 144: 'Gigantická', 168: 'Kolosální' }
 
 /** Víc hráčů, než má mapa rohů: další základny leží uprostřed stran. */
 export const isCrowded = (players: number): boolean => players > 4
@@ -36,13 +36,15 @@ export function minSize(type: MapType, players: number): MapSize {
 /** Kdo hraje s kým. Vybírá zakladatel místnosti. */
 export const MODES = {
   ffa: { name: 'Každý sám', hint: 'Všichni proti všem.' },
-  duos: { name: '2 na 2', hint: 'Dvě dvojice, vyhrávají i prohrávají spolu.' },
+  two: { name: 'Dva týmy', hint: 'Tým 1 proti Týmu 2. Každý si vybere stranu, tým vyhrává i prohrává spolu.' },
   bots: { name: 'Lidé proti počítačům', hint: 'Všichni lidé jsou jeden tým, počítače druhý.' },
   teams: { name: 'Vlastní týmy', hint: 'Každý si zvolí tým, nebo hraje sám za sebe.' },
 } as const
 export type Mode = keyof typeof MODES
 export type Victory = NonNullable<MatchSettings['victory']>
 export const TEAMS = [1, 2, 3, 4] as const
+/** Ze kterých týmů se v režimu vybírá. Prázdné = týmy určí režim sám. */
+export const teamsIn = (mode: Mode): readonly number[] => (mode === 'two' ? TEAMS.slice(0, 2) : mode === 'teams' ? TEAMS : [])
 
 /** Co hráči z mapy znají na začátku. */
 export const FOGS = {
@@ -87,21 +89,21 @@ export const ERAS = {
 } as const
 export type Era = keyof typeof ERAS
 
-/** Jak často do zápasu zasahuje příroda. */
+/** Jak často do zápasu zasahuje příroda. Co z voleb plyne, říká místnost větou, viz client/src/ui/natureText.ts. */
 export const NATURES = {
-  off: { name: 'Vůbec', hint: 'Příroda do hry nezasahuje.' },
-  low: { name: 'Málo', hint: 'Událost průměrně po 10 minutách: bouřka, mlha, smečka, tah zvěře, vláha, poutníci, vrak, velryba.' },
-  medium: { name: 'Středně', hint: 'Událost průměrně po 5 minutách, navíc nájezdníci, chobotnice, kupec, žoldák a meteorit.' },
-  high: { name: 'Hodně', hint: 'Událost průměrně po 2,5 minutách, navíc tornádo.' },
+  off: { name: 'Žádné' },
+  low: { name: 'Občas' },
+  medium: { name: 'Často' },
+  high: { name: 'Velmi často' },
 } as const
 export type NatureLevel = keyof typeof NATURES
 
 /** Jaká je příroda a jaké jsou legendy. */
 export const MOODS = {
-  both: { name: 'Obojí', hint: 'Dobré i škodlivé, legendy se vším všudy.' },
-  good: { name: 'Pozitivní', hint: 'Jen dobré události a odměny z legend, bouřka a mlha jen na pohled.' },
-  harsh: { name: 'Drsné', hint: 'Jen škodlivé události a legendy z té horší stránky.' },
-  show: { name: 'Jen na efekt', hint: 'Bouřka, mlha, duha a výjevy z legend bez vlivu na hru.' },
+  both: { name: 'Dobré i škodlivé' },
+  good: { name: 'Jen dobré' },
+  harsh: { name: 'Jen škodlivé' },
+  show: { name: 'Jen na pohled' },
 } as const
 export type Mood = keyof typeof MOODS
 

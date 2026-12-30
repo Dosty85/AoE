@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9482a"/><stop offset="1" stop-color="#8a1f10"/></linearGradient>
+    <g id="sword" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M32 47v9" stroke="#241307" stroke-width="9"/><path d="M32 47v9" stroke="#a86d30" stroke-width="4.500"/>
+      <path d="M32 -3l5 7v40H27V4z" fill="#fff8e4" stroke="#241307" stroke-width="3"/>
+      <path d="M24 45h16" stroke="#241307" stroke-width="9.500"/><path d="M24 45h16" stroke="#ffd257" stroke-width="5"/>
+    </g>
+  </defs>
+  <path d="M32 2C24 7 14 8 4 8v22c0 15 11 26 28 32 17-6 28-17 28-32V8C50 8 40 7 32 2z" fill="#f3bd45" stroke="#241307" stroke-width="2"/>
+  <path d="M32 7c-7 4-15 5.500-23 6v17c0 12 8 21 23 26.500C47 51 55 42 55 30V13c-8-.5-16-2-23-6z" fill="url(#red)"/>
+  <g transform="translate(5.500 6) scale(.83)">
+    <use href="#sword" transform="rotate(42 32 26)"/>
+    <use href="#sword" transform="rotate(-42 32 26)"/>
+  </g>
+</svg>

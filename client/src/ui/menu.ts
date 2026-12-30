@@ -1,5 +1,6 @@
 import { el } from './dom'
 import { controlsPanel } from './controlsPanel'
+import { helpPanel } from './helpPanel'
 import { settingsPanel } from './settingsPanel'
 
 export interface MenuCallbacks {
@@ -47,12 +48,17 @@ export class Menu {
         this.close()
         this.cb.civs()
       }),
+      button('Nápověda (F1)', () => this.showHelp()),
       button('Ovládání', () => this.wide('Ovládání', controlsPanel())),
       button('Nastavení', () => this.wide('Nastavení', settingsPanel(true))),
       button('Vzdát se', () => this.confirm('Opravdu se vzdát? Zápas tím prohraješ.', 'Vzdát se', () => this.cb.resign()), 'plate danger'),
       button('Odejít ze hry', () => this.confirm('Opravdu odejít? Zápas se už nedá vrátit.', 'Odejít', () => this.cb.leave()), 'plate danger'),
     )
     this.show('Nabídka', ...items)
+  }
+
+  showHelp(): void {
+    this.wide('Nápověda', helpPanel())
   }
 
   confirm(text: string, yes: string, onYes: () => void): void {

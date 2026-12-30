@@ -224,7 +224,7 @@ const OFFER_TEXT: Record<Gift, { label: string; hint: string }> = {
 /** Proč teď oběť nejde. Donese ji i ten, kdo zrovna pracuje. */
 function offerBlock(state: GameState, me: number, site: SeenSite, gift: Gift): string | null {
   const block = visitBlock(state, me, site.id, gift)
-  if (block === 'closed') return 'V Rázu Drsné bůh žádné oběti nepřijímá'
+  if (block === 'closed') return 'Když jsou události jen škodlivé, bůh žádné oběti nepřijímá'
   if (block === 'waiting') return `Další oběť bůh přijme za ${clock(Math.ceil((site.readyAt - state.tick) / SIM_HZ))}`
   if (block === 'poor') return why(costBlock(state.players[me], { [gift]: ALTAR.price[gift] }))
   return state.entities.some((e) => e.owner === me && isBearer(e)) ? null : 'Nemáš vesničana ani mnicha, který by oběť donesl'
