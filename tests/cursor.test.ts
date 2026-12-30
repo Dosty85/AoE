@@ -21,6 +21,20 @@ describe('kurzor', () => {
     expect(new Set(looks).size).toBe(looks.length)
   })
 
+  it('při sběru ukazuje nástroj podle toho, co se bude sbírat', () => {
+    const at = (source: CursorState['source']) => cursorFor(state({ order: 'gather', source }))
+    expect(at('wood')).toBe('gather')
+    expect(at('gold')).toBe('mine')
+    expect(at('stone')).toBe('mine')
+    expect(at('farm')).toBe('farm')
+    expect(at('berries')).toBe('berries')
+    expect(at('shoreFish')).toBe('fish')
+    expect(at('shipFish')).toBe('fish')
+    expect(at('sheep')).toBe('hunt')
+    expect(at('hunt')).toBe('hunt')
+    expect(cursorFor(state({ order: 'assist', source: 'farm' }))).toBe('assist')
+  })
+
   it('bez vybraných jednotek nabízí výběr', () => {
     expect(cursorFor(state({ canOrder: false, order: 'none', overOwn: true }))).toBe('select')
     expect(cursorFor(state({ canOrder: false, order: 'none' }))).toBe('default')

@@ -9,7 +9,7 @@ import { isFarm } from '@shared/sim/farm'
 import { GameState, News, footprintDist, isUnit, popCap, popUsed } from '@shared/sim/state'
 import { tileAt } from '@shared/types'
 import { audio } from '../audio/audio'
-import { Hover, Order, hoverOnTile, markOf } from '../input/orders'
+import { Hover, Order, gatherSource, hoverOnTile, markOf } from '../input/orders'
 import { onTheWay } from '../input/offering'
 import { Point } from '../input/picking'
 import { SitePlan, isLine } from '../input/placement'
@@ -509,14 +509,14 @@ export class GameView {
     const { kind } = this.commander.placement
     const placing = kind && (this.site?.count ? 'ok' : 'blocked')
     const canOrder = !placing && this.commander.selection().some((e) => isUnit(e.kind))
-    const found = placing || !this.commander.selected.size ? null : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide)
-    this.note = found?.note ?? ''
-    const order = found?.kind ?? 'none'
+    const order = placing || !this.commander.selected.size ? null : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide)
+    this.note = order?.note ?? ''
     const css = cursorCss(
       cursorFor({
         placing,
-        canOrder: canOrder || order === 'rally',
-        order,
+        canOrder: canOrder || order?.kind === 'rally',
+        order: order?.kind ?? 'none',
+        source: order ? gatherSource(this.state, order) : undefined,
         overOwn: !canOrder && !placing && this.picker.ownAt(p) !== null,
       }),
     )
