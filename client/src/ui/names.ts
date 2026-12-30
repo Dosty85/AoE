@@ -166,7 +166,7 @@ const GUARD_PAY = `${MERCHANT.pays} ${MERCHANT.pays === 1 ? 'zlato' : 'zlata'} z
 const WILD_HINT: Record<WildKind, string> = {
   kraken: 'Číhá v hloubce a stahuje lodě pod hladinu.',
   giant: 'Pomalý obr, jehož rána zasáhne všechny kolem. Na jednoho je moc silný.',
-  san: 'Dračice, která plive oheň. Dokud spí, nech ji být. Bojuj s ní u její jeskyně, zdálky jí nic neuděláš.',
+  san: 'Dračice, která plive oheň. Dokud spí, nech ji být. Bojuj s ní u její jeskyně. Zdálky, z moře ani zpoza zdi jí nic neuděláš.',
   trojanHorse: 'Dřevěný kůň, kterého tu někdo nechal. Kdo ví, co je uvnitř. Útokem ho rozbiješ.',
   merchant: `Kdo má do ${MERCHANT.guard} dlaždic od něj vojáka, dostává ${GUARD_PAY}. S Altem ho vojáci okradou o ${MERCHANT.gold} zlata.`,
   piper: 'Na jeho píšťalu jdou ovce i vesničané. Stačí k němu poslat vojáka a uteče.',

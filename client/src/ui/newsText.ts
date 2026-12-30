@@ -82,7 +82,7 @@ const LEGEND_TEXT: Partial<Record<SiteKind, Partial<Record<'prize' | 'lost', { m
 
 /** Kdo dostal co od události. Obra tu není, ten každému řekne jeho díl. */
 const NATURE_PRIZE: Partial<Record<NatureKind, { mine: [string, string]; theirs: string }>> = {
-  pilgrims: { mine: ['Poutníci zůstanou u tebe.', 'Jsou z nich tvoji vesničané.'], theirs: 'přidali se tam poutníci.' },
+  pilgrims: { mine: ['Poutníci zůstanou u tebe.', 'Jsou z nich tvoji vesničané.'], theirs: 'poutníci zůstali a jsou z nich vesničané.' },
   merchant: { mine: ['Kupec je okradený.', `Bereš mu ${MERCHANT.gold} zlata.`], theirs: 'vojáci okradli kupce.' },
   mercenary: { mine: ['Žoldák je tvůj.', 'Bojuje teď za tebe.'], theirs: 'žoldák se nechal najmout.' },
   raid: { mine: ['Nájezdníci jsou poražení.', `Bereš za ně ${RAID.all} zlata navíc.`], theirs: 'nájezdníci jsou poražení.' },
