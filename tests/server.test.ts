@@ -657,6 +657,8 @@ describe('soubory', () => {
     writeFileSync(join(dir, 'index.html'), '<h1>hra</h1>')
     writeFileSync(join(dir, 'assets/index-abc.js'), js)
     writeFileSync(join(dir, 'sprites/world.webp'), 'obrázek')
+    mkdirSync(join(dir, 'music'))
+    writeFileSync(join(dir, 'music/pochod.mp3'), '0123456789')
     server = createServer(createStaticHandler(dir))
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
     port = (server.address() as AddressInfo).port
@@ -693,6 +695,23 @@ describe('soubory', () => {
     expect(packed.headers['content-encoding']).toBe('br')
     expect(brotliDecompressSync(packed.body).toString()).toBe(js)
     expect((await get('/sprites/world.webp', { 'Accept-Encoding': 'br' })).headers['content-encoding']).toBe(undefined)
+  })
+
+  it('hudbu posílá i po částech, Safari ji jinak nepřehraje', async () => {
+    const part = async (range: string) => {
+      const { status, headers, body } = await get('/music/pochod.mp3?v=1', { Range: range })
+      return [status, headers['content-range'], body.toString()]
+    }
+    expect(await part('bytes=0-1')).toEqual([206, 'bytes 0-1/10', '01'])
+    expect(await part('bytes=7-')).toEqual([206, 'bytes 7-9/10', '789'])
+    expect(await part('bytes=-3')).toEqual([206, 'bytes 7-9/10', '789'])
+    expect(await part('bytes=8-99')).toEqual([206, 'bytes 8-9/10', '89'])
+    expect(await part('bytes=10-')).toEqual([416, 'bytes */10', ''])
+    const whole = await get('/music/pochod.mp3?v=1')
+    expect([whole.status, whole.body.toString(), whole.headers['content-type']]).toEqual([200, '0123456789', 'audio/mpeg'])
+    expect(whole.headers['cache-control']).toContain('immutable')
+    expect((await get('/music/pochod.mp3', { 'If-None-Match': String(whole.headers.etag) })).status).toBe(304)
+    expect((await get('/music/jiny.mp3')).status).toBe(404)
   })
 
   it('chybějící soubor je 404, vadná adresa 400 a ven ze složky se nedostane', async () => {

@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -49,10 +51,54 @@ function encodingFor(req: IncomingMessage, ext: string): Encoding {
   return /\bbr\b/.test(accepts) ? 'br' : /\bgzip\b/.test(accepts) ? 'gzip' : null
 }
 
+/** Která část souboru se chce: null = celý, 'mimo' = za koncem. Víc částí najednou se nepodporuje, pošle se celý. */
+function rangeOf(header: string | undefined, size: number): { start: number; end: number } | null | 'mimo' {
+  const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(header ?? '') ?? []
+  if (!from && !to) return null
+  const start = from ? Number(from) : Math.max(0, size - Number(to))
+  const end = from && to ? Math.min(Number(to), size - 1) : size - 1
+  return start > end ? 'mimo' : { start, end }
+}
+
+/** Skladby mají desítky MB: čtou se z disku po kouskách, v paměti se nedrží. Safari bez částí zvuk nepřehraje. */
+async function sendMusic(req: IncomingMessage, res: ServerResponse, file: string, cacheControl: string): Promise<void> {
+  const info = await stat(file).catch(() => null)
+  if (!info?.isFile()) {
+    res.writeHead(404, { 'Cache-Control': 'no-cache' }).end('Not found')
+    return
+  }
+  const { size, mtimeMs } = info
+  const etag = `"${size}-${Math.round(mtimeMs)}"`
+  const headers: Record<string, string | number> = { 'Cache-Control': cacheControl, ETag: etag, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff' }
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers).end()
+    return
+  }
+  const changed = req.headers['if-range'] !== undefined && req.headers['if-range'] !== etag
+  const range = changed ? null : rangeOf(req.headers.range, size)
+  if (range === 'mimo') {
+    res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end()
+    return
+  }
+  const { start, end } = range ?? { start: 0, end: size - 1 }
+  headers['Content-Type'] = MIME[extname(file).toLowerCase()] || 'application/octet-stream'
+  headers['Content-Length'] = end - start + 1
+  if (range) headers['Content-Range'] = `bytes ${start}-${end}/${size}`
+  res.writeHead(range ? 206 : 200, headers)
+  if (req.method === 'HEAD') {
+    res.end()
+    return
+  }
+  await pipeline(createReadStream(file, { start, end }), res).catch((err: NodeJS.ErrnoException) => {
+    // přehrávač spojení běžně zavírá uprostřed
+    if (err.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw err
+  })
+}
+
 /** Statický server pro Vite build. Adresa bez přípony vrátí index.html, chybějící soubor 404. */
 export function createStaticHandler(dir: string) {
   const root = resolve(dir)
-  const cache = new Map<string, Entry>() // celý build má pár MB
+  const cache = new Map<string, Entry>() // kromě hudby má celý build pár MB
 
   async function load(file: string): Promise<Entry | null> {
     const info = await stat(file).catch(() => null)
@@ -94,6 +140,7 @@ export function createStaticHandler(dir: string) {
     }
     if (!extname(file) || file === root) file = resolve(root, 'index.html')
     try {
+      if (file.startsWith(resolve(root, 'music') + sep)) return await sendMusic(req, res, file, cachePolicy(path, query))
       const entry = await load(file)
       if (!entry) {
         res.writeHead(404, { 'Cache-Control': 'no-cache' }).end('Not found')
