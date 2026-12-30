@@ -295,6 +295,10 @@ Obě sady se liší víc, než bývá náhodou (55 % proti 42 %), a proč, se ne
 | Krysař | 23 z 53, 43 % (31–57) |
 | Obr | 13 z 30, 43 % (27–61) |
 
+**Hotová verze:** po měření se ještě změnilo, jak se počítač brání nájezdníkům a obrovi, a saň. Proto 198 nových zápasů (`SEED=400000`):
+cíl první škodlivé události vyhrál 97 ze 187, 52 % (45–59), nikdo se nezasekl, medián délky 17.1 min. Po nájezdu vyhrál cíl jen 11 z 32,
+se staršími zápasy dohromady 57 ze 133, 43 % (35–51). Nájezdy jsou tedy na hranici.
+
 ### Rozhodne jedna událost?
 
 | Událost | Oběť vyhrála s ní | bez ní | Rozdíl | Obráceno proti oběti a pro ni |

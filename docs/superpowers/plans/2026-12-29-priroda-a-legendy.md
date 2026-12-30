@@ -392,3 +392,83 @@ export function sitesFor(state: GameState, me: number): Pick<Site, 'id' | 'kind'
 - [ ] **Step 4:** Těžký × střední 100 zápasů: aspoň 80 %. Medián délky do 15 % od vypnutého. Liga národů: nikdo se neposune o víc než 5 bodů nad chybu měření.
 - [ ] **Step 5:** Co nevyjde, doladit jen v `data/nature.ts` a změřit znovu na jiných semínkách (`SEED=`). Nová čísla zapsat i do zadání.
 - [ ] **Step 6:** `npx tsx tools/otisky.ts --over`, `npm test`, `npm run build:all`, dokumentace, commit `docs: příroda a legendy`.
+
+## Rozhodnutí během stavby
+
+Co plán ani zadání neříkaly, v pořadí, jak to přišlo. Na konci řádku je cena, kdyby to bylo špatně.
+
+- Úkol 2 pole `sites` vynechá, přidá ho úkol 16 — typ dřív neexistuje — cena při omylu: jeden řádek.
+- Plánovač losuje jen druhy, které mají záznam v RULES; testy úkolu 2 si pravidla podstrčí — jinak by losoval nehotové události — cena: malá.
+- Pro 5+ hráčů vzniknou dvě samostatné události, každá s jedním cílem — sedí k zadání i k place() — cena: malá.
+- Útok majitele -1 na Town Center nebo div nic neubere už v hurt() — pravidlo 1 zadání má přednost — cena: malá.
+- WildKind bez modelu má dočasnou náhradu v jednom seznamu, úkol s modelem ji smaže, v 22 je seznam prázdný a zmizí — cena: malá.
+- `export type Gift = 'food' | 'wood' | 'gold'` v data/nature.ts, zavede úkol 11 — cena: žádná.
+- Podmínku "čeká na saň" i její test doplní úkol 22 — cena: žádná.
+- Životy, útok a rychlost příšer jsou ve wild.ts jako u animals.ts, ostatní čísla v nature.ts — cena: žádná.
+- Tajné číslo z randomSeed() (31 bitů) stačí — jde o hru s přáteli, upravený klient by ho musel hádat hrubou silou — cena při omylu: výměna jednoho volání na serveru
+- Minor 1 až 3 z kontroly úkolu 2 jdou do téhož opravného kola — hits/calmUntil a landing používají úkoly 5, 15, 21 — cena: malá
+- Význam zpráv v úkolu 4: omen = varování (bez místa pro ty, kdo ho nesmí znát), harmless = událost jen na pohled, prize = odměna hráči, lost = ztráta (potopená loď apod.) — plán význam neuvádí — cena: přejmenování
+- Zvuk varování v úkolu 4 použije existující, vlastní `omen` přidá úkol 7 — cena: žádná
+- "kdo tam vidí" = vidí aspoň jedno políčko kruhu události nebo její dráhy, ne jen střed — jinak by hráče v kruhu trefil blesk bez varování (pravidlo 3) — cena: pár řádků
+- Dobrá událost má jiný, klidnější zvuk než škodlivá — cena: žádná
+- Oba Minor (červený ping u dobrých událostí, dvojí knowsPlace) jdou do téhož kola, mění stejné řádky — cena: malá
+- Požár sdílí strop škod s bouřkou, která ho zapálila (stejný objekt toll) — pravidlo 4 je počítá dohromady jako jednu ránu — cena: jeden řádek
+- Duha přijde jen v Rázu both, good a show (v show bez účinku), v harsh ne — harsh = jen škodlivé — cena: jeden řádek
+- Místo blesku se losuje až 3 s předem: polovina na náhodnou věc cíle v kruhu (jednotka, budova kromě TC a divu), jinak náhodná dlaždice kruhu; podíl je v data/nature.ts — zadání neříká, kam blesky míří — cena: ladění čísla
+- 20 % a hoření platí jen pro budovu, do které blesk uhodil, ne pro všechny do 1,5 dlaždice — zadání mluví o budově v jednotném čísle, hradby by jinak chytaly naráz — cena: jedna podmínka
+- První úder opravy zhasne oheň i hráči, který opravu nezaplatí — zadání slibuje "oheň hned zhasne" — cena: žádná
+- Dvě současné bouřky u 5+ hráčů mají každá svůj strop, nechat — hráč by musel stát v obou kruzích — cena: víc než 3 jednotky ve vzácném případě
+- Události se zapisují do registru bez kruhového importu — přibude jich ještě deset a přímý import teď padá — cena: malá
+- Losovat jen po poslední souběžné bouřce
+- Smečka přijde ke kraji základny oběti (20 dlaždic od TC), cílí na jednotky a vesničany po cestě, usadí se jako obyčejní vlci — podle zadání; vlci patří -1 a škody od nich do stropu nepočítáme (pravidlo 4: bojové skupiny strop nemají) — cena: žádná
+- Tah zvěře jde 1,5 dlaždice/s, ne 0,7 — vesničan má 2,6, přechod mapy se má vejít do 180 s — cena: ladění čísla
+- Dobré události bez oběti (herd, pilgrims, merchant, mercenary, meteor, wreck, whale, rainbow) a fog mají místo veřejné — pravidlo 3 tají místo jen u škod, a "první, kdo dojde" dává smysl, jen když to vědí všichni; základnu neprozradí — cena: jeden seznam
+- Smečka se na stísněných mapách občas přeskočí, nechat — pravidla o odstupu mají přednost, plánovač zkusí jiný druh — cena: méně smeček na Yucatánu 48
+- Stavět ve dvou oddělených složkách naráz, každý úkol má dál svého autora i kontrolu — pravidlo "nikdy dva autoři naráz" chrání před konflikty ve stejné složce, ta tu odpadá — cena: slučování menších konfliktů (data/nature.ts, state.ts, snapshot.ts, all.ts)
+- Úkol 7 začíná souběžně s kontrolou úkolu 6 — je jen v klientovi a na úkolu 6 nestaví; případnou opravu 6 udělat ve třetí složce a sloučit — cena: malé sloučení
+- Minor 1, 2, 3, 6, 7 jdou do téhož kola (stejné řádky)
+- Vlk, co vzdal honičku, se vrací běžnou cestou, nechat — z honičky jde od základny ven — cena: malá
+- Třetí stupeň férovosti 2,2 (stejný už mají relikvie) jen když 1,25 ani 1,5 nejde; obětiště v harsh a místo na prostředním ostrově se položí vždy na nejférovější možné místo — zadání chce "zhruba stejně daleko", 1,5 byla moje mez z plánu a s 8 hráči by legendy skoro nebyly — cena: u 8 hráčů to má někdo k místu dál, říct uživateli
+- Jeden los ze všech vyhovujících dlaždic místo 600 pokusů je v pořádku (lepší) — cena: žádná
+- Minor 1, 3, 4, 5, 8 z úkolu 7 udělá implementer úkolu 9 (mlha, stejné soubory) samostatným commitem — hráč si jich všimne — cena: větší úkol 9
+- Aréna 48 (obětiště za hradbami a lesem) a málo míst s 8 hráči na mapě 96 nechat — hradby jdou zbořit a les vykácet, na malé mapě prostě není kam — cena: obr tam nemusí být dosažitelný hned, ověřit v úkolu 21
+- Všech 5 Minor jde do téhož kola; readyAt/taken místa v mlze se nemění, dokud ho hráč znovu neuvidí (jako zapamatované budovy) — jinak by prozradily soupeře — cena: odpočet u obětiště může být v mlze zastaralý
+- Shelter.ts počítá i nájezdníky — v souladu se zadáním; uhýbání požáru, pomoc spojencům a útěk mnichů nedělat, zadání to nechce — cena: malá
+- Všechny 4 Minor jdou do téhož kola (malé, stejné soubory)
+- Minor 1: vojáci z koně jdou po nejbližších lidech toho, kdo koně rozbil, do 15 dlaždic, pak se vrátí ke koni — zadání říká "pustí se do nejbližších lidí", stát pod trebuchety nedává smysl — cena: malá
+- Minor 2, 3, 4 (jen jeden směr, umí-li to nástroj), 5 jdou do téhož kola
+- Minor 1-5 do téhož kola, M3: burnUntil po dohoření vynulovat — cena: malá
+- Třetí stavitel najednou, dokud je zátěž pod ~40 — stroj se uvolnil — cena: testy rychlosti mohou spadnout, pak přeměřit
+- Žoldák podle věku manAtArms / berserk / eliteBerserk schválen — spec chce jen „silného vojáka“ — cena: jeden řádek v datech
+- Řeky s 8 hráči najdou místo jen v ~40 % pokusů, plánovač zkusí jiný druh — cena: na řekách o něco vzácnější
+- Saň smí zasáhnout každého, na koho z hranice 12 dlaždic dostříkne (12 + 4), a nic ji nezraní nikdo dál od jeskyně — kdo ji zraní, může dostat zpátky — cena: malá, jedna podmínka
+- Kdo kupce doprovázel, smí ho pak i okrást — zadání to nezakazuje a přijdou na něj nájezdníci — cena: malá
+- Mez 15,5 místo 16 dlaždic, šípy z Town Center saň nezraní — kdo ji zraní, tomu může vrátit — cena: malá
+- Vrak a velryba na Ostrovech mají vlastní mechanismus each, poutníci owner/others. Sjednotit na owner/others v opravném kole úkolu 10 — jedna věc jedním způsobem — cena: malá
+- Brát nejspravedlivější hejno a mez uvolňovat po krocích 1,25 / 1,6 / 2,2 jako u míst legend, nejblíž 14 dlaždic od TC — chobotnice je z „loď si o to řekla sama“, takže přítomnost je důležitější — cena: někdo to může mít dál
+- V posledních 2 min odpočtu divu chobotnice nechytá — pravidlo 8 výjimku nemá — cena: malá
+- Brnění 0/0 zmizí u všech mršin, i s vypnutou Přírodou — jen panel, žádné pravidlo — cena: žádná
+- Nespravedlnost až 4× na plném Pobřeží (144, 8 hráčů) přijata — chobotnice škodí jen tomu, kdo k ní pošle loď — cena: malá
+- Minor 1–4 z kontroly 18 jdou do opravy hned (jinak odkládáme) — malé, ve stejných souborech a 4 by zdědilo obětiště (T20) — cena: o něco delší kolo
+- `wanted` musí ctít pravidlo 5 (klid, 5 a méně vesničanů) — kapitola 2 má přednost před popisem události; zloděj počká na příští nájezd, `wanted` do té doby zůstane — cena: malá
+- Strop škod nájezdníkům nedávám, pravidlo 4 je výslovně vyjímá; 12 vesničanů u jednoho těžkého počítače říct uživateli, čísla jsou v RAID_TROOP — cena: jedna tabulka
+- Na střílející věže a hrady nájezdníci neútočí — spec chce vesničany a krajní budovy — cena: malá
+- Čekající voják u meče si sám nezačne boj, brání se až při zásahu — čeká na řadu z rozkazu, jako při jiné práci — cena: malá
+- 60 zlata i když jednoho z bandy zabil blesk — spec neřeší — cena: žádná
+- Levý klik do oblouku Stonehenge místo vybere — chtěné — cena: žádná
+- Po prvním hněvu ukazuje šance všem 0, soupeř z toho pozná, že bůh se už zlobil — spec chce šanci napsanou — cena: žádná
+- Strop hněvu 90 % pryč, šance roste až do 100 % jako ve spec — cena: žádná
+- Bouřka smí ukázat střed kruhu tomu, kdo vidí jeho kraj — kruh celý škodí a „kdo tam vidí“ ho podle pravidla 3 zná — cena: malá
+- Celá dráha tornáda je veřejná pro toho, kdo z ní kus vidí — řádek Tornádo ve spec chce „celou dráhu“ a cizí jednotky se jí musí umět vyhnout; prozradí jen čáru přes mapu, ne bod u základny — cena: malá
+- Koho z odvedených někdo zasáhne, ten se hned vzpamatuje a poslouchá; vlci odvedených a vracejících se nechají — „nikdo neumře“ — cena: malá
+- Po dobu obra (od varování do odchodu) saň spí a nic jí neublíží, hráč dostane důvod — spec „nikdy naráz“ — cena: malá
+- Hradeb a rozestavěných budov si obr nevšímá, nepočítají se do 2 budov — jinak ho odežene pár palisád — cena: malá
+- Tiptoe, zákaz stavby u jeskyně a nástup vln platí všem obtížnostem — „saň nechá být“ — cena: malá
+- Na Ostrovech počítač neobětuje (obětiště jen lodí) — do dokumentace — cena: malá
+- Limit 10 % na krok simulace se měří na stejném stavu hry s přírodou a bez ní (3,4–9,8 %), ne na dvou různých zápasech; zda s přírodou nerostou počítače víc, pohlídá měření 200 zápasů — cena: malá
+- Krysař — posluchači u příchodu se nechávají, hledání jen zastropováno na 120 — žádná návštěva se neztratí
+- Strop hledání krysaře 160 místo 120, ať se neztratí žádná návštěva — cena: malá
+- Na nájezdníka, k němuž přímá cesta vede blízko obra, se nevyráží; vojáci mimo dosah obra ale vracejí rány — cena: malá (dům za obrem padne, stejně jako u člověka)
+- Nájezdníci mají obecný varovný zvuk omen místo válečných bubnů — při volné diplomacii mátly s vyhlášením války — cena: jeden řádek
+- Saň nezraní ten, komu nemůže vrátit úder (lodě a střelci za zdí mimo dosah) — jinak je poklad zadarmo — cena: malá
+- Paty na Ostrovech (~3 %) neblokují — stojí na starém chování počítače, oprava mění i zápasy bez přírody; nabídnout jako samostatný úkol — když špatně: občas nedohraný zápas počítačů na Ostrovech
