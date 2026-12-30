@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { SIM_HZ } from '@shared/constants'
 import { UNITS, UNIT_KINDS } from '@shared/data/units'
+import type { SeenEvent } from '@shared/sim/nature'
 import { pactOf } from '@shared/sim/diplomacy'
 import { Entity, GameState, spawn } from '@shared/sim/state'
 import type { SoundName } from '../client/src/audio/bank'
@@ -45,6 +47,56 @@ describe('zvuky z rozdílu dvou stavů', () => {
     expect(names(s, () => spawn(s, 1, 'villager', 9, 9))).toEqual([])
     expect(names(s, () => (site = spawn(s, 0, 'house', 8, 8, 5)))).toEqual(['place'])
     expect(names(s, () => (site.buildLeft = 0))).toEqual(['built'])
+  })
+
+  it('než přijde obr, duní zem každému, i kdo neví kde', () => {
+    const s = emptyGame()
+    const on = 30 * SIM_HZ
+    const giant: SeenEvent = { id: 1, kind: 'giant', start: 0, on, until: on + 90 * SIM_HZ, show: false }
+    for (const event of [giant, { ...giant, at: { x: 9, y: 9 }, radius: 3 }]) {
+      s.seenEvents = [event]
+      s.tick = 0
+      const at = Array.from({ length: on + 100 }, (_, i) => i + 1).filter(() => names(s, () => s.tick++).includes('rumble')).map((t) => t / SIM_HZ)
+      expect(at).toEqual([4, 9, 14, 19, 24, 29])
+    }
+  })
+
+  it('blesk zahřmí v místě a v okamžiku úderu, během varování hřmí z dálky', () => {
+    const s = emptyGame()
+    const on = 15 * SIM_HZ
+    const storm: SeenEvent = { id: 1, kind: 'storm', start: 0, on, until: on + 45 * SIM_HZ, show: false, at: { x: 9, y: 9 }, radius: 10, marks: [{ x: 7, y: 8, at: on + 60 }] }
+    s.seenEvents = [storm]
+    s.tick = on + 57
+    expect(names(s, () => (s.tick += 2))).toEqual([])
+    expect(heard(s, () => (s.tick += 2))).toEqual([{ name: 'thunder', x: 7, y: 8 }])
+    expect(names(s, () => (s.tick += 2))).toEqual([])
+    const rolls = (event: SeenEvent): number[] => {
+      s.seenEvents = [event]
+      s.tick = 0
+      return Array.from({ length: on }, (_, i) => i + 1).filter(() => names(s, () => s.tick++).includes('rumble')).map((t) => t / SIM_HZ)
+    }
+    expect(rolls(storm)).toEqual([4, 9, 14])
+    expect(rolls({ ...storm, at: undefined })).toEqual([]) // cizí bouřka
+    expect(rolls({ ...storm, kind: 'pack' })).toEqual([])
+  })
+
+  it('vyplavená velryba je mrtvá, neozve se, ani když zmizí', () => {
+    const s = emptyGame()
+    const whale = spawn(s, -1, 'whale', 5, 5)
+    spawn(s, 0, 'villager', 6, 5)
+    expect(names(s, () => s.tick++)).toEqual([])
+    expect(names(s, () => (whale.food = 10))).toEqual([])
+    expect(names(s, () => (s.entities = s.entities.filter((e) => e !== whale)))).toEqual([])
+  })
+
+  it('dopad meteoritu je slyšet jednou a na svém místě', () => {
+    const s = emptyGame(40)
+    const on = s.tick + 12 * SIM_HZ
+    const meteor: SeenEvent = { id: 1, kind: 'meteor', start: s.tick, on, until: on + 60 * SIM_HZ, show: false, at: { x: 9.5, y: 9.5 }, radius: 1.5 }
+    s.seenEvents = [meteor]
+    s.tick = on - 1
+    expect(heard(s, () => (s.tick += 1))).toEqual([{ name: 'thunder', x: 9.5, y: 9.5 }])
+    expect(heard(s, () => (s.tick += 1))).toEqual([])
   })
 
   it('padlá jednotka a zbořená budova', () => {
@@ -345,6 +397,24 @@ describe('hlasy zvířat', () => {
     expect(new Set(out.map((h) => h.name))).toEqual(new Set(['sheep']))
     expect(out.length).toBeGreaterThanOrEqual(4)
     expect(out.length).toBeLessThanOrEqual(12)
+  })
+
+  it('spící saň na obrazovce chrápe pravidelně, vzbuzená ne', () => {
+    const s = emptyGame()
+    const san = spawn(s, -1, 'san', 8, 5)
+    expect(calls(s, 60)).toEqual([])
+    san.neutral = true
+    const out = calls(s, 60)
+    expect(out[0]).toEqual({ name: 'snore', x: 8, y: 5 })
+    expect(out.length).toBeGreaterThanOrEqual(10)
+    expect(calls(s, 60, () => false)).toEqual([])
+  })
+
+  it('výdech sani je slyšet, jen když na ni hráč vidí', () => {
+    const s = emptyGame()
+    const breath = (by: number) => names(s, () => s.shots.push({ id: s.nextId++, kind: 'fire', from: { x: 5, y: 5 }, to: { x: 8, y: 5 }, target: 0, start: s.tick, land: s.tick + 9, damage: 30, by, owner: -1, unit: by ? 'san' : 'villager' }))
+    expect(breath(7)).toEqual(['fire'])
+    expect(breath(0)).toEqual([])
   })
 
   it('mimo obrazovku, mrtvá a útočící zvířata mlčí, lidé taky', () => {

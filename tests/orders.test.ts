@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { MatchSettings, defaultSettings } from '@shared/match'
 import { addPlayer, createEntity, spawn } from '@shared/sim/state'
-import { Hover, hoverOnTile, resolveAttackMove, resolveOrder, resolvePatrol } from '../client/src/input/orders'
+import { Commander } from '../client/src/game/commander'
+import { Hover, hoverOnTile, markOf, resolveAttackMove, resolveGuard, resolveOrder, resolvePatrol, strangerOr } from '../client/src/input/orders'
 import { OrderMarks } from '../client/src/render/orderMarks'
 import { emptyGame, putResource } from './helpers'
 
@@ -21,6 +23,20 @@ describe('pravý klik', () => {
       kind: 'attack',
       commands: [{ type: 'attack', ids: [vil.id, sol.id], targetId: foe.id }],
     })
+  })
+
+  it('na saň, která kvůli obrovi tvrdě spí, neútočí nikdo a důvod je u kurzoru', () => {
+    const { s, vil, sol, hover } = setup()
+    const san = Object.assign(spawn(s, -1, 'san', 12, 12), { neutral: true })
+    const lair = { id: 99, kind: 'lair' as const, x: 12, y: 12, radius: 2, readyAt: 0 }
+    s.seenSites = [lair]
+    expect(resolveOrder(s, [vil, sol], hover({ enemy: san })).kind).toBe('attack')
+    s.seenSites = [{ ...lair, numb: true }]
+    const refused = { kind: 'none', commands: [], note: 'Saň teď spí jako zabitá, chodí tu obr' }
+    expect(resolveOrder(s, [vil, sol], hover({ enemy: san }))).toEqual(refused)
+    expect(resolveAttackMove(s, [sol], hover({ enemy: san }))).toEqual(refused)
+    san.neutral = false
+    expect(resolveOrder(s, [sol], hover({ enemy: san })).kind).toBe('attack')
   })
 
   it('na strom = těží jen vesničané', () => {
@@ -255,5 +271,93 @@ describe('spojenci', () => {
     friend.hp = 5
     s.pacts[0].state = 'ally'
     expect(resolveOrder(s, [monk], hover({ ally: friend })).kind).toBe('heal')
+  })
+})
+
+describe('pravý klik na pocestného', () => {
+  function road() {
+    const g = setup()
+    const stranger = (kind: 'manAtArms' | 'villager' | 'merchant' | 'trojanHorse', x: number) => Object.assign(spawn(g.s, -1, kind, x, 14), { neutral: true })
+    const merc = stranger('manAtArms', 5)
+    const pilgrim = stranger('villager', 9)
+    const merchant = Object.assign(stranger('merchant', 13), { carry: 150, carryKind: 'gold' })
+    g.s.players[0].gold = 80
+    return { ...g, merc, pilgrim, merchant, horse: stranger('trojanHorse', 17) }
+  }
+
+  it('pod kurzorem je pocestný, ne nepřítel; na trojského koně se útočí dál', () => {
+    const { foe, merc, pilgrim, merchant, horse } = road()
+    for (const e of [merc, pilgrim, merchant]) expect(strangerOr(e)).toEqual({ enemy: null, stranger: e })
+    for (const e of [foe, horse]) expect(strangerOr(e)).toEqual({ enemy: e, stranger: null })
+    expect(strangerOr(null)).toEqual({ enemy: null, stranger: null })
+  })
+
+  it('na žoldáka = visit s popisem, kdokoli ze souše', () => {
+    const { s, vil, sol, merc, hover } = road()
+    expect(resolveOrder(s, [vil, sol], hover({ stranger: merc }))).toEqual({
+      kind: 'visit',
+      commands: [{ type: 'visit', ids: [vil.id, sol.id], targetId: merc.id }],
+      note: 'Najmout za 80 zlata',
+    })
+    expect(markOf('visit')).toBe('rally')
+  })
+
+  it('bez zlata se nenajme a řekne se proč, loď ho nenajme nikdy', () => {
+    const { s, sol, merc, hover } = road()
+    expect(resolveOrder(s, [spawn(s, 0, 'transportShip', 1, 1)], hover({ stranger: merc }))).toMatchObject({ kind: 'none', note: 'Najmout ho může jen jednotka na souši.' })
+    s.players[0].gold = 79
+    expect(resolveOrder(s, [sol], hover({ stranger: merc }))).toEqual({ kind: 'none', commands: [], note: 'Nemáš 80 zlata.' })
+  })
+
+  it('na kupce vojákem = doprovod chůzí, s Altem = okrást', () => {
+    const { s, vil, sol, merchant, hover } = road()
+    const on = hover({ stranger: merchant })
+    expect(resolveOrder(s, [vil, sol], on)).toMatchObject({ kind: 'guard', commands: [{ type: 'guard', ids: [sol.id], targetId: merchant.id }] })
+    expect(resolveOrder(s, [vil, sol], on).note).toMatch(/1 zlato za sekundu.*Altem/)
+    expect(resolveOrder(s, [vil, sol], on, true)).toMatchObject({ kind: 'rob', commands: [{ type: 'visit', ids: [sol.id], targetId: merchant.id }] })
+    expect(resolveOrder(s, [vil, sol], on, true).note).toMatch(/150 zlata/)
+    expect(markOf('rob')).toBe('attack')
+    expect(resolveGuard([sol], on)).toMatchObject({ kind: 'guard', commands: [{ targetId: merchant.id }] })
+  })
+
+  it('okradení hrozí nájezdem, jen když v zápase nějaký může přijít', () => {
+    const { s, sol, merchant, hover } = road()
+    const note = (over: Partial<MatchSettings>): string | undefined => {
+      const c = new Commander({ settings: defaultSettings({ nature: 'medium', ...over }), state: s, me: 0, command: () => undefined, tick: () => undefined, paused: null, pause: () => undefined }, { refuse: () => undefined, confirm: () => undefined, centerOn: () => undefined })
+      c.select([sol.id])
+      return c.orderFor(hover({ stranger: merchant }), true).note
+    }
+    const threat = 'Okrást o 150 zlata. Příští nájezdníci pak půjdou na tebe.'
+    expect([note({}), note({ nature: 'high', mood: 'both' })]).toEqual([threat, threat])
+    expect(note({ mood: 'good' })).toBe('Okrást o 150 zlata')
+    expect(note({ nature: 'low' })).toBe('Okrást o 150 zlata')
+    expect(note({ mapType: 'islands' })).toBe('Okrást o 150 zlata')
+  })
+
+  it('jen s vesničany se ke kupci jde a okrást ho nejde', () => {
+    const { s, vil, merchant, hover } = road()
+    expect(resolveOrder(s, [vil], hover({ stranger: merchant }))).toEqual({ kind: 'move', commands: [{ type: 'move', ids: [vil.id], tx: 13, ty: 14 }], note: 'Doprovodit ho může jen voják.' })
+    expect(resolveOrder(s, [vil], hover({ stranger: merchant }), true)).toEqual({ kind: 'none', commands: [], note: 'Okrást ho může jen voják.' })
+  })
+
+  it('okradeného nikdo nehlídá ani znovu neokrade', () => {
+    const { s, sol, merchant, hover } = road()
+    merchant.carry = 0
+    expect(resolveOrder(s, [sol], hover({ stranger: merchant })).kind).toBe('move')
+    expect(resolveOrder(s, [sol], hover({ stranger: merchant }), true)).toMatchObject({ kind: 'none', note: 'Už ho někdo okradl.' })
+    expect(resolveGuard([sol], hover({ stranger: merchant }))).toEqual({ kind: 'none', commands: [], note: 'Už ho někdo okradl.' })
+  })
+
+  it('k poutníkům se prostě jde a útok za pochodu na nikoho z nich nemíří', () => {
+    const { s, sol, pilgrim, merc, merchant, hover } = road()
+    expect(resolveOrder(s, [sol], hover({ stranger: pilgrim }))).toMatchObject({ kind: 'move', commands: [{ type: 'move', tx: 9, ty: 14 }] })
+    for (const e of [pilgrim, merc, merchant]) expect(resolveAttackMove(s, [sol], hover({ stranger: e }))).toMatchObject({ kind: 'attackMove', commands: [{ type: 'attackMove', tx: 5, ty: 5 }] })
+  })
+
+  it('Alt dál schovává: do vlastní budovy i vedle kupce, u ostatních pocestných nic', () => {
+    const { s, sol, merchant, merc, hover } = road()
+    const tc = spawn(s, 0, 'townCenter', 12, 9)
+    expect(resolveOrder(s, [sol], hover({ stranger: merchant, own: tc }), true)).toMatchObject({ kind: 'garrison', commands: [{ targetId: tc.id }] })
+    expect(resolveOrder(s, [sol], hover({ stranger: merc }), true)).toEqual({ kind: 'none', commands: [] })
   })
 })

@@ -1,12 +1,15 @@
 import { CIVS } from '@shared/civs'
+import type { SiteKind } from '@shared/data/nature'
 import { MatchSettings } from '@shared/match'
+import { godOf } from '@shared/sim/legends/altar'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
 import { defFor } from '@shared/sim/stats'
 import { groupKinds } from '../input/selection'
 import { el, image, resizePool, setImage, setText } from './dom'
 import { Icons } from './icons'
-import { KIND_TEXT, RESOURCE_TEXT, itemName } from './names'
-import { playerColor, playerName } from './players'
+import { altarLook } from '../render/looks'
+import { GOD_TEXT, KIND_TEXT, RESOURCE_TEXT, SITE_TEXT, itemName, siteHint } from './names'
+import { entityColor, playerColor, playerName } from './players'
 import { UnitInfo, resourceInfo, resourceNotes, unitInfo } from './selectionInfo'
 
 const GRID = 40 // portrétů, zbytek se napíše číslem
@@ -20,8 +23,8 @@ export interface SelectionCallbacks {
   cancelTrain(buildingId: number, index: number): void
 }
 
-/** Cizí jednotka nebo budova, případně dlaždice se zdrojem a jméno jeho obrázku. */
-export type ViewedModel = Entity | { tile: number; picture: string } | null
+/** Cizí jednotka nebo budova, případně dlaždice se zdrojem a jméno jeho obrázku, nebo legendární místo. */
+export type ViewedModel = Entity | { tile: number; picture: string } | { legend: SiteKind; taken?: true; awake: boolean; numb?: true; notes?: string[] } | null
 
 /** Obrázek, nebo jméno, když obrázek není. */
 function face(): { nodes: HTMLElement[]; show(src: string, name: string): void } {
@@ -91,6 +94,7 @@ export class SelectionPanel {
     this.many.hidden = selection.length < 2 || mixed
     this.kinds.hidden = !mixed
     if (viewed && 'tile' in viewed) this.showResource(state, viewed.tile, viewed.picture, me)
+    else if (viewed && 'legend' in viewed) this.showSite(viewed)
     else if (viewed) this.showOne(state, viewed, me)
     else if (selection.length === 1) this.showOne(state, selection[0], me)
     else if (mixed) this.showKinds(selection)
@@ -103,9 +107,9 @@ export class SelectionPanel {
     setText(this.name, info.name)
     const civ = e.owner === me ? undefined : CIVS[state.players[e.owner]?.civ]?.name
     setText(this.owner, playerName(this.settings, e.owner) + (civ ? `, ${civ}` : ''))
-    this.color.style.background = playerColor(this.settings, e.owner)
-    this.hp.root.hidden = false
-    this.hp.set(info.hp / info.maxHp)
+    this.color.style.background = entityColor(this.settings, e)
+    this.hp.root.hidden = !info.maxHp // vyplavená velryba a pocestní zdraví nemají
+    this.hp.set(info.hp / (info.maxHp || 1))
     this.showStats(info)
     this.showQueue(e)
     this.showCrew(e, defFor(state, e).garrison)
@@ -128,12 +132,29 @@ export class SelectionPanel {
     this.stats.replaceChildren(left, ...notes.map((n) => el('span', 'doing', n)))
   }
 
+  private showSite(site: { legend: SiteKind; taken?: true; awake: boolean; numb?: true; notes?: string[] }): void {
+    const kind = site.legend
+    const god = kind === 'altar' && this.settings ? godOf(this.settings.mapType) : null
+    const name = god ? `${SITE_TEXT.altar.name} ${GOD_TEXT[god].of}` : SITE_TEXT[kind].name
+    const model = kind === 'horse' ? 'trojanHorse' : god ? altarLook(god) : kind
+    this.portrait.show(this.icons.src(model, -1), name)
+    setText(this.name, name)
+    setText(this.owner, playerName(this.settings, -1))
+    this.color.style.background = playerColor(this.settings, -1)
+    this.hp.root.hidden = this.queueRow.hidden = this.crew.hidden = true
+    const lines = [siteHint(kind, site), ...(site.notes ?? [])]
+    const key = lines.join('|')
+    if (this.statsKey === key) return
+    this.statsKey = key
+    this.stats.replaceChildren(...lines.map((text) => el('span', 'doing', text)))
+  }
+
   private showStats(info: UnitInfo): void {
     const key = JSON.stringify(info)
     if (key === this.statsKey) return
     this.statsKey = key
     const pair = (label: string, value: string): HTMLElement => el('span', '', `${label} `, el('b', '', value))
-    const rows = [pair('Zdraví', `${info.hp}/${info.maxHp}`), ...info.stats.map((s) => pair(s.label, s.value))]
+    const rows = [...(info.maxHp ? [pair('Zdraví', `${info.hp}/${info.maxHp}`)] : []), ...info.stats.map((s) => pair(s.label, s.value))]
     if (info.load) {
       const load = el('span', 'load', 'Nese ', el('b', '', `${info.load.amount}/${info.load.max}`), this.icons.resource(info.load.kind))
       load.title = RESOURCE_TEXT[info.load.kind]

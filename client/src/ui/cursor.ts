@@ -61,9 +61,41 @@ const STAFF =
   '<path d="M3 3l9 2-7 7z" fill="#d79bff" stroke="#222" stroke-width="1.5"/>' +
   '<path d="M12 28l9-13" stroke="#222" stroke-width="5"/><path d="M12 28l9-13" stroke="#a9713b" stroke-width="2.5"/>' +
   '<circle cx="23" cy="12" r="4.5" fill="#d79bff" stroke="#222" stroke-width="1.5"/>'
+// jednání: bublina s mincí
+const DEAL =
+  '<path d="M3 3l9 2-7 7z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M12 9h14q3 0 3 3v9q0 3-3 3h-7l-6 5 1-5h-2q-3 0-3-3v-9q0-3 3-3z" fill="#fbeecb" stroke="#222" stroke-width="1.5"/>' +
+  '<circle cx="19" cy="16.5" r="4.5" fill="#f4bd2c" stroke="#222" stroke-width="1.5"/>'
+// okradení: měšec
+const LOOT =
+  '<path d="M3 3l9 2-7 7z" fill="#ff5a42" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M15 12l-2-4q6-3 12 0l-2 4q7 5 6 12-1 5-10 5t-10-5q-1-7 6-12z" fill="#b5803f" stroke="#222" stroke-width="1.5"/><path d="M14 12h10" stroke="#d2452f" stroke-width="3"/>' +
+  '<circle cx="19" cy="21" r="4" fill="#f4bd2c" stroke="#222" stroke-width="1.5"/>'
 const RELIC =
   '<path d="M3 3l9 2-7 7z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>' +
   '<path d="M9 17l10-6 10 6v11H9z" fill="#f4bd2c" stroke="#222" stroke-width="1.5"/><path d="M9 17h20M19 4v7M16 6.5h6" fill="none" stroke="#222" stroke-width="1.5"/><circle cx="19" cy="22" r="2.5" fill="#c8301a"/>'
+
+// legendární místo: meč v kameni
+const STONE =
+  '<path d="M3 3l9 2-7 7z" fill="#9fe0f5" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M18.5 8h3v14h-3z" fill="#e8edf2" stroke="#222" stroke-width="1.5"/><path d="M15 11h10M20 5v5" stroke="#222" stroke-width="5"/><path d="M15 11h10M20 5v5" stroke="#ffd24a" stroke-width="2.5"/>' +
+  '<path d="M10 29l2-8 6-3 7 1 4 10z" fill="#a9b0b8" stroke="#222" stroke-width="1.5"/>'
+
+// Stonehenge: dva kameny s překladem
+const STONES =
+  '<path d="M3 3l9 2-7 7z" fill="#9fe0f5" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M11 15h5v14h-6zM22 15h5l1 14h-6z" fill="#a9b0b8" stroke="#222" stroke-width="1.5"/><path d="M9 10h20v5H9z" fill="#c3cad2" stroke="#222" stroke-width="1.5"/>'
+
+// obětiště: mísa s ohněm
+const BOWL =
+  '<path d="M3 3l9 2-7 7z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M20 6c5 5 6 8 5 13h-10c-2-4 1-6 1-9 2 1 3 2 3 3 1-2 2-4 1-7z" fill="#ff8a2a" stroke="#222" stroke-width="1.5"/><path d="M20 13c2 2 3 4 2 6h-4c-1-2 1-3 2-6z" fill="#ffe27a"/>' +
+  '<path d="M10 19h20c-1 5-4 7-7 7v3h-6v-3c-3 0-6-2-7-7z" fill="#c3cad2" stroke="#222" stroke-width="1.5"/>'
+// zahnat krysaře: přeškrtnutá píšťala
+const FLUTE =
+  '<path d="M3 3l9 2-7 7z" fill="#8fe0c0" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M10 27L26 11" stroke="#222" stroke-width="7"/><path d="M10 27L26 11" stroke="#d9a860" stroke-width="4"/><path d="M14 23h0M18 19h0M22 15h0" stroke="#222" stroke-width="2.5"/>' +
+  '<path d="M11 12l14 15" stroke="#222" stroke-width="5"/><path d="M11 12l14 15" stroke="#ff4433" stroke-width="2.5"/>'
 
 const CSS: Record<CursorName, string> = {
   default: 'default',
@@ -81,6 +113,12 @@ const CSS: Record<CursorName, string> = {
   heal: svg(CROSS, 'help'),
   convert: svg(STAFF, 'help'),
   relic: svg(RELIC, 'grab'),
+  visit: svg(DEAL, 'pointer'),
+  rob: svg(LOOT, 'grab'),
+  pull: svg(STONE, 'pointer'),
+  watch: svg(STONES, 'pointer'),
+  offer: svg(BOWL, 'pointer'),
+  shoo: svg(FLUTE, 'crosshair'),
   build: 'copy',
   forbidden: 'not-allowed',
 }

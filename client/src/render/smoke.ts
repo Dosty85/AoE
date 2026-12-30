@@ -1,3 +1,5 @@
+import type { Entity } from '@shared/sim/state'
+
 // Oheň a kouř na budovách. Čistá funkce času, nic si nepamatuje, a bez PixiJS.
 
 export interface Puff {
@@ -9,10 +11,22 @@ export interface Puff {
   tint: number
 }
 
-/** Kolik z `places` ohňů už hoří: od tří čtvrtin zdraví dolů, pod čtvrtinou všechny. */
-export function burning(hp: number, maxHp: number, places: number): number {
+/** Kolik z `places` ohňů už hoří: od tří čtvrtin zdraví dolů, pod čtvrtinou všechny. Zapálená (`lit`) hoří vždycky. */
+export function burning(hp: number, maxHp: number, places: number, lit = false): number {
   const lost = 1 - hp / maxHp
-  return lost <= 0.25 || hp <= 0 ? 0 : Math.min(places, Math.max(1, Math.ceil(((lost - 0.25) / 0.5) * places)))
+  if (lost <= 0.25 || hp <= 0) return lit ? Math.min(places, 1) : 0
+  return Math.min(places, Math.max(1, Math.ceil(((lost - 0.25) / 0.5) * places)))
+}
+
+type Spot = readonly [number, number]
+const FOOT: readonly Spot[] = [[0, 0]]
+const NONE: readonly Spot[] = [] // ptá se každá budova v každém snímku
+
+/** Kde na budově hoří. Hradba a staveniště místa pro oheň nemají, od blesku (`lit`) chytnou u paty. */
+export function firesOn(spots: readonly Spot[], { hp, maxHp, buildLeft }: Pick<Entity, 'hp' | 'maxHp' | 'buildLeft'>, lit: boolean): readonly Spot[] {
+  if (buildLeft > 0 || !spots.length) return lit && hp > 0 ? FOOT : NONE
+  const n = burning(hp, maxHp, spots.length, lit)
+  return n ? spots.slice(0, n) : NONE
 }
 
 const FLAMES = 8

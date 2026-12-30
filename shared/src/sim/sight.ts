@@ -1,8 +1,13 @@
 import { SIM_HZ } from '../constants'
+import { FOG, HENGE } from '../data/nature'
 import type { FogMode } from '../match'
 import { sharesSight } from './diplomacy'
+import { watchers } from './legends/henge'
+import { sightFactor } from './nature/fog'
+import { forgetSurvey } from './spots'
 import { Entity, GameState, Vec, createEntity, entityById, isUnit } from './state'
 import { defFor } from './stats'
+import type { ResourceKind } from '../types'
 
 // Mlha války. Kdo co vidí, rozhoduje jen tenhle soubor: simulace, filtr snapshotů i klient se ptají stejných funkcí.
 // Paměť na viděné budovy je ve stavu hry, ne u klienta: hráč o ni nepřijde obnovením stránky, server pozná, kdy místo
@@ -25,6 +30,7 @@ export interface Fog {
   resources: number[] // dlaždice, na kterých ještě je surovina
   cleared: number[] // vytěžené dlaždice
   knows: Uint8Array // kdo už o vytěžení ví, bit za hráče
+  grown: { tile: number; kind: ResourceKind; knows: number }[] // ložiska, která přibyla až za hry, a kdo o nich ví
   rev: number // zvedne se s každou změnou výhledu
   spare: Uint8Array
 }
@@ -47,6 +53,7 @@ export function blankFog({ map, players }: GameState, mode: FogMode, seers: read
     resources: map.tiles.flatMap((t, i) => (t.resource ? [i] : [])),
     cleared: [],
     knows: new Uint8Array(n),
+    grown: [],
     rev: 0,
     spare: new Uint8Array(n),
   }
@@ -112,10 +119,30 @@ export function knownCleared({ fog }: GameState, player: number): number[] {
   return fog.share[player] === ALL ? fog.cleared : fog.cleared.filter((i) => (fog.knows[i] >> player) & 1)
 }
 
+/** Přidá na dlaždici ložisko. Kdo ho nevidí, o něm neví. Dlaždice, kde už jednou surovina byla, se nepoužívá. */
+export function growResource(state: GameState, tile: number, kind: ResourceKind, amount: number): void {
+  Object.assign(state.map.tiles[tile], { resource: kind, amount, blocked: true })
+  forgetSurvey(state)
+  state.fog?.resources.push(tile)
+  state.fog?.grown.push({ tile, kind, knows: 0 })
+}
+
+/** Nová ložiska, o kterých hráč ví, i ta, která mezitím někdo vytěžil. */
+export function knownGrown({ fog }: GameState, player: number): Fog['grown'] {
+  if (!fog) return []
+  return fog.share[player] === ALL ? fog.grown : fog.grown.filter((g) => (g.knows >> player) & 1)
+}
+
+/** Přibylo na dlaždici ložisko a hráč o něm neví? */
+export function secretlyGrown(state: GameState, player: number, gx: number, gy: number): boolean {
+  const i = gy * state.map.size + gx
+  return !!state.fog?.grown.some((g) => g.tile === i) && !knownGrown(state, player).some((g) => g.tile === i)
+}
+
 /** Byla na dlaždici surovina, kterou někdo vytěžil, a hráč o tom neví? */
 export function secretlyCleared(state: GameState, player: number, gx: number, gy: number): boolean {
   const i = gy * state.map.size + gx
-  return !!state.fog?.cleared.includes(i) && isExplored(state, player, gx, gy) && !knownCleared(state, player).includes(i)
+  return !!state.fog?.cleared.includes(i) && isExplored(state, player, gx, gy) && !knownCleared(state, player).includes(i) && !secretlyGrown(state, player, gx, gy)
 }
 
 /** Kolik procent mapy hráč viděl. Počítá se i na odkryté mapě. */
@@ -142,7 +169,7 @@ const friends = (state: GameState, player: number): number =>
   state.players.reduce((bits, o) => (sharesSight(state, player, o.id) ? bits | (1 << o.id) : bits), 0)
 
 /** Kruh kolem půdorysu entity. Dlaždice se počítá, když její střed leží nejvýš půl dlaždice za dohledem. */
-function stamp(seen: Uint8Array, size: number, e: Entity, sight: number): void {
+function stamp(seen: Uint8Array, size: number, e: Pick<Entity, 'x' | 'y' | 'radius' | 'owner'>, sight: number): void {
   const [cx, cy, r, bit] = [Math.round(e.x), Math.round(e.y), e.radius, 1 << e.owner]
   const reach = (sight + 0.5) ** 2
   const far = r + Math.floor(sight + 0.5)
@@ -154,6 +181,9 @@ function stamp(seen: Uint8Array, size: number, e: Entity, sight: number): void {
   }
 }
 
+/** Výhled v mlze. Kdo i jinak vidí nejvýš tak daleko, kolik v ní zbude nejmíň, tomu zůstane. */
+const dimmed = (sight: number, factor: number): number => (factor < 1 ? Math.min(sight, Math.max(FOG.least, sight * factor)) : sight)
+
 /** Budova v paměti: jen to, co je na ní vidět zvenku. */
 const ghostOf = (b: Entity): Entity =>
   Object.assign(createEntity(b.id, b.owner, b.kind, b.x, b.y), { hp: b.hp, maxHp: b.maxHp, buildLeft: b.buildLeft, face: b.face })
@@ -161,9 +191,12 @@ const ghostOf = (b: Entity): Entity =>
 function look(state: GameState, fog: Fog, share: number[]): void {
   const { map, players, entities } = state
   const [before, eyesBefore, after] = [fog.seen, fog.share, fog.spare.fill(0)]
+  const factor = sightFactor(state)
   for (const e of entities) {
-    if (e.owner >= 0) stamp(after, map.size, e, e.buildLeft > 0 ? SITE_SIGHT : defFor(state, e).sight)
+    if (e.owner >= 0) stamp(after, map.size, e, e.buildLeft > 0 ? SITE_SIGHT : dimmed(defFor(state, e).sight, factor))
   }
+  const henge = state.nature?.sites.find((s) => s.kind === 'henge')
+  if (henge) for (const owner of watchers(state, henge)) stamp(after, map.size, { x: henge.x, y: henge.y, radius: 0, owner }, dimmed(HENGE.sight, factor))
   // kdo co viděl, si pamatují i ti, kdo se právě dívali s ním; padlému už se nic nepřipisuje
   const reveals = new Uint8Array(1 << players.length)
   const eyes = players.map((p) => (p.out ? 0 : friends(state, p.id)))
@@ -186,6 +219,7 @@ function look(state: GameState, fog: Fog, share: number[]): void {
     fog.cleared.push(...gone)
   }
   for (const i of fog.cleared) fog.knows[i] |= reveals[after[i]]
+  for (const g of fog.grown) if (map.tiles[g.tile].resource) g.knows |= reveals[after[g.tile]]
 
   Object.assign(fog, { seen: after, spare: before, share })
   fog.rev++

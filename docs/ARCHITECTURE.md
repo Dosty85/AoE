@@ -42,6 +42,8 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 - **`water.ts`** — kdo patří na vodu (`afloat`, `groundFor`) a kde smí stát přístav. **`transport.ts`** — nakládání a vyložení.
 - **`herds.ts`** — rozmístění zvířat, **`wildlife.ts`** — jejich chování, **`hunt.ts`** — lov. Zvíře je `Entity` s `isAnimal`, divoké má
   majitele -1. Zabité zůstává ve stavu s `hp` 0 a `food`, dokud ho někdo nesní nebo se nezkazí.
+- **`wild.ts`** — postavy bez hráče (majitel -1). S `neutral` samy nebojují a nikdo se do nich sám nepustí, bez něj jsou
+  nepřítel všech. Tabulka je v `data/wild.ts`.
 - **`spots.ts`** — místa k stání po půl dlaždici. Kdo těží, staví nebo bojuje, zabere si vlastní.
 - **`economy.ts`**, **`build.ts`**, **`combat.ts`** — těžba a výcvik, stavba a opravy, boj a střely.
 - **`diplomacy.ts`** — vztahy po dvojicích. Kdo smí na koho, rozhoduje všude jen `hostile(state, a, b)`, nikdy porovnání
@@ -51,7 +53,7 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 - **`ai.ts`** + **`ai/`** — počítačový soupeř. Posílá stejné příkazy jako člověk a o cizích ví jen to, co `knownTo`.
   Voda je v `sea.ts` (ostrovy, místo k vylodění, tabulka podle obtížnosti), `harbor.ts` (přístav, ryby, stavba lodí),
   `fleet.ts` (průzkum a hlídky) a `landing.ts` (plavba s vojskem i s mnichy), mniši a věže v `support.ts`, lov v `hunting.ts`.
-  Koho cvičit, vybírá `choice.ts`, co zkoumat, `progress.ts`. Výzkum, který jen odemkne jednotku, cení `opens` podle její síly.
+  Přírodu má na starosti `ai/nature.ts` (uhýbání, hašení, krysař), `gifts.ts` (dary) a `legends.ts` (obětiště a saň). Koho cvičit, vybírá `choice.ts`, co zkoumat, `progress.ts`. Výzkum, který jen odemkne jednotku, cení `opens` podle její síly.
   Kanony a beranidla (`BREAKERS` v `roles.ts`) se cvičí zvlášť a jdou na budovy.
 - **`botDiplomacy.ts`** — jak počítač odpovídá na nabídky spojenectví a kdy je sám nabízí (`proposeTreaty`). Sílu ostatních odhaduje z toho, co viděl.
 - **`mapgen.ts`** + **`rng.ts`** — mapa ze seedu. Běží na serveru i v prohlížeči, proto jen základní aritmetika a `sqrt`.
@@ -59,7 +61,17 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 - **`bell.ts`** — zvon v Town Center. Co kdo dělal, si pamatuje `Entity.duty`, zvon zvoní, dokud ho aspoň jeden vesničan má.
 - **`relics.ts`** — kde která relikvie je: na zemi ve `state.relics`, u mnicha a v klášteře v `Entity.relics`. Co o nich hráč ví, vrací
   `knownRelics`. **`relicSpots.ts`** je rozloží na začátku z vlastních náhodných čísel. Počítač je sbírá v `ai/relics.ts`.
-
+- **`nature.ts`** + **`nature/`** — Příroda, `state.nature` drží jen server. `natureSystem` plánuje, co přijde a na koho, a vede běžící události. Každá má
+  pravidla `Rule` (`place`, `warn`, `begin`, `tick`, `end`) ve vlastním souboru, zapíše je `all.ts` do `RULES`, čísla jsou v **`data/nature.ts`**.
+  Nová událost = řádek v `NATURE`, soubor a řádek v `all.ts`. Kdo co smí, je ve `fair.ts` (střídání, klid) a `harm.ts` (strop škod, Town Center a div), místa hledá `places.ts`,
+  kdo o události co ví, říká `eventsFor` v `events.ts`. Chobotnice (`kraken.ts`), nájezdníci (`band.ts`, `raid.ts`) a obr (`giant.ts`, `stride.ts`) mají vlastní krok.
+- **`legends/`** — Legendy: `sites.ts` rozmístí legendární místa a `sitesFor` vrací, co o nich hráč ví, `altar.ts`, `horse.ts`, `sword.ts`, `henge.ts` a `lair.ts` jsou
+  jednotlivá místa, `piper.ts` a `led.ts` krysař a ti, kdo šli za ním.
+- **`visit.ts`** — příkaz `visit`: oběť, najmutí, okradení, zahnání krysaře i pokus o meč. `visitBlock` řekne, proč to nejde, a čte jen to, co hráč ví, takže se ptá
+  server, klient i počítač. Co se na místě stane, je ve `VISITS`.
+- **Tajné číslo.** Klient zná seed mapy a mohl by si budoucnost spočítat. `Room` proto při startu přidá do `createMatch` číslo, které klientům neposílá.
+  Příroda má vlastní generátor `nature.luck` a čte ho jen přes `chance` a `pick` (`luck.ts`). Na `state.rng` nesahá, takže s vypnutými volbami vyjde zápas do puntíku stejně
+  (hlídá `tools/otisky.ts`).
 - **`plan.ts`** — rozkazy zadané se Shiftem (`queue: true` v příkazu). Každá jednotka má svou frontu `plan`, kroky jsou totéž co příkazy,
   jen bez `ids`. `planSystem` (v `commands.ts`) dá volné jednotce další krok, nejvýš třiceti jednotkám hráče za krok hry. `mayOrder` rozhoduje, jestli
   hráč takový rozkaz smí dát: ptá se server při zadání i fronta ve chvíli, kdy na krok dojde. `clearOrders` ruší jen to, co jednotka dělá, frontu maže příkaz bez `queue`.
@@ -72,12 +84,12 @@ i na serveru (autoritativní multiplayer). Render, síť a vstup jsou oddělené
 
 `task` je trvalý úkol jednotky, `target` boj, který ho jen přeruší. Nečinná jednotka má `task` i `act` rovné `idle`.
 
-Pořadí v `step`: diplomacie → pohyb a rozestupy → těžba → stavba → výcvik → další rozkaz z fronty → boj a střely → útok za pochodu → doprovod → `removeDead` →
+Pořadí v `step`: diplomacie → pohyb a rozestupy → těžba → stavba → výcvik → posádka, relikvie, lodě → návštěvy → zvyklosti národů → příroda a legendy → zvířata → další rozkaz z fronty → boj a střely → útok za pochodu → doprovod → `removeDead` →
 činnost pro animace → skóre → `checkVictory` → výhled.
 
 ### Mlha války (`sight.ts`)
 `state.fog` drží na dlaždici bity hráčů: kdo ji vidí (`seen`) a kdo ji zná (`explored`). Výhled se přepočítá každý pátý krok,
-změna spojenectví, prohra a konec zápasu platí hned. `fog: null` znamená, že každý vidí všechno, tak začínají testy bez nastavení zápasu.
+změna spojenectví, prohra a konec zápasu platí hned. V mlze od přírody ho všem zkrátí `sightFactor` (`nature/fog.ts`). `fog: null` znamená, že každý vidí všechno, tak začínají testy bez nastavení zápasu.
 
 - Dotazy: `canSee(state, hráč, entita)`, `seesTile`, `isExplored`, `knownTo` (vše, o čem hráč ví), `knownById`, `knownCleared`,
   `exploredPercent`. Majitel -1 (příroda) vidí všechno.
@@ -106,6 +118,8 @@ server odpoví `version` a hráč obnoví stránku. Otisky vkládá build (`tool
   hodnoty. Frontu budovy, shromaždiště, úkol, rozkazy ve frontě (`plan`), právě plněný rozkaz (`goal`), postoj (`stance`) a zásoby dostane jen majitel, rozpis skóre majitel a spojenci (součet všichni),
   nabídku spojenectví jen ti dva, počet relikvií v klášteře jen majitel (u mnicha ho vidí každý). `bell` říká, jestli zvoní můj zvon, `relics` jsou známé relikvie na zemi. Posílá se jen to, co vrátí `knownTo`: co je v mlze, k hráči vůbec nedorazí. Totéž platí pro
   věci na zemi, vytěžené zdroje, zbytky v načatých ložiskách (`amounts`, po desítkách, viz `amounts.ts`), místa ve zprávách a střely (`shotView.ts` nechá jen viditelný kus letu a zamlčí střelce).
+  Příroda posílá `events` (běžící události), `sites` (známá legendární místa) a `bubbles` (místa s chobotnicí), vždy celé, když se něco změní. Místo, dráhu a blesky nese
+  událost jen pro toho, kdo je smí znát. Klient je má v `state.seenEvents`, `state.seenSites` a `state.bubbles`, `state.nature` u něj není.
   `del` jsou padlí, `hid` ti, kdo jen zmizeli z dohledu nebo se schovali. Podle toho klient pozná, kde má nechat mrtvolu. Čísla všech hráčů přijdou až s koncem zápasu (`over.summary`). 200 jednotek, z nichž 50 jde, je asi 0,13 Mb/s.
 
 Co mlha neskryje: seed mapy klient mít musí, takže upravený klient zná terén a výchozí suroviny. Z čísel id jde odhadnout, kolik věcí
@@ -155,8 +169,9 @@ shared/src/
   snapshot.ts         # změnové snapshoty, filtr podle mlhy
   shotView.ts         # střela očima hráče
   amounts.ts          # kolik zbývá v ložiskách, na která hráč vidí
-  data/{units,buildings,maps,defs}.ts
-  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,plan,stance,guard,step,water,transport,herds,wildlife,hunt,sight}.ts
+  data/{units,buildings,maps,defs,nature,wild}.ts
+  sim/{rng,mapgen,setup,state,availability,activity,pathfinding,spots,movement,economy,build,combat,commands,plan,stance,guard,step,water,transport,herds,wildlife,hunt,sight,nature,visit,wild}.ts
+  sim/nature/, sim/legends/, sim/ai/   # události přírody, legendy, počítačový soupeř
   match.ts, lobby.ts, civs.ts   # nastavení zápasu, pravidla místnosti, národy
 client/
   index.html
@@ -167,6 +182,10 @@ client/
   src/input/{picking,inspect,orders,placement,selection,groups,hotkeys,commandCard,route}.ts   # rozhodování o vstupu, bez PixiJS a testované
   src/game/{view,driver,session}.ts   # view jen skládá vrstvy a řídí smyčku
   src/game/{entities,decor,overlays,outline,ghost,spriteKit}.ts   # kreslení
+  src/game/{nature,tornado,giant,kraken,gifts,sites,countdown}.ts     # vrstvy přírody a legendárních míst
+  src/render/{weather,haze,tornado,funnel,tremor,gifts}.ts            # jejich výpočty a shadery
+  src/game/{sights,sightLayer}.ts   # výjevy, jen u klienta, simulace o nich neví
+  src/input/{natureOrders,siteOrders,strangerOrders,offering}.ts      # co udělá pravý klik na zvíře, místo a pocestného, kdo nese oběť
   src/game/{controls,commander,picker,alerts,cleanup}.ts  # události, příkazy, upozornění, úklid
   src/guide/{goals,pointer,guide,tips,firstMatch}.ts  # průvodce prvním zápasem: cíle, kam ukázat, rady, bez DOM
   src/game/coach.ts, ui/guidePanel.ts, ui/guide.css   # průvodce ve hře a jeho panel
@@ -181,7 +200,7 @@ client/
   public/sprites/             # 3D-renderované PNG + manifest.json (commitnuté)
 server/src/{index,gateway,room,match,messages,validate,authorize,limit,static}.ts
 tools/art/   # vlastní 3D modely → sprity (npm run art)
-tools/sound/ # vlastní syntéza zvuků → sedm MP3 pásů a client/src/audio/bank.ts (npm run sound)
+tools/sound/ # vlastní syntéza zvuků → osm MP3 pásů a client/src/audio/bank.ts (npm run sound)
 deploy/{aoe.service, deploy.sh, activate.sh, test-deploy.sh}
 vite.config.ts, tsconfig.json, package.json           # v rootu
 ```
@@ -194,7 +213,7 @@ Viz též [GAMEPLAY.md](GAMEPLAY.md), [GRAPHICS.md](GRAPHICS.md), [DEVELOPMENT.m
 - **Kategorie, ne jednotky.** `audio/kinds.ts` odvodí z tabulek (třídy, druh střely, cena), jak druh zní. Nová jednotka nebo budova se ozve sama, jmenovitě jsou tam jen žerty a řemesla budov.
 - **Události z rozdílu stavů.** `events.ts` porovná dva otisky stavu, takže zvuk funguje stejně místně i po síti. `rhythm.ts` přidává údery, kroky a práci v rytmu animací.
 - **Zprávy a diplomacie.** Co přijde do `state.news`, ozve se podle tabulky `NEWS` v `news.ts`: druh zprávy → zvuk a kdo ho slyší (`all`, `mine` = `player`, `other` = druhý z dvojice). Nová zpráva potřebuje jen řádek tam. Z `game/view.ts` se ke zprávám nic nepřehrává, znělo by to dvakrát. Nový věk hlásí `players[].age`.
-- **Pásy.** `zaklad` se stáhne hned, `boj`, `krajina`, `zver` a `rozkazy` se začátkem zápasu, `vzacne` a `hudba` až při prvním použití. Dohromady musí mít pod 3 MB (hlídá test).
+- **Pásy.** `zaklad` se stáhne hned, `boj`, `krajina`, `zver` a `rozkazy` se začátkem zápasu, `vzacne` a `hudba` až při prvním použití. `priroda` (počasí, příšery, legendy) jen v zápase se zapnutou Přírodou nebo Legendami. Dohromady musí mít pod 3 MB (hlídá test).
 - **Zvířata a rybolov.** `CRIES` v `kinds.ts` říká, čím se které zvíře ozve. Ránu, smrt a varování před útokem (vlk nebo kanec se z klidu rozběhne a do 7 dlaždic je člověk) pozná `events.ts`, `wildlife.ts` občas ozve jedno ze zvířat na obrazovce. Lodě i rybáři na břehu mají `fish_cast` a `fish_haul` v rytmu animace.
 - **Zvuky rozkazů.** Pás `rozkazy` má `town_bell` a `town_bell_clear` (zprávy `alarm` a `calm`), `relic_placed` (zpráva `relic`), `relic_pickup` (mnich zvedl relikvii na dohled) a `order_stance`.
 - **Směs.** `mix.ts` drží hlasitost, přednost, strop a odstup každého zvuku, `voices.ts` rozhodne, co zazní (28 hlasů, strop na skupinu, opakování slábne). `mixer.ts` má sběrnice podle nastavení, pod poplachem ztlumí hudbu a na konci drží strop.

@@ -3,9 +3,13 @@ import { ANIMAL_KINDS, AnimalKind } from '@shared/data/animals'
 import { BUILDING_KINDS, BuildingKind } from '@shared/data/buildings'
 import { baseOf } from '@shared/data/effects'
 import type { ClassTag } from '@shared/data/defs'
+import { God, HENGE, MERCENARY, MERCHANT, SWORD, SiteKind } from '@shared/data/nature'
 import { TECHS, TECH_IDS, TechId } from '@shared/data/techs'
 import { UNITS, UNIT_KINDS, UnitKind } from '@shared/data/units'
-import { EntityKind, defOf, isAnimal, isUnit } from '@shared/sim/state'
+import { WILD_KINDS, WildKind } from '@shared/data/wild'
+import { Entity, EntityKind, defOf, isAnimal, isUnit } from '@shared/sim/state'
+import type { VisitBlock, VisitKind } from '@shared/sim/visit'
+import { isWild } from '@shared/sim/wild'
 import { ResourceKind } from '@shared/types'
 
 // Jména jsou v tabulkách v shared/src/data, tady jsou krátká vysvětlení ke všemu, co hráč ve hře potká.
@@ -153,16 +157,83 @@ const ANIMAL_HINT: Record<AnimalKind, string> = {
   deer: 'Před lovcem utíká. Vesničan z ní má jídlo.',
   boar: 'Hodně jídla, ale brání se. Osamělého vesničana zabije.',
   wolf: 'Napadne každého, kdo se přiblíží.',
+  whale: 'Vyplavilo ji moře. Hodně jídla pro vesničany, ale časem se zkazí.',
 }
+
+/** Co kupec platí za doprovod. */
+const GUARD_PAY = `${MERCHANT.pays} ${MERCHANT.pays === 1 ? 'zlato' : 'zlata'} za sekundu`
+
+const WILD_HINT: Record<WildKind, string> = {
+  kraken: 'Číhá v hloubce a stahuje lodě pod hladinu.',
+  giant: 'Pomalý obr, jehož rána zasáhne všechny kolem. Na jednoho je moc silný.',
+  san: 'Dračice, která plive oheň. Dokud spí, nech ji být. Bojuj s ní u její jeskyně. Zdálky, z moře ani zpoza zdi jí nic neuděláš.',
+  trojanHorse: 'Dřevěný kůň, kterého tu někdo nechal. Kdo ví, co je uvnitř. Útokem ho rozbiješ.',
+  merchant: `Kdo má do ${MERCHANT.guard} dlaždic od něj vojáka, dostává ${GUARD_PAY}. S Altem ho vojáci okradou o ${MERCHANT.gold} zlata.`,
+  piper: 'Na jeho píšťalu jdou ovce i vesničané. Stačí k němu poslat vojáka a uteče.',
+}
+
+/** Pocestní, kteří vypadají jako obyčejná jednotka. */
+const STRANGER_TEXT: Partial<Record<EntityKind, Text>> = {
+  villager: { name: 'Poutník', hint: 'Čeká na cestu. Přidá se k tomu, kdo k němu dojde první, i když máš plnou populaci.' },
+  [MERCENARY.looks]: { name: 'Žoldák', hint: `Silný bojovník, kterému došla práce. Za ${MERCENARY.price} zlata je tvůj, pošli k němu kohokoli.` },
+}
+
+/** Co se s kým dá na místě vyřídit a proč to někdy nejde. */
+export const VISIT_NOTE: Partial<Record<VisitKind, { does: string; no: Partial<Record<VisitBlock, string>> }>> = {
+  mercenary: {
+    does: `Najmout za ${MERCENARY.price} zlata`,
+    no: { poor: `Nemáš ${MERCENARY.price} zlata.`, wrongUnit: 'Najmout ho může jen jednotka na souši.' },
+  },
+  merchant: {
+    does: `Okrást o ${MERCHANT.gold} zlata`,
+    no: { gone: 'Už ho někdo okradl.', wrongUnit: 'Okrást ho může jen voják.' },
+  },
+}
+/** Čím okradení hrozí tam, kde nájezdníci chodí. */
+export const ROB_RISK = 'Příští nájezdníci pak půjdou na tebe.'
+export const ESCORT_NOTE = {
+  does: `Doprovodit za ${GUARD_PAY}, s Altem okrást`,
+  no: { gone: 'Už ho někdo okradl.', wrongUnit: 'Doprovodit ho může jen voják.' },
+}
+
+/** Jméno a krátké vysvětlení každého legendárního místa. */
+export const SITE_TEXT: Record<SiteKind, Text> = {
+  altar: { name: 'Obětiště', hint: 'Vyber oběť. Donese ji vesničan nebo mnich a platí se, až když dojde. Bůh pak na chvíli žehná jen tobě.' },
+  horse: { name: 'Trojský kůň', hint: WILD_HINT.trojanHorse },
+  sword: { name: 'Excalibur', hint: `Meč zaražený v kameni. Pěší voják ho zkusí vytáhnout pravým klikem: ${SWORD.takes} s, šance ${Math.round(SWORD.chance * 100)} %, každý jen jednou a ty jednou za ${SWORD.every} s. Komu se to povede, je hrdina.` },
+  henge: { name: 'Stonehenge', hint: `Kruh prastarých kamenů. Komu u nich stojí jednotka a žádná nepřátelská, ten vidí na ${HENGE.sight} dlaždic kolem.` },
+  lair: { name: 'Dračí jeskyně', hint: 'Z hloubky se ozývá chrápání. Radši potichu.' },
+}
+/** Komu obětiště patří. */
+export const GOD_TEXT: Record<God, { name: string; of: string }> = {
+  perun: { name: 'Perun', of: 'Peruna' },
+  poseidon: { name: 'Poseidon', of: 'Poseidona' },
+  zeus: { name: 'Zeus', of: 'Dia' },
+  kukulkan: { name: 'Kukulkan', of: 'Kukulkana' },
+}
+/** A co se o něm řekne, když je tam zrovna živo, a když už je po všem. */
+const AWAKE_HINT: Partial<Record<SiteKind, string>> = { lair: 'Saň je vzhůru a plive oheň. Až bude mít klid, zase usne.' }
+/** Proč teď na saň nejde zaútočit a nikdo ji nevzbudí. */
+export const NUMB_SAN = 'Saň teď spí jako zabitá, chodí tu obr'
+const TAKEN_HINT: Partial<Record<SiteKind, string>> = {
+  lair: 'Saň je mrtvá a jiná už nepřijde.',
+  sword: 'Kámen je prázdný, Excalibur má hrdina. Až padne, meč se sem vrátí.',
+}
+export const siteHint = (kind: SiteKind, { taken, awake, numb }: { taken?: boolean; awake?: boolean; numb?: boolean } = {}): string =>
+  (taken && TAKEN_HINT[kind]) || (awake && AWAKE_HINT[kind]) || (numb && `${NUMB_SAN}.`) || SITE_TEXT[kind].hint
 
 const kindText = (k: EntityKind): Text => {
   const { name } = defOf(k)
   if (isAnimal(k)) return { name, hint: ANIMAL_HINT[k as AnimalKind] }
+  if (isWild(k)) return { name, hint: WILD_HINT[k] }
   return { name, hint: isUnit(k) ? (UNIT_HINT[k] ?? UNIT_HINT[baseOf(k)] ?? '') : BUILDING_HINT[k] }
 }
 
 /** Jméno a krátké vysvětlení každé jednotky a budovy. */
-export const KIND_TEXT = Object.fromEntries([...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS].map((k) => [k, kindText(k)])) as Record<EntityKind, Text>
+export const KIND_TEXT = Object.fromEntries([...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS, ...WILD_KINDS].map((k) => [k, kindText(k)])) as Record<EntityKind, Text>
+
+/** Totéž pro postavu na mapě, pocestné pozná. */
+export const textOf = (e: Pick<Entity, 'kind' | 'neutral'>): Text => (e.neutral && STRANGER_TEXT[e.kind]) || KIND_TEXT[e.kind]
 
 const techText = (id: TechId): Text => {
   const { name, replaces } = TECHS[id]

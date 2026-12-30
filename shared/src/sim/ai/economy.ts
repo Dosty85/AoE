@@ -2,7 +2,7 @@ import { ResourceKind } from '../../types'
 import { Entity, footprintDist, isAnimal, isDropoff } from '../state'
 import { freeFields } from './farming'
 import { unsafe } from './ground'
-import { isGame } from './hunting'
+import { flight, isGame } from './hunting'
 import { Source } from './memory'
 import { demand } from './plan'
 import { RESOURCES } from './roles'
@@ -58,7 +58,7 @@ export function pickSource(v: View, w: Entity, kind: ResourceKind): Source | nul
 /** Ovce a zabitá zvěř u skladu jídla. Na jednom kuse jich pracuje jen pár. */
 function preyFor(v: View, w: Entity): Entity | null {
   const near = once(v, 'prey', () => {
-    return v.seen.filter((e) => isAnimal(e.kind) && e.food > 0 && isGame(v, e) && !unsafe(v, e))
+    return v.seen.filter((e) => isAnimal(e.kind) && e.food > 0 && isGame(v, e) && !unsafe(v, e, 0, flight(e)))
   })
   const free = near.filter((e) => v.workers.filter((o) => o !== w && o.gather?.animal === e.id).length < BUTCHERS)
   return free.reduce<Entity | null>((a, b) => (a && (a.hp <= 0 === b.hp <= 0 ? dist(a, w) <= dist(b, w) : a.hp <= 0) ? a : b), null)

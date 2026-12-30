@@ -1,19 +1,22 @@
-import { ResourceKind, tileAt } from '../types'
+import { ResourceKind, emptyTile, tileAt } from '../types'
 import { GATHER_RANGE, DROP_RANGE } from '../constants'
 import { BuildingKind, Entity, GameState, GatherTarget, UnitKind, Vec, footprintDist, isDropoff, isGatherer, isUnit, isWorker, spawn } from './state'
 import { TECHS } from '../data/techs'
 import { tell, welcomeMigrants, zeal } from './customs'
+import { diligence } from './legends/altar'
 import { exitOf } from './exits'
 import { FARM_RANGE, farmOf, fieldTarget, freeFarms, gatherAt, isFish, loadOf, preyOf, ripe, sourceOf } from './farm'
 import { attackPrey, keepHunting } from './hunt'
 import { pathWithin } from './pathfinding'
 import { groupMove } from './movement'
+import { fieldBoost } from './nature/rainbow'
 import { onFreeTile, spotFinder } from './spots'
 import { countGathered, countTech } from './score'
-import { isExplored } from './sight'
+import { isExplored, secretlyGrown } from './sight'
 import { buildingDef, economyOf } from './stats'
 import { gainTech } from './research'
 import { afloat, groundFor, onShore } from './water'
+import { isDown } from './wild'
 
 const SEARCH_RADIUS = 12 // jak daleko od původního zdroje hledat náhradu
 
@@ -66,7 +69,7 @@ export function startGathering(state: GameState, e: Entity, want: GatherTarget):
   for (let gy = want.gy - SEARCH_RADIUS; gy <= want.gy + SEARCH_RADIUS; gy++) {
     for (let gx = want.gx - SEARCH_RADIUS; gx <= want.gx + SEARCH_RADIUS; gx++) {
       const t = tileAt(map, gx, gy)
-      if (t?.resource !== want.kind || t.amount <= 0 || isFish(t) !== fish || !isExplored(state, e.owner, gx, gy)) continue
+      if (t?.resource !== want.kind || t.amount <= 0 || isFish(t) !== fish || !isExplored(state, e.owner, gx, gy) || secretlyGrown(state, e.owner, gx, gy)) continue
       candidates.push({ gx, gy, away: (gx - want.gx) ** 2 + (gy - want.gy) ** 2 })
     }
   }
@@ -130,19 +133,20 @@ function villagerGather(state: GameState, e: Entity, dt: number): void {
   const { gather, amount } = economyOf(state.players[e.owner])
   const body = farm ?? prey // pole i zvíře mají jídlo v sobě
   const stock = body ? body.food : tile!.amount
-  const gained = Math.min(gather[sourceOf(state, e, tgt)] * zeal(state, state.players[e.owner]) * dt, load - e.carry, stock * amount)
+  const rate = gather[sourceOf(state, e, tgt)] * zeal(state, state.players[e.owner]) * diligence(state, e) * (farm ? fieldBoost(state) : 1)
+  const gained = Math.min(rate * dt, load - e.carry, stock * amount)
   e.carry += gained
   const left = stock - gained / amount
   if (body) body.food = left
   else {
     tile!.amount = left
-    if (left <= 0) Object.assign(tile!, { resource: null, amount: 0, blocked: tile!.terrain === 'water' })
+    if (left <= 0) emptyTile(tile!)
   }
 }
 
 export function gatherSystem(state: GameState, dt: number): void {
   for (const e of state.entities) {
-    if (e.task === 'gather' && e.target === null) villagerGather(state, e, dt)
+    if (e.task === 'gather' && e.target === null && e.heldBy === null && !isDown(e)) villagerGather(state, e, dt)
   }
 }
 

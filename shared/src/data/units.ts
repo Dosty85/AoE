@@ -3,6 +3,7 @@ import { ANIMAL_UNITS, AnimalKind } from './animals'
 import type { BuildingKind } from './buildings'
 import { Armour, Attack, ByClass, ClassTag, Cost, EntityDef, ShotKind } from './defs'
 import { TEMPO, hundredths, seconds } from './tempo'
+import { WILD_UNITS, WildKind } from './wild'
 
 export interface UnitDef extends EntityDef {
   speed: number // dlaždice za sekundu
@@ -144,7 +145,7 @@ const rows = {
 } satisfies Record<string, Row>
 
 type RowKind = keyof typeof rows
-export type UnitKind = RowKind | AnimalKind
+export type UnitKind = RowKind | AnimalKind | WildKind
 
 const REACH = 1 // dosah boje zblízka na jednotku, na budovu je delší (viz weaponFor)
 const SHIP_REACH = 1.3 // lodě jsou větší
@@ -224,6 +225,6 @@ function convert(r: Row): UnitDef {
   }
 }
 
-/** Co se dá cvičit. Zvířata v seznamu nejsou, ale v UNITS ano. */
+/** Co se dá cvičit. Zvířata a postavy bez hráče v seznamu nejsou, ale v UNITS ano. */
 export const UNIT_KINDS = Object.keys(rows) as RowKind[]
-export const UNITS = { ...Object.fromEntries(UNIT_KINDS.map((k) => [k, convert(rows[k])])), ...ANIMAL_UNITS } as Record<UnitKind, UnitDef>
+export const UNITS = { ...Object.fromEntries(UNIT_KINDS.map((k) => [k, convert(rows[k])])), ...ANIMAL_UNITS, ...WILD_UNITS } as Record<UnitKind, UnitDef>

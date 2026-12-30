@@ -14,7 +14,7 @@ const OUT = here('../../client/public/sounds/')
 
 // co zní pořád, dostane víc místa, ostatním stačí pásmo do 14 kHz
 const SMALL = ['-ar', '32000', '-b:a', '48k']
-const QUALITY: Record<string, string[]> = { zaklad: ['-b:a', '56k'] }
+const QUALITY: Record<string, string[]> = { zaklad: ['-b:a', '56k'], priroda: ['-ar', '22050', '-b:a', '32k'] } // hrom je hlavně hluboký
 
 const clips = renderClips()
 const tapes = [...new Set(clips.map((c) => c.tape))].map((name) => {

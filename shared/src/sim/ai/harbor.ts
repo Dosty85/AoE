@@ -84,7 +84,7 @@ function findPort(v: View): { at: Vec | null; fish: number } {
     }
   }
   spots.sort((a, b) => a.score - b.score)
-  const at = spots.slice(0, 30).find((s) => siteFree(v.state, v.me, PORT, s.x, s.y) && !unsafe(v, s) && !raided(v, s))
+  const at = spots.slice(0, 30).find((s) => siteFree(v.state, v.me, PORT, s.x, s.y) && !unsafe(v, s, radius) && !raided(v, s))
   return { at: at ? { x: at.x, y: at.y } : null, fish: at ? fishAround(v, at) : 0 }
 }
 

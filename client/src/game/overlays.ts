@@ -1,7 +1,11 @@
 import { Graphics } from 'pixi.js'
+import { SIM_HZ } from '@shared/constants'
+import { SWORD } from '@shared/data/nature'
 import { hostile } from '@shared/sim/diplomacy'
+import type { SeenSite } from '@shared/sim/legends/sites'
 import { canSee } from '@shared/sim/sight'
 import { Entity, GameState, isUnit } from '@shared/sim/state'
+import { isSpared } from '@shared/sim/wild'
 import { OrderKind } from '../input/orders'
 import { Point } from '../input/picking'
 import { routes } from '../input/route'
@@ -10,9 +14,10 @@ import { tileToWorld } from '../render/iso'
 import { OrderMarks } from '../render/orderMarks'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
-import { healthColor } from '../palette'
+import { healthColor, WILD_COLOR } from '../palette'
 import { settings, showsHealth } from '../settings'
 import { EntityLayer } from './entities'
+import { siteRing } from './sites'
 
 const MARK_COLOR: Record<OrderKind, number> = {
   move: 0x4cff5a,
@@ -27,6 +32,8 @@ const MARK_COLOR: Record<OrderKind, number> = {
 }
 
 const GUIDE = 0x6ff0ff // jinou barvu nic na mapě nemá
+const GLOW = 0xffe48a // Excalibur
+const GRACE = 0xffb92e // požehnání, sytější, ať je vidět i na písku
 const NEUTRAL = 0xffd24a // příroda, stejná jako značka těžby
 
 /** Obrys půdorysu budovy. */
@@ -76,6 +83,61 @@ export class Overlays {
     }
   }
 
+  /** Hrdina s Excaliburem jemně září a má nad hlavou meč. Nad kamenem je vidět, jak dlouho se o meč ještě bude tahat. */
+  drawSword(state: GameState, time: number): void {
+    for (const e of state.entities) {
+      const s = e.hero ? this.entities.spriteOf(e.id) : undefined
+      if (!s) continue
+      const beat = 1 + 0.06 * Math.sin(time * 2.5)
+      for (const r of [54, 44, 34, 24]) this.ground.ellipse(s.x, s.y, r * beat, (r / 2) * beat).fill({ color: GLOW, alpha: 0.24 })
+      for (const r of [34, 27, 20]) this.flags.ellipse(s.x, s.y - 38, r * beat, r * 1.5 * beat).fill({ color: GLOW, alpha: 0.09 })
+      // malý meč nad hlavou, ať je v chumlu poznat i zdálky
+      const y = s.y - 96
+      this.flags.poly([s.x, y - 22, s.x + 3, y - 18, s.x + 3, y, s.x + 9, y, s.x + 9, y + 4, s.x + 2, y + 4, s.x + 2, y + 11, s.x - 2, y + 11, s.x - 2, y + 4, s.x - 9, y + 4, s.x - 9, y, s.x - 3, y, s.x - 3, y - 18])
+      this.flags.fill(GLOW).stroke({ width: 2, color: 0x1d1209, join: 'round' })
+    }
+    for (const { x, y, busy = 0 } of state.seenSites) {
+      if (busy <= state.tick) continue
+      const w = tileToWorld(x, y)
+      const [left, top, width] = [w.x - 32, w.y - 128, 64]
+      this.flags.rect(left - 1, top - 1, width + 2, 8).fill({ color: 0x000000, alpha: 0.6 })
+      this.flags.rect(left, top, width * (1 - (busy - state.tick) / (SWORD.takes * SIM_HZ)), 6).fill(GLOW)
+    }
+  }
+
+  /** Bůh někomu žehná: obětiště jemně září a stoupají od něj jiskry. Komu, to na něm vidět není. */
+  drawBlessing(state: GameState, time: number): void {
+    for (const { x, y, radius, bless = 0 } of state.seenSites) {
+      if (bless <= state.tick) continue
+      const { x: cx, y: cy } = tileToWorld(x, y)
+      const { rx, ry } = siteRing(radius)
+      const beat = 1 + 0.04 * Math.sin(time * 2)
+      for (const k of [1.6, 1.45, 1.3, 1.15, 1]) this.ground.ellipse(cx, cy, rx * k * beat, ry * k * beat).fill({ color: GRACE, alpha: 0.17 })
+      for (let i = 0; i < 12; i++) {
+        const t = (time * 0.22 + i / 12) % 1
+        const a = i * 2.4 + time * 0.3
+        const [sx, sy, fade] = [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry - t * 170, Math.sin(t * Math.PI)]
+        this.flags.circle(sx, sy, 9).fill({ color: GRACE, alpha: 0.35 * fade })
+        this.flags.circle(sx, sy, 4).fill({ color: GLOW, alpha: fade })
+      }
+    }
+  }
+
+  /** Zkřížené meče nad nájezdníkem, ať je z dálky vidět, že nepatří žádnému hráči. */
+  drawRaiders(state: GameState): void {
+    for (const e of state.entities) {
+      const s = e.raider ? this.entities.spriteOf(e.id) : undefined
+      if (!s) continue
+      const y = s.y - this.art.get(this.entities.baseOf(e)).top - 26 // nad pruhem zdraví
+      this.flags.circle(s.x, y, 15).fill(WILD_COLOR).stroke({ width: 2, color: 0x1d1209 })
+      for (const side of [-1, 1]) {
+        const at = (dx: number, dy: number): [number, number] => [s.x + dx * side, y + dy]
+        this.flags.moveTo(...at(-8, 8)).lineTo(...at(8, -9)).moveTo(...at(-8, 2)).lineTo(...at(-2, 8)) // čepel a záštita
+      }
+      this.flags.stroke({ width: 2.5, color: 0xf6e3b8 })
+    }
+  }
+
   /** Kruh nebo obrys kolem toho, co si hráč jen prohlíží: barva řekne, čí to je. */
   drawViewed(state: GameState, e: Entity | null, tile: Point | null): void {
     const color = !e || e.owner < 0 ? NEUTRAL : healthColor(hostile(state, this.me, e.owner) ? 'foe' : 'ally')
@@ -84,6 +146,13 @@ export class Overlays {
     const { x, y } = tileToWorld(tile.x, tile.y)
     // nad předměty: ložisko i jeho sousedé by kruh na zemi zakryli
     this.flags.ellipse(x, y, 46, 23).stroke({ width: 2, color, alpha: 0.95 })
+  }
+
+  /** Obrys legendárního místa, které si hráč prohlíží. */
+  drawSite({ x, y, radius }: SeenSite): void {
+    const at = tileToWorld(x, y)
+    const { rx, ry } = siteRing(radius)
+    this.ground.ellipse(at.x, at.y, rx, ry).stroke({ width: 2, color: NEUTRAL, alpha: 0.95 })
   }
 
   private ring(e: Entity, color: number): void {
@@ -157,15 +226,16 @@ export class Overlays {
     this.hp.clear()
     const { healthBars } = settings.get()
     for (const e of state.entities) {
-      if (e.hp <= 0 || !showsHealth(healthBars, e.hp < e.maxHp, e === viewed || selected.has(e.id)) || !canSee(state, this.me, e)) continue // nulu má zabité zvíře
+      if (e.hp <= 0 || isSpared(state, e) || !showsHealth(healthBars, e.hp < e.maxHp, e === viewed || selected.has(e.id)) || !canSee(state, this.me, e)) continue // nulu má zabité zvíře, pocestným se ublížit nedá
       const w = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
-      const bw = isUnit(e.kind) ? 30 : 60 + e.radius * 60
+      const huge = e.kind === 'giant'
+      const [bw, bh] = [huge ? 96 : isUnit(e.kind) ? 30 : 60 + e.radius * 60, huge ? 7 : 4]
       const oy = this.art.get(this.entities.baseOf(e)).top + 8
       const frac = Math.max(0, e.hp / e.maxHp)
       const x = w.x - bw / 2
       const y = w.y - oy
-      this.hp.rect(x - 1, y - 1, bw + 2, 6).fill({ color: 0x000000, alpha: 0.6 })
-      this.hp.rect(x, y, bw * frac, 4).fill(healthColor(e.owner === this.me ? 'mine' : hostile(state, this.me, e.owner) ? 'foe' : 'ally'))
+      this.hp.rect(x - 1, y - 1, bw + 2, bh + 2).fill({ color: 0x000000, alpha: 0.6 })
+      this.hp.rect(x, y, bw * frac, bh).fill(healthColor(e.owner === this.me ? 'mine' : hostile(state, this.me, e.owner) ? 'foe' : 'ally'))
     }
   }
 

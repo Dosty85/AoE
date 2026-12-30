@@ -57,7 +57,9 @@ function hold({ taken, held }: Survey, id: number, spots: number[]): void {
   held.set(id, spots)
 }
 
-function regionsFor(state: GameState, { regions, gates }: Survey, owner: number, water: boolean): Uint16Array {
+/** Oblasti, mezi kterými hráč nepřejde, 0 = neprůchodná dlaždice. V jednom kroku se počítají jednou. */
+export function regionsFor(state: GameState, owner: number, water: boolean): Uint16Array {
+  const { regions, gates } = surveyOf(state)
   const key = water ? 'water' : gates ? `${owner}` : 'all'
   let label = regions.get(key)
   if (!label) regions.set(key, (label = labelRegions(groundOf(state.map, gates ? owner : -1, water))))
@@ -72,17 +74,43 @@ export function forgetSurvey(state: GameState): void {
 export const onFreeTile = (state: GameState, e: Entity): boolean => walkable(groundFor(state.map, e), Math.round(e.x), Math.round(e.y))
 
 /** Volné místo v dosahu cíle na jedné dlaždici, co nejblíž k cíli. Loď potřebuje celou dlaždici. */
-function freeSpot(map: GameMap, free: (spot: number) => boolean, goal: Goal, range: number, gx: number, gy: number, ship: boolean): Vec | null {
+function freeSpot(map: GameMap, free: (spot: number) => boolean, goal: Goal, range: number, gx: number, gy: number, ship: boolean, ring?: Vec & { within: number }): Vec | null {
   if (ship) return footprintDist(goal, gx, gy) <= range && spotsIn(gx, gy).every((s) => free(spotOf(map, s.x, s.y))) ? { x: gx, y: gy } : null
   let best: Vec | null = null
   let bd = range
   for (const s of spotsIn(gx, gy)) {
     const d = footprintDist(goal, s.x, s.y)
     if (d > bd || (best && d === bd) || !free(spotOf(map, s.x, s.y))) continue
+    if (ring && Math.hypot(s.x - ring.x, s.y - ring.y) > ring.within) continue
     bd = d
     best = s
   }
   return best
+}
+
+/** Všechna místa v dosahu cíle, která leží ve stejné oblasti, podle dlaždice. */
+function spotsBy(map: GameMap, label: Uint16Array, region: number, free: (spot: number) => boolean, goal: Goal, range: number, ship: boolean, ring?: Vec & { within: number }): Map<number, Vec> {
+  const reach = goal.radius + Math.ceil(range + HALF_TILE)
+  const [cx, cy] = [Math.round(goal.x), Math.round(goal.y)]
+  const spots = new Map<number, Vec>()
+  for (let gy = Math.max(0, cy - reach); gy <= Math.min(map.size - 1, cy + reach); gy++) {
+    for (let gx = Math.max(0, cx - reach); gx <= Math.min(map.size - 1, cx + reach); gx++) {
+      if (label[gy * map.size + gx] !== region) continue
+      const s = freeSpot(map, free, goal, range, gx, gy, ship, ring)
+      if (s) spots.set(gy * map.size + gx, s)
+    }
+  }
+  return spots
+}
+
+/** Dostala by se jednotka na dostřel, kdyby jí nikdo nestál v cestě? Totéž co spotFinder, jen bez hledání cesty. */
+export function canClose(state: GameState, e: Entity, goal: Goal, range: number, ring?: Vec & { within: number }): boolean {
+  const map = groundFor(state.map, e)
+  const ship = afloat(e.kind)
+  const home = nearestWalkable(map, Math.round(e.x), Math.round(e.y))
+  if (!home) return false
+  const label = regionsFor(state, e.owner, ship)
+  return spotsBy(map, label, label[home.y * map.size + home.x], () => true, goal, range, ship, ring).size > 0
 }
 
 const CROWD = 8 // jak daleko od cíle ještě hledat volnou dlaždici
@@ -95,7 +123,7 @@ export function roomNear(state: GameState, e: Entity, x: number, y: number): Vec
   const goal = nearestWalkable(map, inMap(x), inMap(y))
   if (!goal) return { x, y }
   const survey = surveyOf(state)
-  const label = regionsFor(state, survey, e.owner, ship)
+  const label = regionsFor(state, e.owner, ship)
   const mine = survey.held.get(e.id) ?? []
   const spots = (gx: number, gy: number): number[] => spotsIn(gx, gy).map((s) => spotOf(map, s.x, s.y))
   let best = goal
@@ -118,13 +146,13 @@ export type SpotFinder = (goal: Goal, range: number) => Vec[] | null
 
 /**
  * Hledá jednotce cestu na volné místo v dosahu cíle. Prázdná cesta = už tam stojí, null = nic volného nebo dostupného.
- * Nalezené místo si hned zabere. Jde zkusit víc cílů po sobě.
+ * Nalezené místo si hned zabere. Jde zkusit víc cílů po sobě. `ring` = kam nejdál smí.
  */
-export function spotFinder(state: GameState, e: Entity): SpotFinder {
+export function spotFinder(state: GameState, e: Entity, ring?: Vec & { within: number }): SpotFinder {
   const map = groundFor(state.map, e)
   const ship = afloat(e.kind)
   const survey = surveyOf(state)
-  const label = regionsFor(state, survey, e.owner, ship)
+  const label = regionsFor(state, e.owner, ship)
   const { taken } = survey
   const mine = survey.held.get(e.id) ?? []
   const free = (i: number): boolean => taken[i] - (mine.includes(i) ? 1 : 0) === 0
@@ -136,16 +164,7 @@ export function spotFinder(state: GameState, e: Entity): SpotFinder {
   return (goal, range) => {
     if (standing && footprintDist(goal, e.x, e.y) <= range && free(spotOf(map, e.x, e.y))) return []
     // napřed levně: je v dosahu cíle vůbec nějaké volné místo ve stejné oblasti?
-    const reach = goal.radius + Math.ceil(range + HALF_TILE)
-    const [cx, cy] = [Math.round(goal.x), Math.round(goal.y)]
-    const spots = new Map<number, Vec>()
-    for (let gy = Math.max(0, cy - reach); gy <= Math.min(map.size - 1, cy + reach); gy++) {
-      for (let gx = Math.max(0, cx - reach); gx <= Math.min(map.size - 1, cx + reach); gx++) {
-        if (label[gy * map.size + gx] !== region) continue
-        const s = freeSpot(map, free, goal, range, gx, gy, ship)
-        if (s) spots.set(gy * map.size + gx, s)
-      }
-    }
+    const spots = spotsBy(map, label, region, free, goal, range, ship, ring)
     if (!spots.size) return null
     const r = explore(
       map,

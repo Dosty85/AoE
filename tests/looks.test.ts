@@ -3,10 +3,12 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BuildingKind, BUILDINGS, BUILDING_KINDS } from '@shared/data/buildings'
 import { UNIT_KINDS } from '@shared/data/units'
+import { GODS } from '@shared/data/nature'
+import { WILD_KINDS } from '@shared/data/wild'
 import { createEntity, Entity, spawn } from '@shared/sim/state'
 import { coreAtlases, Manifest, teamFrame, unitAtlases } from '../client/src/render/frames'
 import { animOf, Around, atlasFor, buildingLook, Catalog, dockTurn, drawnAs, farmStage, gateAxis, lookOf, portraitOf, rubbleOf, Site, spin, wallTiles } from '../client/src/render/looks'
-import { UNITS } from '../tools/art/units/index.js'
+import { SIGHTS, UNITS } from '../tools/art/units/index.js'
 import { emptyGame } from './helpers'
 
 const manifest: Manifest = JSON.parse(readFileSync(resolve(__dirname, '../client/public/sprites/manifest.json'), 'utf8'))
@@ -127,6 +129,27 @@ describe('podoba jednotky', () => {
     expect(portraitOf(cat, 'zeppelin')).toBe(null)
   })
 
+  it('každá postava bez hráče má vlastní model', () => {
+    for (const kind of WILD_KINDS.filter((k) => k !== 'giant')) {
+      expect(atlasFor(cat, kind), kind).toBe(kind)
+      expect(portraitOf(cat, kind), kind).toBe(`portrait_${kind}`)
+    }
+  })
+
+  it('obr vypadá podle boha mapy, na každé jinak, a jiný obr ho nezastoupí', () => {
+    const faces = new Set(Object.values(GODS).map((god) => {
+      const own = { ...cat, god }
+      const look = atlasFor(own, 'giant')!
+      expect(look.toLowerCase()).toBe(`giant${god}`)
+      expect(portraitOf(own, 'giant')).toBe(`portrait_${look}`)
+      expect(drawnAs(own, 'giant')).toBe(null) // než dorazí obrázky, je vidět jen stín
+      expect(drawnAs({ ...own, ready: (k) => k === look }, 'giant')).toBe(look)
+      expect(Object.keys(manifest.units[look])).toEqual(expect.arrayContaining(['idle', 'walk', 'fight', 'die']))
+      return look
+    }))
+    expect(faces.size).toBe(4)
+  })
+
   it('animaci vybírá podle práce a nákladu', () => {
     const { anims } = UNITS.villager as { anims: Manifest['units'][string] }
     const e = (act: string, over: Partial<Entity> = {}) => ({ act: act as Entity['act'], task: 'idle' as const, carry: 0, carryKind: null, ...over })
@@ -134,6 +157,14 @@ describe('podoba jednotky', () => {
     expect(animOf(e('walk', { carry: 4, carryKind: 'gold' }), anims)).toBe('carryGold')
     expect(animOf(e('chop'), anims)).toBe('chop')
     expect(animOf(e('chop', { task: 'build' }), anims)).toBe('build')
+  })
+
+  it('spící saň leží, vzbuzená stojí', () => {
+    const { anims } = UNITS.san as { anims: Manifest['units'][string] }
+    const san = { act: 'idle' as const, task: 'idle' as const, carry: 0, carryKind: null }
+    expect(animOf({ ...san, neutral: true }, anims)).toBe('sleep')
+    expect(animOf({ ...san, neutral: false }, anims)).toBe('idle')
+    expect(animOf({ ...san, neutral: true }, UNITS.trojanHorse.anims as typeof anims)).toBe('idle')
   })
 
   it('činnost, kterou jednotka neumí, skončí u nejbližší podobné, chůze nebo stání', () => {
@@ -146,7 +177,7 @@ describe('podoba jednotky', () => {
   it('každá vyrenderovaná jednotka umí všechno, co dnes simulace hlásí', () => {
     const state = emptyGame()
     const e = spawn(state, 0, 'villager', 5, 5)
-    for (const [kind, anims] of Object.entries(manifest.units))
+    for (const [kind, anims] of Object.entries(manifest.units).filter(([k]) => !UNITS[k]?.looks && !(k in SIGHTS))) // obětiště nic nedělá, jen patří různým bohům
       for (const act of ['idle', 'walk', 'chop', 'mine', 'forage', 'fight'] as const) expect(anims, `${kind} ${act}`).toHaveProperty(animOf({ ...e, act }, anims))
   })
 })

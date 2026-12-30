@@ -1,6 +1,6 @@
 import { GameMap, MapTile, ResourceKind, StartSpot, tileAt } from '../types'
 import { MAPS, MapType, isCrowded } from '../match'
-import { FISH, FISH_AMOUNT, MapRecipe, RECIPES, TILE_AMOUNT, sizeStep } from '../data/maps'
+import { ARENA_RING, FISH, FISH_AMOUNT, MapRecipe, RECIPES, TILE_AMOUNT, sizeStep } from '../data/maps'
 import { groundOf, Heap, labelRegions } from './pathfinding'
 import { RNG } from './rng'
 
@@ -12,6 +12,7 @@ type Spot = [number, number]
 /** Vzdálenost Town Center od okraje: 9, 12, 15, 18 a 21 podle velikosti mapy. */
 const edgeOf = (size: number): number => 9 + (size - 48) / 8
 export const BASE_CLEAR = 10 // kolem Town Center není nic náhodného
+export const MIDDLE_ISLE = 11 // Ostrovy: druhá mocnina poloměru prostředního ostrova
 const RESERVED_GAP = 13 // jak daleko od základen začínají sporná ložiska
 
 /** Pootočí posun o `turn` čtvrtotáček. */
@@ -247,7 +248,7 @@ class Painter {
       if (!land) this.water(x, y)
     })
     const c = (size - 1) / 2
-    this.each((x, y) => (x - c) ** 2 + (y - c) ** 2 <= 11 && this.land(x, y))
+    this.each((x, y) => (x - c) ** 2 + (y - c) ** 2 <= MIDDLE_ISLE && this.land(x, y))
   }
 
   /** Vysuší vodu odříznutou od moře. Přístav na ní by byl k ničemu, loď by z ní nevyplula. */
@@ -310,7 +311,7 @@ class Painter {
       for (const s of this.map.starts) {
         const [dx, dy] = rotate([x - s.x, y - s.y], (4 - s.turn) % 4)
         const d2 = dx * dx + dy * dy
-        if (d2 < 11.2 ** 2 || d2 > 13.2 ** 2) continue
+        if (d2 < ARENA_RING.from ** 2 || d2 > ARENA_RING.to ** 2) continue
         const corner = dx > 0 && dy > 0 && Math.abs(dx - dy) <= 2
         const flank = dx * side[0] + dy * side[1] > 0 && Math.abs(dx * side[1] + dy * side[0]) <= 1
         if (!corner && !flank) this.tree(x, y)

@@ -15,11 +15,15 @@ interface Group {
 
 const STEP = 1 // s
 const LIMIT = 150 // s, delší boj se bere jako nerozhodný
+// boj se saní a s obrem, změřený
+const FRONT = 14 // víc se jich kolem nich zblízka nevejde
+const BESIDE = { close: 5, far: 2.5 } // kolik dalších saň s cílem popálí
+const CRUSHED = { close: 3, far: 2 } // a kolik jich obr s cílem rozdrtí
 
 function groups(state: GameState, side: readonly Entity[]): Group[] {
   const out = new Map<string, Group>()
   for (const e of side) {
-    const key = `${e.owner} ${e.kind}`
+    const key = `${e.owner} ${e.kind} ${e.hero}`
     const g = out.get(key)
     if (g) g.hp += e.hp
     else out.set(key, { sample: e, def: statsOf(state, e), shots: isUnit(e.kind) ? 1 : Math.min(BUILDINGS[e.kind].maxArrows, BUILDINGS[e.kind].arrows + e.garrison.length), hp: e.hp, each: e.maxHp })
@@ -33,6 +37,14 @@ const sum = (side: Group[]): number => side.reduce((n, g) => n + Math.max(0, g.h
 /** Jaký díl střel zasáhne. */
 export const hit = (a: Attack): number => a.accuracy ?? 1
 
+const isClose = (d: EntityDef): boolean => (d.attack?.range ?? 0) < 2
+
+const isGiant = (g: Group): boolean => g.sample.kind === 'giant'
+
+/** Rána jednomu, u saně a obra i těm, kdo stojí vedle něj. Před obrem brnění nechrání. */
+const blow = (from: Group, a: Attack, { sample, def }: Group): number =>
+  isGiant(from) ? a.damage * (1 + CRUSHED[isClose(def) ? 'close' : 'far']) : damageTo(sample, a, def) + (a.splash ? BESIDE[isClose(def) ? 'close' : 'far'] * damageTo(sample, { ...a, damage: a.splash }, def) : 0)
+
 /** Poškození, které strana za krok rozdá. Napřed jdou na řadu jednotky, pak budovy. */
 function deal(from: Group[], to: Group[]): number[] {
   const units = alive(to).some((g) => isUnit(g.sample.kind))
@@ -45,7 +57,8 @@ function deal(from: Group[], to: Group[]): number[] {
       const { attack } = f.def
       // budovy střílejí jen po jednotkách, beranidla buší jen do budov
       if (!attack || (units ? isRam(f.sample.kind) : !isUnit(f.sample.kind))) continue
-      damage += (Math.ceil(f.hp / f.each) * f.shots * hit(attack) * damageTo(g.sample, attack, g.def) * STEP) / attack.reload
+      const count = Math.ceil(f.hp / f.each)
+      damage += (((g.def.attack?.splash || isGiant(g)) && isClose(f.def) ? Math.min(FRONT, count) : count) * f.shots * hit(attack) * blow(f, attack, g) * STEP) / attack.reload
     }
     return (damage * front[i]) / all
   })

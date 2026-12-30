@@ -1,3 +1,4 @@
+import { SIM_HZ } from '@shared/constants'
 import { ANIMALS } from '@shared/data/animals'
 import { UNITS } from '@shared/data/units'
 import { needsWork } from '@shared/sim/build'
@@ -6,9 +7,12 @@ import { RELIC_GOLD, isMonastery } from '@shared/sim/relics'
 import { canSee, seesTile } from '@shared/sim/sight'
 import { Entity, GameState, Mode, buildProgress, defOf, entityById, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { buildingDef, defFor, economyOf } from '@shared/sim/stats'
+import { afloat } from '@shared/sim/water'
+import { isDown, isLured, isSpared, isWild } from '@shared/sim/wild'
+import { isCarcass } from '@shared/sim/wildlife'
 import { GameMap, ResourceKind } from '@shared/types'
 import { number } from './facts'
-import { KIND_TEXT } from './names'
+import { textOf } from './names'
 import { says } from './newsText'
 
 export interface UnitInfo {
@@ -38,7 +42,7 @@ function statsOf(state: GameState, e: Entity): UnitInfo['stats'] {
   const stats: UnitInfo['stats'] = []
   if (isAnimal(e.kind) && ANIMALS[e.kind].meat) stats.push({ label: 'Jídlo', value: number(e.food) })
   if (base.attack && now.attack) stats.push({ label: 'Útok', value: plus(base.attack.damage, now.attack.damage) })
-  stats.push({
+  if (!isCarcass(e)) stats.push({
     label: 'Brnění',
     value: `${plus(base.armour.melee, now.armour.melee)} / ${plus(base.armour.pierce, now.armour.pierce)}`,
   })
@@ -46,12 +50,24 @@ function statsOf(state: GameState, e: Entity): UnitInfo['stats'] {
   return stats
 }
 
+/** Kam jde na návštěvu: k legendárnímu místu, nebo za pocestným. */
+function visiting(state: GameState, { goal }: Entity): string {
+  const site = goal?.type === 'visit' && state.seenSites.find((s) => s.id === goal.targetId)
+  if (!site) return 'Jde vyjednávat'
+  return site.kind === 'altar' ? 'Nese oběť bohům' : 'Jde k meči v kameni'
+}
+
 /** Co jednotka zrovna dělá. Vychází jen z toho, co klient ví i po síti. */
 function doing(state: GameState, e: Entity): string {
+  if (isDown(e)) return afloat(e.kind) ? 'Točí s ní vichr' : `Leží, vstane za ${Math.ceil(e.stun)} s`
   if (e.stun > 0) return `Stojí jako socha: ${Math.ceil(e.stun)} s`
+  if (e.heldBy !== null) return `Drží ji chobotnice, stáhne ji za ${Math.max(0, Math.ceil((e.heldUntil - state.tick) / SIM_HZ))} s`
+  if (isLured(e)) return 'Jde za krysařem a neposlouchá'
   if (e.relics) return e.task === 'garrison' ? 'Nese relikvii do kláštera' : 'Nese relikvii'
   if (e.task === 'relic') return 'Jde pro relikvii'
   if (e.task === 'garrison') return 'Jde se schovat'
+  if (e.act === 'pull') return 'Tahá meč z kamene'
+  if (e.task === 'visit') return visiting(state, e)
   if (isUnit(e.kind) && UNITS[e.kind].unpacked && e.act !== 'fight') return MODE_TEXT[e.mode]
   if (e.task === 'bombard') return e.act === 'fight' ? 'Střílí na zem' : 'Jede na dostřel'
   if (e.act === 'fight') {
@@ -63,6 +79,7 @@ function doing(state: GameState, e: Entity): string {
   if (e.task === 'attackMove') return 'Útočí za pochodu'
   if (e.task === 'patrol') return 'Hlídkuje'
   if (e.task === 'guard') return 'Doprovází'
+  if (e.goal?.type === 'visit' && entityById(state, e.goal.targetId)?.kind === 'piper') return 'Jde zahnat krysaře'
   if (e.task === 'build') return e.act === 'chop' ? 'Staví' : 'Jde stavět'
   if (e.act === 'chop') return 'Kácí strom'
   if (e.act === 'mine') return e.carryKind === 'stone' ? 'Těží kámen' : 'Těží zlato'
@@ -86,7 +103,8 @@ function foreignNotes(state: GameState, me: number, e: Entity): string[] {
 }
 
 function notesOf(state: GameState, e: Entity, me: number): string[] {
-  if (isAnimal(e.kind)) return [KIND_TEXT[e.kind].hint]
+  if (isLured(e) && isAnimal(e.kind)) return [doing(state, e)]
+  if (isAnimal(e.kind) || isWild(e.kind) || isSpared(state, e)) return [textOf(e).hint]
   if (e.owner !== me) return foreignNotes(state, me, e)
   if (isUnit(e.kind)) {
     const words = says(e.kind)
@@ -107,13 +125,14 @@ function notesOf(state: GameState, e: Entity, me: number): string[] {
 /** Co ukázat o jedné jednotce nebo budově. U cizí (`me` není její majitel) jen to, co je na ní vidět. */
 export function unitInfo(state: GameState, e: Entity, me = e.owner): UnitInfo {
   const amount = Math.floor(e.carry)
+  const spared = isSpared(state, e) // zranit ho nejde, tak ať jeho čísla neklamou
   return {
-    name: KIND_TEXT[e.kind].name,
+    name: e.heroName ? `${e.heroName}, hrdina` : textOf(e).name,
     hp: Math.ceil(e.hp),
-    maxHp: e.maxHp,
-    stats: statsOf(state, e),
+    maxHp: spared ? 0 : e.maxHp,
+    stats: spared ? [] : statsOf(state, e),
     load: e.owner === me && amount > 0 && e.carryKind ? { kind: e.carryKind, amount, max: economyOf(state.players[e.owner]).carry } : null,
-    notes: notesOf(state, e, me),
+    notes: e.heroName ? [`${textOf(e).name} s Excaliburem`, ...notesOf(state, e, me)] : notesOf(state, e, me),
   }
 }
 

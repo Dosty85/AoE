@@ -1,5 +1,6 @@
 import { RELICS } from '../data/maps'
 import { MapSize, MapType, isCrowded } from '../match'
+import type { GameMap } from '../types'
 import { imagesOf, rotate } from './mapgen'
 import { explore, groundOf } from './pathfinding'
 import { RNG } from './rng'
@@ -20,15 +21,18 @@ const RULES = [
 // gap = nejmíň dlaždic od každého Town Center, fair = o kolik smí být ke své nejbližší jeden dál než druhý,
 // apart = nejmíň dlaždic mezi dvěma, all = ke každé dojdou hned všichni, jinak stačí každý ke své
 
+/** Jak daleko to má každý hráč pěšky na každou dlaždici. Totéž potřebují i legendární místa, proto se to počítá jen jednou. */
+export const waysFrom = (map: GameMap): Float64Array[] =>
+  map.starts.map((s, k) => explore(groundOf(map, k), s.x + rotate([2, 0], s.turn)[0], s.y + rotate([2, 0], s.turn)[1]).cost)
+
 /**
  * Rozloží relikvie z vlastních náhodných čísel, takže zbytek mapy nepohne. Každému hráči vyjde stejně daleko:
  * buď má každý roh svoji, nebo leží ve stejné vzdálenosti od všech. Na Ostrovech má každý svoje.
  */
-export function placeRelics(state: GameState, seed: number, type: MapType): void {
+export function placeRelics(state: GameState, seed: number, type: MapType, ways: readonly Float64Array[]): void {
   const { map } = state
   const { size, starts } = map
   const rng = new RNG(seed ^ 0x7e11c)
-  const ways = starts.map((s, k) => explore(groundOf(map, k), s.x + rotate([2, 0], s.turn)[0], s.y + rotate([2, 0], s.turn)[1]).cost)
   const away = (x: number, y: number): number => Math.min(...starts.map((s) => Math.sqrt((s.x - x) ** 2 + (s.y - y) ** 2)))
   const free = (x: number, y: number): boolean => {
     if (x < 2 || y < 2 || x > size - 3 || y > size - 3) return false

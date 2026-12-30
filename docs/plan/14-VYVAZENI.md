@@ -255,3 +255,135 @@ zrovna ověřovacím semínkům.
 
 Dva lehcí se do hodiny neporazí v 7 z 96 zápasů, starým se to stalo v 6 z 96. Dva soupeři pro začátečníky skoro nikdy, na to jsou moc slabí.
 Přemýšlení těžkého zdražilo v průměru asi o 7 % (0.34 → 0.37 ms na krok, stejné čtyři mapy), nejdražší kroky zůstaly.
+
+## Příroda a Legendy
+
+Příroda na Hodně, Legendy zapnuté, Ráz Obojí, když není napsáno jinak. Těžký proti těžkému má na obou stranách stejný národ.
+**Žádné číslo se neměnilo.** Nesplnil se jeden cíl: na Ostrovech se pár zápasů zaseklo.
+
+### Jak se měřilo
+
+- `SEED=300000 PRIRODA=high LEGENDY=1 RAZ=both STEJNY=1 npx tsx tools/zapasy.ts hard hard 300`, totéž bez přírody pro srovnání.
+  Další semínka jsou u tabulek. Opakování dvou národů: `NAROD=mayans,brnane SEED=360000`, jinak stejně jako liga.
+- Dvě řady pouštěl jednorázový skript a z `zapasy.ts` vyjdou jiné zápasy: Ostrovy na `SEED=340000` (ostrovní zápasy vybrané z větší řady)
+  a těžký × střední na `SEED=310000` (národy jsou v každém druhém zápase prohozené).
+- **Zápas bez události:** stejný zápas znovu, jen se vybraná událost v okamžiku ohlášení zruší. Do té chvíle je stejný krok za krokem,
+  takže se nesrovnává silný se slabým. Na to byl jednorázový skript, v repozitáři není.
+- I nepatrná změna zamíchá zbytkem zápasu. Proto se vítěz občas obrátí oběma směry a záleží na tom, o kolik častěji proti oběti.
+- ± a rozmezí v závorce jsou 95% nejistota.
+
+### Výsledky
+
+| Cíl | Naměřeno | |
+|---|---|---|
+| Nikdo se nezasekne | 3 z prvních 200 zápasů, všechny na Ostrovech | **ne**, viz Paty s přírodou |
+| Cíl první škodlivé události vyhraje aspoň 43 % | 49 % (45–53) ze všech 505 zápasů, první sada 200 zápasů 56 % (49–63), druhá sada 42 % (35–48) | ano, druhá sada sama těsně ne |
+| Těžký porazí středního aspoň v 80 % | 90 % (83–95) ze 100, vypnuto 95 % (89–98), `SEED=310000` | ano |
+| Medián délky do 15 % od vypnutého, těžký × těžký | 16.8 proti 16.2 min, +3.5 % (−1 až +8), 300 dvojic | ano |
+| Totéž, těžký × střední | 13.0 proti 13.4 min, −3.2 % (−8 až +2), 100 dvojic | ano |
+| Národ se neposune o víc než 5 bodů nad chybu měření | nejvíc −15 ± 14 a +14 ± 13, na nových semínkách −1 ± 16 a −4 ± 12 | ano, ale měření je hrubé |
+
+Všech 505 zápasů je `SEED=300000` (300 zápasů) a `350000` (240 zápasů), bez zápasů, kde škodlivá událost nepřišla nebo nikdo nevyhrál.
+Obě sady se liší víc, než bývá náhodou (55 % proti 42 %), a proč, se neví. Skutečná nejistota je proto větší než 45–53.
+
+| První událost | Cíl vyhrál |
+|---|---|
+| Bouřka | 65 ze 120, 54 % (45–63) |
+| Smečka | 48 z 86, 56 % (45–66) |
+| Nájezdníci | 46 ze 101, 46 % (36–55) |
+| Tornádo | 52 ze 115, 45 % (36–54) |
+| Krysař | 23 z 53, 43 % (31–57) |
+| Obr | 13 z 30, 43 % (27–61) |
+
+**Hotová verze:** po měření se ještě změnilo, jak se počítač brání nájezdníkům a obrovi, a saň. Proto 198 nových zápasů (`SEED=400000`):
+cíl první škodlivé události vyhrál 97 ze 187, 52 % (45–59), nikdo se nezasekl, medián délky 17.1 min. Po nájezdu vyhrál cíl jen 11 z 32,
+se staršími zápasy dohromady 57 ze 133, 43 % (35–51). Nájezdy jsou tedy na hranici.
+
+### Rozhodne jedna událost?
+
+| Událost | Oběť vyhrála s ní | bez ní | Rozdíl | Obráceno proti oběti a pro ni |
+|---|---|---|---|---|
+| Obr, 86 zápasů | 48 | 48 | 0 ± 5 bodů | 2 a 2 |
+| První nájezd, 195 zápasů | 97 | 111 | −7 ± 6 bodů | 24 a 10 |
+| Drsné, první škodlivá událost, 100 zápasů (`SEED=330000`) | 55 | 46 | +9 ± 10 bodů | 8 a 17 |
+
+**Obr** nerozhoduje. Ze 169 obrů jich 83 nikoho nezabilo, průměrně vzali 0.3 vesničana a 1.6 vojáka, nejvíc 8 lidí, víc strop nedovolí.
+Oběť vyhrála 48 z 86 zápasů. Kdo má silné vojsko, obra skolí, a skoro vždycky to udělá oběť sama. Kdo ho neskolil, prohrával častěji, jenže byl slabší už předtím.
+
+**Nájezdníci** bolí nejvíc ze všeho: průměrně 3.3 vesničana, polovina nájezdů nejvýš 2, každý desátý aspoň 9, nejvíc 26 (253 nájezdů).
+Oběti uberou 7 ± 6 bodů, z vyrovnaného zápasu tedy udělají něco mezi 49 : 51 a 37 : 63, nejspíš 43 : 57.
+Hranice 43 % platí pro první škodlivou událost. Když to byl nájezd, cíl vyhrál 46 % (36–55).
+
+| Padlo lidí | Zápasů | Oběť vyhrála s nájezdem | bez něj | Obráceno proti oběti a pro ni |
+|---|---|---|---|---|
+| 0–2 | 82 | 43 | 48 | 10 a 5 |
+| 3–4 | 35 | 21 | 22 | 4 a 3 |
+| 5–6 | 33 | 12 | 15 | 4 a 1 |
+| 7–9 | 29 | 17 | 19 | 3 a 1 |
+| 10 a víc | 16 | 4 | 7 | 3 a 0 |
+
+Nájezdy s aspoň 5 mrtvými obrátily zápas 10krát proti oběti a 2krát pro ni (−10 ± 9 bodů), menší 14krát a 8krát (−5 ± 8).
+Velké ztráty tedy nejspíš škodí víc. Na nových semínkách (`SEED=350000`) se to ale nepotvrdilo (1 a 0), proto velikost bandy zůstala 3 / 4 / 6 / 8.
+Kdyby nájezdy vadily hráčům, první na řadě je `RAID_TROOP` v hradním a imperiálním věku.
+
+**Drsné** (100 zápasů): cíl první škodlivé události vyhrál 55 % (45–64), oběť obra 48 % (37–59), nic se nezaseklo, medián délky +5 % (−2 až +11).
+Nájezdy berou podobně jako v Obojím (3.1 vesničana). Obr bere o něco víc, 0.8 vesničana místo 0.3.
+
+### Rostou s přírodou počítače víc?
+
+Ne. Stejná semínka, stejná minuta, všichni hráči dohromady, do vojska se počítají i lodě:
+
+| | Minuta | Vesničané | Vojsko | Budovy |
+|---|---|---|---|---|
+| Dva těžcí, 294 dvojic | 10 | 68.8 → 69.5 (± 1.4) | 43.5 → 44.1 (± 2.1) | 76.5 → 76.3 (± 1.0) |
+| Dva těžcí, 151 dvojic | 15 | 64.1 → 62.3 (± 2.4) | 55.7 → 55.4 (± 3.7) | 96.3 → 95.0 (± 1.7) |
+| Osm středních, mapa 144, 20 dvojic | 10 | 166 → 163 (± 11) | 148 → 149 (± 9) | 186 → 186 (± 11) |
+| Osm středních, mapa 144, 19 dvojic | 15 | 126 → 119 (± 9) | 148 → 145 (± 14) | 185 → 180 (± 11) |
+
+Mimo nejistotu jsou u dvou těžkých jen drobnosti: vesničané v 5. a 8. minutě (+0.8 ± 0.4 a +1.3 ± 0.9) vojsko ve 12. minutě (+3.1 ± 2.5) a budovy ve 20. minutě (+4.1 ± 4.0, jen 31 dvojic).
+Dřívější měření, kde jednotek a budov bylo o 1 až 20 % víc, mělo jedno semínko na mapu.
+
+### Paty s přírodou
+
+| Těžký × těžký na Ostrovech | Paty zapnuto | Paty vypnuto |
+|---|---|---|
+| `SEED=300000` | 3 z 37 | 0 z 37 |
+| `SEED=340000`, jen Ostrovy | 1 z 64 | 0 z 64 |
+| `SEED=350000` | 0 z 30 | neměřeno |
+| `SEED=330000`, Drsné | 0 z 12 | 1 z 12 |
+| `SEED=320000`, liga | 2 z 44 | 0 z 44 |
+| `SEED=360000`, liga dvou národů | 0 z 16 | 0 z 16 |
+| Dohromady | 6 z 203, 3 % | 1 ze 173, 1 % |
+
+Jinde než na Ostrovech se nezasekl žádný zápas. Se zapnutou přírodou jsou paty častější, takový rozdíl by ale i náhodou vyšel asi v jednom měření z osmi
+(Fisherův test, p = 0.13), a bez přírody se to stane taky. Ve třech prohlédnutých ze šesti zápas nakonec zablokoval počítač, ne událost:
+
+| Co bylo vidět | Příčina |
+|---|---|
+| 168 vojáků stálo doma | obě přepravní lodě měly pod třetinou zdraví, neopravují se a do počtu lodí se počítají, takže novou nestaví |
+| 73 vojáků bez přístavu a bez lodi | přístav zbořil soupeř a dřevo už nebylo |
+| Zbylo pár lidí na každé straně | suroviny došly oběma |
+
+Zkusilo se děravé lodě do počtu nepočítat. Na `SEED=340000` byly paty 2 z 64 místo 1 a změnily se i zápasy s vypnutou přírodou, proto to v kódu není.
+
+### Liga národů
+
+Každý s každým, `civs 4`, `SEED=320000`: 360 zápasů s přírodou a 360 stejných bez ní, 72 na národ.
+
+| Národ | Vypnuto (± 12) | Zapnuto (± 12) | Rozdíl v bodech |
+|---|---|---|---|
+| Britoni | 49 % | 49 % | 0 ± 15 |
+| Frankové | 60 % | 57 % | −3 ± 13 |
+| Vikingové | 51 % | 47 % | −4 ± 14 |
+| Byzantinci | 51 % | 46 % | −6 ± 17 |
+| Saracéni | 43 % | 39 % | −4 ± 14 |
+| Mongolové | 43 % | 47 % | +4 ± 15 |
+| Mayové | 46 % | 60 % | +14 ± 13 |
+| Čechové | 60 % | 58 % | −1 ± 15 |
+| Brňané | 54 % | 39 % | −15 ± 14 |
+| Pražáci | 43 % | 56 % | +13 ± 16 |
+
+Mayové a Brňané vyšli těsně mimo nejistotu, proto se jejich zápasy odehrály znovu na `SEED=360000`: Mayové −4 ± 12, Brňané −1 ± 16.
+Za obě sady je to +5 ± 9 a −8 ± 11 bodů, takže šlo nejspíš o náhodu. Čísla národů zůstala.
+
+**Co liga neukáže:** pozná jen posun zhruba o 15 bodů a víc. Posun o 5 bodů by chtěl řádově 500 zápasů na národ s přírodou i bez ní, tedy několik hodin počítání.

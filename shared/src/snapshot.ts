@@ -1,27 +1,34 @@
 import { AmountsEncoder, applyAmounts } from './amounts'
 import { BUILDING_KINDS } from './data/buildings'
 import { ANIMAL_KINDS } from './data/animals'
+import { OFFERINGS } from './data/nature'
 import { ShotKind } from './data/defs'
 import { AGES } from './data/ages'
 import { TechId } from './data/techs'
 import { UNIT_KINDS } from './data/units'
+import { WILD_KINDS } from './data/wild'
 import { CivId, FogMode } from './match'
 import { shotFor } from './shotView'
 import { allied, openGates } from './sim/diplomacy'
 import { bellRings } from './sim/bell'
 import { NEWS_KEPT } from './sim/customs'
+import { SeenSite, sitesFor } from './sim/legends/sites'
+import { SeenEvent, eventsFor } from './sim/nature'
+import { unspoiled } from './sim/nature/harm'
+import { bubblesFor } from './sim/nature/kraken'
 import { knownRelics } from './sim/relics'
 import { PlanStep, goalOf } from './sim/plan'
 import { Summary, noScore } from './sim/score'
 import { FORMATIONS, isLoose } from './sim/formation'
 import { STANCES } from './sim/stance'
-import { blankFog, canSee, knownCleared, knownTo, seesTile } from './sim/sight'
-import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Shot, TrainItem, UnitTask, buildProgress, createEntity, defOf, entityById, isAnimal, isUnit, setBuildingBlocked } from './sim/state'
+import { blankFog, canSee, knownCleared, knownGrown, knownTo, seesTile } from './sim/sight'
+import { Entity, EntityKind, GOODS, GameState, Item, MODES, News, Offer, Pact, Player, Shot, TrainItem, UnitTask, Vec, buildProgress, createEntity, defOf, entityById, isAnimal, isUnit, setBuildingBlocked } from './sim/state'
+import type { ResourceKind } from './types'
 
 // Server drží pro každého klienta, co mu naposledy poslal, a posílá jen rozdíly. Spojení zachovává pořadí,
 // takže potvrzování není potřeba.
 
-const KINDS: readonly EntityKind[] = [...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS]
+const KINDS: readonly EntityKind[] = [...UNIT_KINDS, ...BUILDING_KINDS, ...ANIMAL_KINDS, ...WILD_KINDS]
 
 type Value = number | string | null | readonly (number | string | null)[]
 
@@ -76,12 +83,34 @@ const FIELDS: readonly Field[] = [
   field<number>((e, mine) => (mine ? STANCES.indexOf(e.stance) : 0), (e, v) => (e.stance = STANCES[v])),
   field<number>((e, mine) => (mine ? FORMATIONS.indexOf(e.formation) : 0), (e, v) => (e.formation = FORMATIONS[v])),
   field<number>((e, mine) => (mine && isLoose(e) ? 1 : 0), (e, v) => (e.loose = v === 1)),
+  // bez majitele: pocestný, nebo nájezdník
+  field<number>(
+    (e) => (e.neutral ? 1 : e.raider ? 2 : 0),
+    (e, v) => {
+      e.neutral = v === 1
+      if (v === 2) e.raider = true
+      else delete e.raider
+    },
+  ),
+  // co mu vzala příroda, jen pro majitele, a do kdy hoří, to je vidět; bez přírody se neposílá
+  field<number[] | null>(
+    (e, mine) => ((mine && e.spoiled) || e.burnUntil ? [mine ? unspoiled(e) - Math.ceil(e.hp) : 0, e.burnUntil] : null),
+    (e, v) => ([e.spoiled, e.burnUntil] = v ?? [0, 0]),
+  ),
+  // hrdinu s Excaliburem pozná každý podle jména, kdo už to zkusil, ví jen jeho hráč; bez legend se neposílá
+  field<string | number>(
+    (e, mine) => (e.hero ? e.heroName! : mine && e.tried ? 1 : 0),
+    (e, v) => Object.assign(e, { hero: typeof v === 'string', heroName: typeof v === 'string' ? v : undefined, tried: v ? true : undefined }),
+  ),
+  // loď v chapadlech: čí jsou a kdy ji stáhnou
+  field<[number, number] | null>((e) => (e.heldBy === null ? null : [e.heldBy, e.heldUntil]), (e, v) => ([e.heldBy, e.heldUntil] = v ?? [null, 0])),
 ]
 
-const STEPS: readonly PlanStep['type'][] = ['move', 'attackMove', 'patrol', 'unload', 'gather', 'attack', 'garrison', 'assist', 'guard', 'relic', 'attackGround']
+const STEPS: readonly PlanStep['type'][] = ['move', 'attackMove', 'patrol', 'unload', 'gather', 'attack', 'garrison', 'assist', 'guard', 'relic', 'attackGround', 'visit']
 
-/** Rozkaz jako trojice: druh a dlaždice, nebo druh, id cíle a nula. */
+/** Rozkaz jako trojice: druh a dlaždice, nebo druh, id cíle a nula, u návštěvy pořadí daru od jedničky. */
 function packStep(s: PlanStep): number[] {
+  if (s.type === 'visit') return [STEPS.indexOf(s.type), s.targetId, s.gift ? OFFERINGS.indexOf(s.gift) + 1 : 0]
   const [a, b] = 'tx' in s ? [s.tx, s.ty] : 'gx' in s ? [s.gx, s.gy] : ['targetId' in s ? s.targetId : s.buildingId, 0]
   return [STEPS.indexOf(s.type), round(a, 10), round(b, 10)]
 }
@@ -96,6 +125,7 @@ function unpackSteps(v: readonly number[]): PlanStep[] {
     const [type, a, b] = [STEPS[v[i]], v[i + 1], v[i + 2]]
     if (type === 'gather' || type === 'relic') out.push({ type, gx: a, gy: b })
     else if (type === 'assist') out.push({ type, buildingId: a })
+    else if (type === 'visit') out.push({ type, targetId: a, ...(b && { gift: OFFERINGS[b - 1] }) })
     else if (type === 'attack' || type === 'garrison' || type === 'guard') out.push({ type, targetId: a })
     else out.push({ type, tx: a, ty: b })
   }
@@ -178,10 +208,17 @@ export interface SnapMsg {
   relics?: number[] // relikvie na zemi, o kterých vím, dvojice x a y, všechny, když se něco změní
   items?: Item[] // všechny věci na zemi, když se něco změní
   news?: News[] // nové zprávy
+  events?: SeenEvent[] // běžící události přírody, všechny, když se něco změní
+  sites?: SeenSite[] // legendární místa, o kterých vím, všechna, když se něco změní
+  bubbles?: number[] // místa s chobotnicí, o kterých vím, dvojice x a y, všechna, když se něco změní
+  grown?: [number, ResourceKind, number][] // nová ložiska, o kterých vím: dlaždice, druh a kolik jsem v ní viděl
   depleted?: number[] // nově vytěžené dlaždice
   amounts?: number[] // kolik zbývá na viditelných dlaždicích, dvojice dlaždice a množství, viz amounts.ts
   over?: { winners: number[]; truce: boolean; summary: Summary }
 }
+
+/** Dvojice x a y zpátky na místa. */
+const pairs = (v: readonly number[]): Vec[] => v.flatMap((x, i) => (i % 2 ? [] : [{ x, y: v[i + 1] }]))
 
 /** Čím se dvě mapy liší: střídavě kolik dlaždic přeskočit a kolik převrátit. */
 function flips(old: Uint8Array, now: Uint8Array): number[] {
@@ -213,6 +250,7 @@ function flip(map: Uint8Array, bit: number, runs: readonly number[]): void {
 export class SnapshotEncoder {
   private sent = new Map<number, { e: Entity; values: Value[] }>()
   private cleared = new Set<number>()
+  private grown = new Set<number>()
   private sight = new Uint8Array()
   private rev = -1
   private players = ''
@@ -222,6 +260,9 @@ export class SnapshotEncoder {
   private lastNews = 0
   private items = ''
   private relics = ''
+  private events = '[]'
+  private sites = '[]'
+  private bubbles = ''
   private wonder: GameState['wonder'] = null
   private bell = false
   private seen: Partial<Record<'pacts' | 'offers' | 'scores', string>> = {}
@@ -317,8 +358,21 @@ export class SnapshotEncoder {
     const relics = knownRelics(state, this.me).flatMap((r) => [r.x, r.y])
     if (relics.join() !== this.relics) msg.relics = relics
     this.relics = relics.join()
+    const events = eventsFor(state, this.me)
+    const running = JSON.stringify(events)
+    if (running !== this.events) msg.events = events
+    this.events = running
+    const sites = sitesFor(state, this.me)
+    const places = JSON.stringify(sites)
+    if (places !== this.sites) msg.sites = sites
+    this.sites = places
+    const bubbles = bubblesFor(state, this.me).flatMap((b) => [b.x, b.y])
+    if (bubbles.join() !== this.bubbles) msg.bubbles = bubbles
+    this.bubbles = bubbles.join()
     const news = state.news.filter((n) => n.id > this.lastNews && (!n.to || n.to.includes(this.me))).map((n) => this.place(state, n))
     if (news.length) this.lastNews = news[news.length - 1].id
+    const grown = knownGrown(state, this.me).filter((g) => !this.grown.has(g.tile))
+    for (const g of grown) this.grown.add(g.tile)
     const depleted = knownCleared(state, this.me).filter((i) => !this.cleared.has(i))
     for (const i of depleted) this.cleared.add(i)
 
@@ -328,6 +382,7 @@ export class SnapshotEncoder {
     if (del.length) msg.del = del
     if (hid.length) msg.hid = hid
     if (flying.length) msg.shots = flying.map(packShot)
+    if (grown.length) msg.grown = grown.map((g) => [g.tile, g.kind, this.stock.watch(g.tile, g.kind)])
     if (depleted.length) msg.depleted = depleted
     const amounts = this.stock.encode(state)
     if (amounts) msg.amounts = amounts
@@ -352,8 +407,14 @@ export class SnapshotEncoder {
     this.sight = now
   }
 
-  /** Zpráva o tom, co se stalo v mlze, je bez místa. */
+  /** Zpráva o tom, co se stalo v mlze, je bez místa. U přírody o místě rozhodla už simulace. */
   private place(state: GameState, n: News): News {
+    // seznam příjemců by prozradil, na koho událost míří nebo kdo stojí u trojského koně
+    if (n.nature || n.legend) {
+      const { to: _to, ...open } = n
+      n = open
+    }
+    if (n.kind === 'omen' || n.kind === 'harmless') return n
     if (n.x === undefined || n.y === undefined || seesTile(state, this.me, Math.round(n.x), Math.round(n.y))) return n
     const { x: _x, y: _y, ...rest } = n
     return rest
@@ -386,7 +447,12 @@ export class SnapshotDecoder {
   constructor(private readonly me: number) {}
 
   apply(state: GameState, msg: SnapMsg): void {
-    // napřed vytěžené dlaždice, na uvolněném místě už může stát nová budova
+    // napřed nová ložiska, mohlo se z nich mezitím všechno vytěžit
+    for (const [i, resource, amount] of msg.grown ?? []) {
+      Object.assign(state.map.tiles[i], { resource, amount, blocked: true })
+      state.map.grown = [...new Set([...(state.map.grown ?? []), i])]
+    }
+    // pak vytěžené dlaždice, na uvolněném místě už může stát nová budova
     for (const i of msg.depleted ?? []) {
       const t = state.map.tiles[i]
       if (t) Object.assign(t, { resource: null, amount: 0, blocked: t.terrain === 'water' })
@@ -403,6 +469,9 @@ export class SnapshotDecoder {
       state.fog = null
       state.ringing = false
       state.relics = []
+      state.seenEvents = []
+      state.seenSites = []
+      state.bubbles = []
       Object.assign(state, msg.rules)
     }
     state.tick = msg.tick
@@ -435,8 +504,11 @@ export class SnapshotDecoder {
     if (msg.techs) state.players[this.me].techs = msg.techs
     if (msg.wonder !== undefined) state.wonder = msg.wonder
     if (msg.bell !== undefined) state.ringing = msg.bell
-    if (msg.relics) state.relics = msg.relics.flatMap((x, i, all) => (i % 2 ? [] : [{ x, y: all[i + 1] }]))
+    if (msg.relics) state.relics = pairs(msg.relics)
     if (msg.items) state.items = msg.items
+    if (msg.events) state.seenEvents = msg.events
+    if (msg.sites) state.seenSites = msg.sites
+    if (msg.bubbles) state.bubbles = pairs(msg.bubbles)
     // rozhraní čte zprávy, až když kreslí, mezitím jich mohlo přijít víc
     if (msg.news) state.news = [...state.news, ...msg.news].filter((n) => state.tick - n.tick < NEWS_KEPT)
     msg.prices?.forEach((v, i) => (state.prices[GOODS[i]] = v))

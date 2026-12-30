@@ -7,9 +7,12 @@ import { zeal } from './customs'
 import { allied } from './diplomacy'
 import { startGathering } from './economy'
 import { fieldTarget, isFarm } from './farm'
+import { diligence } from './legends/altar'
 import { countBuilt } from './score'
+import { secretlyGrown } from './sight'
 import { onFreeTile, spotFinder } from './spots'
 import { defFor } from './stats'
+import { isDown } from './wild'
 
 const NEXT_SITE = 12 // jak daleko půjde stavitel sám na další staveniště
 const NEXT_RESOURCE = 8 // jak daleko od nového skladu hledá práci
@@ -30,7 +33,7 @@ export function startBuilding(state: GameState, e: Entity, b: Entity): boolean {
   return true
 }
 
-/** Nejbližší surovina, kterou nový sklad bere. */
+/** Nejbližší surovina, kterou nový sklad bere a o které hráč ví. */
 function resourceNear(state: GameState, b: Entity): { gx: number; gy: number; kind: ResourceKind } | null {
   if (isUnit(b.kind)) return null
   const { drops } = BUILDINGS[b.kind]
@@ -40,7 +43,7 @@ function resourceNear(state: GameState, b: Entity): { gx: number; gy: number; ki
     for (let gx = b.x - NEXT_RESOURCE; gx <= b.x + NEXT_RESOURCE; gx++) {
       const kind = tileAt(state.map, gx, gy)?.resource
       const d = (gx - b.x) ** 2 + (gy - b.y) ** 2
-      if (!kind || !drops.includes(kind) || d > bd || (d === bd && best)) continue
+      if (!kind || !drops.includes(kind) || d > bd || (d === bd && best) || secretlyGrown(state, b.owner, gx, gy)) continue
       bd = d
       best = { gx, gy, kind }
     }
@@ -75,9 +78,10 @@ function payPart(p: Player, cost: Cost, part: number): boolean {
 
 /** Práce party jednoho hráče. Opravu platí ten, kdo opravuje. */
 function work(state: GameState, b: Entity, crew: Entity[], dt: number): boolean {
+  b.burnUntil = 0 // první úder zhasne oheň od blesku, i když na opravu není z čeho
   const p = state.players[crew[0].owner]
   const def = defFor(state, b)
-  const seconds = (1 + (crew.length - 1) * EXTRA_BUILDER) * zeal(state, p) * dt
+  const seconds = (1 + (crew.length - 1) * EXTRA_BUILDER) * zeal(state, p) * diligence(state, crew[0]) * dt
   if (b.buildLeft > 0) {
     b.hp += buildHpRate(b) * Math.min(seconds, b.buildLeft)
     b.buildLeft = Math.max(0, b.buildLeft - seconds)
@@ -96,7 +100,7 @@ function work(state: GameState, b: Entity, crew: Entity[], dt: number): boolean 
 export function buildSystem(state: GameState, dt: number): void {
   const crews = new Map<string, Entity[]>()
   for (const e of state.entities) {
-    if (e.task !== 'build' || e.target !== null) continue
+    if (e.task !== 'build' || e.target !== null || isDown(e)) continue
     const b = entityById(state, e.site!)
     if (!b || b.hp <= 0 || !needsWork(b) || !mayWorkOn(state, e, b)) nextJob(state, e, b?.owner === e.owner ? b : undefined)
     else if (e.path.length) continue

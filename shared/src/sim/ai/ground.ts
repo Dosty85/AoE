@@ -1,8 +1,12 @@
 import { BUILDINGS, BuildingKind } from '../../data/buildings'
+import { LAIR } from '../../data/nature'
+import { UNITS } from '../../data/units'
 import { tileAt } from '../../types'
 import { canPlace, siteFree } from '../commands'
+import { SeenSite, sitesFor } from '../legends/sites'
 import { Ground, walkable } from '../pathfinding'
 import { Entity, GameState, Vec, footprintDist, isUnit } from '../state'
+import { menace } from './giant'
 import { Wave } from './memory'
 import { knownGround, statsOf } from './recall'
 import { View, once } from './view'
@@ -103,7 +107,7 @@ export function passable(map: Ground, cx: number, cy: number, radius: number): b
 const LAND_KEEP = 100 // kroků, po které platí přehled dostupných míst
 
 /** Dá se k tomu z domova dojít po souši? Bez `land` platí přehled dostupných míst z domova. */
-export function reachable(v: View, e: Entity, land?: Uint16Array): boolean {
+export function reachable(v: View, e: Pick<Entity, 'x' | 'y' | 'radius'>, land?: Uint16Array): boolean {
   const { mem, state } = v
   if (!land && (!mem.land || mem.land.until <= state.tick)) mem.land = { until: state.tick + LAND_KEEP, field: homeField(v) }
   const field = land ?? mem.land!.field
@@ -117,9 +121,26 @@ export function waveLand(v: View, w: Wave, from: Vec): Uint16Array {
   return w.land.field
 }
 
-/** Místo, kde by na vesničany mohl někdo útočit. */
-export const unsafe = (v: View, at: Vec): boolean =>
-  v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || covered(v.state, v.foes, at)
+/** Legendární místa, o kterých ví. */
+export const legends = (v: View): SeenSite[] => once(v, 'legends', () => sitesFor(v.state, v.me))
+
+/** Jeskyně, ve které je podle něj saň. */
+export const den = (v: View): SeenSite | undefined => legends(v).find((s) => s.kind === 'lair' && !s.taken)
+
+const FRAY = 10 // tak blízko jeskyně nikdo nepracuje, když na saň jde vojsko
+
+/** Vzbudil by ji ten, kdo tam pracuje? Kolem budovy se staví ze všech stran a živá zvěř ještě kus uteče. Vzbuzená je nebezpečná všude, kam doletí její oheň. */
+export function stirs(v: View, at: Vec, radius = 0, run = 0): boolean {
+  const lair = den(v)
+  if (!lair) return false
+  const calm = LAIR.near + 0.5 + (radius + 1) * 1.5 + run
+  const reach = v.wild.some((e) => e.kind === 'san') ? LAIR.leash + UNITS.san.attack!.range : v.mem.waves.some((w) => w.lair !== undefined) ? FRAY : calm
+  return dist2(lair, at) < Math.max(calm, reach) ** 2
+}
+
+/** Místo, kde by na vesničany mohl někdo útočit. `radius` má budova, která by tam stála, `run` je, kam až může utéct zvěř. */
+export const unsafe = (v: View, at: Vec, radius = 0, run = 0): boolean =>
+  stirs(v, at, radius, run) || v.mem.danger.some((d) => d.until > v.state.tick && dist2(d, at) < 81) || trampled(v, at) || covered(v.state, v.foes, at)
 
 /** Dostřelí sem některá z budov? */
 export const covered = (state: GameState, foes: readonly Entity[], at: Vec): boolean =>
@@ -128,6 +149,12 @@ export const covered = (state: GameState, foes: readonly Entity[], at: Vec): boo
     const range = statsOf(state, f).attack?.range
     return range !== undefined && footprintDist(f, at.x, at.y) < range + 3
   })
+
+/** Je to tak blízko obra, že by odtamtud vesničan zase utíkal? */
+function trampled(v: View, at: Vec): boolean {
+  const giant = once(v, 'menace', () => menace(v))
+  return !!giant && dist2(giant, at) < 81
+}
 
 const dist2 = (a: Vec, b: Vec): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 
@@ -157,7 +184,7 @@ export function findSite(v: View, kind: BuildingKind, near: Vec, reach: number, 
   found.sort((a, b) => a.score - b.score)
   // u velké budovy skoro vždycky něco stojí na dvou stranách, stačí když ji jde obejít
   const open = (s: Vec): boolean => keepsWay(map, s.x, s.y, radius) || (radius > 1 && passable(map, s.x, s.y, radius))
-  return found.find((s) => open(s) && siteFree(v.state, v.me, kind, s.x, s.y) && !unsafe(v, s)) ?? null
+  return found.find((s) => open(s) && siteFree(v.state, v.me, kind, s.x, s.y) && !unsafe(v, s, radius)) ?? null
 }
 
 /** Stála by budova moc blízko skladu nebo budovy, ze které vycházejí jednotky? */

@@ -55,7 +55,7 @@ const canine = (sec: number, r: Rng, f: (u: number) => number, air = 0.06): Wave
     return Math.sin(ph) + 0.45 * Math.sin(2 * ph) + 0.2 * Math.sin(3 * ph) + 0.08 * Math.sin(4 * ph) + air * hiss[i]
   })
 }
-const howl = (r: Rng, f: number): Wave =>
+export const howl = (r: Rng, f: number): Wave =>
   breath(canine(1.7, r, (u) => f * (u < 0.2 ? 0.7 + 1.5 * u : u < 0.65 ? 1 : 1 - 0.75 * (u - 0.65))), 1.7, 0.45)
 const yelp = (sec: number, r: Rng, f: number): Wave => breath(canine(sec, r, (u) => f * (1.25 - 0.6 * u), 0.3), sec, 0.5)
 

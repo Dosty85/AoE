@@ -31,7 +31,7 @@ export type ClassTag =
   | 'castle'
 export type ByClass = Partial<Record<ClassTag, number>>
 /** Čím útok letí. Podle toho klient kreslí střelu. */
-export type ShotKind = 'arrow' | 'bolt' | 'axe' | 'stone' | 'ball'
+export type ShotKind = 'arrow' | 'bolt' | 'axe' | 'stone' | 'ball' | 'fire'
 
 export interface Armour {
   melee: number
@@ -48,6 +48,7 @@ export interface Attack {
   minRange?: number // blíž nestřílí
   accuracy?: number // pravděpodobnost zásahu jednotky, chybí = 1
   blast?: number // poloměr plošného poškození
+  splash?: number // kolik dostane okolí cíle, všude stejně; chybí = ke kraji slábne na polovinu
   through?: boolean // střela projde řadou
   friendlyFire?: boolean // plocha zraní i vlastní jednotky
   lead?: boolean // míří před pohybující se cíl

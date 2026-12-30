@@ -1,8 +1,10 @@
 import { ImageSource, Rectangle, Texture } from 'pixi.js'
 import { BUILDINGS, BuildingKind } from '@shared/data/buildings'
+import type { God } from '@shared/data/nature'
 import { GameMap } from '@shared/types'
 import { HitMask } from '../input/picking'
-import { Atlas, coreAtlases, Manifest, MatchArt, NEXT_UNITS, teamFrame, unitAtlases, unitFrame } from './frames'
+import { WILD_COLOR } from '../palette'
+import { Atlas, baseFace, coreAtlases, Manifest, MatchArt, NEXT_UNITS, teamFrame, unitAtlases, unitFrame, WILD } from './frames'
 import { animOf, atlasFor, buildingLook, Catalog, drawnAs, isWall, Look, portraitOf, SHADOW } from './looks'
 import { Sheet, Sheets } from './sheets'
 import { installTeamBatcher, TeamTexture } from './teamBatcher'
@@ -57,12 +59,13 @@ export class Sprites implements Catalog {
     readonly grounds: Record<string, ImageSource>,
     readonly civs: readonly string[],
     readonly colors: readonly number[],
+    readonly god?: God,
   ) {}
 
   /** `colors` = barvy hráčů ve stejném pořadí jako jejich národy. */
   static async load(art: MatchArt, colors: readonly number[]): Promise<Sprites> {
     const { m, loaded: [atlases, grounds] } = await core(art)
-    const out = new Sprites(m, Object.fromEntries(grounds), art.civs, colors)
+    const out = new Sprites(m, Object.fromEntries(grounds), art.civs, colors, art.god)
     for (const s of atlases) out.add(s)
     for (const s of atlases) if (s.atlas.job in m.units) out.jobs.set(s.atlas.job, 'ready')
     out.need(NEXT_UNITS)
@@ -131,7 +134,7 @@ export class Sprites implements Catalog {
   unitBase(kind: string, owner: number, id = 0): string {
     const unit = drawnAs(this, kind, id)
     if (!unit) return SHADOW
-    return unitFrame(unit, owner, animOf({ act: 'idle', task: 'idle', carry: 0, carryKind: null }, this.units[unit]), 0, 0)
+    return unitFrame(unit, owner, animOf({ act: 'idle', task: 'idle', carry: 0, carryKind: null }, this.units[unit]), baseFace(unit), 0)
   }
 
   /** Budova sama v prázdné krajině, tak ji ukazují panely. Zeď je tu jako kus řady. */
@@ -150,7 +153,7 @@ export class Sprites implements Catalog {
     const [x, y, w, h, ax, ay] = atlas.frames[frame]
     const options = { source, frame: new Rectangle(x, y, w, h) }
     const piece = {
-      texture: atlas.team && player !== undefined ? new TeamTexture(options, this.colors[player] ?? 0x808080) : new Texture(options),
+      texture: atlas.team && player !== undefined ? new TeamTexture(options, this.colors[player] ?? (player === WILD ? WILD_COLOR : 0x808080)) : new Texture(options),
       anchorX: ax / w,
       anchorY: ay / h,
       scale: 1 / atlas.resolution,

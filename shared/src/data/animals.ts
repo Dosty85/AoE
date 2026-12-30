@@ -20,6 +20,7 @@ const beasts = {
   deer: { name: 'Srna', nature: 'shy', meat: 140, rot: 0.25, hp: 5, speed: 3, body: 0.26 },
   boar: { name: 'Kanec', nature: 'fierce', meat: 340, rot: 0.4, hp: 75, damage: 7, speed: 2.7, body: 0.3 },
   wolf: { name: 'Vlk', nature: 'hunter', meat: 0, rot: 0, hp: 25, damage: 3, speed: 2.8, body: 0.24 },
+  whale: { name: 'Velryba', nature: 'shy', meat: 600, rot: 0.4, hp: 0, speed: 0, body: 0.9 }, // moře ji vyplaví už mrtvou
 } satisfies Record<string, Beast>
 
 export type AnimalKind = keyof typeof beasts

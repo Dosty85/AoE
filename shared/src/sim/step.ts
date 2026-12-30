@@ -1,3 +1,4 @@
+import type { Gift } from '../data/nature'
 import type { TechId } from '../data/techs'
 import type { ResourceKind } from '../types'
 import { BuildingKind, GameState, Goods, UnitKind } from './state'
@@ -11,6 +12,9 @@ import { guardSystem } from './guard'
 import { customsSystem } from './customs'
 import { diplomacySystem } from './diplomacy'
 import { monkSystem } from './monk'
+import { natureSystem } from './nature'
+import { rememberBubbles } from './nature/kraken'
+import { rememberSites } from './legends/sites'
 import { relicSystem, rememberRelics } from './relics'
 import { scoreSystem } from './score'
 import { sightSystem } from './sight'
@@ -18,6 +22,7 @@ import type { Formation } from './formation'
 import type { Stance } from './stance'
 import { transportSystem } from './transport'
 import { checkVictory } from './victory'
+import { visitSystem } from './visit'
 import { wildlifeSystem } from './wildlife'
 import { wonderSystem } from './wonder'
 import { moveSystem, regroupSystem } from './movement'
@@ -31,7 +36,7 @@ interface Queued {
 
 export type Command =
   | ({ type: 'move'; ids: number[]; tx: number; ty: number } & Queued)
-  | ({ type: 'gather'; ids: number[]; gx: number; gy: number } & Queued)
+  | ({ type: 'gather'; ids: number[]; gx: number; gy: number; kind?: ResourceKind } & Queued) // `kind` dává jen hra sama, viz plan.ts
   | { type: 'train'; buildingId: number; unit: UnitKind }
   | ({ type: 'build'; player: number; ids: number[]; kind: BuildingKind; gx: number; gy: number } & Queued) // ids = stavitelé
   | ({ type: 'attack'; ids: number[]; targetId: number } & Queued) // vesničan zvíře i zpracuje, i vlastní ovci
@@ -48,6 +53,7 @@ export type Command =
   | ({ type: 'buildLine'; player: number; ids: number[]; kind: BuildingKind; gx: number; gy: number; tx: number; ty: number } & Queued) // zeď od–do
   | ({ type: 'garrison'; ids: number[]; targetId: number } & Queued) // schovat do vlastní budovy nebo vozu
   | ({ type: 'relic'; ids: number[]; gx: number; gy: number } & Queued) // mnich zvedne relikvii, do kláštera ji nese přes garrison
+  | ({ type: 'visit'; ids: number[]; targetId: number; gift?: Gift } & Queued) // dojít k pocestnému nebo legendárnímu místu a jednat, viz visit.ts
   | { type: 'ungarrison'; id: number; who?: number[] } // vypustit ven všechny, nebo jen vybrané
   | { type: 'bell'; player: number; on: boolean } // zvon: vesničané do úkrytu a zpátky do práce
   | ({ type: 'unload'; ids: number[]; tx: number; ty: number } & Queued) // transport přistane co nejblíž a vyloží náklad
@@ -75,7 +81,9 @@ export function step(state: GameState, dt: number): void {
   garrisonSystem(state)
   relicSystem(state, dt)
   transportSystem(state)
+  visitSystem(state, dt)
   customsSystem(state)
+  natureSystem(state, dt)
   wildlifeSystem(state, dt)
   planSystem(state)
   combatSystem(state, dt)
@@ -90,4 +98,6 @@ export function step(state: GameState, dt: number): void {
   checkVictory(state)
   sightSystem(state)
   rememberRelics(state)
+  rememberSites(state)
+  rememberBubbles(state)
 }

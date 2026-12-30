@@ -1,4 +1,5 @@
 import { buildProgress, Entity, isUnit } from '@shared/sim/state'
+import type { God } from '@shared/data/nature'
 import { UNITS } from '@shared/data/units'
 import { GameMap, tileAt } from '@shared/types'
 import { wallPieces } from '../../../tools/art/buildings/pieces.js'
@@ -13,6 +14,7 @@ export interface Catalog {
   ready(unit: string): boolean
   units: Manifest['units']
   civs: readonly string[] // národ každého hráče
+  god?: God // bůh mapy, podle něj vypadá obr
 }
 
 /** Jen stín. Kreslí se, když není po ruce ani náhrada. */
@@ -28,6 +30,7 @@ const ALIAS: Record<string, string> = {
   palisade: 'palisadeWall',
   tower: 'watchTower',
 }
+
 const artName = (kind: string): string => ALIAS[kind] ?? kind
 
 /** Řady vylepšení. Kdo nemá vlastní obrázky, vypadá jako soused v řadě. */
@@ -87,18 +90,26 @@ function chain(kind: string): string[] {
   return c
 }
 
+const ofGod = (thing: string, god: God): string => `${thing}${god[0].toUpperCase()}${god.slice(1)}`
+
+/** Obr má podobu podle boha, který ho poslal. */
+const dressed = (cat: Pick<Catalog, 'god'>, kind: string): string => (kind === 'giant' ? ofGod(kind, cat.god ?? 'perun') : kind)
+
 /** Vesničané a vesničanky se střídají podle id. */
-const variants = (kind: string, id: number): string[] => (kind === 'villager' && id % 2 ? ['villagerWoman', ...chain(kind)] : chain(kind))
+const variants = (cat: Pick<Catalog, 'god'>, kind: string, id: number): string[] => (kind === 'villager' && id % 2 ? ['villagerWoman', ...chain(kind)] : chain(dressed(cat, kind)))
 
 /** Který atlas stáhnout, null = nic vhodného v sadě není. */
-export const atlasFor = (cat: Pick<Catalog, 'units'>, kind: string, id = 0): string | null => variants(kind, id).find((k) => k in cat.units) ?? null
+export const atlasFor = (cat: Pick<Catalog, 'units' | 'god'>, kind: string, id = 0): string | null => variants(cat, kind, id).find((k) => k in cat.units) ?? null
 
 /** Čí obrázky kreslit teď hned, null = zatím jen stín. */
-export const drawnAs = (cat: Catalog, kind: string, id = 0): string | null => variants(kind, id).find((k) => cat.ready(k)) ?? null
+export const drawnAs = (cat: Catalog, kind: string, id = 0): string | null => variants(cat, kind, id).find((k) => cat.ready(k)) ?? null
+
+/** Pod jakým jménem má portrét obětiště kterého boha. */
+export const altarLook = (god: God): string => ofGod('altar', god)
 
 /** Portrét je v sadě pro každou jednotku, náhradu potřebuje jen druh, který grafika nezná. */
-export const portraitOf = (cat: Pick<Catalog, 'has'>, kind: string): string | null =>
-  chain(kind).map((k) => `portrait_${k}`).find((f) => cat.has(f)) ?? null
+export const portraitOf = (cat: Pick<Catalog, 'has' | 'god'>, kind: string): string | null =>
+  chain(dressed(cat, kind)).map((k) => `portrait_${k}`).find((f) => cat.has(f)) ?? null
 
 const INSTEAD: Record<string, string[]> = {
   build: ['chop', 'fight'],
@@ -116,10 +127,12 @@ const INSTEAD: Record<string, string[]> = {
 const LOAD: Record<string, string> = { wood: 'carryWood', food: 'carryFood', gold: 'carryGold', stone: 'carryStone' }
 
 /** Animace podle toho, co jednotka dělá a co nese. Neznámá činnost skončí u chůze nebo stání. */
-export function animOf(e: Pick<Entity, 'act' | 'task' | 'carry' | 'carryKind'> & Partial<Pick<Entity, 'relics'>>, anims: Record<string, Anim>): string {
+export function animOf(e: Pick<Entity, 'act' | 'task' | 'carry' | 'carryKind'> & Partial<Pick<Entity, 'relics' | 'neutral'>>, anims: Record<string, Anim>): string {
   const act: string = e.act
   const loaded = act === 'walk' && e.carry >= 1 && e.carryKind
   if (e.relics) return act === 'walk' ? 'relic' : 'relicIdle'
+  if (e.neutral && act === 'idle' && 'sleep' in anims) return 'sleep' // saň, dokud ji nikdo nevzbudí
+  if (e.neutral && act === 'walk' && !e.carry && 'run' in anims) return 'run' // krysař, když už nepíská
   const want = loaded ? LOAD[e.carryKind!] : act === 'chop' && e.task === 'build' ? 'build' : act
   if (want in anims) return want
   if (loaded && 'walk' in anims) return 'walk'

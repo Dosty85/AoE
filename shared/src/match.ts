@@ -87,6 +87,24 @@ export const ERAS = {
 } as const
 export type Era = keyof typeof ERAS
 
+/** Jak často do zápasu zasahuje příroda. */
+export const NATURES = {
+  off: { name: 'Vůbec', hint: 'Příroda do hry nezasahuje.' },
+  low: { name: 'Málo', hint: 'Událost průměrně po 10 minutách: bouřka, mlha, smečka, tah zvěře, vláha, poutníci, vrak, velryba.' },
+  medium: { name: 'Středně', hint: 'Událost průměrně po 5 minutách, navíc nájezdníci, chobotnice, kupec, žoldák a meteorit.' },
+  high: { name: 'Hodně', hint: 'Událost průměrně po 2,5 minutách, navíc tornádo.' },
+} as const
+export type NatureLevel = keyof typeof NATURES
+
+/** Jaká je příroda a jaké jsou legendy. */
+export const MOODS = {
+  both: { name: 'Obojí', hint: 'Dobré i škodlivé, legendy se vším všudy.' },
+  good: { name: 'Pozitivní', hint: 'Jen dobré události a odměny z legend, bouřka a mlha jen na pohled.' },
+  harsh: { name: 'Drsné', hint: 'Jen škodlivé události a legendy z té horší stránky.' },
+  show: { name: 'Jen na efekt', hint: 'Bouřka, mlha, duha a výjevy z legend bez vlivu na hru.' },
+} as const
+export type Mood = keyof typeof MOODS
+
 export interface PlayerSetup {
   name: string
   civ: CivId
@@ -109,6 +127,9 @@ export interface MatchSettings {
   stock?: Stock // chybí = standard
   era?: Era // chybí = standard
   allTechs?: boolean // všichni mají celý společný strom a žádné bonusy národů
+  nature?: NatureLevel // chybí = off
+  legends?: boolean
+  mood?: Mood // chybí = obojí
 }
 
 export const PLAYER_COLORS = [0x2456c8, 0xc4261d, 0x2f9e44, 0xe8c11c, 0x18a5a5, 0x8e3bb8, 0x8a8f98, 0xe8751a] as const

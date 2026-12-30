@@ -1,4 +1,5 @@
 import { SIM_DT } from '@shared/constants'
+import { randomSeed } from '@shared/lobby'
 import { defaultSettings, MatchSettings, rateOf } from '@shared/match'
 import { runBots } from '@shared/sim/ai'
 import { answerOffers } from '@shared/sim/botDiplomacy'
@@ -39,7 +40,7 @@ export class LocalDriver implements SimDriver {
   private pending = 0 // čas, který simulace ještě neodehrála
 
   constructor(readonly settings: MatchSettings = singlePlayer()) {
-    this.world = createMatch(settings)
+    this.world = createMatch(settings, randomSeed())
     this.state = createState(matchMap(settings))
     this.sync()
   }

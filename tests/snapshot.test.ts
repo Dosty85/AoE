@@ -1,18 +1,25 @@
 import { describe, expect, it } from 'vitest'
+import { defaultSettings } from '@shared/match'
 import { SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
+import { startEvent, startNature } from '@shared/sim/nature'
+import { growResource, knownGrown, startFog } from '@shared/sim/sight'
 import { GameState, addPlayer, createState, spawn } from '@shared/sim/state'
 import { applyCommand, step } from '@shared/sim/step'
+import { emptyTile } from '@shared/types'
 import { befriend, emptyGame, freeGame, newMatch, putResource, run } from './helpers'
 
 /** Klient: stejná mapa bez budov a stav jen ze zpráv, které prošly textem. */
-function client(server: GameState, me: number) {
+function client(server: GameState, me: number, seen?: Map<number, number>) {
   const map = structuredClone(server.map)
+  // co přibylo za hry, v mapě ze semínka není
+  for (const { tile } of server.fog?.grown ?? []) emptyTile(map.tiles[tile])
   for (const t of map.tiles) if (!t.resource && t.terrain !== 'water') t.blocked = false
   const state = createState(map)
-  const encoder = new SnapshotEncoder(me)
+  const encoder = new SnapshotEncoder(me, seen)
   const decoder = new SnapshotDecoder(me)
   return {
     state,
+    amounts: encoder.amounts,
     sync(): number {
       const text = JSON.stringify(encoder.encode(server))
       decoder.apply(state, JSON.parse(text))
@@ -242,5 +249,131 @@ describe('vztahy a skóre ve snapshotu', () => {
     applyCommand(s, { type: 'diplomacy', player: 0, to: 1, act: 'cancel' })
     c.sync()
     expect(c.state.news.map((n) => n.kind)).toEqual(['ally', 'ending'])
+  })
+})
+
+describe('návrat do hry uprostřed události', () => {
+  it('kdo se připojí znovu během bouřky, ví o ní totéž co ten, kdo nevypadl', () => {
+    const s = freeGame(3, 60)
+    const [player] = defaultSettings().players
+    startNature(s, defaultSettings({ nature: 'high', players: [player, player, player] }), 1)
+    s.nature!.nextAt = Infinity
+    startFog(s, 'hidden')
+    const stayed = [0, 1].map((p) => client(s, p))
+    const ev = startEvent(s, 'storm', 1)!
+    const sync = (): void => stayed.forEach((c) => c.sync())
+    // do chvíle, kdy je blesk ohlášený a ještě neuhodil
+    while (!ev.marks?.some((m) => m.at > s.tick + 1)) {
+      step(s, 0.05)
+      sync()
+    }
+    const back = [0, 1].map((p) => client(s, p)) // nový kodér jako po výpadku
+    back.forEach((c) => c.sync())
+    expect(back.map((c) => c.state.seenEvents)).toEqual(stayed.map((c) => c.state.seenEvents))
+    expect(back[1].state.seenEvents[0].marks).toHaveLength(1)
+    expect(back[0].state.seenEvents[0].at).toBeUndefined() // cizí bouřka zůstane i po návratu tajná
+    // a dál už jim chodí stejné změny
+    for (let i = 0; i < 300; i++) {
+      step(s, 0.05)
+      sync()
+      back.forEach((c) => c.sync())
+    }
+    expect(back.map((c) => c.state.seenEvents)).toEqual(stayed.map((c) => c.state.seenEvents))
+  })
+})
+
+describe('nové ložisko', () => {
+  const at = 20 * 40 + 20
+
+  /** Dva hráči daleko od sebe, uprostřed přibylo zlato. */
+  function grown(mode: 'hidden' | 'explored' = 'explored') {
+    const s = freeGame(2, 40)
+    startFog(s, mode)
+    const [a, b] = [client(s, 0), client(s, 1)]
+    for (const c of [a, b]) c.sync()
+    growResource(s, at, 'gold', 400)
+    return { s, a, b }
+  }
+  const step1 = (s: GameState, ...cs: { sync(): number }[]): void => {
+    run(s, 0.5)
+    for (const c of cs) c.sync()
+  }
+
+  it('klient ho zná, až když ho vidí', () => {
+    for (const mode of ['hidden', 'explored'] as const) {
+      const { s, a, b } = grown(mode)
+      step1(s, a, b)
+      expect(a.state.map.tiles[at]).toMatchObject({ resource: null, blocked: false })
+      spawn(s, 0, 'villager', 22, 20)
+      step1(s, a, b)
+      expect(a.state.map.tiles[at]).toMatchObject({ resource: 'gold', amount: 400, blocked: true })
+      expect(a.state.map.grown).toEqual([at])
+      expect(b.state.map.tiles[at]).toMatchObject({ resource: null, blocked: false })
+      expect(knownGrown(s, 1)).toEqual([])
+    }
+  })
+
+  it('spojenec, který se dívá s ním, ho zná taky', () => {
+    const { s, b } = grown()
+    befriend(s, 0, 1)
+    spawn(s, 0, 'villager', 22, 20)
+    step1(s, b)
+    expect(b.state.map.tiles[at].resource).toBe('gold')
+  })
+
+  it('kolik zbývá, ví jen ten, kdo se dívá', () => {
+    const { s, a, b } = grown()
+    const man = spawn(s, 0, 'villager', 22, 20)
+    step1(s, a, b)
+    s.map.tiles[at].amount = 250
+    step1(s, a, b)
+    expect(a.state.map.tiles[at].amount).toBe(250)
+    man.hp = 0
+    run(s, 0.5)
+    s.map.tiles[at].amount = 100
+    step1(s, a, b)
+    expect(a.state.map.tiles[at].amount).toBe(250)
+    // kdo přijde později, dostane skutečné množství
+    spawn(s, 1, 'villager', 22, 20)
+    step1(s, a, b)
+    expect(b.state.map.tiles[at]).toMatchObject({ resource: 'gold', amount: 100 })
+  })
+
+  it('kdo vypadl a vrátil se, má ho taky a s množstvím, které viděl naposledy', () => {
+    const { s, a } = grown()
+    const man = spawn(s, 0, 'villager', 22, 20)
+    s.map.tiles[at].amount = 250
+    step1(s, a)
+    man.hp = 0
+    run(s, 0.5)
+    s.map.tiles[at].amount = 100
+    const back = client(s, 0, a.amounts)
+    expect(back.state.map.tiles[at].resource).toBeNull() // mapa ze semínka o něm neví
+    step1(s, back)
+    expect(back.state.map.tiles[at]).toMatchObject({ resource: 'gold', amount: 250, blocked: true })
+  })
+
+  it('vytěžené se vrátivšímu nevrátí a kdo ho neviděl, nic nepozná', () => {
+    const { s, a, b } = grown()
+    spawn(s, 0, 'villager', 22, 20)
+    step1(s, a, b)
+    emptyTile(s.map.tiles[at])
+    step1(s, a, b)
+    expect(a.state.map.tiles[at]).toMatchObject({ resource: null, blocked: false })
+    const back = client(s, 0, a.amounts)
+    step1(s, back)
+    expect(back.state.map.tiles[at]).toMatchObject({ resource: null, amount: 0, blocked: false })
+    expect(b.state.map.grown ?? []).toEqual([])
+    // kdo na prázdné místo přijde, ložisko už nikdy neuvidí
+    spawn(s, 1, 'villager', 18, 20)
+    step1(s, b)
+    expect(knownGrown(s, 1)).toEqual([])
+    expect(b.state.map.tiles[at].resource).toBeNull()
+  })
+
+  it('bez nového ložiska se ve zprávách nic nezmění', () => {
+    const s = freeGame(2, 40)
+    startFog(s, 'explored')
+    expect(new SnapshotEncoder(0).encode(s)).not.toHaveProperty('grown')
   })
 })

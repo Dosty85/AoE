@@ -1,10 +1,14 @@
 import { SIM_HZ } from '@shared/constants'
 import { Container } from 'pixi.js'
 import { rateOf } from '@shared/match'
+import { godOf } from '@shared/sim/legends/altar'
+import type { SeenSite } from '@shared/sim/legends/sites'
+import { fogLook } from '@shared/sim/nature/fog'
 import { canSee } from '@shared/sim/sight'
 import { GameState, News, isUnit, popCap, popUsed } from '@shared/sim/state'
 import { audio } from '../audio/audio'
 import { Hover, Order, hoverOnTile, markOf } from '../input/orders'
+import { onTheWay } from '../input/offering'
 import { Point } from '../input/picking'
 import { SitePlan, isLine } from '../input/placement'
 import { clickSelection, crewOf, idleIds } from '../input/selection'
@@ -17,6 +21,7 @@ import { Life } from '../render/life'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
 import { Undergrowth } from '../render/undergrowth'
+import { burningTrees, skyEvents } from '../render/weather'
 import { settings } from '../settings'
 import { cursorCss, cursorFor } from '../ui/cursor'
 import { DiplomacyPanel } from '../ui/diplomacyPanel'
@@ -24,24 +29,32 @@ import { Hud } from '../ui/hud'
 import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
 import { KIND_TEXT, RESOURCE_OF, TECH_TEXT } from '../ui/names'
-import { ageState, attackText, newsLine, newsText, wonderText } from '../ui/newsText'
-import { playerColor } from '../ui/players'
-import { Alerts } from './alerts'
+import { ageState, altarNotes, attackText, blessingState, fireText, newsLine, newsText, wonderText } from '../ui/newsText'
+import { entityColor, playerColor } from '../ui/players'
+import type { ViewedModel } from '../ui/selectionPanel'
+import { Alerts, pings } from './alerts'
 import { Cleanup } from './cleanup'
 import { Coach } from './coach'
 import { Commander } from './commander'
 import { Controls } from './controls'
 import { DecorLayer } from './decor'
+import { GiantLayer } from './giant'
+import { GiftLayer } from './gifts'
 import { LocalDriver, SimDriver } from './driver'
 import { EntityLayer } from './entities'
 import { FireLayer } from './fires'
 import { Ghost } from './ghost'
 import { OutlineLayer } from './outline'
+import { KrakenLayer } from './kraken'
+import { NatureLayer } from './nature'
 import { Overlays, footprint } from './overlays'
 import { Picker } from './picker'
 import { RelicLayer } from './relics'
 import type { SessionEvents } from './session'
 import { ShotLayer } from './shots'
+import { SightLayer } from './sightLayer'
+import { SiteLayer } from './sites'
+import { TornadoLayer } from './tornado'
 
 const HUD_STEP = 0.1 // s mezi překresleními panelů, změna výběru je překreslí hned
 
@@ -57,6 +70,14 @@ export class GameView {
   private entities: EntityLayer
   private fires: FireLayer
   private relics: RelicLayer
+  private nature: NatureLayer
+  private kraken: KrakenLayer
+  private tornado: TornadoLayer
+  private giant: GiantLayer
+  private piles: RelicLayer
+  private gifts: GiftLayer
+  private sites: SiteLayer
+  private sights: SightLayer
   private outline: OutlineLayer
   private overlays: Overlays
   private picker: Picker
@@ -78,6 +99,7 @@ export class GameView {
   private hudAge = Infinity
   private hudKey = ''
   private cursor = ''
+  private note = '' // co by udělal klik na místo nebo pocestného pod kurzorem
 
   constructor(
     private scene: Scene,
@@ -99,13 +121,21 @@ export class GameView {
     this.entities = new EntityLayer(art, this.ground, scene.objects, litter, undergrowth, state.map, this.levels)
     this.fires = new FireLayer(art, this.entities, scene.objects)
     this.relics = new RelicLayer(art, scene.objects, this.levels)
+    this.nature = new NatureLayer(scene, art, state.map, this.fog, fogLook(match.mapType))
+    this.kraken = new KrakenLayer(scene, art, this.entities, this.levels)
+    this.tornado = new TornadoLayer(scene, state.map, this.levels)
+    this.giant = new GiantLayer(scene, art, this.entities, state.map)
+    this.piles = new RelicLayer(art, scene.objects, this.levels, 'goldPile')
+    this.gifts = new GiftLayer(art, scene.objects, scene.overlay, this.levels)
+    this.sites = new SiteLayer(art, scene.objects, this.levels, godOf(match.mapType))
     this.shots = new ShotLayer(art, this.entities)
     scene.overlay.addChild(this.shots.view, this.life.high)
+    this.sights = new SightLayer(art, scene.objects, scene.overlay, this.levels, fogLook(match.mapType), !!match.legends)
     this.decor = new DecorLayer(art, state.map, scene.objects, litter)
     if (this.levels.on) this.decor.shade(this.levels)
     this.outline = new OutlineLayer(scene, art, this.entities, this.decor, me)
     this.overlays = new Overlays(scene, art, this.entities, me, playerColor(match, me))
-    this.picker = new Picker(scene, art, state, me, this.entities, this.decor)
+    this.picker = new Picker(scene, art, state, me, this.entities, this.decor, this.sites)
     this.ghost = new Ghost(art, scene.objects, me, this.entities.around)
     this.alerts = new Alerts(me)
 
@@ -157,7 +187,7 @@ export class GameView {
       resign: () => driver.command({ type: 'resign', player: me }),
       leave: () => on.leave(),
     })
-    this.minimap = new Minimap(state.map, this.levels, (owner) => playerColor(match, owner), {
+    this.minimap = new Minimap(state.map, this.levels, (e) => entityColor(match, e), {
       jump: centerOn,
       order: (gx, gy, queue) => {
         const hover = hoverOnTile(state, me, { gx, gy })
@@ -210,6 +240,8 @@ export class GameView {
       player: () => this.state.players[this.me],
       cmd: (c: Parameters<SimDriver['command']>[0]) => this.driver.command(c),
       centerOn: (gx: number, gy: number) => this.scene.centerOn(gx, gy),
+      /** Které výjevy z legend jsou zrovna vidět. */
+      sights: () => this.sights.drawn(),
       /** Přetočí místní hru dopředu. */
       skip: (seconds: number) => {
         if (this.driver instanceof LocalDriver) for (let t = 0; t < seconds; t += 0.25) this.driver.tick(0.25)
@@ -244,6 +276,9 @@ export class GameView {
     this.fog.update()
     this.entities.update(this.state.entities, simDt)
     this.relics.update(this.state.relics)
+    this.piles.update(this.state.items.filter((i) => i.kind === 'gold'))
+    this.sites.update(this.state.seenSites, this.state.entities)
+    this.kraken.update(this.state, simDt)
     this.commander.prune()
     const dt = Math.min(frame, 0.05) // kamera a animace po záseku neskočí
     const animDt = Math.min(simDt, dt * rate)
@@ -253,13 +288,21 @@ export class GameView {
     this.life.update(animDt, view)
     this.decor.animate(this.time)
     // jak hoří budova, kterou si jen pamatuju, nevím
-    this.fires.update(this.levels.on ? this.state.entities.filter((e) => canSee(this.state, this.me, e)) : this.state.entities, animDt, view)
+    this.fires.update(this.levels.on ? this.state.entities.filter((e) => canSee(this.state, this.me, e)) : this.state.entities, this.decor.spritesOf(burningTrees(skyEvents(this.state), this.state.map)), this.state.tick, animDt, view)
     this.entities.updateRemains(animDt)
     this.shots.update(this.state, simDt)
-    if (this.decor.removeDepleted()) this.minimap.drawTerrain()
+    if (this.decor.update()) {
+      if (this.levels.on) this.decor.shade(this.levels)
+      this.minimap.drawTerrain()
+    }
     if (!this.centered) this.tryCenter()
     this.controls.moveCamera(dt)
     this.outline.update(this.state, this.viewRect())
+    this.nature.update(this.state, animDt, this.viewRect())
+    this.tornado.update(this.state, animDt)
+    this.gifts.update(this.state)
+    this.giant.update(this.state, simDt, view)
+    this.sights.update(this.state, animDt, view)
     this.showAlerts()
 
     const selection = this.commander.selection()
@@ -269,24 +312,31 @@ export class GameView {
     const seen = this.commander.viewedEntity()
     const { size } = this.state.map
     this.overlays.drawViewed(this.state, seen, viewed && 'tile' in viewed ? { x: viewed.tile % size, y: Math.floor(viewed.tile / size) } : null)
+    const site = this.viewedSite()
+    if (site) this.overlays.drawSite(site)
     this.overlays.drawCarriers(this.state)
+    this.overlays.drawSword(this.state, this.time)
+    this.overlays.drawBlessing(this.state, this.time)
+    this.overlays.drawRaiders(this.state)
     const pointed = this.coach?.target
     if (pointed) this.overlays.drawPointer(pointed, this.time, this.viewRect())
-    this.drawMarbles()
+    this.drawItems()
     this.updateGhost()
     this.overlays.drawOrders(dt)
     this.overlays.drawHealth(this.state, this.commander.selected, seen)
     this.overlays.drawBox(this.controls.box)
     const w = this.scene.world
-    this.minimap.update(this.state.entities, this.state.relics, { x: w.x, y: w.y, scale: w.scale.x }, this.scene.app.screen, dt)
+    this.minimap.update(this.state.entities, this.state.relics, this.state.seenSites, skyEvents(this.state), { x: w.x, y: w.y, scale: w.scale.x }, this.scene.app.screen, dt)
     this.updateHud(frame)
     this.updateCursor()
   }
 
-  private drawMarbles(): void {
-    for (const { x, y } of this.state.items) {
+  /** Kroužek pod věcmi na zemi a kulička. Hromádka zlata má obrázek. */
+  private drawItems(): void {
+    for (const { kind, x, y } of this.state.items) {
       const w = tileToWorld(x, y)
       this.overlays.ground.ellipse(w.x, w.y, 24, 12).stroke({ width: 2, color: 0xffd24a, alpha: 0.5 + 0.4 * Math.sin(this.time * 5) })
+      if (kind !== 'marble') continue
       this.overlays.ground.circle(w.x, w.y - 8, 9).fill(0x9fe3ff).stroke({ width: 2, color: 0x1d1209 })
       this.overlays.ground.circle(w.x - 3, w.y - 11, 3).fill(0xffffff)
     }
@@ -303,13 +353,14 @@ export class GameView {
   private showAlerts(): void {
     for (const a of this.alerts.observe(this.state, this.time)) {
       if (a.kind === 'popFull') this.hud.notify('Plná populace, postav dům')
+      else if (a.kind === 'fire') this.hud.notify(fireText(a.building))
       else if (a.kind === 'built') this.hud.notify(`Hotovo: ${KIND_TEXT[a.building].name}`, false)
       else if (a.kind === 'tech') this.hud.notify(`Vyzkoumáno: ${TECH_TEXT[a.tech].name}`, false)
       else if (a.kind === 'news') {
         this.tell(a.news)
-        if (a.news.x !== undefined && a.news.y !== undefined) this.minimap.ping(a.news.x, a.news.y)
+        if (a.news.x !== undefined && a.news.y !== undefined && pings(a.news)) this.minimap.ping(a.news.x, a.news.y)
       } else {
-        this.hud.notify(attackText(a.target, a.beast))
+        this.hud.notify(attackText(a.target, a.beast, a.raid))
         if (!a.beast) this.coach?.attacked()
         this.minimap.ping(a.x, a.y)
       }
@@ -356,17 +407,33 @@ export class GameView {
       time: Math.floor(state.tick / SIM_HZ),
       age: ageState(state, me),
       wonder: wonderText(state, me, this.driver.settings),
+      blessing: blessingState(state, me),
       pop: popUsed(state, me),
       cap: popCap(state, me),
       idle: idleIds(state, me, 'villager').length,
       selection,
-      viewed: viewed && 'tile' in viewed ? { ...viewed, picture: this.decor.resources.get(viewed.tile)?.name ?? '' } : commander.viewedEntity(),
+      viewed: this.viewedModel(),
       card,
       active,
       pointed: this.coach?.update(selection, card, active) ?? null,
       hint: this.hint(),
       wasd: settings.get().wasd,
     })
+  }
+
+  private viewedModel(): ViewedModel {
+    const { viewed } = this.commander
+    if (viewed && 'tile' in viewed) return { ...viewed, picture: this.decor.resources.get(viewed.tile)?.name ?? '' }
+    const site = this.viewedSite()
+    if (!site) return this.commander.viewedEntity()
+    const awake = site.kind === 'lair' && this.state.entities.some((e) => e.kind === 'san' && !e.neutral)
+    const notes = site.kind === 'altar' ? altarNotes(this.state, this.me, site, onTheWay(this.state, this.me, site)) : undefined
+    return { legend: site.kind, taken: site.taken, awake, numb: site.numb, notes }
+  }
+
+  private viewedSite(): SeenSite | undefined {
+    const { viewed } = this.commander
+    return viewed && 'site' in viewed ? this.state.seenSites.find((s) => s.id === viewed.site) : undefined
   }
 
   private hint(): string {
@@ -378,7 +445,7 @@ export class GameView {
     if (aim === 'garrison') return 'Klikni na budovu, beranidlo nebo šalinu, kam se mají schovat. Pravý klik nebo Esc zruší.'
     if (placement.kind && isLine(placement.kind)) return this.wallHint(KIND_TEXT[placement.kind].name)
     if (placement.kind) return `${KIND_TEXT[placement.kind].name}: klik postaví, se Shiftem další. Pravý klik nebo Esc zruší.`
-    return ''
+    return this.note
   }
 
   private wallHint(name: string): string {
@@ -404,11 +471,12 @@ export class GameView {
     this.ghost.update(kind, last, last.ok, this.overlays.ground)
   }
 
-  private markOrder({ kind: deed, commands: [first] }: Order, { enemy, own, ally }: Hover, click: Point): void {
+  private markOrder({ kind: deed, commands: [first] }: Order, { enemy, own, ally, stranger }: Hover, click: Point): void {
     if (!first) return
     const kind = markOf(deed)
     const helped = first.type === 'assist' ? first.buildingId : first.type === 'garrison' ? first.targetId : null
-    const target = kind === 'attack' && deed !== 'attackGround' ? enemy : ([own, ally].find((e) => e?.id === helped) ?? null)
+    const met = first.type === 'visit' || first.type === 'guard' ? stranger : null
+    const target = met ?? (kind === 'attack' && deed !== 'attackGround' ? enemy : ([own, ally].find((e) => e?.id === helped) ?? null))
     if (target) {
       const rx = isUnit(target.kind) ? 30 : 50 + target.radius * 60
       this.overlays.marks.add({ ...tileToWorld(target.x, target.y), rx, kind })
@@ -419,14 +487,17 @@ export class GameView {
     }
   }
 
-  /** Kurzor bere příkaz ze stejné funkce jako klik, takže vždy ukazuje, co se stane. */
+  /** Kurzor i poznámka u pocestného berou příkaz ze stejné funkce jako klik, takže vždy ukazuje, co se stane. */
   private updateCursor(): void {
     const p = this.controls.overMap
+    this.note = ''
     if (!p) return
     const { kind } = this.commander.placement
     const placing = kind && (this.site?.count ? 'ok' : 'blocked')
     const canOrder = !placing && this.commander.selection().some((e) => isUnit(e.kind))
-    const order = placing || !this.commander.selected.size ? 'none' : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide).kind
+    const found = placing || !this.commander.selected.size ? null : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide)
+    this.note = found?.note ?? ''
+    const order = found?.kind ?? 'none'
     const css = cursorCss(
       cursorFor({
         placing,
@@ -446,6 +517,12 @@ export class GameView {
     this.ghost.show(null)
     this.overlays.destroy()
     this.outline.destroy()
+    this.nature.destroy()
+    this.kraken.destroy()
+    this.tornado.destroy()
+    this.giant.destroy()
+    this.gifts.destroy()
+    this.sights.destroy()
     this.ground.mesh.destroy()
     this.fog.destroy()
     delete (window as { __aoe?: unknown }).__aoe

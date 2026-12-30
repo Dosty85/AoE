@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CursorState, cursorFor } from '../client/src/ui/cursor'
+import { CursorState, cursorCss, cursorFor } from '../client/src/ui/cursor'
 
 const state = (s: Partial<CursorState>): CursorState => ({ placing: null, canOrder: true, order: 'move', overOwn: false, ...s })
 
@@ -13,6 +13,12 @@ describe('kurzor', () => {
     expect(cursorFor(state({ order: 'rally' }))).toBe('rally')
     for (const order of ['garrison', 'heal', 'convert'] as const) expect(cursorFor(state({ order }))).toBe(order)
     expect(cursorFor(state({ order: 'none' }))).toBe('forbidden')
+  })
+
+  it('nad pocestným ukazuje jednání, okradení, nebo že to nejde', () => {
+    for (const order of ['visit', 'rob', 'guard'] as const) expect(cursorFor(state({ order }))).toBe(order)
+    const looks = (['visit', 'rob', 'guard', 'attack', 'move'] as const).map(cursorCss)
+    expect(new Set(looks).size).toBe(looks.length)
   })
 
   it('bez vybraných jednotek nabízí výběr', () => {

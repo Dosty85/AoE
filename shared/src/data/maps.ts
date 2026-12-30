@@ -14,6 +14,9 @@ export interface MapRecipe {
   beach: boolean // písek kolem vody
 }
 
+/** Prstenec lesa kolem základny v Aréně, dlaždice od Town Center. */
+export const ARENA_RING = { from: 11.2, to: 13.2 }
+
 const BASE = { wood: 18, berries: 10, gold: 7, stone: 5 }
 
 export const RECIPES: Record<MapType, MapRecipe> = {

@@ -4,6 +4,7 @@ import { BUILDINGS, BuildingDef, BuildingKind } from '../data/buildings'
 import { CIV_DEFS, COMMON_CIV, CivDef, NO_CIV } from '../data/civs'
 import { ByClass, ClassTag, Cost, EntityDef } from '../data/defs'
 import { Effect, Source, Stat, baseOf, lineFrom, targetsOf } from '../data/effects'
+import { SWORD } from '../data/nature'
 import { TECHS, TechDef, TechId, raisesOf } from '../data/techs'
 import { UNITS, UnitDef, UnitKind } from '../data/units'
 import type { Entity, EntityKind, GameState, Player } from './state'
@@ -164,11 +165,28 @@ function defOfPlayer(p: Player, kind: EntityKind): EntityDef {
 export const unitDef = (p: Player, kind: UnitKind): UnitDef => defOfPlayer(p, kind) as UnitDef
 export const buildingDef = (p: Player, kind: BuildingKind): BuildingDef => defOfPlayer(p, kind) as BuildingDef
 
-/** Skutečné hodnoty entity podle jejího majitele. */
-export function defFor(state: GameState, e: Entity): EntityDef {
-  const p = state.players[e.owner]
-  return p ? defOfPlayer(p, e.kind) : rawDef(e.kind)
+const heroes = new WeakMap<EntityDef, EntityDef>()
+
+/** Hodnoty hrdiny s Excaliburem. Počítají se vždycky z dnešních, takže se bonus s vylepšením nesečte dvakrát. */
+function heroDef(def: EntityDef): EntityDef {
+  let hero = heroes.get(def)
+  if (!hero) {
+    const { hp, attack } = def
+    hero = { ...def, hp: Math.round(hp * SWORD.boost), attack: attack && { ...attack, damage: attack.damage * SWORD.boost } }
+    heroes.set(def, hero)
+  }
+  return hero
 }
+
+/** Skutečné hodnoty druhu podle majitele, bez majitele platí tabulka. */
+export function defUnder(state: GameState, owner: number, kind: EntityKind, hero = false): EntityDef {
+  const p = state.players[owner]
+  const def = p ? defOfPlayer(p, kind) : rawDef(kind)
+  return hero ? heroDef(def) : def
+}
+
+/** Skutečné hodnoty entity podle jejího majitele. */
+export const defFor = (state: GameState, e: Entity): EntityDef => defUnder(state, e.owner, e.kind, e.hero)
 
 export function techDef(p: Player, id: TechId): TechDef {
   const sheet = sheetOf(p)

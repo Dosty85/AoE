@@ -1,5 +1,7 @@
 // Popis sady spritů. Bez PixiJS, aby šel testovat mimo prohlížeč.
-import { Biome } from '@shared/match'
+import { God, HORSE, WHALE } from '@shared/data/nature'
+import { Biome, NatureLevel } from '@shared/match'
+import { EntityKind, isAnimal } from '@shared/sim/state'
 
 /** x, y, šířka, výška, kotva x, kotva y v pixelech atlasu. */
 type Frame = [number, number, number, number, number, number]
@@ -19,6 +21,7 @@ export interface Atlas {
   team?: boolean // má místa v klíčové barvě, která hra přebarví na barvu hráče
   biome?: Biome // patří jen k jedné krajině
   civ?: string // patří jen k jednomu národu
+  nature?: boolean // stahuje se, jen když je zapnutá Příroda
   fires?: Spots // kde hoří poškozená budova, v pořadí, jak ohně přibývají
   smoke?: Spots // odkud se kouří pořád
   frames: Record<string, Frame>
@@ -34,6 +37,8 @@ export interface Manifest {
 export interface MatchArt {
   biome: Biome
   civs: readonly string[] // národy hráčů v pořadí, klidně se opakují
+  nature?: NatureLevel
+  god?: God // bůh mapy
 }
 
 /** Bez vesničana se nezačíná. Zbytek první vlny se stahuje na pozadí hned po něm. */
@@ -41,16 +46,24 @@ export const FIRST_UNIT = 'villager'
 export const NEXT_UNITS = ['villagerWoman', 'militia']
 
 /** Atlasy, bez kterých zápas nezačne: krajina, národy ve hře, společné věci a vesničan. */
-export const coreAtlases = (m: Manifest, { biome, civs }: MatchArt): Atlas[] =>
-  Object.values(m.atlases).filter((a) => (a.job in m.units ? a.job === FIRST_UNIT : (!a.biome || a.biome === biome) && (!a.civ || civs.includes(a.civ))))
+export const coreAtlases = (m: Manifest, { biome, civs, nature = 'off' }: MatchArt): Atlas[] =>
+  Object.values(m.atlases).filter((a) => (a.job in m.units ? a.job === FIRST_UNIT : (!a.biome || a.biome === biome) && (!a.civ || civs.includes(a.civ)) && (!a.nature || nature !== 'off')))
 
 /** Atlasy jedné jednotky, velká jich může mít víc. */
 export const unitAtlases = (m: Manifest, kind: string): Atlas[] => Object.values(m.atlases).filter((a) => a.job === kind)
 
 const NATURE = 99 // zvíře bez majitele, žádnou barvu hráče nedostane
+/** Voják nebo pocestný bez majitele, místo barvy hráče dostane WILD_COLOR. */
+export const WILD = 98
+
+/** Číslo majitele ve jméně snímku. */
+export const ownerNo = (player: number): number => (player < 0 ? NATURE : player)
 
 export const unitFrame = (kind: string, player: number, anim: string, dir: number, frame: number): string =>
-  `${kind}_${player < 0 ? NATURE : player}_${anim}_${dir}_${frame}`
+  `${kind}_${player >= 0 ? player : isAnimal(kind as EntityKind) ? NATURE : WILD}_${anim}_${dir}_${frame}`
+
+/** Směr, podle kterého se jednotka měří a kliká. Trojský kůň a velryba jsou vyfocení jen z jedné strany. */
+export const baseFace = (kind: string): number => (kind === 'trojanHorse' ? HORSE.face : kind === 'whale' ? WHALE.face : 0)
 
 /** Snímek je v atlasu jen jednou pro všechny hráče: `militia_2_walk_0_1` → `militia_walk_0_1` hráče 2. */
 export function teamFrame(name: string): { frame: string; player: number } | null {

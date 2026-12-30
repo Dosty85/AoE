@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { spawn } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 import { Commander } from '../client/src/game/commander'
-import { emptyGame } from './helpers'
+import { emptyGame, flood } from './helpers'
 
 function setup() {
   const state = emptyGame()
@@ -15,6 +15,98 @@ function setup() {
   )
   return { state, sent, refused, commander, vil: spawn(state, 0, 'villager', 2, 2) }
 }
+
+describe('oběť', () => {
+  const at = { gx: 20, gy: 20 }
+  function altar() {
+    const it = setup()
+    it.state.map = emptyGame(40).map
+    Object.assign(it.state.players[0], { food: 999, wood: 999, gold: 999 })
+    const site = { id: 900, kind: 'altar' as const, x: 20, y: 20, radius: 1, readyAt: 0, wrath: 0.1 }
+    it.state.seenSites = [site]
+    const hover = { own: null, enemy: null, resource: null, site, ground: at }
+    const click = (): void => void it.commander.issue(hover)
+    return { ...it, site, hover, click, add: (kind: 'villager' | 'monk' | 'soldier', x: number, busy = false) => Object.assign(spawn(it.state, 0, kind, x, 20), busy && { task: 'gather' }) }
+  }
+  const sent = (id: number, gift: string) => ({ type: 'visit', ids: [id], targetId: 900, gift })
+
+  it('pravý klik vesničanem nebo mnichem otevře panel obětiště a nosiče si pamatuje', () => {
+    for (const kind of ['villager', 'monk'] as const) {
+      const it = altar()
+      const [far, near] = [it.add(kind, 5), it.add(kind, 12)]
+      it.add('villager', 22) // blíž, ale nevybraný
+      it.commander.select([far.id, near.id])
+      it.click()
+      expect(it.sent).toEqual([])
+      expect(it.commander.viewed).toEqual({ site: 900, by: near.id })
+      expect(it.commander.card().slice(0, 3).map((i) => i?.id)).toEqual(['offer:food', 'offer:wood', 'offer:gold'])
+      it.commander.runSlot(2, false)
+      expect(it.sent).toEqual([sent(near.id, 'gold')])
+      expect(it.commander.viewed).toMatchObject({ site: 900 }) // panel zůstane
+    }
+  })
+
+  it('voják na obětiště jen dojde', () => {
+    const it = altar()
+    it.commander.select([it.add('soldier', 12).id])
+    it.click()
+    expect(it.sent).toMatchObject([{ type: 'move' }])
+  })
+
+  it('smíšená skupina k obětišti dojde jako vojáci, výběr jí zůstane a hráč ví, kdo oběť přinese', () => {
+    const it = altar()
+    const ids = [it.add('soldier', 12), it.add('soldier', 13), it.add('villager', 14)].map((e) => e.id)
+    it.commander.select(ids)
+    expect(it.commander.orderFor(it.hover)).toMatchObject({ kind: 'move', note: 'Oběť přinese jen vesničan nebo mnich, vyber ho samotného' })
+    it.click()
+    expect(it.sent).toEqual([{ type: 'move', ids, tx: 20, ty: 20 }])
+    expect([...it.commander.selected]).toEqual(ids)
+    expect(it.commander.viewed).toBeNull()
+    expect(it.refused).toEqual([])
+  })
+
+  it('bez vybraného nese nejbližší nečinný vesničan nebo mnich, jinak nejbližší vesničan', () => {
+    const it = altar()
+    it.vil.task = 'gather'
+    const [busy, monk, idle] = [it.add('villager', 18, true), it.add('monk', 10), it.add('villager', 8)]
+    const offer = (): unknown => {
+      it.sent.length = 0
+      it.commander.inspect({ site: 900 })
+      it.commander.runSlot(0, false)
+      return it.sent[0]
+    }
+    expect(offer()).toEqual(sent(monk.id, 'food'))
+    monk.task = 'gather'
+    expect(offer()).toEqual(sent(idle.id, 'food'))
+    idle.task = 'gather'
+    expect(offer()).toEqual(sent(busy.id, 'food'))
+    // kdo už oběť nese, tomu se jen změní, další se kvůli ní neposílá
+    it.vil.goal = { type: 'visit', targetId: 900, gift: 'wood' }
+    expect(offer()).toEqual(sent(it.vil.id, 'food'))
+  })
+
+  it('zapamatovaný nosič, který mezitím padl, se nahradí', () => {
+    const it = altar()
+    const [man, other] = [it.add('villager', 16), it.add('villager', 14)]
+    it.commander.select([man.id])
+    it.click()
+    it.state.entities = it.state.entities.filter((e) => e !== man)
+    it.commander.runSlot(1, false)
+    expect(it.sent).toEqual([sent(other.id, 'wood')])
+  })
+
+  it('přes vodu nikoho neposílá a řekne to', () => {
+    const it = altar()
+    flood(it.state.map, 15, 0, 16, 39)
+    it.commander.inspect({ site: 900 })
+    it.commander.runSlot(0, false)
+    expect(it.sent).toEqual([])
+    expect(it.refused).toEqual(['K obětišti se nikdo pěšky nedostane, převez někoho lodí'])
+    const here = it.add('villager', 25, true)
+    it.commander.runSlot(0, false)
+    expect(it.sent).toEqual([sent(here.id, 'food')])
+  })
+})
 
 describe('odmítnuté akce', () => {
   it('stavba na obsazeném místě se ohlásí a umisťuje se dál', () => {
@@ -155,5 +247,28 @@ describe('odmítnuté akce', () => {
     commander.select([vil.id])
     expect(commander.selected).toBe(selected)
     expect([...selected]).toEqual([vil.id])
+  })
+})
+
+describe('pocestní', () => {
+  it('proč najmout nejde, se řekne nahlas; Alt nad kupcem okrade a jinde dál schovává', () => {
+    const { state, sent, refused, commander } = setup()
+    const sol = spawn(state, 0, 'soldier', 3, 2)
+    const merc = Object.assign(spawn(state, -1, 'manAtArms', 9, 9), { neutral: true })
+    const merchant = Object.assign(spawn(state, -1, 'merchant', 12, 9), { neutral: true, carry: 150 })
+    const on = (stranger: typeof merc | null) => ({ own: null, enemy: null, stranger, resource: null, ground: { gx: 9, gy: 9 } })
+    commander.select([sol.id])
+    state.players[0].gold = 10
+    commander.issue(on(merc))
+    expect([sent, refused]).toEqual([[], ['Nemáš 80 zlata.']])
+    state.players[0].gold = 80
+    commander.issue(on(merc))
+    expect(sent.pop()).toEqual({ type: 'visit', ids: [sol.id], targetId: merc.id })
+    commander.issue(on(merchant), true)
+    expect(sent.pop()).toEqual({ type: 'visit', ids: [sol.id], targetId: merchant.id })
+    merchant.carry = 0
+    commander.issue(on(merchant), true)
+    commander.issue(on(null), true)
+    expect(refused).toEqual(['Nemáš 80 zlata.', 'Už ho někdo okradl.', 'Tam se schovat nejde'])
   })
 })

@@ -1,4 +1,5 @@
 import { Container, Sprite } from 'pixi.js'
+import type { Vec } from '@shared/sim/state'
 import { GameMap } from '@shared/types'
 import { FogLevels, multiply, tintOf } from '../render/fogLevels'
 import { depth, tileToWorld } from '../render/iso'
@@ -14,25 +15,34 @@ export class DecorLayer {
   /** index dlaždice -> nakreslený zdroj */
   readonly resources = new Map<number, { sprite: Sprite; name: string; tint: number; fish: boolean }>()
 
+  private craters = new Set<number>() // kde ložisko přibylo až za hry
+
   constructor(
     private art: Sprites,
     private map: GameMap,
-    objects: Container,
+    private objects: Container,
     private litter: Container,
   ) {
-    map.tiles.forEach((t, idx) => {
-      if (!t.resource) return
-      const [gx, gy] = [idx % map.size, Math.floor(idx / map.size)]
-      const w = tileToWorld(gx, gy)
-      const { name, x, y, tint, scale } = resourceSprite(map, gx, gy)
-      const sprite = makeSprite(art, name, w.x + x, w.y + y)
-      sprite.scale.set(sprite.scale.x * scale)
-      sprite.tint = tint
-      sprite.zIndex = depth(gx, gy) * 100 + 1 + y
-      objects.addChild(sprite)
-      this.resources.set(idx, { sprite, name, tint, fish: name === FISH })
-      if (name === FISH) art.need(['fish'])
-    })
+    map.tiles.forEach((t, idx) => t.resource && this.draw(idx))
+  }
+
+  private draw(idx: number): void {
+    const { art, map } = this
+    const [gx, gy] = [idx % map.size, Math.floor(idx / map.size)]
+    const w = tileToWorld(gx, gy)
+    const { name, x, y, tint, scale } = resourceSprite(map, gx, gy)
+    const sprite = makeSprite(art, name, w.x + x, w.y + y)
+    sprite.scale.set(sprite.scale.x * scale)
+    sprite.tint = tint
+    sprite.zIndex = depth(gx, gy) * 100 + 1 + y
+    this.objects.addChild(sprite)
+    this.resources.set(idx, { sprite, name, tint, fish: name === FISH })
+    if (name === FISH) art.need(['fish'])
+  }
+
+  /** Obrázky zdrojů na daných dlaždicích. */
+  spritesOf(tiles: readonly Vec[]): readonly Sprite[] {
+    return tiles.flatMap(({ x, y }) => this.resources.get(y * this.map.size + x)?.sprite ?? [])
   }
 
   /** Zdroje v mlze ztmaví, neprozkoumané schová. Volat, jen když se mlha hýbe. */
@@ -59,9 +69,17 @@ export class DecorLayer {
     }
   }
 
-  /** Uklidí vytěžené zdroje. Vrací, jestli se něco změnilo. */
-  removeDepleted(): boolean {
+  /** Nakreslí nová ložiska a uklidí vytěžená. Vrací, jestli se něco změnilo. */
+  update(): boolean {
     let changed = false
+    for (const idx of this.map.grown ?? []) {
+      if (this.craters.has(idx)) continue
+      this.craters.add(idx)
+      const w = tileToWorld(idx % this.map.size, Math.floor(idx / this.map.size))
+      this.litter.addChild(makeSprite(this.art, 'crater', w.x, w.y))
+      if (this.map.tiles[idx].resource && !this.resources.has(idx)) this.draw(idx)
+      changed = true
+    }
     for (const [idx, { sprite, name }] of this.resources) {
       if (this.map.tiles[idx].resource) continue
       if (name.startsWith('tree_')) this.litter.addChild(makeSprite(this.art, variant('stump', 2, idx, 0), sprite.x, sprite.y))

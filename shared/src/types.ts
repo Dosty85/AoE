@@ -38,9 +38,16 @@ export interface GameMap {
   starts: StartSpot[]
   /** Čími branami hráč projde: bit za každého majitele. Bez toho jen svými. */
   gatePass?: number[]
+  /** Dlaždice, kde ložisko přibylo až za hry. Zná jen klient ze snapshotu. */
+  grown?: number[]
 }
 
 export function tileAt(map: GameMap, gx: number, gy: number): MapTile | undefined {
   if (gx < 0 || gy < 0 || gx >= map.size || gy >= map.size) return undefined
   return map.tiles[gy * map.size + gx]
+}
+
+/** Surovina došla: dlaždice zůstane prázdná a na souši se po ní dá chodit. */
+export function emptyTile(t: MapTile): void {
+  Object.assign(t, { resource: null, amount: 0, blocked: t.terrain === 'water' })
 }

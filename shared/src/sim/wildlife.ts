@@ -1,10 +1,13 @@
 import { ANIMALS, AnimalKind, Nature } from '../data/animals'
+import { ARRIVE, HERD } from '../data/nature'
 import { retreat } from './combat'
+import { edgeNear, wayTo } from './nature/places'
 import { findPath } from './pathfinding'
 import { dist } from './shots'
 import { canSee } from './sight'
 import { Entity, GameState, clearOrders, entityById, isAnimal, isUnit } from './state'
 import { groundFor } from './water'
+import { beastSpares } from './wild'
 
 // Příroda: ovce se přidá k tomu, kdo ji najde, srna utíká, kanec se brání a vlci loví ve smečce.
 
@@ -14,7 +17,7 @@ const YARD = 9 // co se pase u Town Center, patří k němu
 const HEEL = 2 // jak blízko za ním chodí
 const HOME = 6 // u Town Center zůstane stát
 const SCARE = 3.5 // z jaké blízkosti srna uteče před vojákem
-const RUN = 5 // jak daleko odběhne
+export const RUN = 5 // jak daleko odběhne
 const FURY = 9 // na jakou dálku kanec pronásleduje
 const PROWL = 5 // z jaké blízkosti vlk zaútočí
 const PACK = 5 // odkud se přidá zbytek smečky
@@ -46,7 +49,10 @@ function nearest(state: GameState, e: Entity, range: number, fits: (o: Entity) =
 }
 
 function flee(state: GameState, e: Entity, from: Entity): void {
-  if (!e.path.length) e.path = retreat(state, e, from, RUN)
+  // kdo má cestu, uteče i z ní a naplno
+  if (e.route ? e.pathCd > 0 : e.path.length) return
+  e.path = retreat(state, e, from, RUN)
+  if (e.route) Object.assign(e, { pathCd: HERD.startle, pace: 0 })
 }
 
 const chase = (e: Entity, foe: Entity, home: boolean): void =>
@@ -66,7 +72,37 @@ function rally(state: GameState, e: Entity, foe: Entity): void {
   for (const o of state.entities) if (o.kind === e.kind && o.hp > 0 && o.target === null && o.pathCd <= 0 && dist(o, e) <= PACK) chase(o, foe, true)
 }
 
+/** Zvíře z události jde svou cestou, po boji nebo útěku pokračuje. Kam se dojít nedá, to vynechá. True = stádo došlo a mizí. */
+function travel(state: GameState, e: Entity): boolean {
+  if (e.target !== null || e.pathCd > 0) return false
+  const shy = natureOf(e) === 'shy'
+  // nečeká se na konec cesty, stádo se na jednu dlaždici nevejde a tlačilo by se před ní
+  if (dist(e, e.route![0]) <= ARRIVE) {
+    e.route!.shift()
+    e.path = []
+    if (!e.route!.length) {
+      delete e.route
+      return shy
+    }
+  }
+  if (e.path.length) return false
+  const next = e.route![0]
+  // srny projdou i kolem základny, když to jinak nejde, vlci tam bod radši vynechají
+  const path = wayTo(state, e, next, e.shun) ?? (shy ? wayTo(state, e, next, undefined, 0) : null)
+  if (path) {
+    Object.assign(e, { path, pace: shy ? HERD.pace : 0 })
+    return false
+  }
+  // zastavěný cíl stáda: místo něj kus vedle u téhož kraje
+  const other = shy && e.route!.length === 1 ? edgeNear(state, e, next) : null
+  if (other) e.route = [other]
+  else e.route!.shift()
+  if (!e.route!.length) delete e.route
+  return false
+}
+
 function herd(state: GameState, e: Entity): void {
+  if (e.led) return // jde za krysařem nebo od něj zpátky
   const near = nearest(state, e, FIND, (o) => canSee(state, o.owner, e))
   if (near && near.owner !== e.owner) {
     // cizí ovci si odvede jen ten, kdo u ní majitele nepotká
@@ -90,6 +126,7 @@ function herd(state: GameState, e: Entity): void {
 
 export function wildlifeSystem(state: GameState, dt: number): void {
   let rotten = false
+  const gone = new Set<Entity>()
   for (const e of state.entities) {
     if (!isAnimal(e.kind)) continue
     if (e.hp <= 0) {
@@ -113,10 +150,12 @@ export function wildlifeSystem(state: GameState, dt: number): void {
         break
       }
       case 'hunter': {
-        const prey = e.target === null && e.pathCd <= 0 ? nearest(state, e, PROWL) : null
+        const prey = e.target === null && e.pathCd <= 0 ? nearest(state, e, PROWL, (o) => !beastSpares(e, o)) : null
         if (prey) rally(state, e, prey)
       }
     }
+    if (e.route && travel(state, e)) gone.add(e)
   }
+  if (gone.size) state.entities = state.entities.filter((e) => !gone.has(e))
   if (rotten) state.entities = state.entities.filter((e) => e.hp > 0 || !isAnimal(e.kind) || e.food > 0)
 }

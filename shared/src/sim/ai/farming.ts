@@ -44,7 +44,7 @@ function fieldSite(v: View): Vec | null {
     for (let y = b.y - r; y <= b.y + r; y++) {
       for (let x = b.x - r; x <= b.x + r; x++) {
         const d = footprintDist(b, x, y) + Math.sqrt((x - v.home.x) ** 2 + (y - v.home.y) ** 2) / 100
-        if (d >= bd || !canPlace(terrain(v), x, y, radius) || !siteFree(v.state, v.me, KIND, x, y) || unsafe(v, { x, y })) continue
+        if (d >= bd || !canPlace(terrain(v), x, y, radius) || !siteFree(v.state, v.me, KIND, x, y) || unsafe(v, { x, y }, radius)) continue
         bd = d
         best = { x, y }
       }

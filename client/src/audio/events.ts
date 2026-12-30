@@ -1,17 +1,21 @@
-import { DROP_RANGE } from '@shared/constants'
+import { DROP_RANGE, SIM_HZ } from '@shared/constants'
 import type { Age } from '@shared/data/ages'
-import type { AnimalKind } from '@shared/data/animals'
 import { TECHS, TechId } from '@shared/data/techs'
 import { UNITS } from '@shared/data/units'
+import type { SeenEvent } from '@shared/sim/nature'
 import { allied } from '@shared/sim/diplomacy'
+import { unspoiled } from '@shared/sim/nature/harm'
+import { funnelAt } from '@shared/sim/nature/tornado'
 import { seesTile } from '@shared/sim/sight'
 import { Entity, EntityKind, GameState, Shot, isAnimal, isDropoff, isGate, isUnit } from '@shared/sim/state'
 import { ResourceKind, tileAt } from '@shared/types'
 import { LEFT } from '@shared/shotView'
 import { insideIds } from '../game/entering'
+import { isTwister } from '../render/tornado'
 import type { SoundName } from './bank'
-import { AGE_SOUND, CRIES, FALLEN, TRAINED, Voice, collapseSound, impactSound, launchSound, voiceOf } from './kinds'
+import { AGE_SOUND, CRIES, Crier, FALLEN, TRAINED, Voice, collapseSound, impactSound, launchSound, voiceOf } from './kinds'
 import { Told, newsSound } from './news'
+import { ROLL } from '../render/tremor'
 
 const STOCK: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
 const GATE_REACH = 1.6 // jako v game/entities.ts, ať brána vrzne, když se otevře
@@ -33,10 +37,12 @@ interface Seen {
   x: number
   y: number
   hp: number
+  unspoiled: number
   maxHp: number
   radius: number
   act: string
   chant: boolean
+  held: boolean // v chapadlech chobotnice
   relics: number // kolik jich nese, u budov vždy 0
   site: boolean
   e: Entity
@@ -58,6 +64,8 @@ export interface Moment {
   over: boolean
   winners: readonly number[]
   truce: boolean
+  tick: number
+  events: readonly SeenEvent[]
   friends: (a: number, b: number) => boolean // stejný hráč nebo spojenec
 }
 
@@ -66,7 +74,7 @@ export function capture(s: GameState, me = 0): Moment {
   const gates: Seen[] = []
   for (const e of s.entities) {
     const { id, owner, kind, x, y, hp, maxHp, radius, act } = e
-    const seen = { e, id, owner, kind, x, y, hp, maxHp, radius, act, chant: e.chant > 0, relics: isUnit(kind) ? e.relics : 0, site: e.buildLeft > 0 }
+    const seen = { e, id, owner, kind, x, y, hp, unspoiled: unspoiled(e), maxHp, radius, act, chant: e.chant > 0, held: e.heldBy !== null, relics: isUnit(kind) ? e.relics : 0, site: e.buildLeft > 0 }
     ents.set(id, seen)
     if (!seen.site && isGate(e)) gates.push(seen)
   }
@@ -87,6 +95,8 @@ export function capture(s: GameState, me = 0): Moment {
     over: s.over,
     winners: s.winners,
     truce: s.truce,
+    tick: s.tick,
+    events: s.seenEvents, // snapshot přinese vždy nové pole
     friends: (a, b) => allied(s, a, b),
   }
 }
@@ -107,6 +117,7 @@ export function soundEvents(prev: Moment, next: Moment, me: number): SoundEvent[
   departures(prev, next, out)
   economy(prev, next, me, out)
   progress(prev, next, me, out)
+  weather(prev, next, out)
   if (next.over && !prev.over) out.push({ name: next.truce ? 'ally' : next.winners.includes(me) ? 'victory' : 'defeat' })
   return out
 }
@@ -128,6 +139,7 @@ function arrivals(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
     }
     if (old.site && !e.site && mine) say(out, 'built', e)
     if (old.owner !== e.owner) say(out, old.owner === me ? 'converted_lost' : 'converted', e)
+    if (e.held && !old.held) say(out, 'splash', e) // chapadla
     if (e.chant) say(out, 'chant_convert', e)
     if (e.relics > old.relics) say(out, 'relic_pickup', e)
     if (mine && next.open.has(e.id) !== prev.open.has(e.id)) say(out, next.open.has(e.id) ? 'gate_open' : 'gate_close', e)
@@ -135,13 +147,14 @@ function arrivals(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
       const healer = healerOf(next, e)
       if (healer) say(out, 'chant_heal', healer)
     }
-    if (e.hp < old.hp && mine && (e.kind === 'villager' || !isUnit(e.kind))) out.push({ name: 'horn' })
+    if (e.unspoiled < old.unspoiled && mine && (e.kind === 'villager' || !isUnit(e.kind))) out.push({ name: 'horn' })
   }
 }
 
 /** Zvíře se ozve, když dostane ránu, když padne a když se rozběhne na člověka. */
 function cry(m: Moment, old: Seen | undefined, e: Seen, out: SoundEvent[]): void {
-  const { hurt, die, attack } = CRIES[e.kind as AnimalKind]
+  if (e.kind === 'whale') return // moře ji vyplavilo už mrtvou
+  const { hurt, die, attack } = CRIES[e.kind as Crier]
   if (old && old.hp > 0 && e.hp < old.hp) say(out, e.hp > 0 ? hurt : die, e)
   if (!attack || e.hp <= 0 || !old || old.act !== 'idle' || e.act === 'idle') return
   for (const o of m.ents.values()) {
@@ -158,7 +171,7 @@ function healerOf(m: Moment, patient: Seen): Seen | undefined {
 
 /** Výstřel z mlhy ani dopad do ní slyšet není. */
 function shooting(prev: Moment, next: Moment, out: SoundEvent[]): void {
-  for (const [id, shot] of next.shots) if (!prev.shots.has(id) && shot.owner >= 0) say(out, launchSound(shot.kind, shot.unit), shot.from)
+  for (const [id, shot] of next.shots) if (!prev.shots.has(id) && shot.by) say(out, launchSound(shot.kind, shot.unit), shot.from)
   for (const [id, shot] of prev.shots) {
     if (next.shots.has(id) || shot.target === LEFT) continue
     const target = prev.ents.get(shot.target)
@@ -172,7 +185,7 @@ function departures(prev: Moment, next: Moment, out: SoundEvent[]): void {
     // kdo padl, má na posledním objektu nulu; ostatní se schovali nebo odešli do mlhy. Zabité zvíře umřelo už dřív.
     if (next.ents.has(e.id) || e.e.hp > 0 || e.hp <= 0) continue
     if (isUnit(e.kind) && UNITS[e.kind].attack?.selfDestruct && e.act === 'fight') say(out, 'cannon_hit', e) // zápalná loď se trefila
-    if (isAnimal(e.kind)) say(out, CRIES[e.kind as AnimalKind].die, e) // vlk po sobě mršinu nenechá
+    if (isAnimal(e.kind)) say(out, CRIES[e.kind as Crier].die, e) // vlk po sobě mršinu nenechá
     else say(out, isUnit(e.kind) ? FALLEN[voiceOf(e.kind) as Exclude<Voice, 'beast'>] : collapseSound(e.kind), e)
   }
 }
@@ -205,5 +218,20 @@ function progress(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
   for (const n of next.news) {
     const name = n.id > told ? newsSound(n, me) : null
     if (name) out.push({ name })
+  }
+}
+
+const ROAR = 3 // s, po kolika hřmí tornádo tam, kde zrovna je
+
+/** Hrom při úderu blesku a dopadu meteoritu, před bouřkou a tornádem jen z dálky. Co je bez místa, je jinde a slyšet není, obra cítí všichni. */
+function weather(prev: Moment, next: Moment, out: SoundEvent[]): void {
+  const now = (tick: number): boolean => tick > prev.tick && tick <= next.tick
+  for (const e of next.events) {
+    const { kind, at, start, on, until, marks } = e
+    if (kind === 'meteor' && at && now(on)) say(out, 'thunder', at)
+    if (kind !== 'giant' && ((kind !== 'storm' && kind !== 'tornado') || !at)) continue
+    for (let t = start + ROLL.first * SIM_HZ; t < on; t += ROLL.every * SIM_HZ) if (now(t)) out.push({ name: 'rumble' })
+    if (isTwister(e)) for (let t = on; t < until; t += ROAR * SIM_HZ) if (now(t)) say(out, 'rumble', funnelAt(e, t))
+    for (const m of marks ?? []) if (now(m.at)) say(out, 'thunder', m)
   }
 }

@@ -1,9 +1,13 @@
+import { EVERYWHERE, NATURE } from '@shared/data/nature'
 import { Biome } from '@shared/match'
+import type { SeenSite } from '@shared/sim/legends/sites'
+import type { SeenEvent } from '@shared/sim/nature'
 import { GameMap, TerrainKind } from '@shared/types'
 import { Entity, Vec, isUnit } from '@shared/sim/state'
+import { SITE_COLOR } from '../palette'
 import { FogLevels } from '../render/fogLevels'
 import { el } from './dom'
-import { miniToTile, tileToMini, viewOnMini } from './minimapView'
+import { areaOnMini, miniToTile, tileToMini, viewOnMini } from './minimapView'
 
 const TERRAIN_COLOR: Record<TerrainKind, string> = {
   grass: '#5aa045',
@@ -25,6 +29,9 @@ const RESOURCE_COLOR = { wood: '#2f6b2a', gold: '#e0c020', stone: '#9aa0a6', foo
 const FOG_ALPHA = 118 // ztlumení prozkoumaných míst, 0–255
 const FISH_COLOR = '#a9d6e8'
 const PING_TIME = 4 // s
+type Shape = readonly (readonly [number, number])[]
+const DIAMOND: Shape = [[0, -1], [1, 0], [0, 1], [-1, 0]] // relikvie
+const TRIANGLE: Shape = [[0, -1], [1, 0.8], [-1, 0.8]] // legendární místo
 
 export interface MinimapCallbacks {
   /** Levý klik nebo tažení. */
@@ -47,7 +54,7 @@ export class Minimap {
   constructor(
     private map: GameMap,
     private fog: FogLevels,
-    private color: (owner: number) => string,
+    private color: (e: Entity) => string,
     private cb: MinimapCallbacks,
   ) {
     this.bg.width = this.bg.height = this.veil.width = this.veil.height = map.size
@@ -105,6 +112,8 @@ export class Minimap {
   update(
     entities: Entity[],
     relics: readonly Vec[],
+    sites: readonly SeenSite[],
+    events: readonly SeenEvent[],
     world: { x: number; y: number; scale: number },
     screen: { width: number; height: number },
     dt: number,
@@ -138,11 +147,13 @@ export class Minimap {
       const r = isUnit(e.kind) ? unit : unit * (1.3 + e.radius * 0.7)
       ctx.fillStyle = 'rgba(0,0,0,.65)'
       ctx.fillRect(p.x - r / 2 - 0.75, p.y - r / 2 - 0.75, r + 1.5, r + 1.5)
-      ctx.fillStyle = this.color(e.owner)
+      ctx.fillStyle = this.color(e)
       ctx.fillRect(p.x - r / 2, p.y - r / 2, r, r)
     }
 
-    for (const r of relics) this.drawRelic(tileToMini(r.x, r.y, size, width), unit * 1.6)
+    for (const s of sites) this.drawMark(tileToMini(s.x, s.y, size, width), TRIANGLE, unit * 2, `#${SITE_COLOR[s.kind].toString(16).padStart(6, '0')}`)
+    for (const r of relics) this.drawMark(tileToMini(r.x, r.y, size, width), DIAMOND, unit * 1.6, '#ffd84a')
+    for (const ev of events) this.drawEvent(ev, width)
 
     const v = viewOnMini(world, screen, size, width)
     // tmavý okraj, ať je rámeček vidět i na sněhu
@@ -154,17 +165,38 @@ export class Minimap {
     this.drawPings(dt, width)
   }
 
-  /** Zlatý kosočtverec, ať se neplete s jednotkou. */
-  private drawRelic({ x, y }: { x: number; y: number }, r: number): void {
+  /** Značka místa, tvarem se neplete s jednotkou. */
+  private drawMark({ x, y }: { x: number; y: number }, shape: Shape, r: number, color: string): void {
     const { ctx } = this
     ctx.beginPath()
-    for (const [dx, dy] of [[0, -r], [r, 0], [0, r], [-r, 0]]) ctx.lineTo(x + dx, y + dy)
+    for (const [dx, dy] of shape) ctx.lineTo(x + dx * r, y + dy * r)
     ctx.closePath()
-    ctx.fillStyle = '#ffd84a'
+    ctx.fillStyle = color
     ctx.strokeStyle = 'rgba(0,0,0,.85)'
     ctx.lineWidth = 1.5
     ctx.stroke()
     ctx.fill()
+  }
+
+  /** Kde se něco děje: kruh a dráha. Bez místa a po celé mapě není co kreslit. */
+  private drawEvent({ kind, show, at, radius, path }: SeenEvent, width: number): void {
+    if (!at || EVERYWHERE.has(kind)) return
+    const { ctx } = this
+    const { size } = this.map
+    const a = areaOnMini(at, radius!, size, width)
+    ctx.beginPath()
+    ctx.ellipse(a.x, a.y, a.rx, a.ry, 0, 0, Math.PI * 2)
+    path?.forEach((p, i) => {
+      const { x, y } = tileToMini(p.x, p.y, size, width)
+      if (i) ctx.lineTo(x, y)
+      else ctx.moveTo(x, y)
+    })
+    // škoda oranžově, ostatní světle, obojí s tmavým okrajem
+    for (const [color, w] of [['rgba(0,0,0,.7)', 3.5], [NATURE[kind].harm && !show ? '#ff8a1e' : '#d8f0ff', 1.75]] as const) {
+      ctx.strokeStyle = color
+      ctx.lineWidth = w
+      ctx.stroke()
+    }
   }
 
   private drawPings(dt: number, width: number): void {

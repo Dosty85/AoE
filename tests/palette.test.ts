@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { PLAYER_COLORS } from '@shared/match'
-import { paletteOf } from '../client/src/palette'
+import { paletteOf, WILD_COLOR } from '../client/src/palette'
 
 type Rgb = [number, number, number]
 // Jak barvu vidí barvoslepý člověk (Machado 2009, úplná vada), počítá se v lineárním světle.
@@ -32,4 +32,14 @@ it('náhradní barvy barvoslepý hráč rozezná líp než běžné', () => {
     expect(closest(safe, VISION[kind]), kind).toBeGreaterThan(1.5 * closest(PLAYER_COLORS, VISION[kind]))
   }
   expect(closest(safe, VISION.tritan)).toBeGreaterThan(0.06)
+})
+
+it('hnědá nájezdníků se od každé barvy obou palet liší aspoň tolik jako dvě nejbližší barvy hráčů, i pro barvoslepé', () => {
+  const [r, g, b] = [WILD_COLOR >> 16, (WILD_COLOR >> 8) & 255, WILD_COLOR & 255]
+  expect(r > g && g > b && r < 128, 'tmavě hnědá').toBe(true)
+  const PLAIN = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+  const apart = (colors: readonly number[], m: number[][]): number => Math.min(...colors.map((c) => closest([c, WILD_COLOR], m)))
+  const usual = closest(PLAYER_COLORS, PLAIN)
+  for (const p of ['normal', 'safe'] as const) expect(apart(paletteOf(p), PLAIN), p).toBeGreaterThan(usual)
+  for (const kind of ['protan', 'deutan', 'tritan']) expect(apart(paletteOf('safe'), VISION[kind]), kind).toBeGreaterThan(usual)
 })

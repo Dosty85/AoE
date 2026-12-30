@@ -17,6 +17,12 @@ export function tileToMini(gx: number, gy: number, size: number, width: number):
   return worldToMini(w.x, w.y, size, width)
 }
 
+/** Kruh o poloměru v dlaždicích je v projekci elipsa. I malé místo zůstane vidět. */
+export function areaOnMini(at: { x: number; y: number }, radius: number, size: number, width: number): { x: number; y: number; rx: number; ry: number } {
+  const rx = Math.max(width / 36, (radius * width) / (size * Math.SQRT2))
+  return { ...tileToMini(at.x, at.y, size, width), rx, ry: rx / 2 }
+}
+
 /** Dlaždice pod bodem minimapy. Mimo kosočtverec vrátí nejbližší kraj mapy. */
 export function miniToTile(x: number, y: number, size: number, width: number): { gx: number; gy: number } {
   const k = ratio(size, width)

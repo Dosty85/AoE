@@ -1,5 +1,5 @@
 import { CIVS, DEFAULT_CIV, RANDOM_CIV } from './civs'
-import { CivId, Difficulty, Era, FogMode, MAP_SIZES, MAPS, MapSize, MapType, MatchSettings, MAX_NAME, MAX_PLAYERS, minSize, Mode, PLAYER_COLORS, PopLimit, TEAMS, Speed, Stock, Victory } from './match'
+import { CivId, Difficulty, Era, FogMode, MAP_SIZES, MAPS, MapSize, MapType, MatchSettings, MAX_NAME, MAX_PLAYERS, minSize, Mode, Mood, NatureLevel, PLAYER_COLORS, PopLimit, TEAMS, Speed, Stock, Victory } from './match'
 
 // Místnost před zápasem. Stejná pravidla platí na serveru i pro hru na jednom počítači.
 
@@ -37,11 +37,14 @@ export interface LobbyState {
   stock: Stock
   era: Era
   allTechs: boolean
+  nature: NatureLevel
+  legends: boolean
+  mood: Mood // platí pro přírodu i legendy
   slots: Slot[]
 }
 
 /** Co zakladatel nastavuje pro celou hru. */
-type GameOptions = Partial<Pick<LobbyState, 'mapType' | 'size' | 'seed' | 'listed' | 'mode' | 'lock' | 'victory' | 'wonders' | 'fog' | 'speed' | 'pop' | 'stock' | 'era' | 'allTechs'>>
+type GameOptions = Partial<Pick<LobbyState, 'mapType' | 'size' | 'seed' | 'listed' | 'mode' | 'lock' | 'victory' | 'wonders' | 'fog' | 'speed' | 'pop' | 'stock' | 'era' | 'allTechs' | 'nature' | 'legends' | 'mood'>>
 
 export type LobbyAction =
   | { t: 'me'; name?: string; civ?: CivId; color?: number; team?: number | null; ready?: boolean }
@@ -84,7 +87,8 @@ export function newLobby(code: string, seed: number): LobbyState {
   const slots = Array.from({ length: MAX_PLAYERS }, () => freeSlot('open'))
   return {
     code, phase: 'lobby', listed: true, host: 0, mapType: 'arabia', size: 48, seed, mode: 'ffa', lock: true, victory: 'shared', wonders: true,
-    fog: 'hidden', speed: 'normal', pop: 200, stock: 'standard', era: 'standard', allTechs: false, slots,
+    fog: 'hidden', speed: 'normal', pop: 200, stock: 'standard', era: 'standard', allTechs: false,
+    nature: 'off', legends: false, mood: 'both', slots,
   }
 }
 
@@ -267,6 +271,9 @@ export function matchSettings(l: LobbyState): MatchSettings {
   if (l.stock !== 'standard') settings.stock = l.stock
   if (l.era !== 'standard') settings.era = l.era
   if (l.allTechs) settings.allTechs = true
+  if (l.nature !== 'off') settings.nature = l.nature
+  if (l.legends) settings.legends = true
+  if (l.mood !== 'both' && (settings.nature || settings.legends)) settings.mood = l.mood
   if (l.mode !== 'ffa') settings.teams = playerSlots(l).map((i) => teamOf(l, i))
   return l.lock ? settings : { ...settings, diplomacy: 'free', victory: l.victory }
 }

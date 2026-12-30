@@ -1,12 +1,15 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Biome } from '../shared/src/match'
+import { Biome, NatureLevel } from '../shared/src/match'
 import { CIVS } from '../shared/src/civs'
-import { coreAtlases, frameAt, Manifest, NEXT_UNITS, teamFrame, unitAtlases } from '../client/src/render/frames'
+import { baseFace, coreAtlases, frameAt, Manifest, NEXT_UNITS, teamFrame, unitAtlases } from '../client/src/render/frames'
+import { SIGHT_KINDS } from '../client/src/game/sights'
 import { BIOMES, decorFor, decorKinds, resourceSprite, treeKinds } from '../client/src/render/scatter'
 import { buildingsOf, frameName, framesOf } from '../tools/art/buildings/index.js'
-import { PROJECTILES, UNITS } from '../tools/art/units/index.js'
+import { PROJECTILES, SIGHTS, UNITS } from '../tools/art/units/index.js'
+import { altarLook } from '../client/src/render/looks'
+import { GODS, HORSE, LAIR, WHALE } from '../shared/src/data/nature'
 import { emptyGame, newMatch, putResource } from './helpers'
 
 const dir = resolve(__dirname, '../client/public/sprites')
@@ -18,6 +21,7 @@ const height = (name: string, biome: Biome = 'temperate') => {
   const a = core(biome).find((x) => name in x.frames)!
   return a.frames[name][5] / a.resolution
 }
+const MODELS = { ...UNITS, ...SIGHTS }
 const size = (files: string[]) => files.reduce((n, f) => n + statSync(resolve(dir, f)).size, 0)
 
 describe('sada spritů', () => {
@@ -27,8 +31,20 @@ describe('sada spritů', () => {
       expect(atlases.every((a) => a.team)).toBe(true)
       const frames = Object.assign({}, ...atlases.map((a) => a.frames))
       for (const [anim, { frames: n }] of Object.entries(anims))
-        for (let d = 0; d < 8; d++) for (let f = 0; f < n; f++) expect(frames).toHaveProperty(`${kind}_${anim}_${d}_${f}`)
+        for (const d of MODELS[kind].anims[anim].faces ?? MODELS[kind].faces ?? [0, 1, 2, 3, 4, 5, 6, 7]) for (let f = 0; f < n; f++) expect(frames).toHaveProperty(`${kind}_${anim}_${d}_${f}`)
     }
+  })
+
+  it('trojský kůň je vyfocený jen z té strany, ze které stojí', () => {
+    expect(UNITS.trojanHorse.faces).toEqual([HORSE.face])
+    expect(baseFace('trojanHorse')).toBe(HORSE.face) // jinak by na něj nešlo kliknout
+    expect(UNITS.whale.faces).toEqual([WHALE.face])
+    expect(baseFace('whale')).toBe(WHALE.face)
+    expect(Object.keys(manifest.atlases.trojanHorse.frames).every((n) => n.split('_')[2] === `${HORSE.face}`)).toBe(true)
+  })
+
+  it('saň spí jen tím směrem, kterým leží v jeskyni', () => {
+    expect(UNITS.san.anims.sleep.faces).toEqual([LAIR.face])
   })
 
   it.each(civs)('má pro národ %s všechny budovy a společné staveniště, trosky a střely', (civ) => {
@@ -40,7 +56,7 @@ describe('sada spritů', () => {
 
   it('má portrét každé jednotky, i když její atlas ještě není', () => {
     const frames = framesIn('temperate')
-    for (const kind of Object.keys(UNITS)) expect(frames).toHaveProperty(`portrait_${kind}`)
+    for (const [kind, { looks }] of Object.entries(UNITS)) for (const f of looks ? Object.values(GODS).map(altarLook) : [kind]) expect(frames).toHaveProperty(`portrait_${f}`)
   })
 
   it('budova ví, kde hoří', () => {
@@ -97,6 +113,14 @@ describe('sada spritů', () => {
     expect(jobs.filter((j) => j in manifest.units)).toEqual(['villager'])
   })
 
+  it('vrak a meteorit se stáhnou, jen když je zapnutá Příroda', () => {
+    const jobs = (nature?: NatureLevel) => coreAtlases(manifest, { biome: 'temperate', civs: ['britons'], nature }).map((x) => x.job)
+    expect(jobs()).not.toContain('sites')
+    expect(jobs('off')).toEqual(jobs())
+    expect(jobs('low').filter((j) => !jobs().includes(j))).toEqual(['sites'])
+    for (const n of ['wreck', 'meteor', 'crater']) expect(manifest.atlases.sites.frames).toHaveProperty(n)
+  })
+
   it('jednotka na vyžádání: do 1,5 MB ke stažení a 60 MB v grafické kartě', () => {
     for (const kind of Object.keys(manifest.units)) {
       if (kind.startsWith('villager')) continue
@@ -104,6 +128,15 @@ describe('sada spritů', () => {
       expect(weigh(atlases), kind).toBeLessThan(1.5e6)
       const area = atlases.reduce((n, a) => n + Object.values(a.frames).reduce((m, [, , w, h]) => m + w * h, 0), 0)
       expect((area * 4) / 1048576, kind).toBeLessThan(60)
+    }
+  })
+
+  it('výjevy jsou malé, stahují se zvlášť a do panelu nepatří', () => {
+    expect(Object.keys(SIGHTS).sort()).toEqual([...SIGHT_KINDS].sort())
+    for (const kind of SIGHT_KINDS) {
+      expect(weigh(unitAtlases(manifest, kind)), kind).toBeLessThan(3e5)
+      expect(core('temperate').map((a) => a.job)).not.toContain(kind)
+      expect(framesIn('temperate')).not.toHaveProperty(`portrait_${kind}`)
     }
   })
 

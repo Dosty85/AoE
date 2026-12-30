@@ -7,6 +7,7 @@ import { RELIC_SLOW } from './relics'
 import { onFreeTile } from './spots'
 import { defFor } from './stats'
 import { afloat, groundFor } from './water'
+import { staysPut } from './wild'
 
 const ownSpeed = (state: GameState, e: Entity): number => (defFor(state, e) as UnitDef).speed * (e.relics ? RELIC_SLOW : 1)
 
@@ -68,7 +69,7 @@ function moveAlong(state: GameState, e: Entity, dt: number): void {
 export function moveSystem(state: GameState, dt: number): void {
   const zones = slowZones(state)
   for (const e of state.entities) {
-    if (e.stun > 0 || (e.mode !== 'packed' && !packUp(e, dt)) || !e.path.length) continue
+    if (e.stun > 0 || e.heldBy !== null || (e.mode !== 'packed' && !packUp(e, dt)) || !e.path.length) continue
     moveAlong(state, e, zones.length ? dt * slowed(state, zones, e) : dt)
   }
   spread(state)
@@ -83,11 +84,11 @@ const AWAY: readonly Vec[] = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], 
 
 /**
  * Jemně od sebe odtlačí jednotky, které se překrývají. Stojící ustupují jen stojícím a chodící chodícím,
- * takže kolemjdoucí nikoho nevystrčí z práce.
+ * takže kolemjdoucí nikoho nevystrčí z práce. Kdo drží místo, neustoupí nikomu, odejít musí ten druhý. Obr každého překročí.
  */
 function spread(state: GameState): void {
   const { map } = state
-  const units = state.entities.filter((e) => isUnit(e.kind) && e.hp > 0)
+  const units = state.entities.filter((e) => isUnit(e.kind) && e.hp > 0 && e.kind !== 'giant')
   const byTile = new Map<number, number[]>()
   units.forEach((e, i) => {
     const key = Math.round(e.y) * map.size + Math.round(e.x)
@@ -128,7 +129,7 @@ function spread(state: GameState): void {
   })
   units.forEach((e, i) => {
     const len = Math.sqrt(px[i] * px[i] + py[i] * py[i])
-    if (len === 0) return
+    if (len === 0 || staysPut(e)) return
     const k = Math.min(1, MAX_PUSH / len)
     nudge(state, e, px[i] * k, py[i] * k)
   })
@@ -271,14 +272,14 @@ export function rerouteAround(state: GameState, sites: readonly { x: number; y: 
   const hit = (p: Vec): boolean => sites.some((b) => Math.max(Math.abs(p.x - b.x), Math.abs(p.y - b.y)) < b.radius + 1.5)
   let lost: { e: Entity; end: Vec }[] = []
   for (const e of state.entities) {
-    if (!isUnit(e.kind) || e.hp <= 0) continue
+    if (!isUnit(e.kind) || e.hp <= 0 || e.kind === 'giant') continue
     if (!e.path.some(hit)) {
       if (!onFreeTile(state, e)) halt(state, e)
       continue
     }
     const end = e.path[e.path.length - 1]
-    // pracující a bojující si cestu najdou samy, ví, kam potřebují
-    if (e.target !== null || e.task === 'gather' || e.task === 'build' || e.task === 'garrison') halt(state, e)
+    // pracující a bojující si cestu najdou samy, ví, kam potřebují, a zvíře s cestou také: obyčejná by vedla i základnou
+    if (e.route || e.target !== null || e.task === 'gather' || e.task === 'build' || e.task === 'garrison') halt(state, e)
     else if (e.task === 'idle' || e.task === 'attackMove' || e.task === 'patrol') lost.push({ e, end })
     else e.path = findPath(groundFor(state.map, e), e.x, e.y, end.x, end.y)
   }

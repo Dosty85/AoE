@@ -190,6 +190,7 @@
 .rules label { min-width: 0; font-size: 14px; color: var(--muted); }
 #ui .rules .field { height: 32px; font-size: 15px; }
 #ui .lobby-rules select.field:disabled { color: var(--cream); }
+.rules label.idle { opacity: 0.55; }
 .rule-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; min-height: 42px; }
 .rule-checks > label { display: flex; align-items: center; gap: 7px; font-size: 15px; }
 #ui .rule-checks .field { width: auto; height: 30px; padding-block: 0; }
@@ -252,6 +253,9 @@
   pointer-events: none;
   text-shadow: 0 1px 2px #000, 0 0 5px #000;
 }
+/* na užším okně by se zprávy pletly s oznámeními uprostřed */
+@media (max-width: 1214px) { .game-chat:not(.writing) { width: calc(50vw - 225px); } }
+@media (max-width: 800px) { .game-chat:not(.writing) { top: 270px; width: calc(100vw - 24px); } }
 .game-chat .chat-log { max-height: 180px; overflow: hidden; }
 .game-chat .chat-line { transition: opacity 0.6s; }
 .game-chat .chat-line.old { display: none; }

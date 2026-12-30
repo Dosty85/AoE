@@ -803,4 +803,10 @@ describe('volby před startem', () => {
     expect(h.view.players).toHaveLength(8)
     for (const bad of [{ pop: 250 }, { stock: 'zlato' }, { era: 'toString' }, { lock: 1 }]) expect(parseMessage(JSON.stringify({ t: 'map', ...bad }))).toBe(null)
   })
+
+  it('server pustí jen známé hodnoty', () => {
+    expect(parseMessage('{"t":"map","nature":"high","legends":true,"mood":"show"}')).not.toBeNull()
+    expect(parseMessage('{"t":"map","nature":"hodne"}')).toBeNull()
+    for (const bad of [{ legends: 'ano' }, { mood: 'toString' }]) expect(parseMessage(JSON.stringify({ t: 'map', ...bad }))).toBeNull()
+  })
 })

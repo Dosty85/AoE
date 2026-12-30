@@ -1,6 +1,7 @@
 import { Entity, GameState, clearOrders, defOf, entityById, isAnimal, isUnit } from './state'
 import { UNITS, UnitKind } from '../data/units'
 import { allied, hostile } from './diplomacy'
+import { leaveBand } from './nature/band'
 import { letOut } from './garrison'
 import { isFree } from './plan'
 import { refresh } from './research'
@@ -9,6 +10,7 @@ import { countFall } from './score'
 import { dist } from './shots'
 import { canSee, lostSight } from './sight'
 import { spotFinder } from './spots'
+import { isDown, isLured, isWild } from './wild'
 
 const HEAL_RANGE = 4
 const HEAL_RATE = 3 // zdraví za sekundu
@@ -24,10 +26,10 @@ export const isMonk = (e: Entity): boolean => defOf(e.kind).classes.includes('mo
 
 const wounded = (e: Entity): boolean => isUnit(e.kind) && UNITS[e.kind].healable && e.hp > 0 && e.hp < e.maxHp
 
-/** Dá se cizí jednotka přetáhnout? Budovy, stroje, zvířata, jiní mniši a loď s nákladem ne. Golem se jen zastaví. */
+/** Dá se cizí jednotka přetáhnout? Budovy, stroje, zvířata, příšery, neutrálové, jiní mniši, loď s nákladem a kdo jde za krysařem ne. Golem se jen zastaví. */
 export function convertible(e: Entity): boolean {
   const { classes } = defOf(e.kind)
-  return isUnit(e.kind) && !isAnimal(e.kind) && !(classes.includes('ship') && e.garrison.length) && !classes.includes('siege') && !classes.includes('heavySiege') && !classes.includes('monk')
+  return isUnit(e.kind) && !isAnimal(e.kind) && !isWild(e.kind) && !e.neutral && !e.hero && !isLured(e) && !(classes.includes('ship') && e.garrison.length) && !classes.includes('siege') && !classes.includes('heavySiege') && !classes.includes('monk')
 }
 
 /** Komu mnich na rozkaz pomůže nebo ublíží. Léčí i spojence. S relikvií v rukou nic z toho neumí. */
@@ -45,6 +47,8 @@ function convert(state: GameState, monk: Entity, victim: Entity): void {
   letOut(state, victim)
   countFall(state, victim, monk.owner)
   clearOrders(victim)
+  delete victim.ambush
+  if (victim.raider) leaveBand(state, victim)
   Object.assign(victim, { owner: monk.owner, plan: [], duty: null, stance: 'aggressive', formation: 'none' })
   refresh(state, victim)
 }
@@ -77,7 +81,7 @@ function patient(state: GameState, e: Entity): Entity | null {
 
 export function monkSystem(state: GameState, dt: number): void {
   for (const e of state.entities) {
-    if (!isMonk(e) || e.relics) continue
+    if (!isMonk(e) || e.relics || isDown(e)) continue
     if (e.target === null) {
       if (isFree(e) && !e.plan.length && (state.tick + e.id) % SCAN_EVERY === 0) Object.assign(e, { target: patient(state, e)?.id ?? null, seenAt: state.tick })
       continue

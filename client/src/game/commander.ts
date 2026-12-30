@@ -1,9 +1,12 @@
 import { canForm } from '@shared/sim/formation'
+import { raidsCome } from '@shared/sim/nature'
 import { hasStance } from '@shared/sim/stance'
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
+import { isLured } from '@shared/sim/wild'
 import { NEXT_FARM, gatherAt, isFarm } from '@shared/sim/farm'
 import { Command, canQueue, siteKnown } from '@shared/sim/step'
-import { CardAction, CardItem, commandCard, trainPlan } from '../input/commandCard'
+import { CardAction, CardItem, altarCard, commandCard, trainPlan } from '../input/commandCard'
+import { bearerFor } from '../input/offering'
 import { ControlGroups } from '../input/groups'
 import { KeyAction, ViewAction } from '../input/hotkeys'
 import { Viewed, stillThere } from '../input/inspect'
@@ -16,6 +19,7 @@ import { SimDriver } from './driver'
 import { insideIds } from './entering'
 
 const MANY = 5 // kusů na jeden klik se Shiftem
+const DEAF = 'Jde za krysařem a neposlouchá. Pošli ke krysaři vojáka.'
 
 /** Co hráč od rozhraní potřebuje, když rozkazuje. */
 export interface CommanderUi {
@@ -54,6 +58,18 @@ export class Commander {
 
   selection(): Entity[] {
     return [...this.selected].map((id) => entityById(this.state, id)).filter((e): e is Entity => !!e)
+  }
+
+  /** Kdo z výběru poslouchá. */
+  private crew(): Entity[] {
+    return this.selection().filter((e) => !isLured(e))
+  }
+
+  /** Neposlouchá nikdo z výběru? Hráč se dozví proč. */
+  private deaf(): boolean {
+    const none = this.selected.size > 0 && !this.crew().length
+    if (none) this.ui.refuse(DEAF)
+    return none
   }
 
   select(ids: number[]): void {
@@ -96,6 +112,9 @@ export class Commander {
   }
 
   card(): (CardItem | null)[] {
+    const { viewed, state, driver } = this
+    const site = viewed && 'site' in viewed && state.seenSites.find((s) => s.id === viewed.site)
+    if (site && site.kind === 'altar') return altarCard(state, driver.me, site, viewed.by, driver.settings.mood ?? 'both')
     return commandCard(this.state, this.driver.me, this.selection(), this.page)
   }
 
@@ -103,6 +122,7 @@ export class Commander {
   runSlot(index: number, many: boolean): void {
     const item = this.card()[index]
     if (!item) return
+    if (this.deaf()) return
     if (item.blocked) return this.ui.refuse(refusal(this.state.players[this.driver.me].civ, item))
     this.run(item.action, many)
   }
@@ -126,6 +146,9 @@ export class Commander {
         for (let i = 0; i < (many ? MANY : 1); i++) {
           this.driver.command({ type: 'trade', player: this.driver.me, goods: action.goods, buy: action.buy })
         }
+        break
+      case 'offer':
+        this.offer(action, many)
         break
       case 'attackMove':
       case 'patrol':
@@ -158,6 +181,15 @@ export class Commander {
       case 'page':
         this.page = action.page
     }
+  }
+
+  /** Pošle někoho s obětí. Platí se, až když dojde. */
+  private offer({ site: id, gift, by }: Extract<CardAction, { type: 'offer' }>, queue: boolean): void {
+    const site = this.state.seenSites.find((s) => s.id === id)
+    const man = site && bearerFor(this.state, this.driver.me, site, by)
+    if (!man) return this.ui.refuse('K obětišti se nikdo pěšky nedostane, převez někoho lodí')
+    const c: Command = { type: 'visit', ids: [man.id], targetId: id, gift }
+    this.driver.command(queue ? queued(c) : c)
   }
 
   /** Vypustí posádky všech vybraných budov a vozů. */
@@ -225,7 +257,8 @@ export class Commander {
   }
 
   private demolish(): void {
-    const plan = demolishPlan(this.selection())
+    if (this.deaf()) return
+    const plan = demolishPlan(this.crew())
     if (!plan) return
     const go = (): void => plan.ids.forEach((id) => this.driver.command({ type: 'demolish', id }))
     if (plan.ask && settings.get().confirmDemolish) this.ui.confirm(plan.ask, 'Ano', go)
@@ -234,21 +267,24 @@ export class Commander {
 
   /** Příkaz, který by teď vydal klik: při míření levý, jinak pravý. `hide` = drží se Alt. */
   orderFor(hover: Hover, hide = false, queue = false): Order {
-    const selection = this.selection()
+    const selection = this.crew()
     if (this.aim === 'attackMove') return resolveAttackMove(this.state, selection, hover)
     if (this.aim === 'attackGround') return resolveAttackGround(this.state, selection, hover, queue)
     if (this.aim === 'patrol') return resolvePatrol(this.state, selection, hover)
     if (this.aim === 'guard') return resolveGuard(selection, hover)
     if (this.aim === 'garrison') return resolveHide(this.state, selection, hover)
-    return resolveOrder(this.state, selection, hover, hide)
+    return resolveOrder(this.state, selection, hover, hide, raidsCome(this.driver.settings))
   }
 
   /** Vydá rozkaz. `queue` = drží se Shift: zařadí se za ostatní a zamířit jde rovnou znovu. */
   issue(hover: Hover, hide = false, queue = false): Order {
     const order = this.orderFor(hover, hide, queue)
+    if (this.deaf()) return order
     for (const c of order.commands) this.driver.command(queue ? queued(c) : c)
     this.countFields(order)
-    if (order.kind === 'none' && (hide || this.aim === 'garrison')) this.ui.refuse('Tam se schovat nejde')
+    if (order.opens) this.inspect(order.opens)
+    if (order.kind === 'none' && order.note) this.ui.refuse(order.note)
+    else if (order.kind === 'none' && (hide || this.aim === 'garrison')) this.ui.refuse('Tam se schovat nejde')
     if (order.kind === 'none' && this.aim === 'guard') this.ui.refuse('Doprovodit jde jen vlastní nebo spojenecká jednotka či budova')
     if (order.kind === 'none' && this.aim === 'attackGround') this.ui.refuse('Tak blízko stroj nedostřelí, zamiř dál nebo s ním popojeď')
     if (queue) this.aimed = true
@@ -286,7 +322,7 @@ export class Commander {
   }
 
   private builders(): number[] {
-    return this.selection()
+    return this.crew()
       .filter((e) => e.kind === 'villager')
       .map((e) => e.id)
   }

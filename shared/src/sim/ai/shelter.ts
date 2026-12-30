@@ -16,7 +16,7 @@ export function shelter(v: View): void {
   if (!v.profile.shelter) return
   for (const b of v.centers) {
     // na beranidla šípy neplatí
-    const around = (d: number): Entity[] => v.foes.filter((f) => isFighter(f.kind) && !isRam(f.kind) && footprintDist(b, f.x, f.y) < d)
+    const around = (d: number): Entity[] => [...v.foes, ...v.wild].filter((f) => isFighter(f.kind) && !isRam(f.kind) && footprintDist(b, f.x, f.y) < d)
     if (!around(AROUND).length) {
       if (b.garrison.length) v.send({ type: 'ungarrison', id: b.id })
       continue

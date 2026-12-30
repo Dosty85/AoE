@@ -156,13 +156,26 @@ export const TAPES = {
     },
   },
   rozkazy: {
-    file: 'rozkazy-e72b0192.mp3',
+    file: 'rozkazy-7d7c475a.mp3',
     clips: {
       town_bell: [[0.2, 3.2074]],
       town_bell_clear: [[3.467, 2.9188]],
       relic_pickup: [[6.446, 1.1358]],
       relic_placed: [[7.642, 2.2488]],
       order_stance: [[9.951, 0.39], [10.401, 0.3914]],
+      knock: [[10.852, 0.9185]],
+    },
+  },
+  priroda: {
+    file: 'priroda-9b3e8a8d.mp3',
+    clips: {
+      omen: [[0.2, 3.3268]],
+      howl: [[3.587, 3.4054]],
+      pipe: [[7.052, 2.3603]],
+      snore: [[9.472, 2.2384]],
+      thunder: [[11.77, 2.7885], [14.619, 2.8076]],
+      rumble: [[17.487, 2.9588]],
+      rain: [[20.606, 6]],
     },
   },
   vzacne: {

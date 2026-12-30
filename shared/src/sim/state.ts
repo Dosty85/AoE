@@ -10,6 +10,10 @@ import { STOCKS } from '../match'
 import type { CivId, MatchSettings } from '../match'
 import type { Activity } from './activity'
 import type { Duty } from './bell'
+import type { Led } from './legends/led'
+import type { Gift, NatureTopic, SiteKind } from '../data/nature'
+import type { SeenSite } from './legends/sites'
+import type { NatureState, SeenEvent } from './nature'
 import type { PlanStep } from './plan'
 import type { Fog } from './sight'
 import type { Formation } from './formation'
@@ -38,7 +42,8 @@ export interface Vec {
  * Trvalý úkol jednotky. Boj na obranu ho jen přeruší (viz `target`), pak se k němu jednotka vrátí.
  * Obyčejný přesun je 'idle' s cestou.
  */
-export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow' | 'guard' | 'relic' | 'bombard'
+export type UnitTask = 'idle' | 'gather' | 'build' | 'attackMove' | 'patrol' | 'garrison' | 'unload' | 'follow' | 'guard' | 'relic' | 'bombard' | 'visit'
+  | 'lured' // jde za krysařem a neposlouchá, viz legends/piper.ts
 
 /** Trebuchet jezdí jen složený a střílí jen rozložený. */
 export const MODES = ['packed', 'unpacking', 'unpacked', 'packing'] as const
@@ -69,7 +74,8 @@ export interface Rally extends Vec {
 
 export interface Entity {
   id: number
-  owner: number // index hráče, -1 = neutrál/příroda
+  owner: number // index hráče, -1 = nikdo: zvíře, neutrál nebo nepřítel všech
+  neutral: boolean // jen bez majitele: sám nebojuje a nikdo se do něj sám nepustí, viz wild.ts
   kind: EntityKind
   x: number // pozice ve world-tile souřadnicích (float), střed dlaždice = celé číslo
   y: number
@@ -77,14 +83,18 @@ export interface Entity {
   maxHp: number
   path: Vec[] // zbývající waypointy (středy dlaždic, poslední může být kdekoli v dlaždici)
   pace: number // tempo skupiny, se kterou jde, 0 = jde sama; v boji neplatí
+  route?: Vec[] // zvíře z události nebo kupec: kudy ještě jde, viz wildlife.ts a merchant.ts
+  shun?: Vec // od tohohle místa se cestou drží dál, viz wayTo
+  led?: Led // odkud ho vzal krysař, dokud se tam nevrátí, viz legends/led.ts
   // --- jednotky ---
   task: UnitTask
   gather: GatherTarget | null
-  carry: number
+  carry: number // u kupce zlato, o které ho jde okrást, u krysaře 1, dokud píská
   carryKind: ResourceKind | null
-  site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, za kým jde ovce, nebo koho doprovází
+  site: number | null // id budovy, kterou staví nebo opravuje, kam se jde schovat, za kým jde ovce, koho doprovází, nebo koho jde navštívit
+  gift?: Gift // co nese na obětiště, viz visit.ts
   relics: number // relikvie, které nese mnich nebo má klášter, viz relics.ts
-  dest: Vec | null // kam jde útok za pochodu nebo hlídka, na které místo střílí stroj, kde leží relikvie, nebo kde má loď vyložit
+  dest: Vec | null // kam jde útok za pochodu nebo hlídka, na které místo střílí stroj, kde leží relikvie, kde byl naposledy navštívený, nebo kde má loď vyložit
   post: Vec | null // druhý konec trasy hlídky, nebo místo, na které se obranný voják vrací
   plan: PlanStep[] // další rozkazy, viz plan.ts
   duty: Duty | null // k čemu se vrátí, až dozvoní poplach, viz bell.ts
@@ -96,6 +106,11 @@ export interface Entity {
   front: number | null // kam se srovnaný voják dívá, směr 0–7
   // --- boj ---
   stance: Stance // do čeho se pustí sama, viz stance.ts
+  ambush?: { of: number; within: number } // přepadení: na lidi hráče `of` a jeho spojenců jde až sem od svého místa, pak je po něm
+  raider?: true // nájezdník, viz nature/band.ts
+  prey?: number // na koho nebo na co nájezdník jde
+  leash?: number // saň: dál než tolik dlaždic od jeskyně za nikým nejde
+  grudge?: { foe: number; until: number } // saň: po kom jde, protože ji zasáhl, a do kterého kroku ji od něj další zásah neodvede
   target: number | null // id zaměřeného nepřítele
   home: Vec | null // odkud se samo pustilo do boje, null = cíl určil hráč
   aim: Vec | null // kde byl cíl, když se k němu plánovala cesta
@@ -104,7 +119,7 @@ export interface Entity {
   mode: Mode // jen trebuchet, ostatní jsou pořád 'packed'
   modeCd: number // zbývající sekundy skládání nebo rozkládání
   hurtAt: number // tick posledního zásahu
-  hurtBy: number // hráč, který zasáhl naposled
+  hurtBy: number // hráč, který zasáhl naposled, -1 = nikdo, BY_NATURE = příroda
   // --- vzhled ---
   act: Activity
   face: number // směr pohledu 0–7, viz facing()
@@ -120,6 +135,13 @@ export interface Entity {
   trip: number // jak dlouho jde vesničan za prací, sekundy
   ejectAt: number // tick, od kdy smí znovu někoho vyhodit z budovy
   garrison: Entity[] // schovaní uvnitř, v `entities` nejsou
+  burnUntil: number // tick, do kdy hoří po zásahu bleskem, 0 = nehoří
+  hero: boolean // vytáhl Excalibur, viz legends/sword.ts
+  heroName?: string
+  tried?: true // o Excalibur už se pokusil; u cizího to klient neví
+  heldBy: number | null // chobotnice, která loď drží, viz nature/kraken.ts
+  heldUntil: number // tick, kdy ji stáhne pod hladinu, 0 = nikdo ji nedrží
+  spoiled: number // kolik HP zatím vzaly události přírody, vlci ne; podle toho majitel pozná škodu od útoku
 }
 
 /** Letící střela. Poškození dopadne až s ní. */
@@ -159,6 +181,8 @@ export type NewsKind = 'bells' | 'apostles' | 'marble' | 'marbleTaken' | 'bounty
   | 'relic' | 'relicLost'
   | 'alarm' | 'calm' // zvon v Town Center
   | 'offer' | 'declined' | 'expired' | 'ally' | 'ending' | 'dissolved' | 'war' | 'out' | 'resigned' | 'gift'
+  | 'omen' | 'harmless' | 'prize' | 'lost' // příroda: varování, jen na pohled, odměna, ztráta
+  | 'knock' // ťukání z trojského koně
 
 export interface News {
   id: number
@@ -172,6 +196,8 @@ export interface News {
   goods?: ResourceKind // co přišlo darem
   amount?: number // u relikvie kolik jich má
   total?: number // a kolik jich v zápase je
+  nature?: NatureTopic // která událost, nebo chobotnice
+  legend?: SiteKind // které legendární místo
 }
 
 /** Vztah dvojice, a < b. Výpověď (`ending`) končí válkou. */
@@ -194,11 +220,11 @@ export interface Offer {
 /** Věc na zemi, kterou sebere první vesničan. */
 export interface Item {
   id: number
-  kind: 'marble'
+  kind: 'marble' | 'gold' // kulička z orloje, nebo hromádka zlata
   x: number
   y: number
   gold: number
-  until: number // tick, kdy zmizí
+  until?: number // tick, kdy zmizí, chybí = leží, dokud ji někdo nesebere
 }
 
 export interface GameState {
@@ -217,6 +243,10 @@ export interface GameState {
   ringing: boolean // zvoní mi zvon; zná jen klient ze snapshotu, viz bell.ts
   prices: Record<Goods, number> // zlato za stovku na tržišti
   rng: number // stav generátoru náhody, viz roll()
+  nature: NatureState | null // null = vypnutá i s Legendami; klient ji nezná, viz nature.ts
+  seenEvents: SeenEvent[] // běžící události; zná jen klient ze snapshotu
+  seenSites: SeenSite[] // legendární místa, o kterých hráč ví; zná jen klient ze snapshotu
+  bubbles: Vec[] // místa, o kterých hráč ví, že je hlídá chobotnice; zná jen klient ze snapshotu
   // --- vztahy ---
   teams: (number | null)[] // týmy ze začátku zápasu
   diplomacy: NonNullable<MatchSettings['diplomacy']>
@@ -239,7 +269,7 @@ export interface GameState {
 export function createState(map: GameMap, seed = 1): GameState {
   const prices = { wood: 100, food: 100, stone: 130 }
   return {
-    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, maxPop: 200, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed,
+    map, entities: [], players: [], shots: [], items: [], relics: [], news: [], wonders: false, maxPop: 200, wonder: null, ringing: false, nextId: 1, tick: 0, prices, rng: seed, nature: null, seenEvents: [], seenSites: [], bubbles: [],
     teams: [], diplomacy: 'locked', victory: 'shared', pacts: [], offers: [], fog: null,
     tallies: [], scores: [], timeline: [], marks: [],
     over: false, winners: [], truce: false, summary: null,
@@ -317,6 +347,7 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
   return {
     id,
     owner,
+    neutral: false,
     kind,
     x,
     y,
@@ -363,6 +394,11 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     trip: 0,
     ejectAt: 0,
     garrison: [],
+    burnUntil: 0,
+    heldBy: null,
+    heldUntil: 0,
+    spoiled: 0,
+    hero: false,
   }
 }
 
@@ -402,5 +438,6 @@ export function entityById(state: GameState, id: number): Entity | undefined {
 
 /** Zruší, co jednotka dělá. Náklad v ruce a další rozkazy ve frontě zůstanou. */
 export function clearOrders(e: Entity): void {
+  if (e.led) delete e.led
   Object.assign(e, { task: 'idle', gather: null, site: null, dest: null, post: null, target: null, home: null, aim: null, path: [], pathCd: 0, pace: 0, front: null, spot: null, regroup: false })
 }

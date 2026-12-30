@@ -10,6 +10,10 @@ import { leadVoyage } from './ai/landing'
 import { assignWorkers } from './ai/economy'
 import { wishes } from './ai/plan'
 import { barter, spend, tendBuildings } from './ai/production'
+import { comeBack, dodge, mend, shoo } from './ai/nature'
+import { fendOff } from './ai/giant'
+import { fetchGifts } from './ai/gifts'
+import { clearDen, seekLair, stepAside, tiptoe } from './ai/legends'
 import { fetchRelics } from './ai/relics'
 import { scout } from './ai/scout'
 import { shelter } from './ai/shelter'
@@ -35,7 +39,12 @@ export function runBots(state: GameState, settings: MatchSettings, send: (cmd: C
     const part = PARTS.findIndex((_, i) => at === Math.floor((i * think) / PARTS.length))
     if (part < 0) return
     if (part === 0 && PROFILES[bot].help) proposeTreaty(state, settings, me, (c) => send(c, me))
-    PARTS[part](look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType))
+    const nature = (settings.nature ?? 'off') !== 'off' || !!settings.legends
+    const v = look(state, me, bot, (c) => send(c, me), temperOf(settings.seed, me, bot), settings.mapType, nature)
+    if (settings.legends) v.send = tiptoe(v)
+    comeBack(v)
+    stepAside(v)
+    PARTS[part](v)
   })
 }
 
@@ -43,17 +52,22 @@ function fight(v: View): void {
   const foes = threats(v)
   scout(v)
   seaScout(v)
+  dodge(v)
+  fetchGifts(v, foes)
   shelter(v)
   protectWorkers(v, foes)
   noteAttack(v, foes)
   defend(v, foes)
+  fendOff(v, foes)
+  shoo(v)
   bless(v)
   fetchRelics(v)
   leadVoyage(v)
   leadWaves(v)
   patrol(v)
-  // pár otravů u základny útok nezdrží
-  if (foes.length * 4 <= guards(v).length) launch(v)
+  // pár otravů u základny útok nezdrží, obr ano
+  if (!foes.some((f) => f.kind === 'giant') && foes.length * 4 <= guards(v).length) launch(v)
+  seekLair(v, foes)
   if (foes.length) return
   help(v)
   muster(v)
@@ -61,12 +75,14 @@ function fight(v: View): void {
 }
 
 function build(v: View): void {
+  mend(v)
   tendBuildings(v)
   barter(v)
   spend(v, wishes(v), threats(v).length > 0)
 }
 
 function work(v: View): void {
+  clearDen(v)
   assignWorkers(v, wishes(v))
   fish(v)
 }
