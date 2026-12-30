@@ -481,8 +481,9 @@ export class GameView {
     const helped = first.type === 'assist' ? first.buildingId : first.type === 'garrison' ? first.targetId : null
     const met = first.type === 'visit' || first.type === 'guard' ? stranger : null
     const target = met ?? (kind === 'attack' && deed !== 'attackGround' ? enemy : ([own, ally].find((e) => e?.id === helped) ?? null))
-    const at = kind === 'attack' ? null : target ? (target.kind === 'farm' ? { gx: target.x, gy: target.y } : null) : first.type === 'gather' || first.type === 'rally' ? first : null
-    const area = at ? this.markArea(at.gx, at.gy) : undefined
+    const base = target && !isUnit(target.kind) ? { gx: target.x, gy: target.y, radius: target.radius } : undefined
+    const spot = !target && (first.type === 'gather' || first.type === 'rally') ? this.markArea(first.gx, first.gy) : undefined
+    const area = kind === 'attack' ? undefined : (base ?? spot)
     if (target) {
       const rx = isUnit(target.kind) ? 30 : 50 + target.radius * 60
       this.overlays.marks.add({ ...tileToWorld(target.x, target.y), rx, kind, area })
