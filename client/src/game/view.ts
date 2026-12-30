@@ -4,8 +4,10 @@ import { rateOf } from '@shared/match'
 import { godOf } from '@shared/sim/legends/altar'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { fogLook } from '@shared/sim/nature/fog'
-import { canSee } from '@shared/sim/sight'
-import { GameState, News, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { canSee, isExplored } from '@shared/sim/sight'
+import { isFarm } from '@shared/sim/farm'
+import { GameState, News, footprintDist, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { tileAt } from '@shared/types'
 import { audio } from '../audio/audio'
 import { Hover, Order, hoverOnTile, markOf } from '../input/orders'
 import { onTheWay } from '../input/offering'
@@ -18,6 +20,7 @@ import { FogLevels } from '../render/fogLevels'
 import { Ground } from '../render/ground'
 import { tileToWorld } from '../render/iso'
 import { Life } from '../render/life'
+import { OrderMark } from '../render/orderMarks'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
 import { Undergrowth } from '../render/undergrowth'
@@ -478,14 +481,23 @@ export class GameView {
     const helped = first.type === 'assist' ? first.buildingId : first.type === 'garrison' ? first.targetId : null
     const met = first.type === 'visit' || first.type === 'guard' ? stranger : null
     const target = met ?? (kind === 'attack' && deed !== 'attackGround' ? enemy : ([own, ally].find((e) => e?.id === helped) ?? null))
+    const at = kind === 'attack' ? null : target ? (target.kind === 'farm' ? { gx: target.x, gy: target.y } : null) : first.type === 'gather' || first.type === 'rally' ? first : null
+    const area = at ? this.markArea(at.gx, at.gy) : undefined
     if (target) {
       const rx = isUnit(target.kind) ? 30 : 50 + target.radius * 60
-      this.overlays.marks.add({ ...tileToWorld(target.x, target.y), rx, kind })
+      this.overlays.marks.add({ ...tileToWorld(target.x, target.y), rx, kind, area })
     } else if (first.type === 'gather' || first.type === 'rally') {
-      this.overlays.marks.add({ ...tileToWorld(first.gx, first.gy), rx: 40, kind })
+      this.overlays.marks.add({ ...tileToWorld(first.gx, first.gy), rx: 40, kind, area })
     } else {
       this.overlays.marks.add({ ...click, rx: 22, kind })
     }
+  }
+
+  private markArea(gx: number, gy: number): OrderMark['area'] {
+    if (!isExplored(this.state, this.me, gx, gy)) return
+    const farm = this.state.entities.find((e) => isFarm(e) && footprintDist(e, gx, gy) === 0)
+    if (farm) return { gx: farm.x, gy: farm.y, radius: farm.radius }
+    return tileAt(this.state.map, gx, gy)?.resource ? { gx, gy, radius: 0 } : undefined
   }
 
   /** Kurzor i poznámka u pocestného berou příkaz ze stejné funkce jako klik, takže vždy ukazuje, co se stane. */

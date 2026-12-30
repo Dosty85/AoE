@@ -143,9 +143,7 @@ export class Overlays {
     const color = !e || e.owner < 0 ? NEUTRAL : healthColor(hostile(state, this.me, e.owner) ? 'foe' : 'ally')
     if (e) this.ring(e, color)
     if (!tile) return
-    const { x, y } = tileToWorld(tile.x, tile.y)
-    // nad předměty: ložisko i jeho sousedé by kruh na zemi zakryli
-    this.flags.ellipse(x, y, 46, 23).stroke({ width: 2, color, alpha: 0.95 })
+    footprint(this.ground, tile.x, tile.y, 0).stroke({ width: 2, color: MARK_COLOR.move, alpha: 0.95 })
   }
 
   /** Obrys legendárního místa, které si hráč prohlíží. */
@@ -243,7 +241,8 @@ export class Overlays {
     this.marks.tick(dt)
     this.orders.clear()
     for (const m of this.marks.visible()) {
-      this.orders.ellipse(m.x, m.y, m.rx, m.rx / 2).stroke({ width: 3, color: MARK_COLOR[m.kind], alpha: m.alpha })
+      if (m.area) footprint(this.ground, m.area.gx, m.area.gy, m.area.radius).stroke({ width: 3, color: MARK_COLOR.move, alpha: m.alpha })
+      else this.orders.ellipse(m.x, m.y, m.rx, m.rx / 2).stroke({ width: 3, color: MARK_COLOR[m.kind], alpha: m.alpha })
     }
   }
 
