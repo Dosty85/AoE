@@ -1113,6 +1113,119 @@ describe('počítač a obr', () => {
     }
   })
 
+  /** Rytíři boří dům, obr stojí na místě. Kolik vojáků padlo celkem a kolik obrovi. */
+  function siege(bot: Difficulty, comes: boolean, n: number, house: Vec, at: Vec, foe: Vec): { dead: number; crushed: number; foes: number; least: number } {
+    const s = game()
+    spawn(s, 0, 'house', 14, 4)
+    const target = spawn(s, 0, 'house', house.x, house.y)
+    const giant = comes ? strides(s, at).giant : null
+    const stay = (): void => void (giant && Object.assign(giant, at))
+    const army = men(s, 16, 'manAtArms', 4, 6)
+    play(s, bot, 8, stay)
+    const foes = Array.from({ length: n }, (_, i) => spawn(s, 1, 'knight', foe.x, foe.y + i))
+    applyCommand(s, { type: 'attack', ids: foes.map((e) => e.id), targetId: target.id })
+    const crushed = new Set<Entity>()
+    let least = Infinity
+    play(s, bot, 40, () => {
+      stay()
+      for (const e of army) {
+        if (e.hp <= 0 && e.hurtBy !== 1) crushed.add(e)
+        else if (giant && e.hp > 0) least = Math.min(least, gapTo(e, giant))
+      }
+    })
+    return { dead: dead(army), crushed: crushed.size, foes: dead(foes), least }
+  }
+
+  it.each(LEVELS)('%s: nájezd dál od Town Center odrazí, i když obr stojí stranou', (bot) => {
+    for (const n of [1, 4]) {
+      const got = siege(bot, true, n, { x: 4, y: 17 }, { x: 14, y: 12 }, { x: 4, y: 19 })
+      expect(got.foes).toBe(n)
+      expect(got.crushed).toBe(0)
+      expect(got.dead).toBeLessThan(8)
+    }
+  })
+
+  it.each(LEVELS)('%s: na nájezdníka za obrem nejde skrz něj', (bot) => {
+    for (const [n, off] of [[1, 6.5], [4, 6.5], [1, 9], [4, 9]]) {
+      const got = siege(bot, true, n, { x: 17 + off, y: 6 }, { x: 14, y: 6 }, { x: 14 + off, y: 5 })
+      expect(got.crushed).toBe(0)
+      expect(got.least).toBeGreaterThan(5)
+    }
+  })
+
+  it.each(LEVELS)('%s: ani když obr stojí daleko od základny, vojsko k němu nevychází a nevrací se', (bot) => {
+    const s = game()
+    spawn(s, 0, 'house', 26, 22)
+    const { giant } = strides(s, { x: 19, y: 16 })
+    const stay = (): void => void Object.assign(giant, { x: 19, y: 16 })
+    const army = men(s, 8, 'manAtArms', 4, 6)
+    const foe = Object.assign(spawn(s, 1, 'knight', 25, 24), { act: 'fight' as const })
+    const sent = play(s, bot, 30, () => {
+      stay()
+      Object.assign(foe, { x: 25, y: 24, hp: foe.maxHp, act: 'fight' })
+    })
+    expect(dead(army)).toBe(0)
+    // první rozhodnutí patří ještě obraně, pak už se nechodí
+    expect(sent.filter((c) => c.type === 'attackMove' || c.type === 'attack').length).toBeLessThanOrEqual(2)
+    expect(sent.filter((c) => c.type === 'stance').length).toBe(1)
+  })
+
+  it.each(LEVELS)('%s: bez obra na stejného nájezdníka jde', (bot) => {
+    expect(siege(bot, false, 1, { x: 20.5, y: 6 }, { x: 14, y: 6 }, { x: 20.5, y: 5 }).foes).toBe(1)
+  })
+
+  it.each(LEVELS)('%s: vyrazí, jen když ti, kdo mohou, na nájezd stačí', (bot) => {
+    for (const [n, goes] of [[2, false], [14, true]] as const) {
+      const s = game()
+      spawn(s, 0, 'house', 4, 17)
+      strides(s, { x: 15, y: 8 })
+      const able = men(s, n, 'manAtArms', 2, 6)
+      const barred = men(s, 12, 'manAtArms', 15, 3)
+      const foes = Array.from({ length: 5 }, (_, i) => Object.assign(spawn(s, 1, 'knight', 2 + i, 19), { act: 'fight' as const }))
+      const sent: Command[] = []
+      const v = look(s, 0, bot, (c) => sent.push(c), 'balanced', 'arabia', true)
+      fendOff(v, threats(v))
+      const sentOut = sent.flatMap((c) => (c.type === 'attack' && foes.some((f) => f.id === c.targetId) ? c.ids : []))
+      expect(sentOut.sort((a, b) => a - b)).toEqual(goes ? able.map((e) => e.id) : [])
+      const back = sent.flatMap((c) => (c.type === 'move' ? c.ids : []))
+      expect(barred.every((e) => back.includes(e.id))).toBe(true)
+    }
+  })
+
+  it.each(LEVELS)('%s: koho někdo bije, ten se brání, i když má rozkaz se schovat', (bot) => {
+    for (const [x, hits] of [[4, true], [12, false]] as const) {
+      const s = game()
+      strides(s, { x: 14, y: 6 })
+      const e = Object.assign(spawn(s, 0, 'soldier', x, 7), { hurtBy: 1, hurtAt: s.tick })
+      applyCommand(s, { type: 'move', ids: [e.id], tx: 1, ty: 1 })
+      const foes = Array.from({ length: 6 }, (_, i) => spawn(s, 1, 'knight', x - 1 + (i % 3), 10 + (i > 2 ? 1 : 0)))
+      const sent: Command[] = []
+      const v = look(s, 0, bot, (c) => sent.push(c), 'balanced', 'arabia', true)
+      fendOff(v, threats(v))
+      expect(sent.some((c) => c.type === 'attack' && c.ids.includes(e.id) && foes.some((f) => f.id === c.targetId))).toBe(hits)
+    }
+  })
+
+  it('kdo byl při jeho odchodu v budově, ten se pak taky zase smí bít', () => {
+    const s = game()
+    spawn(s, 0, 'house', 14, 4)
+    const { giant, ev } = strides(s, { x: 17, y: 6 })
+    const army = men(s, 6, 'soldier')
+    play(s, 'hard', 8)
+    const hid = army[0]
+    const base = s.entities.find((e) => e.kind === 'house')!
+    s.entities = s.entities.filter((e) => e !== hid && e !== giant)
+    base.garrison.push(hid)
+    ev.until = s.tick
+    play(s, 'hard', 3)
+    expect(hid.stance).toBe('passive')
+    base.garrison = base.garrison.filter((e) => e !== hid)
+    s.entities = [...s.entities, hid].sort((a, b) => a.id - b.id)
+    play(s, 'hard', 3)
+    expect(hid.stance).toBe('aggressive')
+    expect(memoryOf(s, 0).quiet.size).toBe(0)
+  })
+
   it('kdo při jeho odchodu uhýbal blesku, ten se pak taky zase smí bít', () => {
     const s = game()
     spawn(s, 0, 'house', 14, 4)
