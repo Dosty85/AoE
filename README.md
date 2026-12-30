@@ -1,4 +1,4 @@
-# AoE RTS
+# Betelná řež
 
 Zjednodušená **izometrická real‑time strategie** v duchu Age of Empires II — běží v prohlížeči,
 s **multiplayerem pro 2 až 8 hráčů** přes autoritativní server.

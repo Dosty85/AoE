@@ -1,5 +1,5 @@
 import { CIVS, DEFAULT_CIV, RANDOM_CIV } from './civs'
-import { CivId, Difficulty, Era, FogMode, MAP_SIZES, MAPS, MapSize, MapType, MatchSettings, MAX_NAME, MAX_PLAYERS, minSize, Mode, Mood, NatureLevel, PLAYER_COLORS, PopLimit, TEAMS, Speed, Stock, Victory } from './match'
+import { CivId, Difficulty, Era, FogMode, MAP_SIZES, MAPS, MapSize, MapType, MatchSettings, MAX_NAME, MAX_PLAYERS, minSize, Mode, Mood, NatureLevel, PLAYER_COLORS, PopLimit, teamsIn, Speed, Stock, Victory } from './match'
 
 // Místnost před zápasem. Stejná pravidla platí na serveru i pro hru na jednom počítači.
 
@@ -93,7 +93,7 @@ export function newLobby(code: string, seed: number): LobbyState {
 }
 
 /** Dá si v tomhle režimu každý vybrat tým sám? */
-export const picksTeam = (mode: Mode): boolean => mode === 'duos' || mode === 'teams'
+export const picksTeam = (mode: Mode): boolean => teamsIn(mode).length > 0
 
 /** Tým místa podle režimu. */
 export function teamOf(l: LobbyState, index: number): number | null {
@@ -102,11 +102,11 @@ export function teamOf(l: LobbyState, index: number): number | null {
   return l.mode === 'bots' ? (s.type === 'human' ? 1 : 2) : s.team
 }
 
-/** Ve hře 2 na 2 nikdo nesmí zůstat bez týmu. Kdo přijde, doplní první dvojici, pak druhou. */
-function fillDuos(l: LobbyState): void {
-  if (l.mode !== 'duos') return
-  const firstPair = (): Slot[] => l.slots.filter((s) => isTaken(s) && s.team === 1)
-  for (const s of l.slots) if (isTaken(s) && s.team === null) s.team = firstPair().length < 2 ? 1 : 2
+/** Ve hře na dva týmy nikdo nesmí zůstat bez týmu. Kdo přijde, doplní ten menší. */
+function fillTeams(l: LobbyState): void {
+  if (l.mode !== 'two') return
+  const count = (team: number): number => l.slots.filter((s) => isTaken(s) && s.team === team).length
+  for (const s of l.slots) if (isTaken(s) && s.team === null) s.team = count(2) < count(1) ? 2 : 1
 }
 
 const unready = (l: LobbyState): void => l.slots.forEach((s) => (s.ready = false))
@@ -134,7 +134,7 @@ export function seat(l: LobbyState, who: Newcomer): number | null {
     color: nextColor(l, who.color ?? i, i),
     online: true,
   }
-  fillDuos(l)
+  fillTeams(l)
   return i
 }
 
@@ -167,10 +167,12 @@ function editMe(l: LobbyState, by: number, a: Extract<LobbyAction, { t: 'me' }>)
   return true
 }
 
+const fitsMode = (mode: Mode, team: number | null): boolean => (team === null ? mode === 'teams' : teamsIn(mode).includes(team))
+
 /** Kdo s kým hraje, se týká všech, takže se musí rozhodnout znovu. */
 function editTeam(l: LobbyState, s: Slot, team: number | null | undefined): boolean {
   if (team === undefined || team === s.team) return true
-  if (!picksTeam(l.mode) || (team === null && l.mode === 'duos')) return false
+  if (!fitsMode(l.mode, team)) return false
   s.team = team
   unready(l)
   return true
@@ -179,9 +181,9 @@ function editTeam(l: LobbyState, s: Slot, team: number | null | undefined): bool
 function setMode(l: LobbyState, mode: Mode): void {
   if (mode === l.mode) return
   l.mode = mode
-  // dvě stejně velké strany, menší hra se dělí po dvou
-  const half = Math.max(2, Math.ceil(playerSlots(l).length / 2))
-  if (picksTeam(mode)) playerSlots(l).forEach((i, k) => (l.slots[i].team = TEAMS[k < half ? 0 : 1]))
+  // dvě stejně velké strany, vlastní týmy se v menší hře plní po dvou
+  const half = Math.max(mode === 'teams' ? 2 : 1, Math.ceil(playerSlots(l).length / 2))
+  if (picksTeam(mode)) playerSlots(l).forEach((i, k) => (l.slots[i].team = k < half ? 1 : 2))
   else for (const s of l.slots) s.team = null
 }
 
@@ -206,7 +208,7 @@ function editSlot(l: LobbyState, a: Extract<LobbyAction, { t: 'slot' }>): boolea
   const was = old.type === 'bot' ? old : null
   const color = a.color ?? was?.color ?? nextColor(l, a.index, a.index)
   const team = a.team === undefined ? (was?.team ?? null) : a.team
-  if (!colorFree(l, color, a.index) || (team !== null && !picksTeam(l.mode))) return false
+  if (!colorFree(l, color, a.index) || (team !== null && !teamsIn(l.mode).includes(team))) return false
   if (was && was.team !== team) unready(l)
   l.slots[a.index] = {
     ...freeSlot('bot'),
@@ -216,7 +218,7 @@ function editSlot(l: LobbyState, a: Extract<LobbyAction, { t: 'slot' }>): boolea
     level: a.level ?? was?.level ?? 'medium',
     team,
   }
-  fillDuos(l)
+  fillTeams(l)
   return true
 }
 
@@ -244,7 +246,6 @@ function sideSizes(l: LobbyState): number[] {
 
 function sidesBlock(l: LobbyState): string | null {
   const sizes = sideSizes(l)
-  if (l.mode === 'duos' && !(sizes.length === 2 && sizes[0] === 2 && sizes[1] === 2)) return 'Pro 2 na 2 jsou potřeba dvě dvojice.'
   if (l.mode === 'bots' && sizes.length < 2) return 'Chybí počítač, proti kterému budete hrát.'
   if (sizes.length < 2) return 'Všichni jsou ve stejném týmu. Někdo musí být soupeř.'
   return null

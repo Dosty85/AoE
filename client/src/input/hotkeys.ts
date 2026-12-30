@@ -19,8 +19,8 @@ export type KeyAction =
   | ViewAction
 
 /** Klávesy, které se netýkají výběru. */
-export type ViewAction = { type: 'lastEvent' | 'pause' | 'menu' | 'diplomacy' | 'civs' }
-const VIEW_ACTIONS: readonly string[] = ['lastEvent', 'pause', 'menu', 'diplomacy', 'civs'] satisfies ViewAction['type'][]
+export type ViewAction = { type: 'lastEvent' | 'pause' | 'menu' | 'diplomacy' | 'civs' | 'help' }
+const VIEW_ACTIONS: readonly string[] = ['lastEvent', 'pause', 'menu', 'diplomacy', 'civs', 'help'] satisfies ViewAction['type'][]
 
 export const isViewAction = (a: KeyAction): a is ViewAction => VIEW_ACTIONS.includes(a.type)
 
@@ -35,6 +35,7 @@ export const FIXED: Record<string, KeyAction> = {
   Escape: { type: 'cancel' },
   Delete: { type: 'demolish' },
   KeyP: { type: 'pause' },
+  F1: { type: 'help' },
   F2: { type: 'civs' },
   F4: { type: 'diplomacy' },
   F10: { type: 'menu' },

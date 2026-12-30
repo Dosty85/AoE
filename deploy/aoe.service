@@ -1,5 +1,5 @@
 [Unit]
-Description=AoE RTS game server (static client + WebSocket)
+Description=Betelna rez game server (static client + WebSocket)
 After=network.target
 
 [Service]

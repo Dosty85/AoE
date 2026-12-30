@@ -37,5 +37,5 @@ export function altarOrder(units: Entity[], site: SeenSite | null | undefined, w
   if (site?.kind !== 'altar' || !men.length) return null
   if (men.length < units.length) return { ...walk(), note: 'Oběť přinese jen vesničan nebo mnich, vyber ho samotného' }
   const by = men.reduce((a, b) => (away(b, site) < away(a, site) ? b : a)).id
-  return { kind: 'offer', commands: [], note: site.closed ? 'Obětiště: v Rázu Drsné tu bůh žádné oběti nepřijímá' : 'Otevře nabídku obětí: co bohovi dát a co za to', opens: { site: site.id, by } }
+  return { kind: 'offer', commands: [], note: site.closed ? 'Obětiště: když jsou události jen škodlivé, bůh tu žádné oběti nepřijímá' : 'Otevře nabídku obětí: co bohovi dát a co za to', opens: { site: site.id, by } }
 }

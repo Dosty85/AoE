@@ -236,8 +236,9 @@ class Painter {
     const { size } = this
     const next = (size - 1) / 2 - edgeOf(size) // k sousední základně uprostřed strany
     const r = this.crowded ? next / 2 - 3.5 : 0.24 * size
-    // větší ostrov se rozkládá víc ke středu mapy, v plné hře by tím narazil do souseda
-    const push = this.crowded ? 0 : Math.max(0, r - 11.5) * 0.65
+    // větší ostrov se rozkládá víc ke středu mapy, v plné hře by tím narazil do souseda;
+    // i při nejčlenitějším břehu musí uprostřed strany zbýt průliv, jinak by se vnitřní moře vysušilo
+    const push = this.crowded ? 0 : Math.max(0, Math.min((r - 11.5) * 0.65, next - r - 2.5))
     const shore = noise(this.rng, 6)
     this.each((x, y) => {
       const land = this.map.starts.some((s) => {

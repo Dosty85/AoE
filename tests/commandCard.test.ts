@@ -59,7 +59,7 @@ describe('panel obětiště', () => {
 
   it('když to nejde, je u tlačítka důvod', () => {
     const why = (c: (CardItem | null)[]) => c.slice(0, 3).map((i) => i!.blocked)
-    expect(why(show({ wrath: 0, closed: true }, 'harsh'))).toEqual(Array(3).fill('V Rázu Drsné bůh žádné oběti nepřijímá'))
+    expect(why(show({ wrath: 0, closed: true }, 'harsh'))).toEqual(Array(3).fill('Když jsou události jen škodlivé, bůh žádné oběti nepřijímá'))
     expect(show({ wrath: 0, closed: true }, 'harsh')[0]!.facts).toEqual([])
     expect(why(show({ readyAt: 1000 }))).toEqual(Array(3).fill('Další oběť bůh přijme za 0:50'))
     expect(why(show({}, 'both', (s) => Object.assign(s.players[0], { food: 150 })))).toEqual(['Chybí 50 jídla', null, null])

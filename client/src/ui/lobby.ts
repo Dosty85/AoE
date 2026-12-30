@@ -1,10 +1,12 @@
 import { CIVS, civChoice, RANDOM_CIV } from '@shared/civs'
 import { LobbyAction, LobbyState, matchSettings, nextColor, picksTeam, randomSeed, sidesNote, Slot, startBlock, teamOf } from '@shared/lobby'
-import { Difficulty, Era, ERAS, FogMode, FOGS, MAP_SIZES, MapSize, MAPS, MapType, MAX_NAME, Mode, MODES, Mood, MOODS, NatureLevel, NATURES, POP_LIMITS, PopLimit, Speed, SPEEDS, Stock, STOCKS, TEAMS, Victory } from '@shared/match'
+import { Difficulty, Era, ERAS, FogMode, FOGS, MAP_SIZES, MapSize, MAPS, MapType, MAX_NAME, Mode, MODES, Mood, MOODS, NatureLevel, NATURES, POP_LIMITS, PopLimit, Speed, SPEEDS, Stock, STOCKS, teamsIn, Victory } from '@shared/match'
 import { teamColorName } from '../palette'
 import { Chat } from './chat'
 import { button, cssColor, h, options, setText } from './elements'
+import { openHelp } from './helpPanel'
 import { drawMapPreview } from './mapPreview'
+import { describeNature, moodLabel } from './natureText'
 import { openOverview } from './overview'
 import { openSettings } from './settingsPanel'
 
@@ -43,6 +45,7 @@ class SlotRow {
   private note = h('span', 'slot-note')
   private lobby!: LobbyState
   private mine = false
+  private offered: Mode | null = null // pro který režim jsou týmy ve výběru
 
   constructor(
     private index: number,
@@ -63,7 +66,6 @@ class SlotRow {
     this.civ.setAttribute('aria-label', 'Národ')
     this.civ.onchange = () => edit({ civ: this.civ.value })
 
-    this.team.append(...options([['', 'Sám'], ...TEAMS.map((t): [string, string] => [String(t), `Tým ${t}`])]))
     this.team.setAttribute('aria-label', 'Tým')
     this.team.onchange = () => edit({ team: this.team.value ? Number(this.team.value) : null })
 
@@ -78,6 +80,14 @@ class SlotRow {
     }
     this.root.append(this.color, h('div', 'slot-who', this.name, this.input, this.seat), this.team, this.civ)
     if (!local) this.root.append(this.note)
+  }
+
+  /** Na výběr jsou jen týmy, které v režimu dávají smysl. */
+  private offerTeams(mode: Mode): void {
+    if (mode === this.offered) return
+    this.offered = mode
+    const teams = mode === 'bots' ? [1, 2] : teamsIn(mode)
+    this.team.replaceChildren(...options([...(mode === 'teams' ? [['', 'Sám'] as [string, string]] : []), ...teams.map((t): [string, string] => [String(t), `Tým ${t}`])]))
   }
 
   update(lobby: LobbyState, me: number): void {
@@ -107,8 +117,8 @@ class SlotRow {
     this.team.hidden = lobby.mode === 'ffa'
     this.team.style.visibility = playing ? '' : 'hidden' // sloupec ať zůstane
     this.team.disabled = !editable || !picksTeam(lobby.mode)
+    this.offerTeams(lobby.mode)
     this.team.value = String(teamOf(lobby, this.index) ?? '')
-    this.team.options[0].disabled = lobby.mode === 'duos'
 
     this.civ.hidden = !playing
     this.civ.disabled = !editable
@@ -178,6 +188,8 @@ export class LobbyScreen {
   private nature = h('select', 'field')
   private mood = h('select', 'field')
   private legends = h('input')
+  private moodName = h('span')
+  private natureHint = h('p', 'note')
   private lock = h('input')
   private civName = h('b')
   private civHint = h('span')
@@ -208,7 +220,7 @@ export class LobbyScreen {
 
     const head = h('header', 'panel lobby-head', h('h1', '', local ? 'Hra proti počítači' : `Místnost ${code}`))
     if (!local) head.append(this.inviteButton(code), this.listedBox())
-    head.append(button('Nastavení', 'btn aside', () => openSettings(this.root)))
+    head.append(button('Nápověda', 'btn aside', () => openHelp(this.root)), button('Nastavení', 'btn', () => openSettings(this.root)))
     head.append(button(local ? 'Zpět' : 'Odejít', 'btn leave', on.leave))
 
     const civs = button('Přehled národů', 'btn small', () => this.showCivs())
@@ -233,7 +245,7 @@ export class LobbyScreen {
     this.mood.onchange = () => on.act({ t: 'map', mood: this.mood.value as Mood })
     this.paper = h('div', 'paper', ...this.rows.map((r) => r.root))
     const top = h('div', 'mode-row', h('h2', '', 'Hráči'), this.mode, civs)
-    const left = h('div', 'lobby-left', h('section', 'panel', top, this.modeHint, this.paper, h('p', 'civ-hint', this.civName, this.civHint)), this.rules())
+    const left = h('div', 'lobby-left', h('section', 'panel', top, this.modeHint, this.paper, h('p', 'civ-hint', this.civName, this.civHint)))
     if (!local) left.append(h('section', 'panel lobby-chat', h('h2', '', 'Rozhovor'), this.chat.log, this.chat.input))
 
     const maps = Object.entries(MAPS).map(([id, m]): [string, string] => [id, m.name])
@@ -247,8 +259,9 @@ export class LobbyScreen {
     this.canvas.setAttribute('role', 'img')
     this.canvas.setAttribute('aria-label', 'Náhled mapy')
     this.go = button('', 'btn primary wide', () => this.pressGo())
-    const right = h('section', 'panel lobby-map', this.canvas, h('div', 'row seed-row', this.seed, this.shuffle))
-    right.append(this.types.root, this.hint, this.sizes.root, this.reason, this.go)
+    const look = h('div', 'map-look', this.canvas, h('div', 'row seed-row', this.seed, this.shuffle))
+    const pick = h('div', 'map-pick', this.types.root, this.hint, this.sizes.root)
+    const right = h('div', 'lobby-right', h('section', 'panel lobby-map', look, pick), this.rules(), h('section', 'panel lobby-go', this.reason, this.go))
     this.root.append(head, h('div', 'lobby-columns', left, right))
     this.update(lobby, me)
   }
@@ -303,8 +316,7 @@ export class LobbyScreen {
       h('label', '', 'Suroviny', this.stock),
       h('label', '', 'Populace', this.pop),
       h('label', '', 'Rychlost hry', this.speed),
-      h('label', '', 'Příroda', this.nature),
-      h('label', '', 'Ráz', this.mood),
+      this.victoryBox,
     )
     const checks = h(
       'div',
@@ -312,10 +324,16 @@ export class LobbyScreen {
       box(this.wonders, 'Vyhrává i div světa', 'Kdo div postaví a ubrání, vyhrává.', 'wonders'),
       box(this.allTechs, 'Všechny technologie', 'Všichni mají celý technologický strom a žádné bonusy národů.', 'allTechs'),
       box(this.lock, 'Zamčené týmy', 'Týmy se během hry nedají měnit. Bez zámku si spojence hráči domlouvají za hry.', 'lock'),
-      box(this.legends, 'Legendy', 'Do zápasu zasáhnou pověsti, třeba trojský kůň, drak nebo Excalibur.', 'legends'),
-      this.victoryBox,
     )
-    return h('section', 'panel lobby-rules', picks, checks, this.start)
+    const wild = h(
+      'div',
+      'rules wild',
+      h('label', '', 'Události přírody', this.nature),
+      h('label', '', this.moodName, this.mood),
+      box(this.legends, 'Legendy', 'Do zápasu zasáhnou pověsti, třeba trojský kůň, drak nebo Excalibur.', 'legends'),
+    )
+    const more = button('Co je co?', 'btn small', () => openHelp(this.root, this.lobby.nature === 'off' && this.lobby.legends ? 'legends' : 'nature'))
+    return h('section', 'panel lobby-rules', picks, checks, this.start, wild, h('div', 'row wild-note', this.natureHint, more))
   }
 
   private listedBox(): HTMLElement {
@@ -349,12 +367,12 @@ export class LobbyScreen {
     this.mood.value = lobby.mood
     const { mode, victory, fog, speed, pop, stock, era, wonders, allTechs, lock, nature, legends } = this
     for (const input of [mode, victory, fog, speed, pop, stock, era, wonders, allTechs, lock, nature, legends]) input.disabled = !host
-    // ráz nemá co ovlivnit, když je příroda i legendy vypnuté
+    // není co ovlivnit, když je příroda i legendy vypnuté
     const idle = lobby.nature === 'off' && !lobby.legends
     this.mood.disabled = !host || idle
     this.mood.parentElement!.classList.toggle('idle', idle)
-    this.nature.title = NATURES[lobby.nature].hint
-    this.mood.title = MOODS[lobby.mood].hint
+    setText(this.moodName, moodLabel(lobby))
+    setText(this.natureHint, describeNature(lobby))
     this.fog.title = FOGS[lobby.fog].hint
     setText(this.modeHint, MODES[lobby.mode].hint)
     this.listed.checked = lobby.listed

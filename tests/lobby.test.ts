@@ -169,26 +169,41 @@ describe('kdo s kým', () => {
     expect(Object.keys(matchSettings(four()))).toEqual(['seed', 'mapType', 'size', 'players', 'wonders'])
   })
 
-  it('2 na 2 předvyplní dvojice a vyžaduje přesně dva a dva', () => {
+  it('dva týmy se předvyplní napůl a vybírá se jen Tým 1 a Tým 2', () => {
     const l = four()
-    applyAction(l, 0, { t: 'map', mode: 'duos' })
+    applyAction(l, 0, { t: 'map', mode: 'two' })
     expect(matchSettings(l).teams).toEqual([1, 1, 2, 2])
     expect(l.slots.some((s) => s.ready)).toBe(false)
-    l.slots.forEach((s) => (s.ready = true))
-    expect(startBlock(l)).toBe(null)
-    applyAction(l, 1, { t: 'me', team: 2 })
-    l.slots.forEach((s) => (s.ready = true))
-    expect(startBlock(l)).toBe('Pro 2 na 2 jsou potřeba dvě dvojice.')
-    expect(applyAction(l, 1, { t: 'me', team: null })).toBe(false)
+    for (const team of [null, 3, 4]) expect(applyAction(l, 1, { t: 'me', team })).toBe(false)
+    applyAction(l, 0, { t: 'slot', index: 4, type: 'bot' })
+    expect(applyAction(l, 0, { t: 'slot', index: 4, type: 'bot', team: 3 })).toBe(false)
+    expect(applyAction(l, 0, { t: 'slot', index: 4, type: 'bot', team: 2 })).toBe(true)
   })
 
-  it('kdo přijde do rozdělené místnosti, doplní dvojice', () => {
+  it('dva týmy nemusí být stejně velké, jen na to místnost upozorní', () => {
+    const l = four()
+    applyAction(l, 0, { t: 'map', mode: 'two' })
+    applyAction(l, 1, { t: 'me', team: 2 })
+    l.slots.forEach((s) => (s.ready = true))
+    expect([startBlock(l), sidesNote(l)]).toEqual([null, 'Strany nejsou vyrovnané: 3 proti 1.'])
+    applyAction(l, 0, { t: 'me', team: 2 })
+    l.slots.forEach((s) => (s.ready = true))
+    expect(startBlock(l)).toBe('Všichni jsou ve stejném týmu. Někdo musí být soupeř.')
+  })
+
+  it('dva hráči stojí ve dvou týmech proti sobě', () => {
+    const l = room('Eva', 'Petr')
+    applyAction(l, 0, { t: 'map', mode: 'two' })
+    expect(matchSettings(l).teams).toEqual([1, 2])
+  })
+
+  it('kdo přijde do rozdělené místnosti, doplní menší tým, až do osmi hráčů', () => {
     const l = room('Eva')
-    applyAction(l, 0, { t: 'map', mode: 'duos' })
+    applyAction(l, 0, { t: 'map', mode: 'two' })
     seat(l, { name: 'Petr' })
     seat(l, { name: 'Jana' })
-    applyAction(l, 0, { t: 'slot', index: 3, type: 'bot' })
-    expect(matchSettings(l).teams).toEqual([1, 1, 2, 2])
+    for (let index = 3; index < 8; index++) applyAction(l, 0, { t: 'slot', index, type: 'bot' })
+    expect(matchSettings(l).teams).toEqual([1, 2, 1, 2, 1, 2, 1, 2])
   })
 
   it('lidé proti počítačům se rozdělí sami', () => {

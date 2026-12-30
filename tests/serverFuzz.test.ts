@@ -222,7 +222,7 @@ describe('náhodné zprávy', () => {
       const msg: Record<string, unknown> = {
         t: pick(['create', 'create', 'join', 'join', 'join', 'leave', 'start', 'start', 'start', 'chat', 'pause', 'pause', 'rooms', 'me', 'me', 'me', 'map', 'slot', 'slot', 'cmd']),
         name: 'Eva', code: pick([...rooms.keys(), 'XXXXX']), text: 'ahoj', channel: pick([undefined, 'all', 'allies', 'foes']),
-        ready: rand() < 0.8, color: pick([undefined, 0, 7]), team: pick([undefined, null, 1, 2]), mode: pick([undefined, undefined, 'ffa', 'duos', 'bots', 'teams']),
+        ready: rand() < 0.8, color: pick([undefined, 0, 7]), team: pick([undefined, null, 1, 2]), mode: pick([undefined, undefined, 'ffa', 'two', 'bots', 'teams']),
         size: pick([undefined, 48]), on: rand() < 0.6, lock: pick([undefined, true, false]), era: pick([undefined, 'dark', 'castle']), index: Math.floor(rand() * 4), type: pick(['open', 'closed', 'bot']), level: 'easy', cmd: { type: pick(['resign', 'stop']), ids: [1] },
       }
       if (rand() < 0.1) msg[pick(Object.keys(msg))] = pick(BROKEN)

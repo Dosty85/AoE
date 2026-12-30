@@ -356,9 +356,10 @@ describe('výpadek a návrat', () => {
 
 describe('spojenci a rozhovor', () => {
   /** Zápas čtyř hráčů v daném režimu. */
-  const four = (mode: 'duos' | 'ffa', lock = true): Player[] => {
-    const h = host('Eva').say({ t: 'map', seed: 1, size: 72, mode, lock })
+  const four = (mode: 'two' | 'ffa', lock = true): Player[] => {
+    const h = host('Eva').say({ t: 'map', seed: 1, size: 72, lock })
     const rest = ['Petr', 'Jana', 'Ota'].map((n) => guest(h, n))
+    h.say({ t: 'map', mode })
     rest.forEach((p) => p.say({ t: 'me', ready: true }))
     h.say({ t: 'start' })
     seconds(0.1)
@@ -368,7 +369,7 @@ describe('spojenci a rozhovor', () => {
   const got = (all: Player[], text: string): number[] => all.flatMap((p, i) => (p.texts.includes(text) ? [i] : []))
 
   it('zprávu spojencům dostane jen druhý z týmu, soupeřům jen soupeři', () => {
-    const all = four('duos')
+    const all = four('two')
     all[0].say({ t: 'chat', text: 'kudy', channel: 'allies' })
     all[0].say({ t: 'chat', text: 'vzdejte se', channel: 'foes' })
     all[0].say({ t: 'chat', text: 'ahoj' })
@@ -408,7 +409,7 @@ describe('spojenci a rozhovor', () => {
   })
 
   it('po návratu dostane jen to, co směl vidět', () => {
-    const all = four('duos')
+    const all = four('two')
     all[0].say({ t: 'chat', text: 'tajné', channel: 'allies' })
     all[0].say({ t: 'chat', text: 'veřejné' })
     const back = (p: Player): string[] => {
@@ -435,7 +436,7 @@ describe('spojenci a rozhovor', () => {
   })
 
   it('tým vyhraje společně a místnost vypíše oba', () => {
-    const all = four('duos')
+    const all = four('two')
     for (const p of [all[2], all[3]]) p.say({ t: 'cmd', cmd: { type: 'resign', player: 0 } })
     seconds(0.1)
     expect(all[1].view).toMatchObject({ over: true, winners: [0, 1] })

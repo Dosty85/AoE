@@ -50,5 +50,5 @@ setInterval(() => {
 for (const [speed, { rate }] of Object.entries(SPEEDS)) setInterval(() => gateway.tick(speed as Speed), 1000 / SIM_HZ / rate)
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[server] AoE RTS běží na http://0.0.0.0:${PORT}  (statika: ${STATIC_DIR}, verze ${PROTOCOL})`)
+  console.log(`[server] Betelná řež běží na http://0.0.0.0:${PORT}  (statika: ${STATIC_DIR}, verze ${PROTOCOL})`)
 })

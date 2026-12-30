@@ -44,6 +44,7 @@ export const controlsHelp = (wasd: boolean): ControlsGroup[] => [
   {
     title: 'Hra',
     rows: [
+      [['F1'], 'nápověda'],
       [['F2'], 'přehled národů'],
       [['F4'], 'diplomacie a dary'],
       [['F10'], 'nabídka'],

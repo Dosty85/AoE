@@ -155,6 +155,7 @@ export class GameView {
         key: ({ type }) => {
           if (type === 'pause') this.togglePause()
           else if (type === 'menu') this.hud.menu.showMain()
+          else if (type === 'help') this.hud.menu.showHelp()
           else if (type === 'civs') this.showCivs()
           else if (type === 'diplomacy') this.diplomacy.toggle()
           else if (this.alerts.last) centerOn(this.alerts.last.x, this.alerts.last.y)

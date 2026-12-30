@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nasazení AoE RTS na Linux server.
+# Nasazení hry Betelná řež na Linux server.
 # Použití:  bash deploy/deploy.sh root@<host-nebo-domena>
 # Předpoklad: lokálně proběhl `npm run build:all` (vznikne dist/ + dist-server/server.cjs).
 #

@@ -2,7 +2,7 @@ import { AGES, Age } from '@shared/data/ages'
 import { ALTAR, Gift, KRAKEN, LAIR, MERCENARY, MERCHANT, NATURE, NatureKind, RAID, SWORD, SiteKind } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
-import { MatchSettings } from '@shared/match'
+import { MapType, MatchSettings } from '@shared/match'
 import { hostile } from '@shared/sim/diplomacy'
 import { blessing, godOf } from '@shared/sim/legends/altar'
 import type { SeenSite } from '@shared/sim/legends/sites'
@@ -60,10 +60,13 @@ const FOG_TEXT: Record<Exclude<FogLook, 'mist'>, NatureText> = {
   rain: { ...NATURE_TEXT.fog, name: 'liják', here: 'Žene se liják.', far: 'Někde se žene liják.' },
 }
 
-function natureText(kind: NatureKind, settings: MatchSettings | null): NatureText {
+function natureText(kind: NatureKind, settings: Pick<MatchSettings, 'mapType'> | null): NatureText {
   const look = kind === 'fog' && settings ? fogLook(settings.mapType) : 'mist'
   return look === 'mist' ? NATURE_TEXT[kind] : FOG_TEXT[look]
 }
+
+/** Jak se události říká na téhle mapě. */
+export const eventName = (kind: NatureKind, mapType: MapType): string => natureText(kind, { mapType }).name
 
 /** Co místo komu dalo nebo provedlo. Které tu není, řekne jen svoje jméno. */
 const LEGEND_TEXT: Partial<Record<SiteKind, Partial<Record<'prize' | 'lost', { mine: [string, string]; theirs: string }>>>> = {
@@ -283,7 +286,7 @@ export function blessingState(state: GameState, me: number): { gift: Gift; left:
 
 /** Co se u obětiště právě děje, do jeho panelu. */
 export function altarNotes(state: GameState, me: number, site: SeenSite, coming: boolean): string[] {
-  if (site.closed) return ['V Rázu Drsné bůh žádné oběti nepřijímá.']
+  if (site.closed) return ['Když jsou události jen škodlivé, bůh žádné oběti nepřijímá.']
   const mine = blessingState(state, me)
   const wait = Math.ceil((site.readyAt - state.tick) / SIM_HZ)
   return [

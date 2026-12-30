@@ -192,6 +192,7 @@ client/
   src/ui/{hud,cardPanel,selectionPanel,menu,minimap}.ts, hud.css   # panely (DOM)
   src/ui/{names,players,selectionInfo,minimapView,cursor,blockText}.ts  # texty a výpočty bez DOM
   src/ui/settingsPanel.ts, settings.css  # nastavení, stejné v menu, v místnosti i ve hře
+  src/ui/{helpPanel,helpText,natureText}.ts, help.css, help.webp  # nápověda (menu, místnost, F1) a věta o přírodě v místnosti
   src/ui/overview.ts, overview.css, pictures.ts  # přehled národů (DOM)
   src/ui/{civTree,civDiff,effectText,nearest}.ts  # strom, rozdíly a popisy z tabulek přes stats.ts, bez DOM
   src/palette.ts, input/pan.ts # barvy hráčů i pro barvoslepé, rychlost kamery
