@@ -49,6 +49,19 @@ const gift = (s: GameState, kind: 'pilgrims' | 'mercenary' | 'wreck' | 'whale' |
 const METEOR_FALLS = NATURE.meteor.warn + 1 // s
 const NEAR = { x: 17, y: 12 }
 const FAR = { x: 30, y: 28 }
+it('zapomenutého čísla mezi posly si počítač nevšímá', () => {
+  const { s, men } = game()
+  gift(s, 'pilgrims', NEAR)
+  const sent = () => [...memoryOf(s, 0).gifts.values()].find((o) => o.ids.length)
+  for (let i = 0; i < 100 && !sent(); i++) play(s, 'hard', 0.05)
+  const g = sent()!
+  g.ids = [999_999, men[0].id]
+  const v = look(s, 0, 'hard', () => {})
+  expect(() => protectWorkers(v, [])).not.toThrow()
+  expect(() => fetchGifts(v, [])).not.toThrow()
+  expect(g.ids).not.toContain(999_999)
+})
+
 /** Kolikrát se pro dar někdo vydal. */
 function countTrips(s: GameState): { each: () => void; trips: () => number } {
   let [n, before] = [0, 0]

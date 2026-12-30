@@ -36,7 +36,7 @@ interface Queued {
 
 export type Command =
   | ({ type: 'move'; ids: number[]; tx: number; ty: number } & Queued)
-  | ({ type: 'gather'; ids: number[]; gx: number; gy: number } & Queued)
+  | ({ type: 'gather'; ids: number[]; gx: number; gy: number; kind?: ResourceKind } & Queued) // `kind` dává jen hra sama, viz plan.ts
   | { type: 'train'; buildingId: number; unit: UnitKind }
   | ({ type: 'build'; player: number; ids: number[]; kind: BuildingKind; gx: number; gy: number } & Queued) // ids = stavitelé
   | ({ type: 'attack'; ids: number[]; targetId: number } & Queued) // vesničan zvíře i zpracuje, i vlastní ovci

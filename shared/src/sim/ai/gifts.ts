@@ -1,6 +1,6 @@
 import { SIM_HZ } from '../../constants'
 import { MERCENARY, NatureKind } from '../../data/nature'
-import { PlanStep, goalOf } from '../plan'
+import { PlanStep, goalOf, returnOf } from '../plan'
 import { isExplored, seesTile } from '../sight'
 import { Entity, Vec, entityById, footprintDist, isDropoff, isWorker } from '../state'
 import { isMerchant } from '../wild'
@@ -8,7 +8,7 @@ import { guards } from './army'
 import { findSite, legends, reachable, terrain, unsafe } from './ground'
 import type { Gift } from './memory'
 import { noteSite, offering } from './legends'
-import { heard, resume, returnOf, stormy } from './nature'
+import { heard, resume, stormy } from './nature'
 import { campsFor, isCenter, isRam } from './roles'
 import { View, dist, dodges, isFree, workerCount } from './view'
 import { Wish, allowed, raise } from './wish'
@@ -79,7 +79,7 @@ function jobAt(v: View, g: Gift, id: number): Job | null {
     if (profile.trade === 'none' || (player.gold < MERCENARY.price && !g.ids.length)) return null
     const merc = v.seen.find((e) => e.neutral && e.kind === MERCENARY.looks && dist(e, at) < PILE)
     if (!merc && seesTile(state, me, Math.round(at.x), Math.round(at.y))) return null
-    const pays = player.gold >= MERCENARY.price || g.ids.some((id) => entityById(state, id)!.task === 'visit')
+    const pays = player.gold >= MERCENARY.price || g.ids.some((id) => entityById(state, id)?.task === 'visit')
     return { men: 1, who: 'any', step: merc && pays ? { type: 'visit', targetId: merc.id } : move(at) }
   }
   if (kind === 'meteor') return unexplored(v, g) ? { men: 1, who: 'scout', step: move(at) } : null
@@ -148,7 +148,8 @@ export function ambushed({ state }: View, g: Gift): void {
 function release(v: View, g: Gift): void {
   g.ids = g.ids.filter((id) => {
     if (v.mem.dodging.has(id)) return true
-    const e = entityById(v.state, id)!
+    const e = entityById(v.state, id)
+    if (!e) return false
     if (isWorker(e)) v.workers.push(e)
     if (g.back.length) resume(v, id, g.back)
     else v.send({ type: 'stop', ids: [id] })
@@ -195,10 +196,10 @@ export function fetchGifts(v: View, foes: readonly Entity[]): void {
     }
     const { step } = job
     for (const i of g.ids) {
-      const { x, y } = entityById(state, i)!
-      g.spots.set(i, { x, y })
+      const e = entityById(state, i)
+      if (e) g.spots.set(i, { x: e.x, y: e.y })
     }
-    const men = g.ids.filter((i) => !mem.dodging.has(i)).map((i) => entityById(state, i)!)
+    const men = g.ids.filter((i) => !mem.dodging.has(i)).flatMap((i) => entityById(state, i) ?? [])
     // nedojde se tam, v dalším kole se vrátí
     if (!men.map((e) => send(v, g, e, step)).every(Boolean)) g.over = true
     const to = step.type === 'move' ? { x: step.tx, y: step.ty } : null

@@ -1,4 +1,5 @@
 import type { Gift } from '../data/nature'
+import type { ResourceKind } from '../types'
 import { allied, hostile } from './diplomacy'
 import { mayGuard } from './guard'
 import { knownById } from './sight'
@@ -14,7 +15,8 @@ export const MAX_PLAN = 20
 /** Totéž co příkaz, jen bez jednotek, kterých se týká. */
 export type PlanStep =
   | { type: 'move' | 'attackMove' | 'patrol' | 'unload' | 'attackGround'; tx: number; ty: number }
-  | { type: 'gather' | 'relic'; gx: number; gy: number }
+  | { type: 'gather'; gx: number; gy: number; kind?: ResourceKind } // `kind` = co tam těžil: když to mezitím došlo, vezme si nejbližší stejné
+  | { type: 'relic'; gx: number; gy: number }
   | { type: 'attack' | 'garrison' | 'guard'; targetId: number }
   | { type: 'assist'; buildingId: number }
   | { type: 'visit'; targetId: number; gift?: Gift }
@@ -89,4 +91,11 @@ export function goalOf(e: Entity): PlanStep | null {
     default:
       return null
   }
+}
+
+/** Co jednotka dělá, jako rozkazy, kterými se k tomu vrátí. */
+export function returnOf(e: Entity): PlanStep[] {
+  const prey = e.task === 'gather' ? e.gather?.animal : undefined
+  const goal: PlanStep | null = prey === undefined ? goalOf(e) : { type: 'attack', targetId: prey }
+  return goal ? [goal, ...e.plan] : e.plan
 }

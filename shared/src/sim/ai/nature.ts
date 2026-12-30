@@ -4,7 +4,7 @@ import type { SeenEvent } from '../nature'
 import { eventsFor } from '../nature/events'
 import { closest, funnelAt, wayAhead } from '../nature/tornado'
 import { explore } from '../pathfinding'
-import { PlanStep, goalOf } from '../plan'
+import { PlanStep, returnOf } from '../plan'
 import { Entity, Vec, entityById, isAnimal, isUnit, isWorker } from '../state'
 import { groundFor } from '../water'
 import { guards } from './army'
@@ -72,13 +72,6 @@ export function stormy(v: View, at: Vec | undefined): boolean {
 /** Kdo podle obtížnosti uhýbá. Rozložený trebuchet by se složit nestihl. */
 const nimble = (v: View): Entity[] =>
   v.seen.filter((e) => e.owner === v.me && isUnit(e.kind) && !isAnimal(e.kind) && e.hp > 0 && e.mode === 'packed' && (v.profile.dodge === 'all' || isWorker(e)))
-
-/** Co jednotka dělá, jako rozkazy, kterými se k tomu vrátí. */
-export function returnOf(e: Entity): PlanStep[] {
-  const prey = e.task === 'gather' ? e.gather?.animal : undefined
-  const goal: PlanStep | null = prey === undefined ? goalOf(e) : { type: 'attack', targetId: prey }
-  return goal ? [goal, ...e.plan] : e.plan
-}
 
 /** Pošle ho zpátky k tomu, co dělal. */
 export const resume = (v: View, id: number, back: readonly PlanStep[]): void =>

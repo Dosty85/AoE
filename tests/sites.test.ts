@@ -6,11 +6,11 @@ import { Site, allowed, placeSites, siteById, sitesFor } from '@shared/sim/legen
 import { startNature } from '@shared/sim/nature'
 import { roll } from '@shared/sim/rng'
 import { createMatch, matchMap } from '@shared/sim/setup'
-import { GameState, createState, spawn } from '@shared/sim/state'
+import { Entity, GameState, createState, spawn } from '@shared/sim/state'
 import { applyCommand, siteFree } from '@shared/sim/step'
 import { SnapMsg, SnapshotDecoder, SnapshotEncoder } from '@shared/snapshot'
 import { faults, fieldOf, lay, reachAt, wantedOn } from '../tools/mista'
-import { emptyGame, flood, foggyGame, run } from './helpers'
+import { emptyGame, flood, foggyGame, putResource, run } from './helpers'
 
 const TYPES = Object.keys(MAPS) as MapType[]
 const SIZES: readonly MapSize[] = [48, 72, 96, 120, 144]
@@ -275,6 +275,45 @@ describe('na místě se nestaví', () => {
     applyCommand(s, { type: 'build', player: 0, ids: [v.id], kind: 'house', gx: 20, gy: 20 })
     expect(s.entities.some((e) => e.kind === 'house')).toBe(false)
     expect(v.path.length).toBeGreaterThan(0)
+  })
+
+  /** Vesničan kácí, hráč nikoho nevybral a stavba narazila na neznámé místo. */
+  function pickedByGame(cmd: (s: GameState) => void): { s: GameState; v: Entity } {
+    const s = foggyGame('explored')
+    withSite(s, 20, 20)
+    s.players[0].wood = 500
+    spawn(s, 0, 'lumberCamp', 8, 27)
+    for (const x of [6, 7, 8]) putResource(s.map, x, 30, 'wood', 300)
+    const v = spawn(s, 0, 'villager', 8, 31)
+    applyCommand(s, { type: 'gather', ids: [v.id], gx: 8, gy: 30 })
+    run(s, 2)
+    cmd(s)
+    expect(v.task).toBe('idle')
+    expect(v.path.length).toBeGreaterThan(0)
+    return { s, v }
+  }
+
+  it('koho na obhlídku vybrala hra, ten se vrátí ke své práci, i když strom mezitím padl', () => {
+    for (const felled of [false, true]) {
+      const { s, v } = pickedByGame((g) => applyCommand(g, { type: 'build', player: 0, ids: [], kind: 'house', gx: 20, gy: 20 }))
+      if (felled) Object.assign(s.map.tiles[30 * 40 + 8], { resource: null, amount: 0, blocked: false })
+      run(s, 25)
+      expect(sitesFor(s, 0)).toHaveLength(1)
+      expect(v).toMatchObject({ task: 'gather', gather: { gx: felled ? 7 : 8, gy: 30, kind: 'wood' } })
+    }
+  })
+
+  it('a po zdi s mezerou taky, napřed ji ale dostaví', () => {
+    const { s, v } = pickedByGame((g) => applyCommand(g, { type: 'buildLine', player: 0, ids: [], kind: 'palisadeWall', gx: 18, gy: 20, tx: 22, ty: 20 }))
+    run(s, 60)
+    expect(s.entities.filter((e) => e.kind === 'palisadeWall').every((e) => !e.buildLeft)).toBe(true)
+    expect(v.task).toBe('gather')
+  })
+
+  it('koho poslal hráč, ten na místě zůstane', () => {
+    const { s, v } = pickedByGame((g) => applyCommand(g, { type: 'build', player: 0, ids: [g.entities.find((e) => e.kind === 'villager')!.id], kind: 'house', gx: 20, gy: 20 }))
+    run(s, 25)
+    expect([v.task, v.plan]).toEqual(['idle', []])
   })
 
   it('na známé místo stavitel nejde', () => {

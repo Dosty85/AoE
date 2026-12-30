@@ -16,7 +16,7 @@ import { SeenSite, sitesFor, siteUnder } from './legends/sites'
 import { pushGold } from './nature/places'
 import { isMonk, monkTarget } from './monk'
 import { groupMove, halt, keepPace, rerouteAround, spotsInFormation } from './movement'
-import { PlanStep, append, isFree, mayOrder } from './plan'
+import { MAX_PLAN, PlanStep, append, isFree, mayOrder, returnOf } from './plan'
 import { settle } from './purse'
 import { pushRelics, startFetching } from './relics'
 import { canSee, isExplored, knownById, secretlyCleared, secretlyGrown } from './sight'
@@ -131,11 +131,17 @@ function goLook(state: GameState, player: number, { ids, queue }: { ids: number[
   const crew = chosen.length ? chosen : pickBuilders(state, player, at.x, at.y)
   const [first, ...rest]: PlanStep[] = spots.map(({ x, y }) => ({ type: 'move', tx: x, ty: y }))
   const now = queue && chosen.length ? append(crew, first, readyToBuild) : crew
+  // koho hra vybrala sama, ten se pak vrátí ke své práci; bez přírody nikdy nechodil zpátky a zůstává to tak
+  const back = new Map(chosen.length || !state.nature ? [] : crew.map((e) => [e, jobOf(e)]))
   now.forEach(clearOrders)
   groupMove(state, now, at.x, at.y)
   if (site) rest.push({ type: 'assist', buildingId: site.id })
   for (const step of rest) append(crew, step, () => false)
+  for (const [e, steps] of back) e.plan = [...rest, ...steps].slice(0, MAX_PLAN)
 }
+
+/** K čemu se vrátit, i s tím, co těžil, kdyby to mezitím došlo. */
+const jobOf = (e: Entity): PlanStep[] => returnOf(e).map((s, i) => (!i && s.type === 'gather' && e.gather ? { ...s, kind: e.gather.kind } : s))
 
 /** Místo zabírá budova, stojící postava, legendární místo nebo ložisko, o kterém hráč neví. Z mlčení by ji poznal, tak se tam stavitelé jdou podívat. */
 function lookAtSite(state: GameState, cmd: Extract<Command, { type: 'build' }>): void {
@@ -413,12 +419,15 @@ function execute(state: GameState, cmd: Command): void {
       break
     case 'gather': {
       for (const e of units(state, cmd.ids).filter(isGatherer)) {
-        const want = gatherAt(state, e.owner, cmd.gx, cmd.gy)
+        const { gx, gy, kind } = cmd
+        let want = gatherAt(state, e.owner, gx, gy)
+        const secret = !want && secretlyCleared(state, e.owner, gx, gy)
+        if (kind && !secret) want ??= { gx, gy, kind }
         if (!want) {
           // z odmítnutí by se poznalo, že tam už nic není, tak se jde podívat
-          if (!secretlyCleared(state, e.owner, cmd.gx, cmd.gy)) continue
+          if (!secret) continue
           clearOrders(e)
-          groupMove(state, [e], cmd.gx, cmd.gy)
+          groupMove(state, [e], gx, gy)
           continue
         }
         clearOrders(e)
