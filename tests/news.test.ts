@@ -1,5 +1,6 @@
-import { SITES, SiteKind } from '@shared/data/nature'
-import { describe, expect, it } from 'vitest'
+import { MERCENARY, MERCHANT, NatureKind, RAID, SITES, SWORD, SiteKind } from '@shared/data/nature'
+import { describe, expect, it, vi } from 'vitest'
+import * as nature from '@shared/data/nature'
 import { SIM_HZ } from '@shared/constants'
 import { defaultSettings, MapType } from '@shared/match'
 import { gainTech } from '@shared/sim/research'
@@ -84,6 +85,43 @@ describe('zprávy ze hry', () => {
       for (const kind of ['prize', 'lost'] as const) {
         for (const player of [0, 1]) expect(newsText({ id: 1, tick: 1, kind, player, legend }, s, 0, null)!.title, legend).toBeTruthy()
       }
+    }
+  })
+
+  it('odměna od přírody má pro každý druh vlastní větu', () => {
+    const s = emptyGame()
+    const say = (nature: NatureKind, player: number): string => newsLine(newsText({ id: 1, tick: 1, kind: 'prize', player, nature, x: 3, y: 3 }, s, 0, null)!)
+    const mine = { pilgrims: /^Poutníci/, merchant: /^Kupec je okradený/, mercenary: /^Žoldák je tvůj/, raid: /^Nájezdníci jsou poražení/ }
+    for (const [nature, starts] of Object.entries(mine) as [NatureKind, RegExp][]) {
+      expect(say(nature, 0)).toMatch(starts)
+      expect(say(nature, 1)).toMatch(/^Hráč 2: /)
+      for (const player of [0, 1]) expect(say(nature, player), nature).not.toMatch(/odměn[au] ?(je tvoje)?:|[—–]/i)
+    }
+    expect(say('merchant', 0)).toContain(`${MERCHANT.gold} zlata`)
+    expect(say('raid', 0)).toContain(`${RAID.all} zlata`)
+  })
+
+  it('čísla v textech přírody jsou z tabulky, ne opsaná', async () => {
+    const real = { price: MERCENARY.price, every: SWORD.every, pays: MERCHANT.pays }
+    Object.assign(MERCENARY, { price: 95 })
+    Object.assign(SWORD, { every: 45 })
+    Object.assign(MERCHANT, { pays: 3 })
+    vi.resetModules()
+    try {
+      vi.doMock('@shared/data/nature', () => nature)
+      const [news, names] = [await import('../client/src/ui/newsText'), await import('../client/src/ui/names')]
+      const say = (over: Partial<News>) => news.newsText({ id: 1, tick: 1, kind: 'omen', player: -1, x: 3, y: 3, ...over }, emptyGame(), 0, null)!.text
+      expect(say({ nature: 'mercenary' })).toBe('Za 95 zlata je tvůj.')
+      expect(say({ kind: 'harmless', legend: 'sword', player: 0 })).toContain('za 45 s')
+      expect(names.SITE_TEXT.sword.hint).toContain('jednou za 45 s')
+      expect(names.KIND_TEXT.merchant.hint).toContain('3 zlata za sekundu')
+      expect(names.ESCORT_NOTE.does).toContain('3 zlata za sekundu')
+    } finally {
+      Object.assign(MERCENARY, { price: real.price })
+      Object.assign(SWORD, { every: real.every })
+      Object.assign(MERCHANT, { pays: real.pays })
+      vi.doUnmock('@shared/data/nature')
+      vi.resetModules()
     }
   })
 

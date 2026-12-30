@@ -125,6 +125,9 @@ export function candidates(level: NatureLevel, mood: Mood, mapType: MapType): Na
   })
 }
 
+/** Můžou v zápase s tímhle nastavením přijít nájezdníci? */
+export const raidsCome = ({ nature = 'off', mood = 'both', mapType }: MatchSettings): boolean => candidates(nature, mood, mapType).includes('raid')
+
 /** Vylosuje druh, v Rázu Obojí napřed jestli škodlivý, nebo dobrý. Null = teď nesmí žádný. */
 function draw(state: GameState, failed: readonly NatureKind[]): NatureKind | null {
   const { level, mood, mapType } = state.nature!

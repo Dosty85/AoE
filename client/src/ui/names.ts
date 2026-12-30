@@ -160,12 +160,15 @@ const ANIMAL_HINT: Record<AnimalKind, string> = {
   whale: 'Vyplavilo ji moře. Hodně jídla pro vesničany, ale časem se zkazí.',
 }
 
+/** Co kupec platí za doprovod. */
+const GUARD_PAY = `${MERCHANT.pays} ${MERCHANT.pays === 1 ? 'zlato' : 'zlata'} za sekundu`
+
 const WILD_HINT: Record<WildKind, string> = {
   kraken: 'Číhá v hloubce a stahuje lodě pod hladinu.',
   giant: 'Pomalý obr, jehož rána zasáhne všechny kolem. Na jednoho je moc silný.',
   san: 'Dračice, která plive oheň. Dokud spí, nech ji být. Bojuj s ní u její jeskyně, zdálky jí nic neuděláš.',
   trojanHorse: 'Dřevěný kůň, kterého tu někdo nechal. Kdo ví, co je uvnitř. Útokem ho rozbiješ.',
-  merchant: `Kdo má do ${MERCHANT.guard} dlaždic od něj vojáka, dostává 1 zlato za sekundu. S Altem ho vojáci okradou o ${MERCHANT.gold} zlata.`,
+  merchant: `Kdo má do ${MERCHANT.guard} dlaždic od něj vojáka, dostává ${GUARD_PAY}. S Altem ho vojáci okradou o ${MERCHANT.gold} zlata.`,
   piper: 'Na jeho píšťalu jdou ovce i vesničané. Stačí k němu poslat vojáka a uteče.',
 }
 
@@ -182,12 +185,14 @@ export const VISIT_NOTE: Partial<Record<VisitKind, { does: string; no: Partial<R
     no: { poor: `Nemáš ${MERCENARY.price} zlata.`, wrongUnit: 'Najmout ho může jen jednotka na souši.' },
   },
   merchant: {
-    does: `Okrást o ${MERCHANT.gold} zlata. Příští nájezdníci pak půjdou na tebe.`,
+    does: `Okrást o ${MERCHANT.gold} zlata`,
     no: { gone: 'Už ho někdo okradl.', wrongUnit: 'Okrást ho může jen voják.' },
   },
 }
+/** Čím okradení hrozí tam, kde nájezdníci chodí. */
+export const ROB_RISK = 'Příští nájezdníci pak půjdou na tebe.'
 export const ESCORT_NOTE = {
-  does: 'Doprovodit za 1 zlato za sekundu, s Altem okrást',
+  does: `Doprovodit za ${GUARD_PAY}, s Altem okrást`,
   no: { gone: 'Už ho někdo okradl.', wrongUnit: 'Doprovodit ho může jen voják.' },
 }
 
@@ -195,7 +200,7 @@ export const ESCORT_NOTE = {
 export const SITE_TEXT: Record<SiteKind, Text> = {
   altar: { name: 'Obětiště', hint: 'Vyber oběť. Donese ji vesničan nebo mnich a platí se, až když dojde. Bůh pak na chvíli žehná jen tobě.' },
   horse: { name: 'Trojský kůň', hint: WILD_HINT.trojanHorse },
-  sword: { name: 'Excalibur', hint: `Meč zaražený v kameni. Pěší voják ho zkusí vytáhnout pravým klikem: ${SWORD.takes} s, šance ${Math.round(SWORD.chance * 100)} %, každý jen jednou a ty jednou za minutu. Komu se to povede, je hrdina.` },
+  sword: { name: 'Excalibur', hint: `Meč zaražený v kameni. Pěší voják ho zkusí vytáhnout pravým klikem: ${SWORD.takes} s, šance ${Math.round(SWORD.chance * 100)} %, každý jen jednou a ty jednou za ${SWORD.every} s. Komu se to povede, je hrdina.` },
   henge: { name: 'Stonehenge', hint: `Kruh prastarých kamenů. Komu u nich stojí jednotka a žádná nepřátelská, ten vidí na ${HENGE.sight} dlaždic kolem.` },
   lair: { name: 'Dračí jeskyně', hint: 'Z hloubky se ozývá chrápání. Radši potichu.' },
 }

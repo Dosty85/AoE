@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { MatchSettings, defaultSettings } from '@shared/match'
 import { addPlayer, createEntity, spawn } from '@shared/sim/state'
+import { Commander } from '../client/src/game/commander'
 import { Hover, hoverOnTile, markOf, resolveAttackMove, resolveGuard, resolveOrder, resolvePatrol, strangerOr } from '../client/src/input/orders'
 import { OrderMarks } from '../client/src/render/orderMarks'
 import { emptyGame, putResource } from './helpers'
@@ -316,6 +318,20 @@ describe('pravý klik na pocestného', () => {
     expect(resolveOrder(s, [vil, sol], on, true).note).toMatch(/150 zlata/)
     expect(markOf('rob')).toBe('attack')
     expect(resolveGuard([sol], on)).toMatchObject({ kind: 'guard', commands: [{ targetId: merchant.id }] })
+  })
+
+  it('okradení hrozí nájezdem, jen když v zápase nějaký může přijít', () => {
+    const { s, sol, merchant, hover } = road()
+    const note = (over: Partial<MatchSettings>): string | undefined => {
+      const c = new Commander({ settings: defaultSettings({ nature: 'medium', ...over }), state: s, me: 0, command: () => undefined, tick: () => undefined, paused: null, pause: () => undefined }, { refuse: () => undefined, confirm: () => undefined, centerOn: () => undefined })
+      c.select([sol.id])
+      return c.orderFor(hover({ stranger: merchant }), true).note
+    }
+    const threat = 'Okrást o 150 zlata. Příští nájezdníci pak půjdou na tebe.'
+    expect([note({}), note({ nature: 'high', mood: 'both' })]).toEqual([threat, threat])
+    expect(note({ mood: 'good' })).toBe('Okrást o 150 zlata')
+    expect(note({ nature: 'low' })).toBe('Okrást o 150 zlata')
+    expect(note({ mapType: 'islands' })).toBe('Okrást o 150 zlata')
   })
 
   it('jen s vesničany se ke kupci jde a okrást ho nejde', () => {

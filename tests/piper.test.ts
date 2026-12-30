@@ -651,7 +651,7 @@ describe('krysař v klientu', () => {
     run(s, 1)
     const view = seenBy(s, WHO)
     const [sent, refused]: [Command[], string[]] = [[], []]
-    const driver = { state: view, me: WHO, command: (c: Command) => void sent.push(c) } as unknown as SimDriver
+    const driver = { settings: defaultSettings(), state: view, me: WHO, command: (c: Command) => void sent.push(c) } as unknown as SimDriver
     const commander = new Commander(driver, { refuse: (t) => void refused.push(t), confirm: () => {}, centerOn: () => {} })
     const ground: Hover = { enemy: null, own: null, resource: null, ground: { gx: 50, gy: 25 } }
     commander.select([lost.id])

@@ -17,7 +17,7 @@ function why(state: GameState, { readyAt }: SeenSite, blocked: VisitBlock): stri
   return 'O meč se právě někdo pokouší, počkej chvilku'
 }
 
-/** Pokus o Excalibur. Hráč smí jednou za minutu, tak jde jen nejbližší, kdo to ještě nezkusil. Null = obyčejný rozkaz. */
+/** Pokus o Excalibur. Hráč smí jen jednou za čas, tak jde jen nejbližší, kdo to ještě nezkusil. Null = obyčejný rozkaz. */
 export function swordOrder(state: GameState, units: Entity[], site: SeenSite | null | undefined): Order | null {
   if (site?.kind !== 'sword' || site.taken) return null
   const men = units.filter(isFootman)

@@ -63,11 +63,11 @@ export interface Order {
 const NONE: Order = { kind: 'none', commands: [] }
 const idsOf = (all: Entity[]): number[] => all.map((e) => e.id)
 
-/** Co udělá pravý klik s daným výběrem. Jediné místo, kde se to rozhoduje. `hide` = drží se Alt: schovat se, a kupce okrást. */
-export function resolveOrder(state: GameState, selection: Entity[], hover: Hover, hide = false): Order {
+/** Co udělá pravý klik s daným výběrem. Jediné místo, kde se to rozhoduje. `hide` = drží se Alt: schovat se, a kupce okrást. `raids` = v zápase chodí nájezdníci. */
+export function resolveOrder(state: GameState, selection: Entity[], hover: Hover, hide = false, raids = true): Order {
   const units = selection.filter((e) => isUnit(e.kind))
   if (!units.length) return rallyOrder(state, selection, hover)
-  if (hide) return altOrder(state, units, hover)
+  if (hide) return altOrder(state, units, hover, raids)
   if (hover.stranger) return strangerOrder(state, units, hover.stranger)
   const special = natureOrder(state.map, units, hover)
   if (special) return special
@@ -92,10 +92,10 @@ export function resolveOrder(state: GameState, selection: Entity[], hover: Hover
 }
 
 /** S Altem se napřed schovává jako všude jinde, teprve potom se krade. */
-function altOrder(state: GameState, units: Entity[], hover: Hover): Order {
+function altOrder(state: GameState, units: Entity[], hover: Hover, raids: boolean): Order {
   const inside = resolveHide(state, units, hover)
   const { stranger } = hover
-  return inside.kind === 'none' && stranger && isMerchant(stranger) ? (visitOrder(state, units, stranger.id) ?? NONE) : inside
+  return inside.kind === 'none' && stranger && isMerchant(stranger) ? (visitOrder(state, units, stranger.id, raids) ?? NONE) : inside
 }
 
 /** Pocestný: kupec se doprovází, s ostatními se jedná. Kde není co, tam se jen dojde. Ke kupci dojde i ten, kdo ho hlídat nemůže. */

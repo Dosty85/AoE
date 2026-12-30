@@ -1,8 +1,9 @@
 import { EVERYWHERE, NATURE } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
 import { hostile } from '@shared/sim/diplomacy'
+import type { SeenEvent } from '@shared/sim/nature'
 import { unspoiled } from '@shared/sim/nature/harm'
-import { BuildingKind, Entity, EntityKind, GameState, News, defOf, isAnimal, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { BuildingKind, Entity, EntityKind, GameState, News, Vec, defOf, isAnimal, isUnit, popCap, popUsed } from '@shared/sim/state'
 
 export type Alert =
   | { kind: 'attack'; x: number; y: number; target: EntityKind; beast: boolean; raid?: true } // beast = jen zvíře, ne vojsko, raid = nájezdníci
@@ -18,6 +19,14 @@ const everywhere = ({ nature }: News): boolean => !!nature && nature !== 'kraken
 /** Blikne zpráva na minimapě červeně? U přírody a míst jen kvůli škodě, jejich značky minimapa kreslí tak jako tak. */
 export const pings = (n: News): boolean =>
   n.legend ? n.kind === 'lost' || n.kind === 'omen' : n.nature === 'kraken' ? n.kind !== 'prize' : !n.nature || (n.kind !== 'harmless' && NATURE[n.nature].harm && !everywhere(n))
+
+/** Která událost se zprávou začala. Dvě naráz rozliší místo. */
+function eventOf({ seenEvents }: GameState, { kind, nature, tick, x, y }: News): number | null {
+  if (kind !== 'omen' && kind !== 'harmless') return null
+  const away = ({ at }: SeenEvent): number => (at ? Math.hypot(at.x - x!, at.y - y!) : Infinity)
+  const all = seenEvents.filter((e) => e.kind === nature && e.start === tick && e.at)
+  return all.sort((a, b) => away(a) - away(b))[0]?.id ?? null
+}
 
 const QUIET = 10 // s; tak dlouho se stejný útok nehlásí znovu, voják po zvířeti ale ano
 const NEAR = 12 // dlaždic; co je dál, je jiný útok
@@ -39,6 +48,7 @@ export class Alerts {
   private attacks: { x: number; y: number; time: number; beast: boolean }[] = []
   private full: boolean | null = null
   private lastNews = 0
+  private event: number | null = null // o které události `last` mluví
   private techs: Set<TechId> | null = null
 
   constructor(private me: number) {}
@@ -65,8 +75,9 @@ export class Alerts {
     if (full && this.full === false) out.push({ kind: 'popFull' })
     this.full = full
 
-    for (const a of out) if ('x' in a) this.last = { x: a.x, y: a.y }
+    for (const a of out) if ('x' in a) this.goTo(a)
     out.push(...this.news(state), ...this.research(state))
+    this.follow(state)
     return out
   }
 
@@ -76,9 +87,20 @@ export class Alerts {
     for (const n of fresh) {
       const { id, x, y } = n
       this.lastNews = id
-      if (x !== undefined && y !== undefined && !everywhere(n)) this.last = { x, y }
+      if (x !== undefined && y !== undefined && !everywhere(n)) this.goTo({ x, y }, eventOf(state, n))
     }
     return fresh.map((news) => ({ kind: 'news', news }))
+  }
+
+  private goTo({ x, y }: Vec, event: number | null = null): void {
+    this.last = { x, y }
+    this.event = event
+  }
+
+  /** Událost se může pohnout, třeba meteorit uhne stavbě. Kde je teď, jen když to hráč smí vědět. */
+  private follow({ seenEvents }: GameState): void {
+    const at = seenEvents.find((e) => e.id === this.event)?.at
+    if (at) this.last = { x: at.x, y: at.y }
   }
 
   /** Dokončený výzkum. Nový věk se hlásí zprávou. */

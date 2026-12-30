@@ -1,5 +1,5 @@
 import { AGES, Age } from '@shared/data/ages'
-import { ALTAR, Gift, KRAKEN, LAIR, NATURE, NatureKind, SiteKind } from '@shared/data/nature'
+import { ALTAR, Gift, KRAKEN, LAIR, MERCENARY, MERCHANT, NATURE, NatureKind, RAID, SWORD, SiteKind } from '@shared/data/nature'
 import { TECHS, TechId } from '@shared/data/techs'
 import { SIM_HZ } from '@shared/constants'
 import { MatchSettings } from '@shared/match'
@@ -46,7 +46,7 @@ const NATURE_TEXT: Record<NatureKind, NatureText> = {
   herd: { name: 'tah zvěře', here: 'Táhne zvěř.', far: 'Někde táhne zvěř.', hint: 'Kdo ji uloví, má maso.' },
   pilgrims: { name: 'poutníci', here: 'U cesty čekají poutníci.', far: 'Někde čekají poutníci.', hint: 'Přidají se k tomu, kdo k nim dojde první.' },
   merchant: { name: 'kupec', here: 'Přijel kupec.', far: 'Někde jede kupec.', hint: 'Hlídej ho vojákem a bude ti platit.' },
-  mercenary: { name: 'žoldák', here: 'U ohně sedí žoldák.', far: 'Někde čeká žoldák.', hint: 'Za 80 zlata je tvůj.' },
+  mercenary: { name: 'žoldák', here: 'U ohně sedí žoldák.', far: 'Někde čeká žoldák.', hint: `Za ${MERCENARY.price} zlata je tvůj.` },
   meteor: { name: 'meteorit', here: 'Padá meteorit.', far: 'Někde padá meteorit.', hint: 'Zůstane po něm zlato.' },
   wreck: { name: 'vrak lodi', here: 'Na břehu leží vrak.', far: 'Někde ztroskotala loď.', hint: 'Zlato z něj sebere první vesničan.' },
   whale: { name: 'velryba', here: 'Na břehu uvázla velryba.', far: 'Někde uvázla velryba.', hint: 'Je na ní spousta jídla, ale kazí se.' },
@@ -80,6 +80,14 @@ const LEGEND_TEXT: Partial<Record<SiteKind, Partial<Record<'prize' | 'lost', { m
   },
 }
 
+/** Kdo dostal co od události. Obra tu není, ten každému řekne jeho díl. */
+const NATURE_PRIZE: Partial<Record<NatureKind, { mine: [string, string]; theirs: string }>> = {
+  pilgrims: { mine: ['Poutníci zůstanou u tebe.', 'Jsou z nich tvoji vesničané.'], theirs: 'přidali se tam poutníci.' },
+  merchant: { mine: ['Kupec je okradený.', `Bereš mu ${MERCHANT.gold} zlata.`], theirs: 'vojáci okradli kupce.' },
+  mercenary: { mine: ['Žoldák je tvůj.', 'Bojuje teď za tebe.'], theirs: 'žoldák se nechal najmout.' },
+  raid: { mine: ['Nájezdníci jsou poražení.', `Bereš za ně ${RAID.all} zlata navíc.`], theirs: 'nájezdníci jsou poražení.' },
+}
+
 /** Před čím které místo varuje. */
 const LEGEND_OMEN: Partial<Record<SiteKind, [string, string]>> = {
   lair: ['Saň se vzbudila!', `Plive oheň, ale dál než ${LAIR.leash} dlaždic od jeskyně nejde.`],
@@ -88,7 +96,7 @@ const LEGEND_OMEN: Partial<Record<SiteKind, [string, string]>> = {
 /** Meč pro ty, kdo na něj nevidí, a nezdar pro toho, kdo to zkusil. Nic z toho není zlé. */
 const SWORD_OUT = line('Excalibur je venku!', 'Někdo ho vytáhl z kamene a je z něj hrdina.')
 const SWORD_BACK = line('Excalibur je zpátky v kameni.', 'Zase ho jde vytáhnout.')
-const SWORD_STUCK = line('Meč se ani nehnul.', 'Tenhle voják už to znovu nezkusí, jiného pošli za minutu.')
+const SWORD_STUCK = line('Meč se ani nehnul.', `Tenhle voják už to znovu nezkusí, jiného pošli za ${SWORD.every} s.`)
 
 /** Co bůh za kterou oběť dal. */
 const BLESSED: Record<Gift, string> = {
@@ -223,6 +231,8 @@ export function newsText(news: News, state: GameState, me: number, settings: Mat
       return line('Z trojského koně se ozývá ťukání.', 'Někdo je uvnitř.')
     case 'prize': {
       if (nature === 'giant' && mine && amount) return line('Obr je mrtvý.', `Bereš ${amount} zlata podle toho, kolik zdraví jsi mu ubral.`)
+      const says = nature && NATURE_PRIZE[nature]
+      if (says) return mine ? line(...says.mine) : line(`${who}: ${says.theirs}`)
       const { name } = legend ? SITE_TEXT[legend] : natureText(nature!, settings)
       return line(mine ? `Odměna je tvoje: ${name}.` : `${who} má odměnu: ${name}.`)
     }

@@ -172,6 +172,39 @@ describe('upozornění a příroda', () => {
     expect(burn(c, 1).every(({ msg }) => !JSON.stringify(msg).includes(String(theirs.burnUntil)))).toBe(true)
   })
 
+  it('mezerník po meteoritu skočí tam, kam opravdu dopadne, i když mu někdo místo zastavěl', () => {
+    s.nature!.events = []
+    const c = client(s)
+    const meteor = startEvent(s, 'meteor')!
+    const old = { ...meteor.at }
+    c.look()
+    expect(c.alerts.last).toEqual(old)
+    spawn(s, 1, 'house', Math.floor(old.x), Math.floor(old.y))
+    for (let i = 0; i < 13 * SIM_HZ; i++) {
+      step(s, SIM_DT)
+      c.look()
+    }
+    expect(meteor.at).not.toEqual(old)
+    expect(c.alerts.last).toEqual(meteor.at)
+  })
+
+  it('novější zpráva má přednost a za událostí bez místa se neskáče', () => {
+    const view = freeGame(2, 60)
+    const alerts = new Alerts(0)
+    alerts.observe(view, 0)
+    const ev = { id: 5, kind: 'meteor' as const, start: 1, on: 240, until: 900, show: false, at: { x: 20, y: 20 } }
+    view.seenEvents = [ev]
+    view.news = [{ id: 7, tick: 1, kind: 'omen', nature: 'meteor', player: -1, x: 20, y: 20 }]
+    alerts.observe(view, 1)
+    view.seenEvents = [{ ...ev, at: undefined }]
+    alerts.observe(view, 2)
+    expect(alerts.last).toEqual({ x: 20, y: 20 })
+    view.news.push({ id: 8, tick: 2, kind: 'marble', player: 0, x: 4, y: 5 })
+    view.seenEvents = [{ ...ev, at: { x: 30, y: 30 } }]
+    alerts.observe(view, 3)
+    expect(alerts.last).toEqual({ x: 4, y: 5 })
+  })
+
   it('bez přírody chodí ve snapshotu totéž co dřív', () => {
     const calm = freeGame(2, 60)
     const hit = spawn(calm, 0, 'house', 30, 30)

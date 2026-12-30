@@ -1,4 +1,5 @@
 import { canForm } from '@shared/sim/formation'
+import { raidsCome } from '@shared/sim/nature'
 import { hasStance } from '@shared/sim/stance'
 import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
 import { isLured } from '@shared/sim/wild'
@@ -272,7 +273,7 @@ export class Commander {
     if (this.aim === 'patrol') return resolvePatrol(this.state, selection, hover)
     if (this.aim === 'guard') return resolveGuard(selection, hover)
     if (this.aim === 'garrison') return resolveHide(this.state, selection, hover)
-    return resolveOrder(this.state, selection, hover, hide)
+    return resolveOrder(this.state, selection, hover, hide, raidsCome(this.driver.settings))
   }
 
   /** Vydá rozkaz. `queue` = drží se Shift: zařadí se za ostatní a zamířit jde rovnou znovu. */
