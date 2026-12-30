@@ -1,4 +1,3 @@
-import { CIV_DEFS } from '@shared/data/civs'
 import { fogLook } from '@shared/sim/nature/fog'
 import { isExplored } from '@shared/sim/sight'
 import type { Entity, GameState } from '@shared/sim/state'
@@ -11,13 +10,11 @@ import { clear, skyEvents, weatherOf } from '../render/weather'
 import { settings, volumes } from '../settings'
 import { Ambience, LOUD } from './ambience'
 import type { SoundName } from './bank'
-import { Mood, styleOf } from './compose'
 import { Moment, SoundEvent, capture, soundEvents } from './events'
+import { Jukebox } from './jukebox'
 import { Library, Playing, lengthOf, tapeOf } from './library'
 import { MIX, isAlert, steady } from './mix'
 import { Mixer } from './mixer'
-import { MoodMeter } from './mood'
-import { Music } from './music'
 import { orderSound, selectSound } from './orders'
 import { Rhythm } from './rhythm'
 import { Ear, Place, hear, waterNear } from './spatial'
@@ -37,7 +34,7 @@ export interface Listened {
 
 const PATIENCE = { news: 3, world: 0.4 } // s, jak dlouho smí zvuk čekat na stažení svého pásu
 const DIN = { from: 6, full: 30 } // kolik slyšitelných bojujících začne a naplní vřavu
-const LISTEN = 0.25 // s, jak často se přepočítá nálada a vřava
+const LISTEN = 0.25 // s, jak často se přepočítá vřava
 const HERE: Place = { gain: 1, pan: 0, dull: 0 }
 
 /**
@@ -48,20 +45,20 @@ const HERE: Place = { gain: 1, pan: 0, dull: 0 }
  *   si pak zvuk hlídá sám. Vrací funkci pro odpojení, další attach předchozí zápas odpojí.
  * - Zprávy ze `state.news` se ozvou samy podle tabulky v news.ts, včetně diplomacie.
  * - Kliknutí na jakýkoli <button> cvakne samo, s aria-disabled="true" zazní odmítnutí.
+ * - Hudba hraje od prvního kliknutí v menu i v zápase, seznam skladeb je v playlist.ts.
  * - Hlasitost řídí settings.ts, změna platí hned.
  */
 class GameAudio {
   private ctx: AudioContext | null = null
   private mixer: Mixer | null = null
   private library = new Library()
-  private music: Music | null = null
+  private music: Jukebox | null = null
   private ambience: Ambience | null = null
   private voices = new Voices()
   private playing = new Map<number, Playing & { from: number }>()
   private log: SoundName[] = []
   private game: Listened | null = null
   private detach: (() => void) | null = null
-  private mood: Mood = 'calm'
   private battle = 0
   private weather = clear()
 
@@ -71,6 +68,7 @@ class GameAudio {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) void this.ctx?.suspend()
       else void this.ctx?.resume()
+      this.tune()
     })
     document.addEventListener(
       'click',
@@ -80,7 +78,10 @@ class GameAudio {
       },
       true,
     )
-    settings.subscribe((s) => this.mixer?.apply(s))
+    settings.subscribe((s) => {
+      this.mixer?.apply(s)
+      this.tune()
+    })
   }
 
   play(name: SoundName, at?: { x: number; y: number }): void {
@@ -102,7 +103,6 @@ class GameAudio {
     const { driver, scene } = game
     const rhythm = new Rhythm(game.units)
     const wildlife = new Wildlife()
-    const meter = new MoodMeter()
     const send = driver.command
     driver.command = (c: Command) => {
       const name = orderSound(c, driver.state.entities)
@@ -132,7 +132,6 @@ class GameAudio {
       }
       since += dt
       if (since >= LISTEN) {
-        this.mood = meter.update(state, me, since)
         this.battle = this.uproar(state)
         since = 0
       }
@@ -158,18 +157,17 @@ class GameAudio {
       scene.app.ticker.remove(update)
       driver.command = send
       this.ambience?.stop()
-      this.music?.stop()
-      this.ambience = this.music = this.game = this.detach = null
-      this.mood = 'calm'
+      this.ambience = this.game = this.detach = null
       this.battle = 0
+      this.tune()
     }
     this.detach = detach
     return detach
   }
 
   /** Stav pro ladění a testy v prohlížeči. `log` = co naposledy zaznělo. */
-  debug(): { state: string; voices: number; ready: boolean; mood: Mood; battle: number; log: readonly SoundName[] } {
-    return { state: this.ctx?.state ?? 'none', voices: this.playing.size, ready: this.library.has('click'), mood: this.mood, battle: this.battle, log: this.log }
+  debug(): { state: string; voices: number; ready: boolean; music: string; battle: number; log: readonly SoundName[] } {
+    return { state: this.ctx?.state ?? 'none', voices: this.playing.size, ready: this.library.has('click'), music: this.music?.track ?? '', battle: this.battle, log: this.log }
   }
 
   /** Prohlížeč pustí zvuk až po prvním kliknutí nebo klávese. */
@@ -183,6 +181,7 @@ class GameAudio {
     }
     // iOS umí zvuk uspat i později, proto posluchače zůstávají
     if (this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume()
+    this.tune()
   }
 
   /** Krajina začne, jakmile je pás, zvukový výstup i zápas. */
@@ -220,7 +219,7 @@ class GameAudio {
   }
 
   private air(game: Listened): void {
-    this.score(game)
+    this.tune()
     if (!this.ambience || !this.mixer) return
     const ear = this.ear(game)
     const t = worldToTile(ear.x, ear.y)
@@ -233,12 +232,13 @@ class GameAudio {
     if (bird) this.start(bird, { gain: 0.4 + Math.random() * 0.6, pan: Math.random() * 1.6 - 0.8, dull: 0 }, this.mixer.buses.ambient)
   }
 
-  /** Hudba si pás stáhne, až když je zapnutá. Po konci zápasu mlčí. */
-  private score({ driver: { state, me } }: Listened): void {
-    const on = volumes(settings.get()).music > 0 && !state.over
-    if (on && !this.library.has('brass')) return void this.library.load('hudba').catch(() => {})
-    if (on && this.mixer) this.music ??= new Music(this.library, this.mixer.buses.music, styleOf(CIV_DEFS[state.players[me]?.civ]?.architecture ?? ''))
-    this.music?.update(on, this.mood)
+  /** Pustí nebo zastaví hudbu podle nastavení. Po konci zápasu mlčí, dokud hráč neodejde do menu. */
+  private tune(): void {
+    if (!this.ctx || !this.mixer) return
+    const { master, music } = volumes(settings.get())
+    const on = master > 0 && music > 0 && !document.hidden && !this.game?.driver.state.over
+    if (on) this.music ??= new Jukebox(this.ctx, this.mixer.buses.music)
+    this.music?.set(on)
   }
 
   private start(name: SoundName, { gain, pan, dull }: Place, to?: AudioNode): void {
