@@ -215,5 +215,8 @@ Počítačový soupeř se učí v každém kroku to, co v něm přibylo.
 7. Hráč, který vypadl a vrátil se uprostřed události, vidí totéž co ostatní.
 8. V prohlížeči projde nový skript `test_nature.mjs`: nastavení v místnosti, bouřka, oběť a trojský kůň ve dvou lidech.
 
+**Výsledek 30. 12. 2026:** bod 3 se splnil jen zčásti. Na Ostrovech se zasekne asi 3 % zápasů počítačů (bez přírody 1 %), prohlédnuté
+zápasy zablokoval počítač, ne událost. Ostatní body platí, čísla jsou v [plan/14](../../plan/14-VYVAZENI.md#příroda-a-legendy).
+
 ## Mimo rozsah
 Střídání dne a noci a ročních období, trvalé změny terénu kromě shořelých stromů, sbírání mýtických jednotek do armády, výběr jednotlivých událostí po jedné.
