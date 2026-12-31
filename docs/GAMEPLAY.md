@@ -344,7 +344,7 @@ uprostřed strany mapy, proto je pro víc než čtyři nejmenší velikost 96, v
 - Každá základna má kolem sebe totéž, jen pootočené: dva lesy, keře, zlato, kámen a pár osamocených stromů do 10 dlaždic.
 - Zlato, kámen a keře mimo základny leží souměrně, část přímo uprostřed.
 - Na souši vede cesta mezi všemi základnami i ke každému ložisku. Kde by nebyla, generátor ji prošlápne nebo udělá brod.
-- Brod (`shallow`) jde přejít, stavět se na něm nedá.
+- Brod (`shallow`) jde přejít, stavět se na něm nedá. Na Řekách suroviny nezahradí cestu od brodu k základně na jeho břehu.
 - Ostrovy nejsou propojené, vojsko se vozí transportní lodí.
 - Temný les pro víc než dva hráče chce aspoň mapu 72 (`minSize`).
 

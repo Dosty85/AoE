@@ -118,6 +118,30 @@ describe('typy map', () => {
   })
 })
 
+it('na řekách vede od každého brodu cesta po břehu k základně i k ostatním brodům', () => {
+  for (const size of SIZES) {
+    for (const players of crowds(size)) {
+      for (const seed of [1, 71272]) {
+        const map = generateMap(seed, size, 'rivers', players)
+        const wet = (i: number): boolean => ['water', 'shallow'].includes(map.tiles[i].terrain)
+        const bank = labelRegions(map, wet)
+        const walk = labelRegions(map, (i) => wet(i) || map.tiles[i].blocked)
+        const landings = map.tiles.flatMap((t, i) => (!wet(i) && !t.blocked && [i - 1, i + 1, i - size, i + size].some((k) => map.tiles[k]?.terrain === 'shallow') ? [i] : []))
+        const parts = new Map<number, Set<number>>()
+        for (const i of [...map.starts.map((s) => s.y * size + s.x), ...landings]) parts.set(bank[i], (parts.get(bank[i]) ?? new Set()).add(walk[i]))
+        expect([size, players, seed, ...[...parts.values()].map((p) => p.size)]).toEqual([size, players, seed, ...[...parts].map(() => 1)])
+      }
+    }
+  }
+})
+
+it('uvolněná cesta od brodu suroviny jen přesune, žádné neubere', () => {
+  for (const [size, players, seed, totals] of [[48, 2, 1, [33900, 12450, 20000, 7500]], [72, 4, 71272, [63000, 28400, 40000, 15000]], [96, 8, 1, [88100, 49000, 80000, 30000]]] as const) {
+    const { tiles } = generateMap(seed, size, 'rivers', players)
+    expect((['wood', 'food', 'gold', 'stone'] as const).map((kind) => tiles.reduce((n, t) => n + (t.resource === kind ? t.amount : 0), 0))).toEqual(totals)
+  }
+})
+
 it('začátek zápasu nic nepoloží přes sebe na žádné mapě', () => {
   for (const [mapType, size] of cases) {
     for (const count of crowds(size)) {
