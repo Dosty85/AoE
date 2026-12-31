@@ -28,6 +28,7 @@ import { burningTrees, skyEvents } from '../render/weather'
 import { settings } from '../settings'
 import { cursorCss, cursorFor } from '../ui/cursor'
 import { DiplomacyPanel } from '../ui/diplomacyPanel'
+import { CensusPanel } from '../ui/censusPanel'
 import { Hud } from '../ui/hud'
 import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
@@ -92,6 +93,7 @@ export class GameView {
   private site: SitePlan | null = null
   private hud: Hud
   private minimap: Minimap
+  private census: CensusPanel
   private diplomacy: DiplomacyPanel
   private coach: Coach | null = null // jen proti počítači
 
@@ -205,6 +207,8 @@ export class GameView {
       refuse: (why) => this.refuse(why),
     })
     this.minimap.root.prepend(this.diplomacy.scores, this.diplomacy.bar)
+    this.census = new CensusPanel(icons)
+    this.minimap.root.append(this.census.box, this.census.button)
     this.hud.root.append(this.minimap.root)
     this.hud.menu.root.before(this.diplomacy.root)
     if (driver instanceof LocalDriver) {
@@ -396,12 +400,13 @@ export class GameView {
     const active = commander.aim ?? (commander.placement.kind && `build:${commander.placement.kind}`)
     // stisk musí být vidět hned, zbytek stačí desetkrát za sekundu
     const { viewed } = commander
-    const key = `${[...commander.selected]}|${JSON.stringify(viewed)}|${active}|${this.driver.paused}`
+    const key = `${[...commander.selected]}|${JSON.stringify(viewed)}|${active}|${this.driver.paused}|${settings.get().statsMode}`
     this.hudAge += dt
     if (key === this.hudKey && this.hudAge < HUD_STEP) return
     this.hudKey = key
     this.hudAge = 0
     this.diplomacy.update()
+    this.census.update(state, me)
     const card = commander.card()
     const selection = commander.selection()
     this.hud.update({

@@ -134,6 +134,10 @@ button.plate:active { filter: brightness(0.9); }
 /* minimapa */
 .mini { position: absolute; right: 0.8em; bottom: 0.8em; padding: 0.5em; border: 2px solid #1d1209; border-radius: 0.6em; }
 .mini canvas { display: block; width: 20em; height: 10em; cursor: pointer; touch-action: none; }
+.mini .census-mode { position: absolute; right: 0.6em; bottom: 0.6em; display: grid; place-items: center; width: 2.4em; height: 2.4em; padding: 0.25em; border-radius: 50%; }
+.census-mode img { width: 100%; height: 100%; }
+.census { position: absolute; right: calc(-0.64em - 2px); bottom: calc(100% + 2px); padding: 0.3em 0.55em; border: 1px solid rgba(190, 190, 190, 0.7); background: rgba(8, 6, 4, 0.5); font-size: 1.25em; line-height: 1.25; text-align: right; white-space: pre; pointer-events: none; }
+.hud:has(.dip-panel:not([hidden])) .census { visibility: hidden; }
 
 /* zprávy */
 .news { position: absolute; top: 3.8em; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.4em; }

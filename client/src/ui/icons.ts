@@ -30,6 +30,11 @@ const troops = (...at: [number, number][]): string =>
 const grid = (xs: number[], ys: number[]): [number, number][] => ys.flatMap((y) => xs.map((x): [number, number] => [x, y]))
 
 const DRAWN: Record<string, string> = {
+  'census:normal': svg(outlined('M11 14h26M11 24h26M11 34h16', '#d9c08a', 4)),
+  'census:military': svg(BLADE),
+  'census:economy': svg(
+    [[17, 33], [31, 29], [24, 16]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="10" fill="#ffd24a" stroke="#1d1209" stroke-width="2"/><circle cx="${x}" cy="${y}" r="5" stroke="#a8741c" stroke-width="2"/>`).join(''),
+  ),
   'stance:aggressive': svg(
     '<path d="M7 5l4 11 15 15 6-6L17 10z" fill="#e8edf2" stroke="#1d1209" stroke-width="2"/>' + outlined('M35 22L22 35M30 31l6 6', '#d2452f', 4) + BLADE.replace('#c9803b', '#d2452f'),
   ),
