@@ -122,17 +122,17 @@ class GameAudio {
       const { state, me } = driver
       const fresh = [...game.selected].some((id) => !chosen.has(id))
       if (fresh || chosen.size !== game.selected.size) chosen = new Set(game.selected)
-      const heard: SoundEvent[] = rhythm.advance(state, dt)
+      const heard: SoundEvent[] = state.over ? [] : rhythm.advance(state, dt)
       if (state.tick !== tick) {
         const next = capture(state, me)
         // po návratu do okna se minulost nedohání
-        if (prev && dt < 1) heard.push(...soundEvents(prev, next, me))
+        if (prev && !prev.over && dt < 1) heard.push(...soundEvents(prev, next, me))
         prev = next
         tick = state.tick
       }
       since += dt
       if (since >= LISTEN) {
-        this.battle = this.uproar(state)
+        this.battle = state.over ? 0 : this.uproar(state)
         since = 0
       }
       if (this.ctx?.state !== 'running') return
@@ -141,7 +141,7 @@ class GameAudio {
         if (s) this.play(s)
       }
       // za okrajem obrazovky zvuk ztrácí výšky, zvíře tam hráč nevidí
-      const call = this.battle <= LOUD ? wildlife.advance(state, dt, (e) => !this.placeOf(e).dull) : null
+      const call = !state.over && this.battle <= LOUD ? wildlife.advance(state, dt, (e) => !this.placeOf(e).dull) : null
       if (call) heard.push(call)
       this.playAll(heard)
       this.air(game)
