@@ -1,6 +1,6 @@
 import { GameMap, MapTile, ResourceKind, StartSpot, tileAt } from '../types'
 import { MAPS, MapType, isCrowded } from '../match'
-import { ARENA_RING, FISH, FISH_AMOUNT, MapRecipe, RECIPES, TILE_AMOUNT, sizeStep } from '../data/maps'
+import { FISH, FISH_AMOUNT, MapRecipe, RECIPES, TILE_AMOUNT, arenaGate, arenaRing, arenaShift, sizeStep } from '../data/maps'
 import { groundOf, Heap, labelRegions } from './pathfinding'
 import { RNG } from './rng'
 
@@ -10,7 +10,7 @@ import { RNG } from './rng'
 type Spot = [number, number]
 
 /** Vzdálenost Town Center od okraje: 9, 12, 15, 18 a 21 podle velikosti mapy. */
-const edgeOf = (size: number): number => 9 + (size - 48) / 8
+const edgeOf = (size: number): number => 9 + (size - 60) / 10
 export const BASE_CLEAR = 10 // kolem Town Center není nic náhodného
 export const MIDDLE_ISLE = 11 // Ostrovy: druhá mocnina poloměru prostředního ostrova
 const RESERVED_GAP = 13 // jak daleko od základen začínají sporná ložiska
@@ -214,7 +214,7 @@ class Painter {
     if (type === 'rivers') this.rivers()
     if (type === 'blackForest') this.each((x, y) => rng.chance(0.97) && this.tree(x, y))
     const c = (size - 1) / 2
-    this.scatter(recipe.lakes, BASE_CLEAR + 5, 1, ([x, y], image) => {
+    this.scatter(recipe.lakes, BASE_CLEAR + 5 + arenaShift(type, this.map), 1, ([x, y], image) => {
       if ((x - c) ** 2 + (y - c) ** 2 < 100) return // střed patří sporným ložiskům
       this.disc(...image(x, y), rng.int(3, 4), (a, b) => this.water(a, b))
     })
@@ -309,13 +309,16 @@ class Painter {
 
   /** Aréna: kolem každé základny prstenec lesa se dvěma vchody. */
   private rings(): void {
+    const ring = arenaRing(this.map)
+    const [gx, gy] = arenaGate(ring.wall)
+    const gap = Math.max(2, gx - gy + 1)
     const side: Spot = this.rng.chance(0.5) ? [1, 0] : [0, 1]
     this.each((x, y) => {
       for (const s of this.map.starts) {
         const [dx, dy] = rotate([x - s.x, y - s.y], (4 - s.turn) % 4)
         const d2 = dx * dx + dy * dy
-        if (d2 < ARENA_RING.from ** 2 || d2 > ARENA_RING.to ** 2) continue
-        const corner = dx > 0 && dy > 0 && Math.abs(dx - dy) <= 2
+        if (d2 < ring.from ** 2 || d2 > ring.to ** 2) continue
+        const corner = dx > 0 && dy > 0 && Math.abs(dx - dy) <= gap
         const flank = dx * side[0] + dy * side[1] > 0 && Math.abs(dx * side[1] + dy * side[0]) <= 1
         if (!corner && !flank) this.tree(x, y)
         this.take(x, y)
@@ -440,7 +443,7 @@ class Painter {
       })
       if (behind) this.tree(x, y)
     })
-    if (this.size === 48) return
+    if (this.size === 60) return
     const reach = Math.round(this.size * 0.4)
     for (const [kind, count] of [['wood', 24], ['food', 10], ['gold', 7], ['stone', 5]] as [ResourceKind, number][]) {
       const shape = this.shape()
@@ -462,16 +465,17 @@ class Painter {
   contested(): void {
     const { recipe, rng, size } = this
     const c = Math.floor((size - 1) / 2)
+    const shift = arenaShift(this.type, this.map)
     this.deposit('gold', recipe.middleGold, this.shape().map(([x, y]) => [c + x, c + y]))
     const patches: [ResourceKind, number, number][] = [['gold', recipe.gold, 6], ['stone', recipe.stone, 5], ['food', recipe.berries, 7]]
     for (const [kind, sets, count] of patches) {
       let shape: Spot[] = []
-      this.scatter(sets, RESERVED_GAP, 2, ([x, y], image) => {
+      this.scatter(sets, RESERVED_GAP + shift, 2, ([x, y], image) => {
         if (image === this.images[0]) shape = this.shape()
         this.deposit(kind, count, shape.map(([dx, dy]) => image(x + dx, y + dy)))
       })
     }
-    this.scatter(recipe.forests, BASE_CLEAR + 5, 1, ([x, y], image) => {
+    this.scatter(recipe.forests, BASE_CLEAR + 5 + shift, 1, ([x, y], image) => {
       this.disc(...image(x, y), rng.int(...recipe.forestSize), (a, b) => this.tree(a, b))
     })
   }
@@ -497,6 +501,25 @@ class Painter {
       if (to.tiles ? to.tiles.some(([x, y]) => near(x, y)) : label[to.y * size + to.x] === home) continue
       this.breakThrough(first, to)
       label = labelRegions(this.map)
+    }
+    if (this.type === 'arena') this.aroundRings()
+  }
+
+  private aroundRings(): void {
+    const { size, map } = this
+    const { wall } = arenaRing(map)
+    const inside = (x: number, y: number): boolean => map.starts.some((s) => (s.x - x) ** 2 + (s.y - y) ** 2 < (wall + 0.5) ** 2)
+    const [gx, gy] = arenaGate(wall)
+    const out: Spot = Math.round(Math.sqrt((gx + 1) ** 2 + gy ** 2)) > wall ? [gx + 1, gy] : [gx, gy + 1]
+    const [first, ...others] = map.starts.map((s) => {
+      const [dx, dy] = rotate(out, s.turn)
+      return { x: s.x + dx, y: s.y + dy }
+    })
+    const c = Math.floor((size - 1) / 2)
+    for (const goal of [...others, this.openTile(c, c)]) {
+      const label = labelRegions(map, (i) => map.tiles[i].blocked || inside(i % size, Math.floor(i / size)))
+      if (label[goal.y * size + goal.x] && label[goal.y * size + goal.x] === label[first.y * size + first.x]) continue
+      this.breakThrough(first, goal, inside)
     }
   }
 
@@ -612,10 +635,10 @@ class Painter {
   }
 
   /** Nejlevnější cesta přes překážky: lesem raději než vodou, ložisky co nejméně. */
-  private breakThrough(from: { x: number; y: number }, to: { x: number; y: number }): void {
+  private breakThrough(from: { x: number; y: number }, to: { x: number; y: number }, shut?: (x: number, y: number) => boolean): void {
     const { size } = this
     const price = (t: MapTile, x: number, y: number): number =>
-      !t.blocked ? 1 : t.terrain === 'water' ? 9 : t.resource === 'wood' && !this.isBaseWood(x, y) ? 4 : 200
+      shut?.(x, y) ? 1e6 : !t.blocked ? 1 : t.terrain === 'water' ? 9 : t.resource === 'wood' && !this.isBaseWood(x, y) ? 4 : 200
     const end = to.y * size + to.x
     for (const i of this.route(from.y * size + from.x, [end], price)) {
       const [x, y] = [i % size, Math.floor(i / size)]

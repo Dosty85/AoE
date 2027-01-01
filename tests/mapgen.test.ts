@@ -7,9 +7,9 @@ import { isUnit } from '@shared/sim/state'
 import { GameMap, ResourceKind, StartSpot, tileAt } from '@shared/types'
 
 const TYPES = Object.keys(MAPS) as MapType[]
-const SIZES: MapSize[] = [48, 72, 96, 120, 144, 168]
+const SIZES: MapSize[] = [60, 90, 120, 150, 180, 210]
 /** S kolika hráči se na téhle velikosti hraje. */
-const crowds = (size: MapSize): number[] => (size < 96 ? [2, 3, 4] : [2, 3, 4, 5, 6, 8])
+const crowds = (size: MapSize): number[] => (size < 120 ? [2, 3, 4] : [2, 3, 4, 5, 6, 8])
 const cases = TYPES.flatMap((type) => SIZES.map((size) => [type, size] as const))
 const SEEDS = [3, 7922, 15841, 23760]
 
@@ -101,18 +101,18 @@ describe('typy map', () => {
 
   it('temný les je hustý, ostrovy a pobřeží mají vodu, řeky brody', () => {
     for (const seed of SEEDS) {
-      expect(share(generateMap(seed, 96, 'blackForest', 2), (t) => t.resource === 'wood')).toBeGreaterThan(0.5)
-      expect(share(generateMap(seed, 72, 'islands', 2), (t) => t.terrain === 'water')).toBeGreaterThan(0.4)
-      expect(share(generateMap(seed, 72, 'coast', 2), (t) => t.terrain === 'water')).toBeGreaterThan(0.08)
-      expect(share(generateMap(seed, 48, 'rivers', 2), (t) => t.terrain === 'shallow')).toBeGreaterThan(0.005)
-      const rush = generateMap(seed, 48, 'goldRush', 2)
-      const middle = rush.tiles.filter((t, i) => t.resource === 'gold' && Math.hypot((i % 48) - 23.5, Math.floor(i / 48) - 23.5) < 8)
+      expect(share(generateMap(seed, 120, 'blackForest', 2), (t) => t.resource === 'wood')).toBeGreaterThan(0.5)
+      expect(share(generateMap(seed, 90, 'islands', 2), (t) => t.terrain === 'water')).toBeGreaterThan(0.4)
+      expect(share(generateMap(seed, 90, 'coast', 2), (t) => t.terrain === 'water')).toBeGreaterThan(0.08)
+      expect(share(generateMap(seed, 60, 'rivers', 2), (t) => t.terrain === 'shallow')).toBeGreaterThan(0.005)
+      const rush = generateMap(seed, 60, 'goldRush', 2)
+      const middle = rush.tiles.filter((t, i) => t.resource === 'gold' && Math.hypot((i % 60) - 29.5, Math.floor(i / 60) - 29.5) < 8)
       expect(middle.length).toBeGreaterThan(25)
     }
   })
 
   it('z řeky vedou aspoň tři brody', () => {
-    const map = generateMap(5, 48, 'rivers', 2)
+    const map = generateMap(5, 60, 'rivers', 2)
     const fords = { ...map, tiles: map.tiles.map((t) => ({ ...t, blocked: t.terrain !== 'shallow' })) }
     expect(Math.max(...labelRegions(fords))).toBeGreaterThanOrEqual(3)
   })
@@ -136,7 +136,7 @@ it('na řekách vede od každého brodu cesta po břehu k základně i k ostatn�
 })
 
 it('uvolněná cesta od brodu suroviny jen přesune, žádné neubere', () => {
-  for (const [size, players, seed, totals] of [[48, 2, 1, [33900, 12450, 20000, 7500]], [72, 4, 71272, [63000, 28400, 40000, 15000]], [96, 8, 1, [88100, 49000, 80000, 30000]]] as const) {
+  for (const [size, players, seed, totals] of [[60, 2, 1, [43100, 17700, 29600, 10000]], [90, 4, 71272, [93300, 38900, 59200, 25000]], [120, 8, 1, [171500, 70000, 108800, 40000]]] as const) {
     const { tiles } = generateMap(seed, size, 'rivers', players)
     expect((['wood', 'food', 'gold', 'stone'] as const).map((kind) => tiles.reduce((n, t) => n + (t.resource === kind ? t.amount : 0), 0))).toEqual(totals)
   }
@@ -165,12 +165,12 @@ it('začátek zápasu nic nepoloží přes sebe na žádné mapě', () => {
 })
 
 it('temný les pro víc než dva chce aspoň střední mapu', () => {
-  expect([minSize('blackForest', 2), minSize('blackForest', 3), minSize('arabia', 4)]).toEqual([48, 72, 48])
-  for (const type of TYPES) expect([minSize(type, 5), minSize(type, 8)]).toEqual(type === 'blackForest' ? [120, 120] : [96, 96])
+  expect([minSize('blackForest', 2), minSize('blackForest', 3), minSize('arabia', 4)]).toEqual([60, 90, 60])
+  for (const type of TYPES) expect([minSize(type, 5), minSize(type, 8)]).toEqual(type === 'blackForest' ? [150, 150] : [120, 120])
 })
 
 // semínka, na kterých členitý břeh spojil sousední ostrovy a vnitřní moře se vysušilo
-it.each([[120, 182140], [144, 87112], [168, 7922]] as const)('ostrovy o velikosti %i se nespojí ani při členitém břehu', (size, seed) => {
+it.each([[150, 182140], [180, 87112], [210, 7922]] as const)('ostrovy o velikosti %i se nespojí ani při členitém břehu', (size, seed) => {
   for (const players of [3, 4]) {
     const map = generateMap(seed, size, 'islands', players)
     const label = labelRegions(map)

@@ -1,5 +1,6 @@
 import { AGES, Age } from '../data/ages'
 import { TECHS, TECH_IDS } from '../data/techs'
+import { arenaGate, arenaRing } from '../data/maps'
 import { CivId, Era, MatchSettings, STOCKS } from '../match'
 import { GameMap, tileAt } from '../types'
 import { populate } from './herds'
@@ -68,18 +69,20 @@ export function createMatch(s: MatchSettings, secret = 0): GameState {
   return state
 }
 
-const WALL_AT = 12 // dlaždic od Town Center, uvnitř prstence lesa
 /** Brány směrem do středu mapy a do boku. Bok bývá jen jeden, druhý zakrývá les. */
-const GATES: readonly [number, number][] = [[9, 8], [WALL_AT, 0], [0, WALL_AT]]
+function gatesAt(wall: number): [number, number][] {
+  return [arenaGate(wall), [wall, 0], [0, wall]]
+}
 
 /** Aréna: mezery v lesním prstenci kolem základny zavře hradba s branami. */
 function wallIn(state: GameState): void {
   const { map } = state
+  const { wall } = arenaRing(map)
   map.starts.forEach((s, owner) => {
-    const gates = GATES.map((g) => rotate([...g], s.turn))
-    for (let dy = -WALL_AT; dy <= WALL_AT; dy++) {
-      for (let dx = -WALL_AT; dx <= WALL_AT; dx++) {
-        if (Math.round(Math.sqrt(dx * dx + dy * dy)) !== WALL_AT) continue
+    const gates = gatesAt(wall).map((g) => rotate([...g], s.turn))
+    for (let dy = -wall; dy <= wall; dy++) {
+      for (let dx = -wall; dx <= wall; dx++) {
+        if (Math.round(Math.sqrt(dx * dx + dy * dy)) !== wall) continue
         const [x, y] = [s.x + dx, s.y + dy]
         if (!tileAt(map, x, y) || tileAt(map, x, y)!.blocked) continue
         spawn(state, owner, gates.some(([gx, gy]) => gx === dx && gy === dy) ? 'gate' : 'stoneWall', x, y)

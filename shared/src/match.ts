@@ -1,7 +1,7 @@
 // Nastavení zápasu: skládá se v místnosti, server ho pošle klientům a obě strany z něj postaví stejnou mapu.
 
 export type MapType = 'arabia' | 'blackForest' | 'goldRush' | 'yucatan' | 'coast' | 'rivers' | 'arena' | 'islands'
-export type MapSize = 48 | 72 | 96 | 120 | 144 | 168
+export type MapSize = 60 | 90 | 120 | 150 | 180 | 210
 export type Biome = 'temperate' | 'autumn' | 'mediterranean' | 'jungle' | 'snow'
 export type Difficulty = 'beginner' | 'easy' | 'medium' | 'hard'
 export type CivId = string // seznam národů je v civs.ts
@@ -21,7 +21,7 @@ export const MAPS: Record<MapType, { name: string; hint: string; biome: Biome; n
   islands: { name: 'Ostrovy', hint: 'Každý má svůj ostrov, bez lodí se nikam nedostane.', biome: 'jungle', naval: true, apart: true },
 }
 
-export const MAP_SIZES: Record<MapSize, string> = { 48: 'Malá', 72: 'Střední', 96: 'Velká', 120: 'Obrovská', 144: 'Gigantická', 168: 'Kolosální' }
+export const MAP_SIZES: Record<MapSize, string> = { 60: 'Malá', 90: 'Střední', 120: 'Velká', 150: 'Obrovská', 180: 'Gigantická', 210: 'Kolosální' }
 
 /** Víc hráčů, než má mapa rohů: další základny leží uprostřed stran. */
 export const isCrowded = (players: number): boolean => players > 4
@@ -29,8 +29,8 @@ export const isCrowded = (players: number): boolean => players > 4
 /** Nejmenší mapa, na kterou se hráči vejdou. Temný les potřebuje víc, jinak se slije do jedné mýtiny. */
 export function minSize(type: MapType, players: number): MapSize {
   const dense = type === 'blackForest'
-  if (isCrowded(players)) return dense ? 120 : 96
-  return dense && players > 2 ? 72 : 48
+  if (isCrowded(players)) return dense ? 150 : 120
+  return dense && players > 2 ? 90 : 60
 }
 
 /** Kdo hraje s kým. Vybírá zakladatel místnosti. */
@@ -140,7 +140,7 @@ export function defaultSettings(over: Partial<MatchSettings> = {}): MatchSetting
   return {
     seed: 12345,
     mapType: 'arabia',
-    size: 48,
+    size: 60,
     players: [
       { name: 'Hráč 1', civ: 'britons', color: 0, bot: null },
       { name: 'Hráč 2', civ: 'franks', color: 1, bot: null },

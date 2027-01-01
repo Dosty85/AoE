@@ -10,7 +10,7 @@ import { watcher } from '../tools/zapasy'
 
 function match(): GameState {
   const [p] = defaultSettings().players
-  const s = createMatch(defaultSettings({ mapType: 'arabia', size: 72, seed: 3, legends: true, nature: 'off', players: [{ ...p }, { ...p }] }), 3)
+  const s = createMatch(defaultSettings({ mapType: 'arabia', size: 90, seed: 3, legends: true, nature: 'off', players: [{ ...p }, { ...p }] }), 3)
   s.tick = 10 * 60 * SIM_HZ
   return s
 }
@@ -32,7 +32,7 @@ describe('měření zápasů', () => {
   it('pozná skoleného obra i v kroku, kdy zmizí', () => {
     const { s, giant, w } = withGiant()
     giant.hp = 60
-    for (let k = 0; k < 12; k++) spawn(s, 0, 'champion', Math.min(70, Math.max(1, giant.x + (k % 4) - 2)), Math.min(70, Math.max(1, giant.y + Math.floor(k / 4))))
+    for (let k = 0; k < 12; k++) spawn(s, 0, 'champion', Math.min(88, Math.max(1, giant.x + (k % 4) - 2)), Math.min(88, Math.max(1, giant.y + Math.floor(k / 4))))
     for (let i = 0; i < 60 * SIM_HZ && s.entities.includes(giant); i++) {
       step(s, 0.05)
       w.look()

@@ -162,7 +162,7 @@ describe('N-12: změnový snapshot', () => {
   })
 
   it('zápas o 200 jednotkách, z nichž 50 jde, se vejde pod 0,5 Mb/s', () => {
-    const s = emptyGame(96)
+    const s = emptyGame(120)
     for (let i = 0; i < 200; i++) spawn(s, i % 2, 'villager', 2 + (i % 40) * 2, 2 + Math.floor(i / 40) * 4)
     const c = client(s, 0)
     c.sync()

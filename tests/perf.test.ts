@@ -12,7 +12,7 @@ import { applyCommand, step } from '@shared/sim/step'
 
 // Hranice jsou volné, aby test nepadal na vytíženém stroji: naměřeno 10 ms na rozkaz, 0,9 ms na krok a 18 ms na nejhorší krok s frontou rozkazů.
 
-function battle(size: 48 | 96, kinds: readonly UnitKind[] = ['soldier']): { s: GameState; ids: number[][] } {
+function battle(size: 60 | 120, kinds: readonly UnitKind[] = ['soldier']): { s: GameState; ids: number[][] } {
   const s = createState(generateMap(11, size, 'arabia', 2))
   initMatch(s)
   const ids = s.map.starts.map(({ x, y }, p) =>
@@ -29,9 +29,9 @@ const best = (runs: number, fn: () => number): number => Math.min(...Array.from(
 describe('výkon', () => {
   it('rozkaz pro 200 jednotek na velké mapě', () => {
     const ms = best(5, () => {
-      const { s, ids } = battle(96)
+      const { s, ids } = battle(120)
       const t = performance.now()
-      applyCommand(s, { type: 'move', ids: ids.flat(), tx: 48, ty: 48 })
+      applyCommand(s, { type: 'move', ids: ids.flat(), tx: 60, ty: 60 })
       return performance.now() - t
     })
     expect(ms).toBeLessThan(50)
@@ -39,8 +39,8 @@ describe('výkon', () => {
 
   it('200 jednotek s dlouhou frontou rozkazů', () => {
     const ms = best(3, () => {
-      const { s, ids } = battle(96)
-      for (const p of [0, 1]) for (const [tx, ty] of [[48, 48], [10, 80], [80, 10], [48, 20]]) applyCommand(s, { type: 'move', ids: ids[p], tx, ty, queue: true })
+      const { s, ids } = battle(120)
+      for (const p of [0, 1]) for (const [tx, ty] of [[60, 60], [12, 100], [100, 12], [60, 25]]) applyCommand(s, { type: 'move', ids: ids[p], tx, ty, queue: true })
       let worst = 0
       for (let i = 0; i < 1500; i++) {
         const t = performance.now()
@@ -54,9 +54,9 @@ describe('výkon', () => {
 
   it('zeď přes cestu velké armády', () => {
     const ms = best(3, () => {
-      const { s, ids } = battle(96)
+      const { s, ids } = battle(120)
       const { x, y } = s.map.starts[0]
-      const [east, south] = [x < 48 ? 1 : -1, y < 48 ? 1 : -1]
+      const [east, south] = [x < 60 ? 1 : -1, y < 60 ? 1 : -1]
       s.players[0].wood = 9999
       applyCommand(s, { type: 'move', ids: ids[0], tx: x + 60 * east, ty: y + 40 * south })
       const t = performance.now()
@@ -68,7 +68,7 @@ describe('výkon', () => {
 
   it('krok bitvy 200 jednotek', () => {
     const ms = best(3, () => {
-      const { s, ids } = battle(48)
+      const { s, ids } = battle(60)
       applyCommand(s, { type: 'attackMove', ids: ids[0], tx: 24, ty: 24 })
       applyCommand(s, { type: 'attackMove', ids: ids[1], tx: 24, ty: 24 })
       const t = performance.now()
@@ -80,7 +80,7 @@ describe('výkon', () => {
 
   it('krysař, kterého cestou nikdo neuslyší', () => {
     const [p] = defaultSettings().players
-    const s = createMatch(defaultSettings({ mapType: 'arabia', size: 144, seed: 3, legends: true, nature: 'off', players: Array.from({ length: 8 }, () => ({ ...p })) }), 3)
+    const s = createMatch(defaultSettings({ mapType: 'arabia', size: 180, seed: 3, legends: true, nature: 'off', players: Array.from({ length: 8 }, () => ({ ...p })) }), 3)
     const at = s.map.starts[1]
     s.entities = s.entities.filter((e) => e.owner !== 1 || e.kind === 'townCenter')
     s.tick = 10 * 60 * SIM_HZ
@@ -98,7 +98,7 @@ describe('výkon', () => {
   it('příroda a legendy s osmi hráči', () => {
     const [p] = defaultSettings().players
     const ms = best(3, () => {
-      const s = createMatch(defaultSettings({ mapType: 'coast', size: 144, seed: 3, legends: true, nature: 'high', players: Array.from({ length: 8 }, () => ({ ...p })) }), 3)
+      const s = createMatch(defaultSettings({ mapType: 'coast', size: 180, seed: 3, legends: true, nature: 'high', players: Array.from({ length: 8 }, () => ({ ...p })) }), 3)
       for (const { x, y } of s.map.starts) for (let i = 0; i < 50; i++) spawn(s, i % 8, 'soldier', x, y)
       s.tick = 6 * 60 * SIM_HZ
       startEvent(s, 'storm', 1)
@@ -120,7 +120,7 @@ describe('výkon', () => {
 
   it('krok bitvy se střelami, stroji a mnichy', () => {
     const ms = best(3, () => {
-      const { s, ids } = battle(48, ['champion', 'arbalester', 'paladin', 'onager', 'scorpion', 'halberdier', 'monk', 'cappedRam'])
+      const { s, ids } = battle(60, ['champion', 'arbalester', 'paladin', 'onager', 'scorpion', 'halberdier', 'monk', 'cappedRam'])
       for (const p of [0, 1]) applyCommand(s, { type: 'attackMove', ids: ids[p], tx: 24, ty: 24 })
       const t = performance.now()
       for (let i = 0; i < 400; i++) step(s, 0.05)

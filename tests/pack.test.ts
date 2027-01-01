@@ -264,9 +264,9 @@ describe('kdo o dobré události ví', () => {
 describe('tah zvěře v Temném lese', () => {
   // ke krajům se odsud dá jen přes mýtiny základen
   it('projde i kolem základny, když jinudy cesta nevede', () => {
-    for (const size of [96, 144]) {
+    for (const size of [120, 180]) {
       const [p] = defaultSettings().players
-      const s = createMatch(defaultSettings({ seed: 1, size: size as 96, mapType: 'blackForest', nature: 'high', players: [p, p, p, p] }), 1)
+      const s = createMatch(defaultSettings({ seed: 1, size: size as 120, mapType: 'blackForest', nature: 'high', players: [p, p, p, p] }), 1)
       s.nature!.nextAt = Infinity
       s.tick = 10 * MINUTE
       expect(startEvent(s, 'herd')).not.toBeNull()
@@ -300,7 +300,7 @@ describe('kam se nedá dojít', () => {
       expect(candidates('high', mood, 'islands')).not.toContain('herd')
     }
     for (const seed of [1, 2, 3]) {
-      const s = createMatch(defaultSettings({ seed, size: 96, mapType: 'islands', nature: 'high' }), 1)
+      const s = createMatch(defaultSettings({ seed, size: 120, mapType: 'islands', nature: 'high' }), 1)
       s.tick = 10 * MINUTE
       expect(startEvent(s, 'pack', 0)).toBeNull()
       expect(startEvent(s, 'herd')).toBeNull()

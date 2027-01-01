@@ -527,7 +527,7 @@ describe('kupec', () => {
 
 /** Skutečný začátek zápasu, na kterém se hledají místa. */
 const real = (mapType: MapType, seed: number, players: number): GameState =>
-  createMatch(defaultSettings({ seed, size: 96, mapType, nature: 'medium', players: Array.from({ length: players }, () => someone) }), 1)
+  createMatch(defaultSettings({ seed, size: 120, mapType, nature: 'medium', players: Array.from({ length: players }, () => someone) }), 1)
 const halls = (s: GameState): Entity[] => s.entities.filter((e) => e.kind === 'townCenter')
 const LANDS: MapType[] = ['arabia', 'blackForest', 'arena', 'coast', 'rivers']
 
@@ -693,7 +693,7 @@ describe('událost, která někomu patří', () => {
     expect(all.every((e) => !e.targets.length)).toBe(true)
     expect(JSON.parse(hits)).toEqual(all.map(() => ({ count: 0, calmUntil: 0 })))
     // co dojde klientovi
-    const view = emptyGame(96, 4)
+    const view = emptyGame(120, 4)
     new SnapshotDecoder(0).apply(view, JSON.parse(JSON.stringify(new SnapshotEncoder(0).encode(s))) as SnapMsg)
     expect(view.seenEvents.map((e) => e.id)).toEqual([all[0].id])
     // kdo tam dohlédne, ten o ní ví taky

@@ -94,7 +94,7 @@ describe('rybolov', () => {
 
 const isFish = (t: GameMap['tiles'][number]): boolean => t.resource === 'food' && t.terrain === 'water'
 const TYPES = Object.keys(MAPS) as MapType[]
-const SIZES: MapSize[] = [48, 72, 96, 120, 144, 168]
+const SIZES: MapSize[] = [60, 90, 120, 150, 180, 210]
 
 describe.each(TYPES)('ryby na mapě %s', (type) => {
   it.each(SIZES)('velikost %i: tolik, kolik má, a každý hráč stejně daleko', (size) => {

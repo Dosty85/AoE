@@ -67,7 +67,7 @@ describe('volby zápasu', () => {
 
   it('čtyři dvojice drží spolu a sedí vedle sebe', () => {
     const teams = [1, 2, 3, 4, 1, 2, 3, 4]
-    const s = make({ size: 96, players: bots(8, Object.keys(CIVS)), teams })
+    const s = make({ size: 120, players: bots(8, Object.keys(CIVS)), teams })
     for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) expect(allied(s, a, b)).toBe(teams[a] === teams[b])
     const gap = (a: number, b: number): number => Math.hypot(s.map.starts[a].x - s.map.starts[b].x, s.map.starts[a].y - s.map.starts[b].y)
     for (let a = 0; a < 4; a++) expect(gap(a, a + 4)).toBeLessThan(50)

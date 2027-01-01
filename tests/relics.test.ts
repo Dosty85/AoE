@@ -232,7 +232,7 @@ describe('relikvie na začátku', () => {
     const base = defaultSettings()
     return createMatch({ ...base, mapType, size, seed, players: Array.from({ length: players }, () => base.players[0]) })
   }
-  const cases = (Object.keys(MAPS) as MapType[]).flatMap((type) => ([48, 72, 96, 120, 144] as const).map((size) => [type, size] as const))
+  const cases = (Object.keys(MAPS) as MapType[]).flatMap((type) => ([60, 90, 120, 150, 180] as const).map((size) => [type, size] as const))
 
   it.each(cases)('%s %i: jsou daleko od měst, dojde se k nim a každý to má stejně daleko', (type, size) => {
     for (const players of [2, 3, 4, 5, 6, 8]) {
@@ -256,7 +256,7 @@ describe('relikvie na začátku', () => {
         expect(s.relics.length, where).toBeLessThanOrEqual(Math.max(RELICS[size], players > 4 ? players + 1 : 4))
         if (players > 4) expect(s.relics.length, where).toBeGreaterThanOrEqual(players)
         // v malé Aréně pro čtyři může k cizí překážet ložisko uprostřed
-        if (size > 48 || players === 2) expect(far.flat().every((d) => d < Infinity), where).toBe(true)
+        if (size > 60 || players === 2) expect(far.flat().every((d) => d < Infinity), where).toBe(true)
         const near = far.map((row) => Math.min(...row))
         expect(Math.max(...near) / Math.min(...near), where).toBeLessThan(1.51)
         const away = (r: Vec): number => Math.min(...starts.map((b) => Math.hypot(b.x - r.x, b.y - r.y)))
@@ -266,7 +266,7 @@ describe('relikvie na začátku', () => {
   })
 
   it('stejné semínko dá stejné relikvie', () => {
-    expect(start('arabia', 72, 2, 5).relics).toEqual(start('arabia', 72, 2, 5).relics)
-    expect(start('arabia', 72, 2, 5).relics).not.toEqual(start('arabia', 72, 2, 6).relics)
+    expect(start('arabia', 90, 2, 5).relics).toEqual(start('arabia', 90, 2, 5).relics)
+    expect(start('arabia', 90, 2, 5).relics).not.toEqual(start('arabia', 90, 2, 6).relics)
   })
 })

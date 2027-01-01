@@ -9,7 +9,7 @@ import { run } from './helpers'
 
 /** Vesničan jde na nejbližší srnu, kance i vlka, jezdec srny plaší. */
 function hunt(mapType: MapType): GameState {
-  const s = createMatch(defaultSettings({ seed: 7, size: 72, mapType, fog: 'revealed' }))
+  const s = createMatch(defaultSettings({ seed: 7, size: 90, mapType, fog: 'revealed' }))
   const home = s.entities.find((e) => e.owner === 0 && e.kind === 'townCenter')!
   for (const kind of ['deer', 'boar', 'wolf'] as const) {
     const prey = s.entities.filter((e) => e.kind === kind).sort((a, b) => dist(a, home) - dist(b, home) || a.id - b.id)[0]
@@ -30,14 +30,14 @@ const print = (s: GameState): string =>
 
 // Spočítáno před tahem zvěře a smečkou: obyčejná zvířata se bez přírody chovají pořád stejně.
 const BEFORE: Record<MapType, string> = {
-  arabia: '54ba563566a01a17',
-  arena: '7162740e42b57b8f',
-  blackForest: 'eb6e573fc97d5b80',
-  coast: '033bd76b5387918b',
-  goldRush: '43a8b0a95b7cd0cd',
-  islands: 'b3bc935c4e357e06',
-  rivers: '4da8f17f22524e0b',
-  yucatan: '5a09bba0de0cc55a',
+  arabia: 'bd0aed4ff6259b61',
+  arena: 'f56d0c1f512d7efb',
+  blackForest: '7903f9aececa73b6',
+  coast: '5a84a74e0313a88c',
+  goldRush: '6b1153cf9e5fbe8c',
+  islands: '89ff18c88986088e',
+  rivers: 'be6d7d7e2877e04c',
+  yucatan: 'f49bd916220c08b7',
 }
 
 describe('lov bez přírody', () => {

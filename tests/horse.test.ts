@@ -41,7 +41,7 @@ describe('stojí opuštěný', () => {
     const horses = (s: GameState): Entity[] => s.entities.filter((e) => e.kind === 'trojanHorse')
     let seen = 0
     for (let secret = 0; secret < 12; secret++) {
-      const s = createMatch(settings({ size: 96 }), secret)
+      const s = createMatch(settings({ size: 120 }), secret)
       const sites = s.nature!.sites.filter((o) => o.kind === 'horse')
       expect(horses(s).map(({ id, x, y }) => ({ id, x, y }))).toEqual(sites.map(({ unit, x, y }) => ({ id: unit, x, y })))
       seen += sites.length
@@ -137,7 +137,7 @@ describe('co je uvnitř', () => {
   })
 
   it('je dané už od začátku zápasu', () => {
-    const insides = Array.from({ length: 12 }, (_, secret) => createMatch(settings({ size: 144 }), secret).nature!.sites.find((o) => o.kind === 'horse')?.inside)
+    const insides = Array.from({ length: 12 }, (_, secret) => createMatch(settings({ size: 180 }), secret).nature!.sites.find((o) => o.kind === 'horse')?.inside)
     expect(new Set(insides.filter(Boolean))).toEqual(new Set(['gold', 'soldiers']))
   })
 })

@@ -69,7 +69,7 @@ await eva.getByRole('button', { name: 'Začít hru' }).click()
 await Promise.all([inGame(eva), inGame(petr)])
 const facts = (p) => p.evaluate(() => ({ me: __aoe.me, size: __aoe.state.map.size, sum: JSON.stringify(__aoe.state.map.tiles).length }))
 const [a, b] = [await facts(eva), await facts(petr)]
-ok('oba mají stejnou mapu a jiné místo', a.me === 0 && b.me === 1 && a.size === 72 && a.sum === b.sum)
+ok('oba mají stejnou mapu a jiné místo', a.me === 0 && b.me === 1 && a.size === 90 && a.sum === b.sum)
 ok('derby', await see(petr, 'Derby. Hosté ať parkují na okraji.'))
 
 await petr.keyboard.press('Enter')

@@ -10,8 +10,8 @@ import { emptyGame, newMatch, putResource, run } from './helpers'
 
 describe('mapa', () => {
   it('stejný seed dá stejnou mapu, jiný seed jinou', () => {
-    expect(generateMap(7, 48)).toEqual(generateMap(7, 48))
-    expect(generateMap(7, 48)).not.toEqual(generateMap(8, 48))
+    expect(generateMap(7, 60)).toEqual(generateMap(7, 60))
+    expect(generateMap(7, 60)).not.toEqual(generateMap(8, 60))
   })
 
   it('začátek zápasu: každý hráč má Town Center, dům, kasárna a 3 vesničany', () => {

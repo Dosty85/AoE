@@ -205,7 +205,7 @@ describe('kudy krysař jde', () => {
 
   it('v Aréně projde kolem hradeb tak blízko, že někoho odvede', () => {
     for (const seed of [1, 6, 7]) {
-      const s = createMatch(defaultSettings({ mapType: 'arena', size: 48, seed, legends: true, nature: 'off' }), seed)
+      const s = createMatch(defaultSettings({ mapType: 'arena', size: 60, seed, legends: true, nature: 'off' }), seed)
       s.tick = 10 * MINUTE
       s.entities = s.entities.filter((e) => !isAnimal(e.kind) && e.kind !== 'scoutCavalry')
       expect(startEvent(s, 'piper', WHO), `${seed}`).not.toBeNull()

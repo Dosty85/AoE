@@ -1,6 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SIM_DT, SIM_HZ } from '@shared/constants'
+import { arenaRing } from '@shared/data/maps'
 import { defaultSettings, MatchSettings } from '@shared/match'
 import { eventsFor, NatureEvent, natureSystem, RULES, startEvent, startNature } from '@shared/sim/nature'
 import { fieldBoost } from '@shared/sim/nature/rainbow'
@@ -354,16 +355,17 @@ describe('požár lesa', () => {
 
   it('prstenec lesa v Aréně nehoří, ani když Town Center padlo', () => {
     const [player] = defaultSettings().players
-    const s = createMatch(defaultSettings({ mapType: 'arena', nature: 'high', size: 72, players: [player, player] }))
+    const s = createMatch(defaultSettings({ mapType: 'arena', nature: 'high', size: 90, players: [player, player] }))
     s.entities = s.entities.filter((e) => e.kind !== 'townCenter')
     s.tick = 10 * MINUTE
     s.nature!.nextAt = Infinity
     const home = ({ x, y }: { x: number; y: number }): number => Math.min(...s.map.starts.map((h) => Math.hypot(h.x - x, h.y - y)))
     const { size } = s.map
+    const { from, to } = arenaRing(s.map)
     let ring = 0
     s.map.tiles.forEach((t, i) => {
       const at = { x: i % size, y: Math.floor(i / size) }
-      if (t.resource !== 'wood' || home(at) < 12 || home(at) > 13.2) return
+      if (t.resource !== 'wood' || home(at) < from || home(at) > to) return
       ring++
       s.nature!.events = []
       bolt(s, at.x, at.y)

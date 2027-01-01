@@ -8,7 +8,7 @@ import { SnapshotEncoder } from '@shared/snapshot'
 
 it('krok se 200 jednotkami, z toho 40 loděmi, je rychlý a snímky malé', () => {
   const base = defaultSettings()
-  const s = createMatch({ ...base, mapType: 'islands', size: 72, seed: 5, players: [base.players[0], base.players[0]] })
+  const s = createMatch({ ...base, mapType: 'islands', size: 90, seed: 5, players: [base.players[0], base.players[0]] })
   for (const p of s.players) Object.assign(p, { food: 9999 })
   const ships: UnitKind[] = ['galley', 'fireGalley', 'fishingShip', 'transportShip']
   const men: UnitKind[] = ['soldier', 'archer', 'knight', 'villager']

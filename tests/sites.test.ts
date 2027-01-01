@@ -13,7 +13,7 @@ import { faults, fieldOf, lay, reachAt, wantedOn } from '../tools/mista'
 import { emptyGame, flood, foggyGame, putResource, run } from './helpers'
 
 const TYPES = Object.keys(MAPS) as MapType[]
-const SIZES: readonly MapSize[] = [48, 72, 96, 120, 144, 168]
+const SIZES: readonly MapSize[] = [60, 90, 120, 150, 180, 210]
 const [someone] = defaultSettings().players
 
 const settings = (players = 2, over: Partial<MatchSettings> = {}): MatchSettings =>
@@ -31,7 +31,7 @@ function tilesOf({ x, y, radius }: Pick<Site, 'x' | 'y' | 'radius'>): { x: numbe
 
 describe('co se vylosuje', () => {
   it('počty podle velikosti a Rázu', () => {
-    expect(DRAWN).toEqual({ 48: 2, 72: 3, 96: 4, 120: 5, 144: 5, 168: 5 })
+    expect(DRAWN).toEqual({ 60: 2, 90: 3, 120: 4, 150: 5, 180: 5, 210: 5 })
     for (const size of SIZES) {
       expect(sitesOf(legends(2, { size }))).toHaveLength(DRAWN[size])
       expect(sitesOf(legends(2, { size, mood: 'good' }))).toHaveLength(Math.min(DRAWN[size], 4))
@@ -81,7 +81,7 @@ describe('kam se položí', () => {
     const placed = { some: 0, wanted: 0 } // jen s osmi hráči
     for (const type of TYPES) {
       for (const players of [2, 4, 8]) {
-        for (const size of [minSize(type, players), 144] as const) {
+        for (const size of [minSize(type, players), 180] as const) {
           const field = fieldOf(type, size, players, 1)
           for (const mood of ['both', 'harsh'] as const) {
             const sites = lay(field, mood, players)
@@ -98,14 +98,14 @@ describe('kam se položí', () => {
   }, 180_000)
 
   it('obětiště v harsh nechybí ani na mapě, kde se všichni pěšky nikam nedostanou', () => {
-    const field = fieldOf('arena', 48, 4, 2)
+    const field = fieldOf('arena', 60, 4, 2)
     expect(faults(field, lay(field, 'harsh', 1), 'harsh')).toEqual([])
     expect(sitesOf(field.state)[0].kind).toBe('altar')
   })
 
   it('obětiště neskončí v uzavřeném lese, když jinam dojde víc hráčů', () => {
     for (const players of [3, 4]) {
-      const field = fieldOf('arena', 48, players, 14)
+      const field = fieldOf('arena', 60, players, 14)
       const [altar] = lay(field, 'harsh', 14)
       expect(faults(field, [altar], 'harsh')).toEqual([])
       expect(reachAt(field, altar.x, altar.y)).toBeGreaterThan(0)
@@ -114,17 +114,17 @@ describe('kam se položí', () => {
 
   it('co se nevejde, vynechá se a na hledání místa se nelosuje', () => {
     const s = matchState(settings(2))
-    flood(s.map, 0, 0, 47, 47)
+    flood(s.map, 0, 0, 59, 59)
     startNature(s, settings(2), 7)
     const luck = { ...s.nature!.luck }
     placeSites(s)
     expect(sitesOf(s)).toEqual([])
-    for (let i = 0; i < DRAWN[48]; i++) roll(luck) // jen která to budou
+    for (let i = 0; i < DRAWN[60]; i++) roll(luck) // jen která to budou
     expect(s.nature!.luck).toEqual(luck)
   })
 
   it('tajné číslo rozhoduje, co a kde bude, stejné dá totéž', () => {
-    const look = (secret: number): string => JSON.stringify(sitesOf(legends(2, { size: 96 }, secret)))
+    const look = (secret: number): string => JSON.stringify(sitesOf(legends(2, { size: 120 }, secret)))
     expect(look(5)).toBe(look(5))
     expect(new Set(Array.from({ length: 10 }, (_, k) => look(k))).size).toBe(10)
   })
@@ -243,7 +243,7 @@ describe('kdo o místě ví', () => {
   })
 
   it('číslo místa nemá žádná postava', () => {
-    const s = legends(2, { size: 96 })
+    const s = legends(2, { size: 120 })
     for (const o of sitesOf(s)) {
       expect(siteById(s, o.id)).toBe(o)
       expect(s.entities.some((e) => e.id === o.id) || o.id >= s.nextId).toBe(false)

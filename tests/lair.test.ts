@@ -479,7 +479,7 @@ describe('kde je', () => {
   it('v good a na Ostrovech není', () => {
     const has = (over: Partial<MatchSettings>): boolean[] =>
       Array.from({ length: 10 }, (_, secret) => {
-        const s = createMatch(settings({ size: 144, ...over }), secret)
+        const s = createMatch(settings({ size: 180, ...over }), secret)
         const [san, site] = [s.entities.filter((e) => e.kind === 'san'), s.nature!.sites.find((o) => o.kind === 'lair')]
         expect(san.map((e) => e.id)).toEqual(site ? [site.unit] : [])
         return !!site

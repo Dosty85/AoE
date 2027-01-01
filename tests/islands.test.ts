@@ -9,17 +9,17 @@ import { afloat } from '@shared/sim/water'
 import { tileAt } from '@shared/types'
 import { run } from './helpers'
 
-const start = (size: 48 | 72 | 96, players: number, seed = 5): GameState => {
+const start = (size: 60 | 90 | 120, players: number, seed = 5): GameState => {
   const base = defaultSettings()
   return createMatch({ ...base, fog: 'revealed', mapType: 'islands', size, seed, players: Array.from({ length: players }, () => base.players[0]) })
 }
 
 describe('Ostrovy', () => {
   it('každý ostrov má dost na celý zápas a k ničemu není cesta zarostlá', () => {
-    const enough = { wood: { 48: 9500, 72: 17000, 96: 25000 }, food: { 48: 1900, 72: 3000, 96: 3000 }, gold: { 48: 3600, 72: 6000, 96: 6000 }, stone: { 48: 1700, 72: 2900, 96: 2900 } }
-    for (const size of [48, 72, 96] as const)
+    const enough = { wood: { 60: 9500, 90: 17000, 120: 25000 }, food: { 60: 1900, 90: 3000, 120: 3000 }, gold: { 60: 3600, 90: 6000, 120: 6000 }, stone: { 60: 1700, 90: 2900, 120: 2900 } }
+    for (const size of [60, 90, 120] as const)
       for (const players of [2, 4])
-        for (const seed of [1, 5, 99]) {
+        for (const seed of [2, 5, 99]) {
           const map = generateMap(seed, size, 'islands', players) // ještě bez budov, pod Town Center by nebylo kam dojít
           const label = labelRegions(map)
           for (const kind of ['wood', 'food', 'gold', 'stone'] as const) {
@@ -38,13 +38,13 @@ describe('Ostrovy', () => {
   })
 
   it('voda je jedno moře, z rohové louže by loď nevyplula', () => {
-    for (const size of [48, 72, 96, 120, 144])
-      for (const players of size < 96 ? [2, 3, 4] : [2, 3, 4, 5, 8])
-        for (let seed = 1; seed <= (size < 120 ? 25 : 8); seed++) expect(new Set(labelRegions(groundOf(generateMap(seed, size, 'islands', players), -1, true)).filter(Boolean)).size).toBe(1)
+    for (const size of [60, 90, 120, 150, 180])
+      for (const players of size < 120 ? [2, 3, 4] : [2, 3, 4, 5, 8])
+        for (let seed = 1; seed <= (size < 150 ? 25 : 8); seed++) expect(new Set(labelRegions(groundOf(generateMap(seed, size, 'islands', players), -1, true)).filter(Boolean)).size).toBe(1)
   })
 
   it('zápas jde dohrát: přístav, transport, výsadek a zbořené Town Center', () => {
-    const s = start(48, 2)
+    const s = start(60, 2)
     const [p] = s.players
     Object.assign(p, { wood: 9999, food: 9999, gold: 9999, stone: 9999 })
     const home = s.entities.find((e) => e.owner === 0 && e.kind === 'townCenter')!

@@ -127,7 +127,7 @@ describe('náhodné příkazy', () => {
     const rand = (): number => rng.next()
     const pick: Pick = (list) => list[Math.floor(rand() * list.length)]
     const players = ['britons', 'saracens', 'brnane', 'vikings'].map((civ, i) => ({ name: `h${i}`, civ, color: i, bot: i === 3 ? ('hard' as const) : null }))
-    const match = new Match({ seed, mapType, size: 48, players, wonders: false, diplomacy: 'free', victory: 'shared', ...(wild && { nature: 'medium' as const, legends: true }) })
+    const match = new Match({ seed, mapType, size: 60, players, wonders: false, diplomacy: 'free', victory: 'shared', ...(wild && { nature: 'medium' as const, legends: true }) })
     const { state } = match
     if (state.nature) state.nature.nextAt = Infinity // pocestné volá test, ať jich je dost a u lidí
     enrich(state, pick)
