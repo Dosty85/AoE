@@ -14,6 +14,7 @@ const edgeOf = (size: number): number => 9 + (size - 48) / 8
 export const BASE_CLEAR = 10 // kolem Town Center není nic náhodného
 export const MIDDLE_ISLE = 11 // Ostrovy: druhá mocnina poloměru prostředního ostrova
 const RESERVED_GAP = 13 // jak daleko od základen začínají sporná ložiska
+const WIDE_GAP_TILES = 10
 
 /** Pootočí posun o `turn` čtvrtotáček. */
 export function rotate([x, y]: Spot, turn: number): Spot {
@@ -84,6 +85,7 @@ class Painter {
   readonly recipe: MapRecipe
   /** Dlaždice, na které už další krok nesmí sahat: ložiska, dvory základen, brody. */
   private taken: Uint8Array
+  private own!: Uint8Array
   /** Dlaždice zlata, kamene a keřů po ložiscích, ať se na závěr ověří přístup. */
   private deposits: Spot[][] = []
   /** Souměrnost mapy: co dostane jeden roh, dostanou i ostatní. */
@@ -397,6 +399,7 @@ class Painter {
     })
     this.stragglers()
     if (type === 'islands') this.islandExtras()
+    this.own = this.taken.slice()
   }
 
   /** Pár osamocených stromů blízko Town Center na první dřevo. */
@@ -497,6 +500,78 @@ class Painter {
     }
   }
 
+  openFords(): void {
+    if (this.type !== 'rivers') return
+    const { size, map } = this
+    const { tiles } = map
+    const wet = (i: number): boolean => tiles[i].terrain === 'water' || tiles[i].terrain === 'shallow'
+    const byFord = (i: number, reach: number): boolean => this.around(i, reach).some((k) => tiles[k].terrain === 'shallow')
+    const price = (t: MapTile, x: number, y: number): number => {
+      const i = y * size + x
+      if (t.resource && (wet(i) || this.own[i])) return Infinity
+      return wet(i) ? 1e4 : t.resource ? 100 : 1
+    }
+    const bank = labelRegions(map, wet)
+    const landing = labelRegions(map, (i) => wet(i) || !byFord(i, 2))
+    const shores = new Map<number, number[]>()
+    landing.forEach((l, i) => l && byFord(i, 1) && shores.set(l, [...(shores.get(l) ?? []), i]))
+    const hubs = new Map(map.starts.map((s) => [bank[s.y * size + s.x], s.y * size + s.x]))
+    for (const shore of shores.values()) {
+      const walk = labelRegions(map, (i) => wet(i) || tiles[i].blocked)
+      const hub = hubs.get(bank[shore[0]])
+      if (hub === undefined) hubs.set(bank[shore[0]], shore.find((i) => walk[i]) ?? shore[0])
+      if (hub === undefined || shore.some((i) => walk[i] && walk[i] === walk[hub])) continue
+      const ford = shore.flatMap((i) => this.around(i, 1)).filter((i) => tiles[i].terrain === 'shallow')
+      const lane = this.route(hub, ford, price)
+      const deep = lane.filter((i) => tiles[i].terrain === 'water').flatMap((i) => this.around(i))
+      for (const i of deep) if (tiles[i].terrain === 'water' && !tiles[i].resource) this.water(i % size, Math.floor(i / size), true)
+      for (const i of lane.flatMap((k) => this.around(k))) this.taken[i] = 1
+      const gap = lane.filter((i) => tiles[i].resource)
+      const wide = new Set(gap.flatMap((i) => this.around(i)).filter((i) => tiles[i].resource && !wet(i) && !this.own[i]))
+      this.shiftAside(wide.size <= WIDE_GAP_TILES ? [...wide] : gap, bank)
+    }
+  }
+
+  private around(i: number, reach = 2): number[] {
+    const { size } = this
+    const out: number[] = []
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (Math.abs(a) + Math.abs(b) <= reach && this.at((i % size) + a, Math.floor(i / size) + b)) out.push(i + a + b * size)
+    return out
+  }
+
+  private shiftAside(from: number[], bank: Uint16Array): void {
+    const { size, map } = this
+    const { tiles } = map
+    const lifted = from.map((i) => tiles[i])
+    for (const i of from) tiles[i] = { terrain: 'grass', resource: null, amount: 0, blocked: false }
+    const walk = labelRegions(map)
+    const home = walk[map.starts[0].y * size + map.starts[0].x]
+    from.forEach((i, n) => {
+      const resource = lifted[n].resource!
+      let best = i
+      let least = Infinity
+      for (let q = 0; q < tiles.length; q++) {
+        const away = ((i % size) - (q % size)) ** 2 + (Math.floor(i / size) - Math.floor(q / size)) ** 2
+        if (away >= least || bank[q] !== bank[i] || walk[q] !== home) continue
+        const cost = away + 150 / (1 + this.around(q).filter((k) => tiles[k].resource === resource).length)
+        if (cost >= least || !this.hasRoom(q, resource)) continue
+        best = q
+        least = cost
+      }
+      tiles[best] = lifted[n]
+    })
+  }
+
+  private hasRoom(i: number, kind: ResourceKind): boolean {
+    const { size, map } = this
+    const [x, y] = [i % size, Math.floor(i / size)]
+    if (map.tiles[i].blocked || this.taken[i] || this.startDist(x, y) <= BASE_CLEAR + 1) return false
+    if (this.around(i).some((k) => map.tiles[k].terrain === 'water' || map.tiles[k].terrain === 'shallow' || (map.tiles[k].resource ?? kind) !== kind)) return false
+    const ring: Spot[] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]]
+    const free = ring.map(([a, b]) => this.at(x + a, y + b)?.blocked === false)
+    return free.filter((f, k) => f && !free[(k + 7) % 8]).length <= 1
+  }
+
   // ---- ryby ----
   /** Hejna přijdou až nakonec, ať nepohnou ničím jiným. Každé má obraz u všech stran mapy. */
   fish(): void {
@@ -541,11 +616,22 @@ class Painter {
     const { size } = this
     const price = (t: MapTile, x: number, y: number): number =>
       !t.blocked ? 1 : t.terrain === 'water' ? 9 : t.resource === 'wood' && !this.isBaseWood(x, y) ? 4 : 200
+    const end = to.y * size + to.x
+    for (const i of this.route(from.y * size + from.x, [end], price)) {
+      const [x, y] = [i % size, Math.floor(i / size)]
+      this.widen(x, y)
+      const t = this.at(x, y)!
+      if (t.blocked && (i !== end || !t.resource)) this.land(x, y)
+    }
+  }
+
+  private route(start: number, ends: number[], price: (t: MapTile, x: number, y: number) => number): number[] {
+    const { size } = this
     const cost = new Float64Array(size * size).fill(Infinity)
     const came = new Int32Array(size * size).fill(-1)
     const done = new Uint8Array(size * size)
     const open = new Heap()
-    const start = from.y * size + from.x
+    const path: number[] = []
     cost[start] = 0
     open.push(start, 0)
     while (open.size) {
@@ -554,7 +640,10 @@ class Painter {
       done[cur] = 1
       const x = cur % size
       const y = (cur - x) / size
-      if (x === to.x && y === to.y) break
+      if (ends.includes(cur)) {
+        for (let i = cur; i >= 0; i = came[i]) path.push(i)
+        break
+      }
       for (let side = 0; side < 4; side++) {
         const nx = side === 0 ? x + 1 : side === 1 ? x - 1 : x
         const ny = side === 2 ? y + 1 : side === 3 ? y - 1 : y
@@ -568,12 +657,7 @@ class Painter {
         open.push(next, c)
       }
     }
-    for (let i = to.y * size + to.x; i >= 0; i = came[i]) {
-      const [x, y] = [i % size, Math.floor(i / size)]
-      this.widen(x, y)
-      const t = this.at(x, y)!
-      if (t.blocked && (i !== to.y * size + to.x || !t.resource)) this.land(x, y)
-    }
+    return path
   }
 }
 
@@ -585,5 +669,6 @@ export function generateMap(seed: number, size: number, type: MapType = 'arabia'
   p.contested()
   p.connect()
   p.fish()
+  p.openFords()
   return p.map
 }

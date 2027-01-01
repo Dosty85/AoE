@@ -1,15 +1,16 @@
 import { tileAt } from '@shared/types'
+import type { Source } from '@shared/data/effects'
 import { TRAINS } from '@shared/constants'
 import { needsWork } from '@shared/sim/build'
 import { allied, hostile } from '@shared/sim/diplomacy'
-import { gatherAt } from '@shared/sim/farm'
+import { gatherAt, sourceOf } from '@shared/sim/farm'
 import { canHide } from '@shared/sim/garrison'
 import { isMonk, monkTarget } from '@shared/sim/monk'
 import { isSoldier } from '@shared/sim/nature/merchant'
 import { brings } from '@shared/sim/relics'
 import { canBombard, tooNear } from '@shared/sim/bombard'
 import { hasStance } from '@shared/sim/stance'
-import { Entity, GameState, footprintDist, isAnimal, isUnit, isWorker } from '@shared/sim/state'
+import { Entity, GameState, entityById, footprintDist, isAnimal, isUnit, isWorker } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { isMerchant, isNumb, mayStrike } from '@shared/sim/wild'
@@ -158,6 +159,15 @@ function gatherOrder(state: GameState, units: Entity[], hover: Hover): Order | n
   const { gx, gy } = hover.resource ?? hover.ground
   if (!gatherAt(state, villagers[0].owner, gx, gy)) return null
   return { kind: 'gather', commands: [{ type: 'gather', ids: idsOf(villagers), gx, gy }] }
+}
+
+export function gatherSource(state: GameState, { kind, commands: [first] }: Order): Source | undefined {
+  if (kind !== 'gather') return
+  if (first.type === 'attack') return 'hunt'
+  if (first.type !== 'gather') return
+  const worker = entityById(state, first.ids[0])!
+  const target = gatherAt(state, worker.owner, first.gx, first.gy)
+  return target ? sourceOf(state, worker, target) : undefined
 }
 
 function moveOrder(state: GameState, units: Entity[], { gx, gy }: Tile): Order {

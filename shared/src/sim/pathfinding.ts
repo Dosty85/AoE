@@ -238,13 +238,13 @@ export function nearestWalkable(map: Ground, gx: number, gy: number): Vec | null
 }
 
 /** Rozdělí mapu na oblasti, mezi kterými se nedá přejít. 0 = neprůchodná dlaždice. */
-export function labelRegions(map: Ground): Uint16Array {
+export function labelRegions(map: Ground, shut?: (i: number) => boolean): Uint16Array {
   const { size, tiles } = map
   const label = new Uint16Array(size * size)
   const stack: number[] = []
   let n = 0
   for (let i = 0; i < label.length; i++) {
-    if (label[i] || closed(map, tiles[i])) continue
+    if (label[i] || (shut ? shut(i) : closed(map, tiles[i]))) continue
     label[i] = ++n
     stack.push(i)
     while (stack.length) {
@@ -252,7 +252,7 @@ export function labelRegions(map: Ground): Uint16Array {
       const x = cur % size
       const next = [x > 0 ? cur - 1 : -1, x < size - 1 ? cur + 1 : -1, cur - size, cur + size]
       for (const k of next) {
-        if (k < 0 || k >= label.length || label[k] || closed(map, tiles[k])) continue
+        if (k < 0 || k >= label.length || label[k] || (shut ? shut(k) : closed(map, tiles[k]))) continue
         label[k] = n
         stack.push(k)
       }

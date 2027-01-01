@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { MatchSettings, defaultSettings } from '@shared/match'
+import { startFog } from '@shared/sim/sight'
 import { addPlayer, createEntity, spawn } from '@shared/sim/state'
 import { Commander } from '../client/src/game/commander'
-import { Hover, hoverOnTile, markOf, resolveAttackMove, resolveGuard, resolveOrder, resolvePatrol, strangerOr } from '../client/src/input/orders'
+import { Hover, gatherSource, hoverOnTile, markOf, resolveAttackMove, resolveGuard, resolveOrder, resolvePatrol, strangerOr } from '../client/src/input/orders'
 import { OrderMarks } from '../client/src/render/orderMarks'
 import { emptyGame, putResource } from './helpers'
 
@@ -99,6 +100,24 @@ describe('pravý klik podle toho, co na cíli jde', () => {
     })
     farm.buildLeft = 3
     expect(resolveOrder(s, [vil], hover({ own: farm })).kind).toBe('assist')
+  })
+
+  it('sběr ví, co se bude sbírat, na neprozkoumaném nic neprozradí', () => {
+    const { s, vil, hover } = setup()
+    const source = (gx: number, gy: number) => gatherSource(s, resolveOrder(s, [vil], hover({ ground: { gx, gy } })))
+    putResource(s.map, 7, 6, 'gold')
+    putResource(s.map, 8, 6, 'food')
+    spawn(s, 0, 'farm', 12, 12)
+    expect(source(6, 6)).toBe('wood')
+    expect(source(7, 6)).toBe('gold')
+    expect(source(8, 6)).toBe('berries')
+    expect(source(12, 12)).toBe('farm')
+    expect(source(5, 5)).toBeUndefined()
+    putResource(s.map, 19, 0, 'gold')
+    startFog(s, 'hidden')
+    expect(source(19, 0)).toBeUndefined()
+    const sheep = spawn(s, 0, 'sheep', 4, 4)
+    expect(gatherSource(s, resolveOrder(s, [vil], hover({ own: sheep })))).toBe('hunt')
   })
 
   it('na pole trefené přes stojícího sedláka se jde taky, na cizí ne', () => {

@@ -10,6 +10,7 @@ export interface Settings {
   confirmDemolish: boolean // zeptat se před zbořením a rozpuštěním
   healthBars: HealthBars
   palette: Palette
+  statsMode: StatsMode
   lightArt: boolean // obrázky v polovičním rozlišení, čtvrtina paměti grafické karty
   flashes: boolean // blesk smí ozářit celou obrazovku
   uiSize: number // násobek velikosti panelů a písma
@@ -27,6 +28,7 @@ export interface Settings {
 export type HealthBars = 'always' | 'damaged' | 'selected'
 /** `safe` rozliší i barvoslepý hráč, viz palette.ts. */
 export type Palette = 'normal' | 'safe'
+export type StatsMode = 'normal' | 'military' | 'economy'
 
 /** Paměť zařízení v GB prozradí jen některé prohlížeče. */
 export const wantsLightArt = (memory: number | undefined): boolean => memory !== undefined && memory <= 4
@@ -41,6 +43,7 @@ export const DEFAULTS: Readonly<Settings> = {
   confirmDemolish: true,
   healthBars: 'damaged',
   palette: 'normal',
+  statsMode: 'normal',
   lightArt: wantsLightArt((globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory),
   flashes: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
   uiSize: 1,
@@ -71,6 +74,7 @@ export const RANGE = {
 const CHOICES = {
   healthBars: ['always', 'damaged', 'selected'],
   palette: ['normal', 'safe'],
+  statsMode: ['normal', 'military', 'economy'],
 } as const
 const SWITCHES = ['wasd', 'edgeScroll', 'confirmDemolish', 'lightArt', 'flashes', 'guide', 'scores', 'muteAll', 'muteMusic'] as const
 export type NumberKey = keyof typeof RANGE

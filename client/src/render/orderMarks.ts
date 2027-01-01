@@ -7,6 +7,7 @@ export interface OrderMark {
   y: number
   rx: number
   kind: OrderKind
+  area?: { gx: number; gy: number; radius: number }
 }
 
 /** Krátké značky, že hra příkaz přijala. */

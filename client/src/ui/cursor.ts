@@ -1,18 +1,33 @@
+import { Source } from '@shared/data/effects'
 import { Deed } from '../input/orders'
 
-export type CursorName = 'default' | 'select' | 'build' | 'forbidden' | Exclude<Deed, 'none'>
+export type CursorName = 'default' | 'select' | 'build' | 'forbidden' | 'mine' | 'farm' | 'berries' | 'fish' | 'hunt' | Exclude<Deed, 'none'>
 
 export interface CursorState {
   placing: 'ok' | 'blocked' | null
   canOrder: boolean // je vybraný někdo, kdo přijímá rozkazy
   order: Deed // co by klik v místě pod kurzorem udělal
   overOwn: boolean
+  source?: Source
 }
 
 export function cursorFor(s: CursorState): CursorName {
   if (s.placing) return s.placing === 'ok' ? 'build' : 'forbidden'
   if (!s.canOrder) return s.overOwn ? 'select' : 'default'
+  if (s.order === 'gather' && s.source) return GATHER[s.source]
   return s.order === 'none' ? 'forbidden' : s.order
+}
+
+const GATHER: Record<Source, CursorName> = {
+  wood: 'gather',
+  gold: 'mine',
+  stone: 'mine',
+  farm: 'farm',
+  berries: 'berries',
+  shoreFish: 'fish',
+  shipFish: 'fish',
+  sheep: 'hunt',
+  hunt: 'hunt',
 }
 
 const svg = (body: string, fallback: string): string =>
@@ -25,8 +40,28 @@ const SWORD =
   '<path d="M3 3l4 1 14 14-3 3L4 7z" fill="#e8edf2" stroke="#222" stroke-width="1.5"/>' +
   '<path d="M15 23l8-8M20 20l7 7" stroke="#222" stroke-width="5"/><path d="M15 23l8-8M20 20l7 7" stroke="#d2452f" stroke-width="2.5"/>'
 const AXE =
+  '<path d="M5 5l23 23" stroke="#222" stroke-width="6"/><path d="M5 5l23 23" stroke="#a9713b" stroke-width="3"/>' +
+  '<path d="M13 5l5 5-5 5c0 4 1 7 3 11C8 26 1 19 1 10c4 2 7 2 9-2z" fill="#c3cad2" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M3 13.5c1.5 5 5 8.5 9.5 10" fill="none" stroke="#fff" stroke-width="1.5"/>'
+const PICKAXE =
   '<path d="M9 9l18 18" stroke="#222" stroke-width="6"/><path d="M9 9l18 18" stroke="#a9713b" stroke-width="3"/>' +
-  '<path d="M3 3c6-2 12 0 15 4l-11 11C3 15 1 9 3 3z" fill="#ffd24a" stroke="#222" stroke-width="1.5"/>'
+  '<path d="M3 20Q3 3 20 3" fill="none" stroke="#222" stroke-width="6.5"/><path d="M3 20Q3 3 20 3" fill="none" stroke="#c3cad2" stroke-width="3.5"/>'
+const PITCHFORK =
+  '<path d="M14 14l14 14" stroke="#222" stroke-width="6"/><path d="M14 14l14 14" stroke="#a9713b" stroke-width="3"/>' +
+  '<path d="M3 12l6 6L19 8l-6-6M3 3l11 11" fill="none" stroke="#222" stroke-width="5"/><path d="M3 12l6 6L19 8l-6-6M3 3l11 11" fill="none" stroke="#c3cad2" stroke-width="2.5"/>'
+const BASKET =
+  '<path d="M3 3l9 2-7 7z" fill="#ff6b8a" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M10 19c0-13 18-13 18 0" fill="none" stroke="#222" stroke-width="4"/><path d="M10 19c0-13 18-13 18 0" fill="none" stroke="#d9a35c" stroke-width="2"/>' +
+  '<g fill="#d6244f" stroke="#222" stroke-width="1.5"><circle cx="13" cy="18" r="3.5"/><circle cx="25" cy="18" r="3.5"/><circle cx="19" cy="16" r="4"/></g>' +
+  '<path d="M7 19h24l-4 11H11z" fill="#d9a35c" stroke="#222" stroke-width="1.5"/><path d="M10 24h18" stroke="#222" stroke-width="1.5"/>'
+const FISH =
+  '<path d="M3 3l9 2-7 7z" fill="#7fd0ff" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M6 19c5-9 14-9 19-1l5-6v15l-5-6c-5 8-14 7-19-2z" fill="#7fd0ff" stroke="#222" stroke-width="1.5"/><circle cx="12" cy="18" r="1.8" fill="#222"/>'
+const BOW =
+  '<path d="M9 25C24 35 35 24 25 9" fill="none" stroke="#222" stroke-width="6"/><path d="M9 25C24 35 35 24 25 9" fill="none" stroke="#c9803b" stroke-width="3"/>' +
+  '<path d="M9 25L25 9" stroke="#222" stroke-width="1.5"/>' +
+  '<path d="M7 7l22 22M25 30v-5h5" fill="none" stroke="#222" stroke-width="4.5"/><path d="M7 7l22 22M25 30v-5h5" fill="none" stroke="#e8edf2" stroke-width="2"/>' +
+  '<path d="M3 3l10 3-7 7z" fill="#e8edf2" stroke="#222" stroke-width="1.5"/>'
 
 // útok za pochodu: oranžový meč s čárkami pohybu, ať se neplete s obyčejným útokem
 const SWORD_MARCH =
@@ -102,6 +137,11 @@ const CSS: Record<CursorName, string> = {
   select: 'pointer',
   move: 'default',
   gather: svg(AXE, 'grab'),
+  mine: svg(PICKAXE, 'grab'),
+  farm: svg(PITCHFORK, 'grab'),
+  berries: svg(BASKET, 'grab'),
+  fish: svg(FISH, 'grab'),
+  hunt: svg(BOW, 'grab'),
   attack: svg(SWORD, 'crosshair'),
   attackMove: svg(SWORD_MARCH, 'crosshair'),
   patrol: svg(SWORD_PATROL, 'crosshair'),

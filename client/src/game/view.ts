@@ -4,10 +4,12 @@ import { rateOf } from '@shared/match'
 import { godOf } from '@shared/sim/legends/altar'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { fogLook } from '@shared/sim/nature/fog'
-import { canSee } from '@shared/sim/sight'
-import { GameState, News, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { canSee, isExplored } from '@shared/sim/sight'
+import { isFarm } from '@shared/sim/farm'
+import { GameState, News, footprintDist, isUnit, popCap, popUsed } from '@shared/sim/state'
+import { tileAt } from '@shared/types'
 import { audio } from '../audio/audio'
-import { Hover, Order, hoverOnTile, markOf } from '../input/orders'
+import { Hover, Order, gatherSource, hoverOnTile, markOf } from '../input/orders'
 import { onTheWay } from '../input/offering'
 import { Point } from '../input/picking'
 import { SitePlan, isLine } from '../input/placement'
@@ -18,6 +20,7 @@ import { FogLevels } from '../render/fogLevels'
 import { Ground } from '../render/ground'
 import { tileToWorld } from '../render/iso'
 import { Life } from '../render/life'
+import { OrderMark } from '../render/orderMarks'
 import { Scene } from '../render/scene'
 import { Sprites } from '../render/sprites'
 import { Undergrowth } from '../render/undergrowth'
@@ -25,6 +28,7 @@ import { burningTrees, skyEvents } from '../render/weather'
 import { settings } from '../settings'
 import { cursorCss, cursorFor } from '../ui/cursor'
 import { DiplomacyPanel } from '../ui/diplomacyPanel'
+import { CensusPanel } from '../ui/censusPanel'
 import { Hud } from '../ui/hud'
 import { Icons } from '../ui/icons'
 import { Minimap } from '../ui/minimap'
@@ -89,6 +93,7 @@ export class GameView {
   private site: SitePlan | null = null
   private hud: Hud
   private minimap: Minimap
+  private census: CensusPanel
   private diplomacy: DiplomacyPanel
   private coach: Coach | null = null // jen proti počítači
 
@@ -202,6 +207,8 @@ export class GameView {
       refuse: (why) => this.refuse(why),
     })
     this.minimap.root.prepend(this.diplomacy.scores, this.diplomacy.bar)
+    this.census = new CensusPanel(icons)
+    this.minimap.root.append(this.census.box, this.census.button)
     this.hud.root.append(this.minimap.root)
     this.hud.menu.root.before(this.diplomacy.root)
     if (driver instanceof LocalDriver) {
@@ -393,12 +400,13 @@ export class GameView {
     const active = commander.aim ?? (commander.placement.kind && `build:${commander.placement.kind}`)
     // stisk musí být vidět hned, zbytek stačí desetkrát za sekundu
     const { viewed } = commander
-    const key = `${[...commander.selected]}|${JSON.stringify(viewed)}|${active}|${this.driver.paused}`
+    const key = `${[...commander.selected]}|${JSON.stringify(viewed)}|${active}|${this.driver.paused}|${settings.get().statsMode}`
     this.hudAge += dt
     if (key === this.hudKey && this.hudAge < HUD_STEP) return
     this.hudKey = key
     this.hudAge = 0
     this.diplomacy.update()
+    this.census.update(state, me)
     const card = commander.card()
     const selection = commander.selection()
     this.hud.update({
@@ -478,14 +486,24 @@ export class GameView {
     const helped = first.type === 'assist' ? first.buildingId : first.type === 'garrison' ? first.targetId : null
     const met = first.type === 'visit' || first.type === 'guard' ? stranger : null
     const target = met ?? (kind === 'attack' && deed !== 'attackGround' ? enemy : ([own, ally].find((e) => e?.id === helped) ?? null))
+    const base = target && !isUnit(target.kind) ? { gx: target.x, gy: target.y, radius: target.radius } : undefined
+    const spot = !target && (first.type === 'gather' || first.type === 'rally') ? this.markArea(first.gx, first.gy) : undefined
+    const area = kind === 'attack' ? undefined : (base ?? spot)
     if (target) {
       const rx = isUnit(target.kind) ? 30 : 50 + target.radius * 60
-      this.overlays.marks.add({ ...tileToWorld(target.x, target.y), rx, kind })
+      this.overlays.marks.add({ ...tileToWorld(target.x, target.y), rx, kind, area })
     } else if (first.type === 'gather' || first.type === 'rally') {
-      this.overlays.marks.add({ ...tileToWorld(first.gx, first.gy), rx: 40, kind })
+      this.overlays.marks.add({ ...tileToWorld(first.gx, first.gy), rx: 40, kind, area })
     } else {
       this.overlays.marks.add({ ...click, rx: 22, kind })
     }
+  }
+
+  private markArea(gx: number, gy: number): OrderMark['area'] {
+    if (!isExplored(this.state, this.me, gx, gy)) return
+    const farm = this.state.entities.find((e) => isFarm(e) && footprintDist(e, gx, gy) === 0)
+    if (farm) return { gx: farm.x, gy: farm.y, radius: farm.radius }
+    return tileAt(this.state.map, gx, gy)?.resource ? { gx, gy, radius: 0 } : undefined
   }
 
   /** Kurzor i poznámka u pocestného berou příkaz ze stejné funkce jako klik, takže vždy ukazuje, co se stane. */
@@ -496,14 +514,14 @@ export class GameView {
     const { kind } = this.commander.placement
     const placing = kind && (this.site?.count ? 'ok' : 'blocked')
     const canOrder = !placing && this.commander.selection().some((e) => isUnit(e.kind))
-    const found = placing || !this.commander.selected.size ? null : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide)
-    this.note = found?.note ?? ''
-    const order = found?.kind ?? 'none'
+    const order = placing || !this.commander.selected.size ? null : this.commander.orderFor(this.picker.hoverAt(p), this.controls.hide)
+    this.note = order?.note ?? ''
     const css = cursorCss(
       cursorFor({
         placing,
-        canOrder: canOrder || order === 'rally',
-        order,
+        canOrder: canOrder || order?.kind === 'rally',
+        order: order?.kind ?? 'none',
+        source: order ? gatherSource(this.state, order) : undefined,
         overOwn: !canOrder && !placing && this.picker.ownAt(p) !== null,
       }),
     )
