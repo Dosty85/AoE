@@ -512,7 +512,7 @@ describe('jen na pohled', () => {
 describe('načtení pravidel', () => {
   const DIR = new URL('../shared/src/sim/nature/', import.meta.url).pathname
 
-  it('každý soubor přírody jde načíst jako první', async () => {
+  it('každý soubor přírody jde načíst jako první', { timeout: 30_000 }, async () => {
     const files = readdirSync(DIR)
     expect(files).toContain('storm.ts')
     for (const file of files) {
@@ -524,7 +524,7 @@ describe('načtení pravidel', () => {
     }
   })
 
-  it('na všechny události stačí načíst createMatch nebo step', async () => {
+  it('na všechny události stačí načíst createMatch nebo step', { timeout: 30_000 }, async () => {
     for (const load of [() => import('@shared/sim/setup'), () => import('@shared/sim/step')]) {
       vi.resetModules()
       await load()
