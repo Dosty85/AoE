@@ -110,7 +110,7 @@ server odpoví `version` a hráč obnoví stránku. Otisky vkládá build (`tool
 
 - **C→S** `ClientMsg`: `create`, `join`, `leave`, `start`, `pause`, `chat`, `rooms`, změny v místnosti (`LobbyAction`:
   `me`, `map`, `slot`) a `cmd` s příkazem do hry. Tvar každé zprávy ověřuje `server/src/messages.ts`.
-- **S→C** `ServerMsg`: `joined` (tajný klíč a dosavadní rozhovor), `room` (celý stav místnosti), `chat`, `rooms`, `error`,
+- **S→C** `ServerMsg`: `joined` (tajný klíč a dosavadní chat), `room` (celý stav místnosti), `chat`, `rooms`, `error`,
   `gone` (místnost už není), `replaced` (hráč pokračuje v jiné záložce), `init` (nastavení zápasu, z něj si klient
   postaví stejnou mapu) a `snap`.
 - **`snap`** nese 20× za sekundu změny od minulé zprávy (`shared/src/snapshot.ts`). Server má pro každého klienta `SnapshotEncoder`,
@@ -125,7 +125,7 @@ server odpoví `version` a hráč obnoví stránku. Otisky vkládá build (`tool
 Co mlha neskryje: seed mapy klient mít musí, takže upravený klient zná terén a výchozí suroviny. Z čísel id jde odhadnout, kolik věcí
 už ve hře vzniklo.
 
-### Rozhovor
+### Chat
 `chat` nese kanál `all`, `allies` nebo `foes`. Příjemce určuje server podle vztahů ve chvíli, kdy zprávu dostane, a pamatuje
 si je i pro historii po návratu. Ztlumení hráče je jen v prohlížeči.
 
@@ -152,7 +152,7 @@ Jeden Node proces:
 - **`index.ts`** — `http.createServer` se statickým handlerem (`static.ts`) **+** `WebSocketServer({ server })`
   na stejném portu. `PORT`/`STATIC_DIR` z env.
 - **`gateway.ts`** — kdo je připojený, seznam místností, limity a rozdělení zpráv.
-- **`room.ts`** — jedna místnost: hráči, rozhovor, výpadky a návraty, začátek, pauza a konec zápasu. Pauzu drží místnost, ne simulace: zápas
+- **`room.ts`** — jedna místnost: hráči, chat, výpadky a návraty, začátek, pauza a konec zápasu. Pauzu drží místnost, ne simulace: zápas
   se jen přestane posouvat, příkazy počkají ve frontě a každou sekundu odejde `paused`, aby klient nepovažoval ticho za výpadek.
 - **`match.ts`** — jeden zápas: fronta příkazů, krok simulace. O spojeních nic neví.
 - Každá rychlost hry (`SPEEDS`) má na serveru vlastní hodiny, simulace dělá pořád stejné kroky, jen častěji. Klient
@@ -196,7 +196,7 @@ client/
   src/ui/overview.ts, overview.css, pictures.ts  # přehled národů (DOM)
   src/ui/{civTree,civDiff,effectText,nearest}.ts  # strom, rozdíly a popisy z tabulek přes stats.ts, bez DOM
   src/palette.ts, input/pan.ts # barvy hráčů i pro barvoslepé, rychlost kamery
-  src/ui/{mainMenu,lobby,mapPreview,chat,notices,elements}.ts, style.css   # menu, místnost, rozhovor
+  src/ui/{mainMenu,lobby,mapPreview,chat,notices,elements}.ts, style.css   # menu, místnost, chat
   src/audio/                  # zvuk: události z rozdílu stavů, rytmus práce, hlasy, krajina, hudba (API v audio.ts)
   public/sprites/             # 3D-renderované PNG + manifest.json (commitnuté)
 server/src/{index,gateway,room,match,messages,validate,authorize,limit,static}.ts

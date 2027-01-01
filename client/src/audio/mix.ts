@@ -36,7 +36,7 @@ const apart = rule('ui', 1, 1, 1, 0)
 
 export const MIX: Record<SoundName, Rule> = {
   click: ui,
-  chat: ui,
+  chat: rule('alert', 1, 11, 1, 0.3),
   denied: rule('ui', 0.6, 8, 1, 0.15),
   horn: rule('alert', 0.8, 9, 1, 20),
   victory: rule('alert', 1, 10, 1, 5),

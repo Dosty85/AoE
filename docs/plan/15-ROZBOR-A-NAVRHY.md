@@ -71,7 +71,7 @@ Pořadí podle toho, kolik to hráči dá za kolik práce.
 | 2 | **Uložení hry proti počítači** a tlačítko Pokračovat | Obnovení stránky teď zápas zahodí, hra se aspoň zeptá | střední |
 | 6 | **Záznam zápasu a přehrání** | Simulace je na to připravená, stačí ukládat příkazy. Pomůže i hledat chyby | střední |
 | 7 | **Další způsoby hry**: smrtící zápas, král, o pahorek | Jiný zápas za málo práce, pravidla jsou oddělená | střední |
-| 8 | **Krátké hlášky v rozhovoru** (jako „11“ v AoE) | Zábava ve více lidech | malá |
+| 8 | **Krátké hlášky v chatu** (jako „11“ v AoE) | Zábava ve více lidech | malá |
 | 9 | **Kampaň Brno proti Praze**, tři až pět misí | Tohle nikdo jiný nemá | velká |
 | 10 | **Žebříček a profil** | Dává smysl až s více hráči | velká |
 

@@ -246,7 +246,7 @@ export class LobbyScreen {
     this.paper = h('div', 'paper', ...this.rows.map((r) => r.root))
     const top = h('div', 'mode-row', h('h2', '', 'Hráči'), this.mode, civs)
     const left = h('div', 'lobby-left', h('section', 'panel', top, this.modeHint, this.paper, h('p', 'civ-hint', this.civName, this.civHint)))
-    if (!local) left.append(h('section', 'panel lobby-chat', h('h2', '', 'Rozhovor'), this.chat.log, this.chat.input))
+    if (!local) left.append(h('section', 'panel lobby-chat', h('h2', '', 'Chat'), this.chat.log, this.chat.input))
 
     const maps = Object.entries(MAPS).map(([id, m]): [string, string] => [id, m.name])
     this.types = new Choice('Typ mapy', 'map-types', maps, (v) => on.act({ t: 'map', mapType: v as MapType }))

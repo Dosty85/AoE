@@ -49,7 +49,7 @@ export const controlsHelp = (wasd: boolean): ControlsGroup[] => [
       [['F4'], 'diplomacie a dary'],
       [['F10'], 'nabídka'],
       [['P'], 'pauza, zrušit ji může kdokoli'],
-      [['Enter'], 'rozhovor ve hře s ostatními'],
+      [['Enter'], 'chat ve hře s ostatními'],
     ],
   },
 ]

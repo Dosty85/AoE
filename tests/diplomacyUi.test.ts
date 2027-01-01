@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultSettings, MatchSettings } from '@shared/match'
 import { applyCommand } from '@shared/sim/step'
-import { channelsFor } from '../client/src/ui/chat'
+import { channelsFor, splitLinks } from '../client/src/ui/chat'
 import { notices, playerRows, scoreLines } from '../client/src/ui/diplomacyModel'
 import { newsText } from '../client/src/ui/newsText'
 import { niceMax, summaryTabs, teamLine, verdict } from '../client/src/ui/summaryModel'
@@ -10,6 +10,15 @@ import { befriend, freeGame, run } from './helpers'
 const names = ['Eva', 'Petr', 'Jana', 'Ota']
 const settings: MatchSettings = defaultSettings({ players: names.map((name, i) => ({ name, civ: 'britons', color: i, bot: null })) })
 const row = (s: ReturnType<typeof freeGame>, me: number, id: number) => playerRows(s, settings, me)[id]
+
+describe('odkazy v chatu', () => {
+  it('odkazem je jen http a https adresa, bez interpunkce kolem', () => {
+    expect(splitLinks('bez odkazu')).toEqual(['bez odkazu'])
+    expect(splitLinks('viz https://a.cz/x?y=1, a (http://b.cz/c_(d)).')).toEqual(['viz ', 'https://a.cz/x?y=1', ', a (', 'http://b.cz/c_(d)', ').'])
+    expect(splitLinks('HTTPS://A.CZ!?')).toEqual(['', 'HTTPS://A.CZ', '!?'])
+    expect(splitLinks('javascript:alert(1) ftp://a.cz www.a.cz https://.')).toEqual(['javascript:alert(1) ftp://a.cz www.a.cz https://.'])
+  })
+})
 
 describe('panel diplomacie', () => {
   it('nabízí jen to, co jde, a jinak říká proč ne', () => {

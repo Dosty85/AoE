@@ -18,6 +18,7 @@ export interface Settings {
   scores: boolean // rozbalené skóre všech hráčů
   muteAll: boolean // hlasitosti pod tím zůstanou, jak byly
   muteMusic: boolean
+  chatHidden: boolean
   volumeMaster: number // hlasitosti 0–1
   volumeEffects: number
   volumeAlert: number // poplach při útoku a vzkazy spoluhráčů
@@ -51,6 +52,7 @@ export const DEFAULTS: Readonly<Settings> = {
   scores: false,
   muteAll: false,
   muteMusic: false,
+  chatHidden: false,
   volumeMaster: 0.8,
   volumeEffects: 0.8,
   volumeAlert: 0.8,
@@ -76,7 +78,7 @@ const CHOICES = {
   palette: ['normal', 'safe'],
   statsMode: ['normal', 'military', 'economy'],
 } as const
-const SWITCHES = ['wasd', 'edgeScroll', 'confirmDemolish', 'lightArt', 'flashes', 'guide', 'scores', 'muteAll', 'muteMusic'] as const
+const SWITCHES = ['wasd', 'edgeScroll', 'confirmDemolish', 'lightArt', 'flashes', 'guide', 'scores', 'muteAll', 'muteMusic', 'chatHidden'] as const
 export type NumberKey = keyof typeof RANGE
 export type SwitchKey = (typeof SWITCHES)[number]
 

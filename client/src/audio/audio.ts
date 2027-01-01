@@ -51,6 +51,7 @@ const HERE: Place = { gain: 1, pan: 0, dull: 0 }
 class GameAudio {
   private ctx: AudioContext | null = null
   private mixer: Mixer | null = null
+  private aside: { ctx: AudioContext; mixer: Mixer; until: number } | null = null
   private library = new Library()
   private music: Jukebox | null = null
   private ambience: Ambience | null = null
@@ -80,11 +81,14 @@ class GameAudio {
     )
     settings.subscribe((s) => {
       this.mixer?.apply(s)
+      this.aside?.mixer.apply(s)
+      this.standby()
       this.tune()
     })
   }
 
   play(name: SoundName, at?: { x: number; y: number }): void {
+    if (name === 'chat' && document.hidden && settings.get().chatHidden) return this.playAside(name)
     if (!this.mixer || this.ctx?.state !== 'running') return
     const place = this.placeOf(at)
     if (this.library.has(name)) return this.start(name, place)
@@ -181,7 +185,27 @@ class GameAudio {
     }
     // iOS umí zvuk uspat i později, proto posluchače zůstávají
     if (this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume()
+    this.standby()
     this.tune()
+  }
+
+  private standby(): void {
+    if (!settings.get().chatHidden || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return
+    if (!this.aside) {
+      const ctx = new AudioContext()
+      this.aside = { ctx, mixer: new Mixer(ctx), until: 0 }
+      this.aside.mixer.apply(settings.get())
+    }
+    if (this.aside.ctx.state !== 'running') void this.aside.ctx.resume()
+  }
+
+  private playAside(name: SoundName): void {
+    const { aside } = this
+    if (!aside || aside.ctx.state !== 'running' || !this.library.has(name) || aside.ctx.currentTime < aside.until) return
+    const when = aside.ctx.currentTime + 0.3
+    this.library.play(name, aside.mixer.buses.alert, { when, gain: MIX[name].vol })
+    aside.until = when + lengthOf(name)
+    this.log = [...this.log.slice(-199), name]
   }
 
   /** Krajina začne, jakmile je pás, zvukový výstup i zápas. */

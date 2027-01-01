@@ -60,6 +60,7 @@ function sections(inGame: boolean): HTMLElement[] {
       'Zvuk',
       toggle('muteAll', 'Ztlumit všechno'),
       toggle('muteMusic', 'Ztlumit hudbu'),
+      toggle('chatHidden', 'Zvuk chatu i na pozadí'),
       slider('volumeMaster', 'Celková hlasitost'),
       slider('volumeEffects', 'Zvuky hry'),
       slider('volumeAlert', 'Poplach a vzkazy'),

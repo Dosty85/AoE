@@ -7,12 +7,37 @@ import { mutes } from './mutes'
 
 const MAX_LINES = 100
 
+export function splitLinks(text: string): string[] {
+  const parts = ['']
+  let from = 0
+  for (const { 0: found, index } of text.matchAll(/\bhttps?:\/\/[^\s<>"“”„]+/gi)) {
+    let url = found
+    const extra = (open: string, close: string): boolean => url.endsWith(close) && url.split(close).length > url.split(open).length
+    while (/[.,!?;:'‘’…]$/.test(url) || extra('(', ')') || extra('[', ']')) url = url.slice(0, -1)
+    if (url.endsWith('//')) continue
+    parts[parts.length - 1] += text.slice(from, index)
+    parts.push(url, '')
+    from = index + url.length
+  }
+  parts[parts.length - 1] += text.slice(from)
+  return parts
+}
+
+function link(url: string): HTMLAnchorElement {
+  const a = h('a', '', url)
+  a.href = url
+  a.target = '_blank'
+  a.rel = 'noopener noreferrer'
+  return a
+}
+
 function render({ from, text, channel }: ChatLine): HTMLElement {
   if (!from) return h('div', 'chat-line system', text)
   const name = h('b', '', from.name)
   name.style.setProperty('--c', cssColor(from.color))
-  if (!channel) return h('div', 'chat-line', name, text)
-  return h('div', `chat-line to-${channel}`, name, h('span', 'chat-tag', channel === 'allies' ? 'spojencům' : 'soupeřům'), text)
+  const body = splitLinks(text).map((part, i) => (i % 2 ? link(part) : part))
+  if (!channel) return h('div', 'chat-line', name, ...body)
+  return h('div', `chat-line to-${channel}`, name, h('span', 'chat-tag', channel === 'allies' ? 'spojencům' : 'soupeřům'), ...body)
 }
 
 /** Výpis zpráv a políčko na psaní. Používá ho místnost i hra. */
@@ -65,7 +90,7 @@ interface GameChatOptions {
   channels(): Channel[]
 }
 
-/** Rozhovor ve hře: nové zprávy se na chvíli ukážou, Enter otevře psaní, Tab změní příjemce. */
+/** Chat ve hře: nové zprávy se na chvíli ukážou, Enter otevře psaní, Tab změní příjemce. */
 export class GameChat {
   readonly root = h('div', 'game-chat')
   private chat: Chat
@@ -86,6 +111,7 @@ export class GameChat {
     }
     this.note.setAttribute('role', 'alert')
     this.root.append(log)
+    this.root.tabIndex = -1
     if (on.send) this.root.append(this.note, h('div', 'chat-write', this.to, input))
     // psaní nesmí hýbat kamerou ani spouštět zkratky hry
     input.addEventListener('keyup', (e) => e.stopPropagation())
@@ -98,7 +124,19 @@ export class GameChat {
       // rozepsaná zpráva po Esc zůstane
       if (e.key === 'Escape' || (e.key === 'Enter' && !input.value && !this.note.textContent)) this.toggle(false)
     })
-    input.addEventListener('blur', () => this.toggle(false))
+    this.root.addEventListener('focusout', (e) => {
+      if (!this.root.contains(e.relatedTarget as Node | null)) this.toggle(false)
+    })
+    if (on.send) {
+      this.root.addEventListener('keydown', (e) => {
+        if (!this.root.classList.contains('writing') || e.ctrlKey || e.metaKey) return
+        e.stopPropagation()
+        if (e.key === 'Escape') return this.toggle(false)
+        if (e.target instanceof HTMLAnchorElement && e.key === 'Enter') return
+        if (e.key === 'Tab') e.preventDefault()
+        if (e.key.length === 1 || e.key === 'Enter' || e.key === 'Tab') input.focus()
+      })
+    }
     const open = (e: KeyboardEvent) => {
       const el = e.target as Element
       if (e.key !== 'Enter' || el instanceof HTMLInputElement || el.closest?.('.cover')) return
@@ -107,6 +145,11 @@ export class GameChat {
       this.toggle(on.send ? true : !this.root.classList.contains('writing'))
     }
     window.addEventListener('keydown', open, { signal: this.off.signal })
+    const unmark = (e: PointerEvent) => {
+      const marked = getSelection()
+      if (!this.root.contains(e.target as Node) && this.root.contains(marked?.anchorNode ?? null)) marked!.removeAllRanges()
+    }
+    window.addEventListener('pointerdown', unmark, { signal: this.off.signal })
   }
 
   private pick(channel: Channel): void {
@@ -135,14 +178,19 @@ export class GameChat {
   add(line: ChatLine): void {
     if (line.from && mutes.has(line.from.color)) return
     const el = this.chat.add(line)
-    setTimeout(() => el.classList.add('old'), SHOW_MS)
+    const fade = (): void => {
+      const marked = getSelection()
+      if (el.matches(':hover') || (marked && !marked.isCollapsed && marked.containsNode(el, true))) setTimeout(fade, 1000)
+      else el.classList.add('old')
+    }
+    setTimeout(fade, SHOW_MS)
   }
 
   private toggle(on: boolean): void {
     if (this.root.classList.contains('writing') === on) return
     this.root.classList.toggle('writing', on)
     if (on) this.chat.input.focus()
-    else this.chat.input.blur()
+    else if (this.root.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
     this.chat.log.scrollTop = this.chat.log.scrollHeight
   }
 
