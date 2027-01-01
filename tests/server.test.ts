@@ -177,7 +177,7 @@ describe('místnosti', () => {
   })
 })
 
-describe('rozhovor', () => {
+describe('chat', () => {
   it('zprávu dostanou všichni a kdo přijde později, dočte se ji', () => {
     const h = host().say({ t: 'chat', text: '  ahoj\n<b>lidi</b> ' })
     const g = guest(h)
@@ -354,7 +354,7 @@ describe('výpadek a návrat', () => {
   })
 })
 
-describe('spojenci a rozhovor', () => {
+describe('spojenci a chat', () => {
   /** Zápas čtyř hráčů v daném režimu. */
   const four = (mode: 'two' | 'ffa', lock = true): Player[] => {
     const h = host('Eva').say({ t: 'map', seed: 1, size: 72, lock })
@@ -476,7 +476,7 @@ describe('rozbitý nebo zlomyslný klient', () => {
     expect(b.all('snap')).toHaveLength(1)
   })
 
-  it('vzdát se jde jednou, další pokusy nezahltí rozhovor', () => {
+  it('vzdát se jde jednou, další pokusy nezahltí chat', () => {
     const h = host().say({ t: 'map', seed: 1 })
     const rest = [guest(h, 'Petr'), guest(h, 'Jana')]
     for (const p of rest) p.say({ t: 'me', ready: true })

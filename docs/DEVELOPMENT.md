@@ -61,7 +61,7 @@ PORT=8080 STATIC_DIR=dist node dist-server/server.cjs
   | `test_move` | výběr + A\* pohyb |
   | `test_econ` | těžba, výcvik, stavba |
   | `test_combat` | boj, poškození, úmrtí |
-  | `test_lobby` | celá cesta dvou hráčů: místnost, rozhovor, výpadek, návrat, odveta (`node test_lobby.mjs <adresa>`) |
+  | `test_lobby` | celá cesta dvou hráčů: místnost, chat, výpadek, návrat, odveta (`node test_lobby.mjs <adresa>`) |
   | `test_options` | volby před startem, osm hráčů, skóre všech a pauza ve dvou lidech (`node test_options.mjs <adresa>`) |
   | `test_formation` | formace a útok na zem proti počítači (`node test_formation.mjs <adresa>`) |
   | `test_sea` | převoz vojska po moři mezi dvěma hráči: přístav, loď, nalodění, vylodění (`node test_sea.mjs <adresa>`) |

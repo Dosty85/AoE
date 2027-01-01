@@ -13,6 +13,13 @@ describe('nastavení', () => {
     expect(createSettings(m).get()).toEqual({ ...DEFAULTS, volumeMaster: 0.3 })
   })
 
+  it('zvuk chatu na pozadí je bez volby vypnutý a zapnutí přežije', () => {
+    const m = memory({ 'aoe.settings': '{"muteAll":false}' })
+    expect(createSettings(m).get().chatHidden).toBe(false)
+    createSettings(m).set('chatHidden', true)
+    expect(createSettings(m).get().chatHidden).toBe(true)
+  })
+
   it('hudba hraje na začátku potichu, pod efekty, a hlasitost si pamatuje', () => {
     const m = memory()
     const { volumeMusic, volumeEffects } = createSettings(m).get()

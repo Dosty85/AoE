@@ -3,6 +3,7 @@ import { CIVS, DEFAULT_CIV } from '@shared/civs'
 import { MAPS, MAX_PLAYERS } from '@shared/match'
 import { ChatLine, ServerMsg } from '@shared/protocol'
 import { winningSide } from '@shared/sim/victory'
+import { audio } from './audio/audio'
 import { LocalDriver, NetDriver, SimDriver } from './game/driver'
 import { GameSession } from './game/session'
 import { Connection, Status } from './net/connection'
@@ -321,7 +322,7 @@ export class App {
         this.lines = [...this.lines, msg.line].slice(-50)
         this.lobbyUi?.chat.add(msg.line)
         this.gameChat?.add(msg.line)
-        return
+        return this.chime(msg.line)
       case 'gone':
         return this.roomGone()
       case 'error':
@@ -340,6 +341,11 @@ export class App {
       case 'snap':
         if (this.game) (this.game.driver as NetDriver).snap(msg)
     }
+  }
+
+  private chime({ from }: ChatLine): void {
+    if (!from || from.color === this.room?.slots[this.you].color || (this.gameChat && mutes.has(from.color))) return
+    audio.play('chat')
   }
 
   private updateRoom(room: LobbyState, you: number): void {

@@ -24,7 +24,7 @@ V menu zvol **Hrát proti počítači** (server netřeba) nebo **Založit místn
 | Pohyb / těžba / útok | pravý klik (zem / zdroj / nepřítel) |
 | Výcvik a stavba | panel vlevo dole; `Esc` zruší umisťování |
 | Kamera | šipky (WASD jde zapnout v nastavení) / okraje obrazovky / prostřední tlačítko |
-| Rozhovor | `Enter` (jen v multiplayeru) |
+| Chat | `Enter` (jen v multiplayeru) |
 | Zoom | kolečko · **Minimapa** klik = přesun kamery |
 
 Cíl: znič nepřátelský Town Center. Ztráta vlastního = porážka.

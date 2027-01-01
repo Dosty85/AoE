@@ -74,7 +74,7 @@ ok('derby', await see(petr, 'Derby. Hosté ať parkují na okraji.'))
 
 await petr.keyboard.press('Enter')
 await petr.keyboard.type('was tu') // písmena nesmí hýbat kamerou
-await shot(petr, 'rozhovor-ve-hre')
+await shot(petr, 'chat-ve-hre')
 await petr.keyboard.press('Enter')
 ok('psaní jde i ve hře', await see(eva, 'was tu'))
 

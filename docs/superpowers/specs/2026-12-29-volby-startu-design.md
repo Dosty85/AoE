@@ -24,7 +24,7 @@ Schváleno 29. 12. 2026.
 
 ## Ve hře
 - Tabulka skóre všech hráčů, jde rozbalit a sbalit. Server posílá součty všech, rozpad dál jen spojencům.
-- Pauzu zapne i zruší každý, kdo ještě nevypadl. Všichni vidí, kdo ji zapnul. Rozhovor běží, rozkazy počkají.
+- Pauzu zapne i zruší každý, kdo ještě nevypadl. Všichni vidí, kdo ji zapnul. Chat běží, rozkazy počkají.
 
 ## Změřeno
 Krok serveru má 50 ms. Bitva 8 × 300 jednotek stojí na vývojovém Macu průměrně 10–13 ms včetně zpráv všem, hra osmi počítačů kolem
