@@ -14,7 +14,8 @@
     "build:all": "npm run build && npm run build:server",
     "preview": "vite preview",
     "check": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --exclude tests/perf.test.ts --exclude tests/navalperf.test.ts && npm run test:perf",
+    "test:perf": "vitest run --no-file-parallelism tests/perf.test.ts tests/navalperf.test.ts",
     "art": "node tools/art/render.mjs",
     "sound": "tsx tools/sound/render.ts"
   },

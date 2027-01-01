@@ -37,7 +37,8 @@ PORT=8080 STATIC_DIR=dist node dist-server/server.cjs
 | `build:server` | esbuild balík serveru (`tools/build-server.mjs`) → `dist-server/server.cjs` (vč. `ws`) |
 | `build:all` | `build` + `build:server` |
 | `check` | typecheck (`tsc --noEmit`) |
-| `test` | vitest (jednotkové testy sim) |
+| `test` | vitest (jednotkové testy sim), po nich samostatně `test:perf` |
+| `test:perf` | jen testy rychlosti (`perf`, `navalperf`), po jednom, aby je nezdržoval souběh |
 | `art` | nový render grafiky (viz [GRAPHICS.md](GRAPHICS.md)) |
 | `sound` | nová syntéza zvuků do `client/public/sounds`, potřebuje ffmpeg. `npm run sound -- --report složka` je změří a nakreslí spektrogramy. Ukázku na poslech vyrobí `npx tsx tools/sound/demo.ts ukazka.mp3` |
 
