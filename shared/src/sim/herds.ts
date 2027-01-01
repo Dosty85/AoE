@@ -1,5 +1,5 @@
 import type { AnimalKind } from '../data/animals'
-import { HERDS, WOLVES, sizeStep } from '../data/maps'
+import { HERDS, WOLVES, arenaShift, sizeStep } from '../data/maps'
 import { MapType, isCrowded } from '../match'
 import { imagesOf, rotate } from './mapgen'
 import { groundOf, labelRegions } from './pathfinding'
@@ -17,6 +17,7 @@ export function populate(state: GameState, seed: number, type: MapType): void {
   const { map } = state
   const { size, starts } = map
   const step = sizeStep(size)
+  const shift = arenaShift(type, map)
   const rng = new RNG(seed ^ 0x5eed)
   const labels = starts.map((_, k) => labelRegions(groundOf(map, k))) // vlastními branami se projde
   const used = new Set<number>()
@@ -50,7 +51,8 @@ export function populate(state: GameState, seed: number, type: MapType): void {
     return false
   }
   for (const { kind, herds, count, ring } of HERDS[type]) {
-    const [near, far] = ring[step]
+    const moved = kind === 'deer' ? shift : 0
+    const [near, far] = [ring[step][0] + moved, ring[step][1] + moved]
     // na těsné mapě se vezme i místo blíž u základny
     for (let i = 0; i < herds; i++) if (!group(kind, count, [near, far])) group(kind, count, [Math.min(near, 8), far])
   }
@@ -62,7 +64,7 @@ export function populate(state: GameState, seed: number, type: MapType): void {
     const pack = CLUSTER.slice(0, Math.min(left, 3))
     const spots = images.flatMap((im) => pack.map(([a, b]) => im(cx + a, cy + b)))
     const apart = new Set(spots.map(([x, y]) => y * size + x)).size === spots.length
-    if (!apart || !spots.every(([x, y]) => free(x, y) && starts.every((_, k) => away(x, y, k) > size * wolfGap(starts.length)))) continue
+    if (!apart || !spots.every(([x, y]) => free(x, y) && starts.every((_, k) => away(x, y, k) > Math.max(size * wolfGap(starts.length), type === 'arena' ? 15 + shift : 0)))) continue
     if (state.entities.some((e) => spots.some(([x, y]) => footprintDist(e, x, y) < 5))) continue
     for (const [x, y] of spots) put('wolf', x, y)
     left -= pack.length

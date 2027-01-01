@@ -42,8 +42,8 @@ describe('práva', () => {
     const l = room('Eva', 'Petr')
     expect(applyAction(l, 1, { t: 'map', mapType: 'yucatan' })).toBe(false)
     expect(applyAction(l, 1, { t: 'slot', index: 2, type: 'bot' })).toBe(false)
-    expect(applyAction(l, 0, { t: 'map', mapType: 'yucatan', size: 96, seed: 5 })).toBe(true)
-    expect(l).toMatchObject({ mapType: 'yucatan', size: 96, seed: 5 })
+    expect(applyAction(l, 0, { t: 'map', mapType: 'yucatan', size: 120, seed: 5 })).toBe(true)
+    expect(l).toMatchObject({ mapType: 'yucatan', size: 120, seed: 5 })
   })
 
   it('zakladatel nevyhodí připojeného hráče ani sebe, vypadlého ano', () => {
@@ -65,7 +65,7 @@ describe('práva', () => {
   it('během zápasu se nic nemění', () => {
     const l = room('Eva', 'Petr')
     l.phase = 'match'
-    expect(applyAction(l, 0, { t: 'map', size: 96 })).toBe(false)
+    expect(applyAction(l, 0, { t: 'map', size: 120 })).toBe(false)
   })
 })
 
@@ -84,18 +84,18 @@ describe('začátek zápasu', () => {
     applyAction(l, 1, { t: 'me', ready: true })
     applyAction(l, 0, { t: 'map', listed: false })
     expect(startBlock(l)).toBe(null)
-    applyAction(l, 0, { t: 'map', size: 96 })
+    applyAction(l, 0, { t: 'map', size: 120 })
     expect(startBlock(l)).not.toBe(null)
   })
 
   it('Temný les potřebuje pro čtyři větší mapu, ostrovy se hrají na každé', () => {
     const l = room('Eva')
     for (const index of [1, 2, 3]) applyAction(l, 0, { t: 'slot', index, type: 'bot' })
-    applyAction(l, 0, { t: 'map', mapType: 'blackForest', size: 48 })
+    applyAction(l, 0, { t: 'map', mapType: 'blackForest', size: 60 })
     expect(startBlock(l)).toContain('větší mapa')
-    applyAction(l, 0, { t: 'map', size: 72 })
+    applyAction(l, 0, { t: 'map', size: 90 })
     expect(startBlock(l)).toBe(null)
-    applyAction(l, 0, { t: 'map', mapType: 'islands', size: 48 })
+    applyAction(l, 0, { t: 'map', mapType: 'islands', size: 60 })
     expect(startBlock(l)).toBe(null)
   })
 
@@ -254,7 +254,7 @@ describe('kdo s kým', () => {
     for (let index = 1; index < 8; index++) applyAction(l, 0, { t: 'slot', index, type: 'bot', team: (index % 4) + 1 })
     expect(matchSettings(l).teams).toEqual([1, 2, 3, 4, 1, 2, 3, 4])
     expect(startBlock(l)).toContain('velká')
-    applyAction(l, 0, { t: 'map', size: 96 })
+    applyAction(l, 0, { t: 'map', size: 120 })
     expect(startBlock(l)).toBe(null)
   })
 

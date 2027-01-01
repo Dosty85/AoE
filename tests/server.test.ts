@@ -357,7 +357,7 @@ describe('výpadek a návrat', () => {
 describe('spojenci a chat', () => {
   /** Zápas čtyř hráčů v daném režimu. */
   const four = (mode: 'two' | 'ffa', lock = true): Player[] => {
-    const h = host('Eva').say({ t: 'map', seed: 1, size: 72, lock })
+    const h = host('Eva').say({ t: 'map', seed: 1, size: 90, lock })
     const rest = ['Petr', 'Jana', 'Ota'].map((n) => guest(h, n))
     h.say({ t: 'map', mode })
     rest.forEach((p) => p.say({ t: 'me', ready: true }))
@@ -783,7 +783,7 @@ describe('pauza ve více lidech', () => {
   it('padlý pauzu nedá a po odchodu posledního hrajícího se hra rozběhne', () => {
     const all = ['Petr', 'Jana'].reduce((l, n) => [...l, guest(l[0], n)], [host('Eva')])
     all.slice(1).forEach((p) => p.say({ t: 'me', ready: true }))
-    all[0].say({ t: 'map', size: 72 })
+    all[0].say({ t: 'map', size: 90 })
     all.slice(1).forEach((p) => p.say({ t: 'me', ready: true }))
     all[0].say({ t: 'start' })
     seconds(0.1)
@@ -815,7 +815,7 @@ describe('volby před startem', () => {
   })
 
   it('osm hráčů s volbami rozehraje, nesmysl neprojde', () => {
-    const h = host('Eva').say({ t: 'map', size: 96, pop: 300, stock: 'high', era: 'castle', allTechs: true, lock: false })
+    const h = host('Eva').say({ t: 'map', size: 120, pop: 300, stock: 'high', era: 'castle', allTechs: true, lock: false })
     for (let index = 1; index < 8; index++) h.say({ t: 'slot', index, type: 'bot' })
     h.say({ t: 'start' })
     seconds(0.1)

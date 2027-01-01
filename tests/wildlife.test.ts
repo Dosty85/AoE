@@ -207,10 +207,10 @@ it('klient vidí totéž co server: majitele, zabití i zbývající maso', () =
 })
 
 describe.each(Object.keys(MAPS) as MapType[])('zvířata na mapě %s', (mapType) => {
-  it.each([48, 72, 96, 120, 144, 168] as MapSize[])('velikost %i: každý má totéž a dosažitelné, vlci jsou daleko', (size) => {
-    for (const count of size < 96 ? [2, 3, 4] : [2, 3, 4, 6, 8])
+  it.each([60, 90, 120, 150, 180, 210] as MapSize[])('velikost %i: každý má totéž a dosažitelné, vlci jsou daleko', (size) => {
+    for (const count of size < 120 ? [2, 3, 4] : [2, 3, 4, 6, 8])
       for (const seed of [5, 7922]) {
-        if (mapType === 'blackForest' && size === 48 && count > 2) continue
+        if (mapType === 'blackForest' && size === 60 && count > 2) continue
         const base = defaultSettings()
         const s = createMatch({ ...base, mapType, size, seed, players: Array.from({ length: count }, () => base.players[0]) })
         const beasts = s.entities.filter((e) => isAnimal(e.kind))
@@ -223,7 +223,7 @@ describe.each(Object.keys(MAPS) as MapType[])('zvířata na mapě %s', (mapType)
         for (const l of lists) expect(l, `${count} ${seed}`).toEqual(lists[0])
         expect(lists[0].filter((k) => /sheep|turkey/.test(k)).length, `${count} ${seed}`).toBeGreaterThanOrEqual(4)
         expect(lists[0].filter((k) => k.startsWith('boar')).length, `${count} ${seed}`).toBeGreaterThanOrEqual(1)
-        expect(wolves.length).toBeLessThanOrEqual(WOLVES[mapType][size / 24 - 2] + 2)
+        expect(wolves.length).toBeLessThanOrEqual(WOLVES[mapType][size / 30 - 2] + 2)
         for (const w of wolves) for (const p of starts) expect(Math.hypot(p.x - w.x, p.y - w.y)).toBeGreaterThan(size * (count > 4 ? 0.2 : 0.3))
         for (const e of food) expect(label[e.y * size + e.x]).toBeGreaterThan(0)
       }

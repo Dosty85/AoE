@@ -9,7 +9,7 @@ export const TILE_W = 128
 export const TILE_H = 64
 
 // Velikost mapy (čtvercový grid MAP_SIZE x MAP_SIZE)
-export const MAP_SIZE = 48
+export const MAP_SIZE = 60
 
 // Logický tick simulace (Hz) — pevný krok pro deterministické chování
 export const SIM_HZ = 20

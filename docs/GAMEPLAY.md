@@ -131,7 +131,7 @@ Formace říká, jak se skupina srovná **v cíli**. Cestou jde pohromadě, ale 
 - Kdo mezitím dostane vlastní rozkaz, toho se druhé zazvonění už netýká.
 
 ## Relikvie
-- Leží na mapě od začátku: na velikosti 48 tři, na 72 čtyři a na 96 pět, na větších víc (`shared/src/data/maps.ts`), pro tři a čtyři hráče nejmíň tolik, kolik má mapa souměrných rohů.
+- Leží na mapě od začátku: na velikosti 60 tři, na 90 čtyři a na 120 pět, na větších víc (`shared/src/data/maps.ts`), pro tři a čtyři hráče nejmíň tolik, kolik má mapa souměrných rohů.
   Všichni to k nim mají podobně daleko, nejblíž 12 dlaždic od Town Center. Na Ostrovech má každý hráč svoje na vlastním ostrově.
 - Zvedne je jen mnich. S relikvií jde o čtvrtinu pomaleji (`RELIC_SLOW`), neléčí, nepřemlouvá a do ničeho jiného než lodi se neschová. Když padne, zůstane ležet.
 - V klášteře vydělává každá 0,5 zlata za sekundu (`RELIC_GOLD`), asi jako 40 % vesničana u zlata. Zbořený klášter své relikvie pustí na zem.
@@ -189,7 +189,7 @@ otevře nápovědu s popisem všech událostí a míst.
 | **Nájezdníci** | Často | 25 s | podle nejvyššího věku na mapě 3, 4, 6 nebo 8 mužů jde na vesničany a krajní budovy, po 90 s utečou | za každého zabitého 15 zlata, za celou bandu navíc 60 |
 | **Tornádo** | Velmi často | 12 s | 40 s jde rychlostí vesničana po dráze, která je celá vidět předem. Jednotka ztratí 15 HP, odletí o 3 až 5 dlaždic a 2 s leží, budova ztratí 30 %, loď 25 % | uhnout z dráhy, k Town Center blíž než na 6 dlaždic nejde |
 
-**Chobotnice** není událost. Od úrovně Často hlídá na Pobřeží a Ostrovech od 5. minuty jedno hluboké místo s rybami, od mapy 96 dvě, a bubliny ji prozradí.
+**Chobotnice** není událost. Od úrovně Často hlídá na Pobřeží a Ostrovech od 5. minuty jedno hluboké místo s rybami, od mapy 120 dvě, a bubliny ji prozradí.
 Loď, která je do 4 dlaždic od ní 8 sekund, chytí a za 20 s ji stáhne. Pustí ji, když chobotnici někdo ubere 100 z 300 HP.
 Za zabití je 200 zlata, nová přijde za 4 minuty. Transport s nákladem nechá být.
 Když jsou události Jen dobré nebo Jen na pohled, není.
@@ -209,7 +209,7 @@ Smečka, nájezdníci, tah zvěře, kupec, žoldák ani meteorit na Ostrovech ne
 | **Meteorit** | Často | 12 s předem je vidět, kam dopadne, vždycky daleko od základen. Zůstanou 3 dlaždice po 400 zlata |
 
 ### Legendární místa
-Stojí na mapě od začátku a hráč je musí najít. Na velikosti 48 jsou dvě, na 72 tři, na 96 čtyři a na větších pět, pokud jich Ráz tolik dovolí. Na Ostrovech je jedno,
+Stojí na mapě od začátku a hráč je musí najít. Na velikosti 60 jsou dvě, na 90 tři, na 120 čtyři a na větších pět, pokud jich Ráz tolik dovolí. Na Ostrovech je jedno,
 na prostředním ostrově. Všem jsou podobně daleko, nejblíž 14 dlaždic od Town Center, a každé je na mapě jen jednou. Vojáci na nic z toho sami neútočí.
 
 - **Obětiště** patří bohovi podle krajiny: Zeus (Arábie), Poseidon (Pobřeží, Ostrovy), Kukulkan (Yucatán), jinde Perun. Oběť přinese vesničan nebo mnich
@@ -338,15 +338,15 @@ rozkopaný štatl, turisté, náplava, apoštolové každých 10 minut, vyhazov�
   a je silnější i než ten, komu nabízí. Témuž hráči jednou za šest minut a nejvýš třikrát za zápas.
 
 ## Mapy
-Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 48, 72, 96, 120, 144 a 168, dva až osm hráčů. Pátý a další hráč má základnu
-uprostřed strany mapy, proto je pro víc než čtyři nejmenší velikost 96, v Temném lese 120 (`minSize`). Recepty jsou v `shared/src/data/maps.ts`.
+Osm typů (`MAPS` v `shared/src/match.ts`), velikosti 60, 90, 120, 150, 180 a 210, dva až osm hráčů. Pátý a další hráč má základnu
+uprostřed strany mapy, proto je pro víc než čtyři nejmenší velikost 120, v Temném lese 150 (`minSize`). Recepty jsou v `shared/src/data/maps.ts`.
 
 - Každá základna má kolem sebe totéž, jen pootočené: dva lesy, keře, zlato, kámen a pár osamocených stromů do 10 dlaždic.
 - Zlato, kámen a keře mimo základny leží souměrně, část přímo uprostřed.
 - Na souši vede cesta mezi všemi základnami i ke každému ložisku. Kde by nebyla, generátor ji prošlápne nebo udělá brod.
 - Brod (`shallow`) jde přejít, stavět se na něm nedá. Na Řekách suroviny nezahradí cestu od brodu k základně na jeho břehu.
 - Ostrovy nejsou propojené, vojsko se vozí transportní lodí.
-- Temný les pro víc než dva hráče chce aspoň mapu 72 (`minSize`).
+- Temný les pro víc než dva hráče chce aspoň mapu 90 (`minSize`).
 
 ## První zápas a průvodce
 

@@ -86,7 +86,7 @@ const freeSlot = (type: SlotType): Slot => ({
 export function newLobby(code: string, seed: number): LobbyState {
   const slots = Array.from({ length: MAX_PLAYERS }, () => freeSlot('open'))
   return {
-    code, phase: 'lobby', listed: true, host: 0, mapType: 'arabia', size: 48, seed, mode: 'ffa', lock: true, victory: 'shared', wonders: true,
+    code, phase: 'lobby', listed: true, host: 0, mapType: 'arabia', size: 60, seed, mode: 'ffa', lock: true, victory: 'shared', wonders: true,
     fog: 'hidden', speed: 'normal', pop: 200, stock: 'standard', era: 'standard', allTechs: false,
     nature: 'off', legends: false, mood: 'both', slots,
   }

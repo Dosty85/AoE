@@ -1,4 +1,5 @@
 import { SIM_HZ } from '../../constants'
+import { arenaShift } from '../../data/maps'
 import { DRAWN, DRAWN_ISLES, Gift, SITE, SITES, SWORD, SiteKind } from '../../data/nature'
 import type { MapSize, MapType, Mood } from '../../match'
 import { MIDDLE_ISLE } from '../mapgen'
@@ -76,12 +77,13 @@ function spotsOn({ map, nature }: GameState, ways: readonly Float64Array[]): Spo
   const { size, starts } = map
   const isles = nature!.mapType === 'islands'
   const mid = (size - 1) / 2
+  const hall = SITE.hall + arenaShift(nature!.mapType, { size, starts })
   const out: Spot[] = []
   for (let y = 2; y < size - 2; y++) {
     for (let x = 2; x < size - 2; x++) {
       if (isles && (x - mid) ** 2 + (y - mid) ** 2 > MIDDLE_ISLE) continue
       const far = starts.map((s) => dist(s, { x, y }))
-      if (Math.min(...far) < SITE.hall) continue
+      if (Math.min(...far) < hall) continue
       const air = spread(far)
       // na Ostrovech se jede lodí, tam platí vzdušná čára
       const walk = isles ? far : ways.map((cost) => cost[y * size + x])

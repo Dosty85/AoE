@@ -86,7 +86,7 @@ describe('počítač v mlze', () => {
 
   it('návrat zvěda nevytáhne vojsko do útoku dřív, než je čas', () => {
     const settings = setup('hidden', 'coast', 1000 + 4 * 7919)
-    settings.size = 48
+    settings.size = 60
     settings.players = settings.players.map((p, i) => ({ ...p, civ: i ? 'bohemians' : 'saracens', bot: i ? null : 'easy' }))
     const s = createMatch(settings)
     const far = s.map.starts[1]

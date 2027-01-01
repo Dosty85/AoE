@@ -3,7 +3,7 @@ import { MAPS, MAP_SIZES, MOODS, MapSize, MapType, Mood, NATURES, NatureLevel } 
 import { HELP, PICTURES } from '../client/src/ui/helpText'
 import { NatureChoice, describeNature, moodLabel } from '../client/src/ui/natureText'
 
-const choice = (over: Partial<NatureChoice> = {}): NatureChoice => ({ nature: 'off', mood: 'both', legends: false, mapType: 'arabia', size: 48, ...over })
+const choice = (over: Partial<NatureChoice> = {}): NatureChoice => ({ nature: 'off', mood: 'both', legends: false, mapType: 'arabia', size: 60, ...over })
 
 describe('věta o přírodě v místnosti', () => {
   it('řekne, že je vypnutá', () => expect(describeNature(choice())).toBe('Příroda ani legendy do hry nezasáhnou.'))

@@ -30,7 +30,7 @@ import { step } from '../shared/src/sim/step'
 
 const LIMIT = 60 * 60 // s, delší zápas se počítá jako zaseknutý
 const TYPES = process.env.MAPA ? [process.env.MAPA as MapType] : (Object.keys(MAPS) as MapType[])
-const SIZES: MapSize[] = [48, 72, 96] // větší minSize vybere sám, když je hráčů víc
+const SIZES: MapSize[] = [60, 90, 120] // větší minSize vybere sám, když je hráčů víc
 
 const min = (s: number): string => (s / 60).toFixed(1)
 

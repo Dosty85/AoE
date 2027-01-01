@@ -1,4 +1,4 @@
-import { RELICS } from '../data/maps'
+import { RELICS, arenaShift } from '../data/maps'
 import { MapSize, MapType, isCrowded } from '../match'
 import type { GameMap } from '../types'
 import { imagesOf, rotate } from './mapgen'
@@ -33,6 +33,7 @@ export function placeRelics(state: GameState, seed: number, type: MapType, ways:
   const { map } = state
   const { size, starts } = map
   const rng = new RNG(seed ^ 0x7e11c)
+  const shift = arenaShift(type, map)
   const away = (x: number, y: number): number => Math.min(...starts.map((s) => Math.sqrt((s.x - x) ** 2 + (s.y - y) ** 2)))
   const free = (x: number, y: number): boolean => {
     if (x < 2 || y < 2 || x > size - 3 || y > size - 3) return false
@@ -81,16 +82,16 @@ export function placeRelics(state: GameState, seed: number, type: MapType, ways:
 
   if (isCrowded(starts.length)) {
     // rohy a strany mapy nejsou stejně daleko od středu, takže má každý svoji u základny a o jednu se perou
-    for (const { gap, fair } of RULES) layOwn(1, CROWDED_TRIES, OWN_REACH, fair, (at, k) => away(at.x, at.y) >= gap && from(k, at) < Infinity)
-    layMiddle(RULES[0].gap)
+    for (const { gap, fair } of RULES) layOwn(1, CROWDED_TRIES, OWN_REACH + shift, fair, (at, k) => away(at.x, at.y) >= gap + shift && from(k, at) < Infinity)
+    layMiddle(RULES[0].gap + shift)
     return
   }
-  if (want % images.length) layMiddle(RULES[0].gap) // počet na všechny rohy nevychází
+  if (want % images.length) layMiddle(RULES[0].gap + shift) // počet na všechny rohy nevychází
   for (let i = 0; i < TRIES * RULES.length && state.relics.length + images.length <= want; i++) {
     const { gap, fair, apart, all } = RULES[Math.floor(i / TRIES)]
     const [cx, cy] = [rng.int(2, size - 3), rng.int(2, size - 3)]
     const spots = images.map((im) => im(cx, cy)).map(([x, y]) => ({ x, y }))
-    if (spread(spots, apart) && spots.every(({ x, y }) => free(x, y) && away(x, y) >= gap && (!all || ways.every((cost) => cost[y * size + x] < Infinity))) && even(nearest(spots), fair)) lay(spots)
+    if (spread(spots, apart) && spots.every(({ x, y }) => free(x, y) && away(x, y) >= gap + shift && (!all || ways.every((cost) => cost[y * size + x] < Infinity))) && even(nearest(spots), fair)) lay(spots)
   }
-  if (!state.relics.length) layMiddle(RULES[RULES.length - 1].gap) // těsná mapa, do rohů se nevešly
+  if (!state.relics.length) layMiddle(RULES[RULES.length - 1].gap + shift) // těsná mapa, do rohů se nevešly
 }

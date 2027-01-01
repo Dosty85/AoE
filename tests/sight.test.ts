@@ -298,7 +298,7 @@ describe('stavba na místě, kde soupeř potají postavil dům', () => {
 
 describe('výkon', () => {
   it('800 entit a čtyři hráči na největší mapě', () => {
-    const s = createState(generateMap(3, 96, 'arabia', 4))
+    const s = createState(generateMap(3, 120, 'arabia', 4))
     for (let i = 0; i < 4; i++) addPlayer(s)
     for (let i = 0; i < 800; i++) spawn(s, i % 4, i < 4 ? 'townCenter' : i % 5 ? 'knight' : 'house', (i * 37) % 94, (i * 59) % 94)
     s.entities.forEach((e) => (e.hp = e.maxHp = 1e9))

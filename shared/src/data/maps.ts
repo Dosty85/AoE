@@ -1,5 +1,6 @@
 import type { AnimalKind } from './animals'
 import { MapSize, MapType } from '../match'
+import type { StartSpot } from '../types'
 
 /** Kolik čeho na mapě je. Počty mimo základny jsou na malou mapu pro dva, s plochou rostou. */
 export interface MapRecipe {
@@ -15,7 +16,21 @@ export interface MapRecipe {
 }
 
 /** Prstenec lesa kolem základny v Aréně, dlaždice od Town Center. */
-export const ARENA_RING = { from: 11.2, to: 13.2 }
+export function arenaRing({ size, starts }: { size: number; starts: readonly StartSpot[] }): { wall: number; from: number; to: number } {
+  const apart = Math.min(...starts.flatMap((a, i) => starts.slice(i + 1).map((b) => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2))))
+  const wall = Math.min(ARENA_WALL[size as MapSize], Math.floor(apart / 2 - 2.5))
+  return { wall, from: wall - 0.8, to: wall + 1.2 }
+}
+export function arenaGate(wall: number): [number, number] {
+  const round = (x: number, y: number): number => Math.round(Math.sqrt(x * x + y * y))
+  for (let skew = 0; ; skew++) {
+    for (let y = 1; y < wall; y++) {
+      const x = y + skew
+      if (round(x, y) === wall && (round(x - 1, y) < wall || round(x, y - 1) < wall) && (round(x + 1, y) > wall || round(x, y + 1) > wall)) return [x, y]
+    }
+  }
+}
+export const arenaShift = (type: MapType, map: { size: number; starts: readonly StartSpot[] }): number => (type === 'arena' ? arenaRing(map).wall - 12 : 0)
 
 const BASE = { wood: 18, berries: 10, gold: 7, stone: 5 }
 
@@ -42,9 +57,9 @@ export interface Herd {
   ring: PerSize<Ring>
 }
 type Ring = readonly [number, number]
-/** Hodnoty pro 48, 72, 96, 120, 144 a 168, viz sizeStep(). */
+/** Hodnoty pro 60, 90, 120, 150, 180 a 210, viz sizeStep(). */
 type PerSize<T> = readonly [T, T, T, T, T, T]
-export const sizeStep = (size: number): number => size / 24 - 2
+export const sizeStep = (size: number): number => size / 30 - 2
 
 const NEAR: Herd = { kind: 'sheep', herds: 1, count: 4, ring: [[5, 7], [5, 7], [5, 7], [5, 7], [5, 7], [5, 7]] }
 const FAR: Herd = { kind: 'sheep', herds: 2, count: 2, ring: [[9, 14], [11, 18], [13, 22], [13, 24], [14, 26], [15, 28]] }
@@ -84,4 +99,5 @@ export const FISH: Partial<Record<MapType, Record<keyof typeof FISH_AMOUNT, PerS
 }
 
 /** Kolik je na mapě relikvií. Na Ostrovech a pro víc než čtyři hráče se dělí mezi základny, každá dostane aspoň jednu. */
-export const RELICS: Record<MapSize, number> = { 48: 3, 72: 4, 96: 5, 120: 8, 144: 9, 168: 10 }
+export const RELICS: Record<MapSize, number> = { 60: 3, 90: 4, 120: 5, 150: 8, 180: 9, 210: 10 }
+export const ARENA_WALL: Record<MapSize, number> = { 60: 17, 90: 18, 120: 20, 150: 21, 180: 23, 210: 24 }

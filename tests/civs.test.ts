@@ -223,7 +223,7 @@ describe('založení zápasu', () => {
   it('hráči mají své národy, Mayové začnou s vesničanem navíc a méně jídlem', () => {
     const s = createMatch({
       mapType: 'arabia',
-      size: 48,
+      size: 60,
       seed: 3,
       players: ['mayans', 'franks'].map((civ, i) => ({ name: `H${i}`, color: i, civ })) as never,
     } as never)

@@ -180,7 +180,7 @@ export const KRAKEN = {
   from: 'medium',
   maps: ['coast', 'islands'],
   moods: ['both', 'harsh'],
-  big: 96,
+  big: 120,
   reach: 4,
   waits: 8,
   holds: 20,
@@ -211,7 +211,7 @@ export const SITES: Record<SiteKind, { radius: number; moods: readonly Mood[]; i
   lair: { radius: 2, moods: ['both', 'harsh'], isle: false },
 }
 /** Kolik jich na mapě je. */
-export const DRAWN: Record<MapSize, number> = { 48: 2, 72: 3, 96: 4, 120: 5, 144: 5, 168: 5 }
+export const DRAWN: Record<MapSize, number> = { 60: 2, 90: 3, 120: 4, 150: 5, 180: 5, 210: 5 }
 export const DRAWN_ISLES = 1 // na Ostrovech
 /**
  * Kam smí: nejmíň dlaždic od Town Center, kolikrát dál to smí mít nejvzdálenější hráč než nejbližší a nejmíň dlaždic mezi dvěma.

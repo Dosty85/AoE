@@ -206,7 +206,7 @@ it('první zápas: Arábie, malá, jeden počítač pro začátečníky, a jde h
   expect(matchSettings(room)).toMatchObject({
     seed: 7,
     mapType: 'arabia',
-    size: 48,
+    size: 60,
     players: [{ name: 'Eva', civ: 'franks', bot: null }, { bot: 'beginner' }],
   })
 })

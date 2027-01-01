@@ -46,8 +46,8 @@ describe('kde a kdy hlídá', () => {
     expect(krakens(s)[0]).toMatchObject({ owner: -1, neutral: false, hp: 300, maxHp: 300 })
   })
 
-  it('jedna, od mapy 96 dvě, a dost daleko od sebe', () => {
-    for (const [size, count] of [[48, 1], [72, 1], [96, 2], [144, 2]] as const) {
+  it('jedna, od mapy 120 dvě, a dost daleko od sebe', () => {
+    for (const [size, count] of [[60, 1], [90, 1], [120, 2], [180, 2]] as const) {
       const s = match({ size: size as MapSize, seed: 3 })
       wait(s, 1)
       expect(krakens(s), `${size}`).toHaveLength(count)

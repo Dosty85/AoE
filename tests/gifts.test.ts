@@ -121,7 +121,7 @@ describe('meteorit', () => {
   })
 
   it('palisáda na ohlášeném místě ho nezruší ani na plné mapě a dopadne aspoň 14 od Town Center tam, kam se dá dojít', () => {
-    for (const [mapType, size, players] of [['arabia', 48, 2], ['yucatan', 48, 2], ['rivers', 72, 4], ['arabia', 96, 8]] as const)
+    for (const [mapType, size, players] of [['arabia', 60, 2], ['yucatan', 60, 2], ['rivers', 90, 4], ['arabia', 120, 8]] as const)
       for (let seed = 1; seed <= 12; seed++) {
         const s = real(mapType, size, players, seed)
         const ev = startEvent(s, 'meteor')
@@ -305,7 +305,7 @@ describe('vrak', () => {
   it('3 hromádky po 60 na břehu, zhruba stejně daleko od všech', () => {
     for (const mapType of ['coast', 'rivers'] as const)
       for (let seed = 1; seed <= 8; seed++) {
-        const s = real(mapType, 96, 2, seed)
+        const s = real(mapType, 120, 2, seed)
         const ev = startEvent(s, 'wreck')!
         expect(ev, `${mapType} ${seed}`).not.toBeNull()
         expect(byWater(s, ev.at)).toBe(true)
@@ -322,7 +322,7 @@ describe('vrak', () => {
   })
 
   it('na Ostrovech leží u každého ostrova a každý ví jen o svém', () => {
-    for (const [size, players] of [[48, 2], [96, 4], [144, 8]] as const)
+    for (const [size, players] of [[60, 2], [120, 4], [180, 8]] as const)
       for (let seed = 1; seed <= 4; seed++) {
         const s = real('islands', size, players, seed)
         const ev = startEvent(s, 'wreck')!
@@ -342,7 +342,7 @@ describe('vrak', () => {
   })
 
   it('na Ostrovech vidí spojenec i vrak toho druhého a cizí, jen kdo k němu dojede', () => {
-    const s = real('islands', 96, 4, 1, { diplomacy: 'free' })
+    const s = real('islands', 120, 4, 1, { diplomacy: 'free' })
     befriend(s, 0, 1)
     startEvent(s, 'wreck')
     const isles = (p: number): number[] => eventsFor(s, p).map((e) => isleOf(s, e.at!)).sort()
@@ -355,7 +355,7 @@ describe('vrak', () => {
   })
 
   it('kdo už prohrál, na něj se nečeká', () => {
-    const s = real('islands', 96, 4, 1)
+    const s = real('islands', 120, 4, 1)
     s.players[2].out = true
     startEvent(s, 'wreck')
     expect(s.items).toHaveLength(9)
@@ -367,7 +367,7 @@ const whales = (s: GameState): Entity[] => s.entities.filter((e) => e.kind === '
 
 describe('velryba', () => {
   it('600 jídla, zpracuje ji vesničan a kazí se jako zvíře', () => {
-    const s = real('coast', 72, 2, 1, { fog: 'explored' })
+    const s = real('coast', 90, 2, 1, { fog: 'explored' })
     const ev = startEvent(s, 'whale')!
     const [whale] = whales(s)
     expect(whales(s)).toHaveLength(1)
@@ -394,7 +394,7 @@ describe('velryba', () => {
   })
 
   it('nelehne si na zlato z vraku ani vrak na ni', () => {
-    for (const [mapType, size, players] of [['coast', 48, 2], ['islands', 48, 2]] as const)
+    for (const [mapType, size, players] of [['coast', 60, 2], ['islands', 60, 2]] as const)
       for (const [first, second] of [['wreck', 'whale'], ['whale', 'wreck']] as const)
         for (let seed = 1; seed <= 20; seed++) {
           const s = real(mapType, size, players, seed)
@@ -406,7 +406,7 @@ describe('velryba', () => {
 
   it('na Ostrovech má každý svou', () => {
     for (let seed = 1; seed <= 4; seed++) {
-      const s = real('islands', 96, 4, seed)
+      const s = real('islands', 120, 4, seed)
       startEvent(s, 'whale')
       expect(whales(s).map((w) => isleOf(s, w)).sort()).toEqual([0, 1, 2, 3])
     }

@@ -1,5 +1,5 @@
 import { SIM_HZ } from '../../constants'
-import { ARENA_RING } from '../../data/maps'
+import { arenaRing } from '../../data/maps'
 import { WILDFIRE } from '../../data/nature'
 import { emptyTile, tileAt } from '../../types'
 import type { NatureEvent, Place, Rule } from '../nature'
@@ -14,7 +14,8 @@ import { chance, pick } from './luck'
 function shelters(state: GameState): (at: Vec) => boolean {
   const halls = state.entities.filter((e) => e.kind === 'townCenter')
   const ringed = state.nature!.mapType === 'arena' ? state.map.starts : []
-  return (at) => halls.some((h) => dist(h, at) <= WILDFIRE.hall) || ringed.some((s) => dist(s, at) <= ARENA_RING.to)
+  const edge = ringed.length ? arenaRing(state.map).to : 0
+  return (at) => halls.some((h) => dist(h, at) <= WILDFIRE.hall) || ringed.some((s) => dist(s, at) <= edge)
 }
 
 /** Které stromy chytnou od blesku: zasažený a sousedi, kam se oheň rozšíří. Null = na dlaždici nic nechytne. */

@@ -15,7 +15,7 @@ describe('minimapa', () => {
   })
 
   it('převod tam a zpět vrátí stejnou dlaždici na každé velikosti mapy', () => {
-    for (const size of [48, 72, 96])
+    for (const size of [60, 90, 120])
       for (const [gx, gy] of [[0, 0], [5, 40], [size - 1, 3], [size - 1, size - 1]]) {
         const p = tileToMini(gx, gy, size, W)
         const t = miniToTile(p.x, p.y, size, W)
