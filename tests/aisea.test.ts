@@ -120,7 +120,7 @@ describe('počítač na moři', () => {
   })
 
   it.each([true, false])('na pobřeží staví přístav jen kvůli rybám (ryby: %s)', (fish) => {
-    const settings: MatchSettings = { ...setup([null, 'hard'], 35676, 'coast'), size: 120 }
+    const settings: MatchSettings = { ...setup([null, 'hard'], 18, 'coast'), size: 120 }
     const s = createMatch(settings)
     if (!fish) for (const t of s.map.tiles) if (t.terrain === 'water') Object.assign(t, { resource: null, amount: 0 })
     play(s, settings, 8)

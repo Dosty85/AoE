@@ -15,7 +15,7 @@ import { placeHorse } from './legends/horse'
 import { placeLair } from './legends/lair'
 import { placeSites } from './legends/sites'
 import { startNature } from './nature'
-import { economyOf, hasTech } from './stats'
+import { economyOf, hasTech, hasUnit } from './stats'
 
 /** Krajina bez budov. Ty klient dostane od serveru. */
 export function matchMap(s: MatchSettings): GameMap {
@@ -116,7 +116,8 @@ const BUILT: ReadonlySet<EntityKind> = new Set(['house', 'barracks'])
 export function initMatch(state: GameState, civs: CivId[] = [], { stock = 'standard', era, allTechs }: Pick<MatchSettings, 'stock' | 'era' | 'allTechs'> = {}): void {
   state.map.starts.forEach(({ x, y, turn }, owner) => {
     const p = addPlayer(state, civs[owner], STOCKS[stock].goods, allTechs)
-    for (const [kind, ox, oy] of [...CAMP, ...EXTRA.slice(0, economyOf(p).villagers)]) {
+    const scout: (typeof CAMP)[number] = [hasUnit(p, 'scoutCavalry') ? 'scoutCavalry' : 'eagleScout', 2, 2]
+    for (const [kind, ox, oy] of [...CAMP, ...EXTRA.slice(0, economyOf(p).villagers), scout]) {
       if (era === 'dark' && BUILT.has(kind)) continue
       const [dx, dy] = rotate([ox, oy], turn)
       spawn(state, owner, kind, x + dx, y + dy)

@@ -14,11 +14,11 @@ describe('mapa', () => {
     expect(generateMap(7, 60)).not.toEqual(generateMap(8, 60))
   })
 
-  it('začátek zápasu: každý hráč má Town Center, dům, kasárna a 3 vesničany', () => {
+  it('začátek zápasu: každý hráč má Town Center, dům, kasárna, 3 vesničany a průzkumníka', () => {
     const s = newMatch()
     for (const owner of [0, 1]) {
       const kinds = s.entities.filter((e) => e.owner === owner).map((e) => e.kind).sort()
-      expect(kinds).toEqual(['barracks', 'house', 'townCenter', 'villager', 'villager', 'villager'])
+      expect(kinds).toEqual(['barracks', 'house', 'scoutCavalry', 'townCenter', 'villager', 'villager', 'villager'])
     }
   })
 })

@@ -30,14 +30,14 @@ const print = (s: GameState): string =>
 
 // Spočítáno před tahem zvěře a smečkou: obyčejná zvířata se bez přírody chovají pořád stejně.
 const BEFORE: Record<MapType, string> = {
-  arabia: 'bd0aed4ff6259b61',
-  arena: '87f65ea6ad9ea959',
-  blackForest: '7903f9aececa73b6',
-  coast: '5a84a74e0313a88c',
-  goldRush: '6b1153cf9e5fbe8c',
-  islands: '89ff18c88986088e',
-  rivers: 'be6d7d7e2877e04c',
-  yucatan: 'f49bd916220c08b7',
+  arabia: '49aa3062b9948d37',
+  arena: '5d9a19427763b74b',
+  blackForest: '130ebcc7318b384b',
+  coast: '17836e6522f178d3',
+  goldRush: 'f9e070d6d88a78ff',
+  islands: '59f4ac2ff85e973e',
+  rivers: '7c9a2b6e57f4df7a',
+  yucatan: '013d413a5c653932',
 }
 
 describe('lov bez přírody', () => {
