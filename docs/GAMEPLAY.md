@@ -58,7 +58,8 @@ Zblízka se na budovu dosáhne na 1.3 dlaždice. Kde se čísla liší od dokume
 
 ### Pole, zdi, brány a posádka
 - Pole je průchozí a pracuje na něm jeden vesničan. Prázdné se oseje samo, bez dřeva sedlák počká. Kdo se na pole nevejde, jde na jiné volné pole nebo na keře poblíž.
-- Zeď se staví po řadě, i šikmá je neprůchozí. Brána je 1×1, pustí jen majitele a dá se postavit místo dílku vlastní zdi.
+- Zeď se staví po řadě, i šikmá je neprůchozí. Brána je 3×1, pustí majitele a spojence, nepřítele ne, natočí se podle vlastní zdi, u které se staví, a nahradí její dílky, které jí stojí v cestě.
+- Hotovou bránu jde zamknout a zase odemknout tlačítkem v jejím panelu, jen myší, klávesu nemá. Zamčenou neprojde nikdo, ani majitel a spojenci. Kdo jí zrovna prochází, vyjde na tu stranu, kam šel, jinak na bližší, a komu vede cesta přes ni, ten ji obejde nebo před ní zastaví. Zámek vidí jen majitel a spojenci.
 - Do budov s posádkou se schová kdokoli kromě strojů, do beranidla a šaliny jen pěší. Každý schovaný přidá věži, hradu
   nebo Town Center jeden šíp. Po zboření všichni vyjdou ven.
 - Tržiště mění po stovkách za zlato s přirážkou 30 %. Každý obchod cenu posune o 3, ceny jsou společné všem.
@@ -298,7 +299,7 @@ vypne „Zamčené týmy“, vztahy se za hry mění v panelu F4, a to v každé
   velké, místnost na to jen upozorní.
 - Spojenectví vzniká souhlasem obou, nabídka platí 30 s, po odmítnutí jde zopakovat za minutu.
 - Zrušení dá 45 s výpovědi: ještě se neútočí a brány jsou průchozí, ale už si nepomáhají. Po začátku války jde nová dohoda za 2 minuty.
-- Spojenci na sebe neútočí, projdou si branami, brání se, léčí se a opravují si budovy. Kameny zraní i spojence.
+- Spojenci na sebe neútočí, projdou si odemčenými branami, brání se, léčí se a opravují si budovy. Kameny zraní i spojence.
 - S tržištěm jde spojenci poslat 100 nebo 500 surovin, odesílatel platí 30 % navíc.
 - Dohoda, po které nezbude nepřítel, končí smírem. S volbou „jen jeden hráč“ poslední spojenci dostanou výpověď.
 
@@ -374,6 +375,7 @@ Ceny, klávesy a jména berou texty z tabulek (`client/src/guide/goals.ts`). `te
 | Útok | pravý klik na nepřítele |
 | Výcvik, výzkum, stavba | panel vlevo dole, každá věc má pevné pole. `V` listuje stavbami: hospodářské, vojenské, hradby. S vojskem je na `V` hlídka. Shift + klik staví další po řadě, `Esc` nebo pravý klik zruší |
 | Zdi | tah myší odkud kam, náhled ukáže počet dílků a cenu. Brána jde postavit do vlastní zdi, pole se samo přisune k mlýnu |
+| Zámek brány | tlačítko v panelu vybrané brány, platí pro všechny vybrané |
 | Kamera | šipky (WASD jde zapnout v nastavení) / okraje obrazovky / prostřední tlačítko |
 | Zoom | kolečko |
 | Kurzor | ukazuje, co udělá pravý klik (těžit, útočit, opravit, schovat, léčit, přemluvit, nelze) |

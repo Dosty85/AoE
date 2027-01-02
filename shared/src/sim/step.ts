@@ -27,7 +27,7 @@ import { wildlifeSystem } from './wildlife'
 import { wonderSystem } from './wonder'
 import { moveSystem, regroupSystem } from './movement'
 
-export { applyCommand, canAfford, canPlace, lineTiles, siteFree, siteKnown } from './commands'
+export { applyCommand, canAfford, canPlace, gateAxis, lineTiles, siteFree, siteKnown } from './commands'
 
 /** Se Shiftem se rozkaz zařadí za ty, které jednotky už mají (plan.ts). Bez něj fronta zmizí. */
 interface Queued {
@@ -60,6 +60,7 @@ export type Command =
   | { type: 'trade'; player: number; goods: Goods; buy: boolean } // stovka suroviny za zlato
   | { type: 'rally'; buildingId: number; gx: number; gy: number }
   | { type: 'demolish'; id: number } // vlastní jednotka nebo budova
+  | { type: 'lock'; id: number; on: boolean }
   | { type: 'resign'; player: number }
   | { type: 'diplomacy'; player: number; to: number; act: 'offer' | 'accept' | 'decline' | 'cancel' } // cancel = vypovědět spojenectví nebo stáhnout nabídku
   | { type: 'gift'; player: number; to: number; goods: ResourceKind; amount: number } // suroviny spojenci

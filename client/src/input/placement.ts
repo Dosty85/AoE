@@ -1,8 +1,8 @@
 import { Cost } from '@shared/constants'
 import { BUILDINGS } from '@shared/data/buildings'
-import { BuildingKind, Entity, GameState, defOf, isGate } from '@shared/sim/state'
+import { Axis, BuildingKind, GameState, defOf, footprintTiles } from '@shared/sim/state'
 import { buildingDef } from '@shared/sim/stats'
-import { Command, canAfford, lineTiles, siteFree } from '@shared/sim/step'
+import { Command, canAfford, gateAxis, lineTiles, siteFree } from '@shared/sim/step'
 import { ResourceKind } from '@shared/types'
 import type { Tile } from './orders'
 
@@ -11,13 +11,11 @@ const SNAP = 2 // o kolik dlaždic si pole poposedne k mlýnu nebo k dalšímu p
 const times = (c: Cost, n: number): Cost => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v * n]))
 
 export interface SitePlan {
-  tiles: (Tile & { ok: boolean })[]
+  tiles: (Tile & { ok: boolean; axis?: Axis })[]
   count: number // kolik se jich opravdu postaví
   short: number // na kolik dalších nejsou suroviny
   cost: Cost // dohromady
 }
-
-const isWall = (e: Entity): boolean => defOf(e.kind).classes.includes('wall') && !isGate(e)
 
 /** Zeď se táhne, ostatní stavby se jen položí. */
 export const isLine = (kind: BuildingKind): boolean => BUILDINGS[kind].classes.includes('wall') && !BUILDINGS[kind].gate
@@ -60,10 +58,12 @@ export class Placement {
     if (!isLine(kind)) {
       const site = siteAt(state, me, kind, at)
       const ok = siteFree(state, me, kind, site.gx, site.gy)
-      return { tiles: [{ ...site, ok }], count: +ok, short: 0, cost }
+      const axis = BUILDINGS[kind].gate ? gateAxis(state, me, site.gx, site.gy) : undefined
+      return { tiles: [{ ...site, ok, axis }], count: +ok, short: 0, cost }
     }
     const from = this.from ?? at
-    const standing = new Set(state.entities.filter((e) => e.owner === me && isWall(e)).map((e) => `${e.x},${e.y}`))
+    const walls = state.entities.filter((e) => e.owner === me && defOf(e.kind).classes.includes('wall'))
+    const standing = new Set(walls.flatMap(footprintTiles).map((t) => `${t.x},${t.y}`))
     // kde už zeď stojí, tam není co stavět
     const wanted = lineTiles(from.gx, from.gy, at.gx, at.gy).filter((t) => !standing.has(`${t.gx},${t.gy}`))
     let count = 0

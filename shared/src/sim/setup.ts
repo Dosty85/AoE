@@ -1,11 +1,11 @@
 import { AGES, Age } from '../data/ages'
 import { TECHS, TECH_IDS } from '../data/techs'
-import { arenaGate, arenaRing } from '../data/maps'
+import { arenaGate, arenaRing, arenaWall } from '../data/maps'
 import { CivId, Era, MatchSettings, STOCKS } from '../match'
 import { GameMap, tileAt } from '../types'
 import { populate } from './herds'
 import { generateMap, rotate } from './mapgen'
-import { EntityKind, GameState, addPlayer, createState, spawn } from './state'
+import { Axis, EntityKind, GameState, Vec, addPlayer, createState, footprintTiles, spawn } from './state'
 import { placeRelics, waysFrom } from './relicSpots'
 import { rememberRelics } from './relics'
 import { joinTeams } from './diplomacy'
@@ -70,8 +70,8 @@ export function createMatch(s: MatchSettings, secret = 0): GameState {
 }
 
 /** Brány směrem do středu mapy a do boku. Bok bývá jen jeden, druhý zakrývá les. */
-function gatesAt(wall: number): [number, number][] {
-  return [arenaGate(wall), [wall, 0], [0, wall]]
+function gatesAt(wall: number): [number, number, Axis][] {
+  return [[arenaGate(wall), arenaGate(wall), 'x'], [wall, 0, 'y'], [0, wall, 'x']]
 }
 
 /** Aréna: mezery v lesním prstenci kolem základny zavře hradba s branami. */
@@ -79,13 +79,18 @@ function wallIn(state: GameState): void {
   const { map } = state
   const { wall } = arenaRing(map)
   map.starts.forEach((s, owner) => {
-    const gates = gatesAt(wall).map((g) => rotate([...g], s.turn))
+    const at = (spot: [number, number]): Vec => {
+      const [dx, dy] = rotate(spot, s.turn)
+      return { x: s.x + dx, y: s.y + dy }
+    }
+    const free = ({ x, y }: Vec): boolean => tileAt(map, x, y)?.blocked === false
+    const gates = gatesAt(wall).map(([gx, gy, along]) => ({ ...at([gx, gy]), axis: ((along === 'x') === (s.turn % 2 === 0) ? 'x' : 'y') as Axis }))
+    const open = gates.filter((g) => footprintTiles({ ...g, radius: 2 }).every(free))
+    for (const { x, y, axis } of open.slice(0, 2)) spawn(state, owner, 'gate', x, y, 0, axis)
     for (let dy = -wall; dy <= wall; dy++) {
       for (let dx = -wall; dx <= wall; dx++) {
-        if (Math.round(Math.sqrt(dx * dx + dy * dy)) !== wall) continue
-        const [x, y] = [s.x + dx, s.y + dy]
-        if (!tileAt(map, x, y) || tileAt(map, x, y)!.blocked) continue
-        spawn(state, owner, gates.some(([gx, gy]) => gx === dx && gy === dy) ? 'gate' : 'stoneWall', x, y)
+        const tile = at([dx, dy])
+        if (arenaWall(wall, dx, dy) && free(tile)) spawn(state, owner, 'stoneWall', tile.x, tile.y)
       }
     }
   })

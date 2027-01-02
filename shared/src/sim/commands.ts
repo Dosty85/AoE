@@ -2,7 +2,7 @@ import { GameMap, tileAt } from '../types'
 import { BUILDING_RADIUS, Cost } from '../constants'
 import type { AnimalKind } from '../data/animals'
 import { BUILDINGS } from '../data/buildings'
-import { BuildingKind, Entity, GameState, Player, TrainItem, Vec, buildProgress, clearOrders, defOf, entityById, isAnimal, isGate, isGatherer, isUnit, isWorker, spawn } from './state'
+import { Axis, BuildingKind, Entity, Footprint, GameState, Player, TrainItem, Vec, buildProgress, clearOrders, defOf, entityById, footprintDist, footprintTiles, isAnimal, isGate, isGatherer, isUnit, isWorker, reachOf, setBuildingBlocked, spawn } from './state'
 import { resume, ringBell } from './bell'
 import { buildBlock, researchBlock, trainBlock } from './availability'
 import { mayWorkOn, needsWork, startBuilding } from './build'
@@ -17,6 +17,7 @@ import { pushGold } from './nature/places'
 import { isMonk, monkTarget } from './monk'
 import { groupMove, halt, keepPace, rerouteAround, spotsInFormation } from './movement'
 import { MAX_PLAN, PlanStep, append, isFree, mayOrder, returnOf } from './plan'
+import { nearestWalkable, walkable } from './pathfinding'
 import { settle } from './purse'
 import { pushRelics, startFetching } from './relics'
 import { canSee, isExplored, knownById, secretlyCleared, secretlyGrown } from './sight'
@@ -29,7 +30,7 @@ import type { Command } from './step'
 import { startUnloading } from './transport'
 import { drop } from './victory'
 import { skipVisit, startVisit } from './visit'
-import { afloat, onShore, shoreFree } from './water'
+import { afloat, groundFor, onShore, shoreFree } from './water'
 import { isLured, isMerchant, isSpared, staysPut } from './wild'
 
 const AUTO_IDLE = 10 // odkud přijdou na stavbu bez určených stavitelů nečinní vesničané
@@ -59,22 +60,36 @@ const standsOn = (e: Entity, gx: number, gy: number, radius: number): boolean =>
 const ownWall = (state: GameState, player: number, gx: number, gy: number): Entity | undefined =>
   state.entities.find((e) => e.x === gx && e.y === gy && e.owner === player && defOf(e.kind).classes.includes('wall') && !isGate(e))
 
-/** Zná hráč celé místo, na které chce stavět? */
-export function siteKnown(state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean {
-  const radius = BUILDING_RADIUS[kind]
-  for (let y = gy - radius; y <= gy + radius; y++) {
-    for (let x = gx - radius; x <= gx + radius; x++) if (tileAt(state.map, x, y) && !isExplored(state, player, x, y)) return false
+export function gateAxis(state: GameState, player: number, gx: number, gy: number): Axis {
+  let [alongX, alongY] = [0, 0]
+  for (const e of state.entities) {
+    if (e.owner !== player || !defOf(e.kind).classes.includes('wall')) continue
+    for (const { x, y } of footprintTiles(e)) {
+      if (y === gy && x !== gx && Math.abs(x - gx) <= 2) alongX++
+      if (x === gx && y !== gy && Math.abs(y - gy) <= 2) alongY++
+    }
   }
-  return true
+  return alongY > alongX ? 'y' : 'x'
 }
+
+function plotsOf(state: GameState, player: number, kind: BuildingKind, x: number, y: number): Footprint[] {
+  const radius = BUILDING_RADIUS[kind]
+  if (!BUILDINGS[kind].gate) return [{ x, y, radius }]
+  const tiles = footprintTiles({ x, y, radius, axis: gateAxis(state, player, x, y) })
+  return tiles.filter((t) => !ownWall(state, player, t.x, t.y)).map((t) => ({ ...t, radius: 0 }))
+}
+
+/** Zná hráč celé místo, na které chce stavět? */
+export const siteKnown = (state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean =>
+  plotsOf(state, player, kind, gx, gy).every((p) => footprintTiles(p).every(({ x, y }) => !tileAt(state.map, x, y) || isExplored(state, player, x, y)))
 
 /** Volné místo pro budovu i s ohledem na jednotky: cizí překáží, vlastní uhnou a cizí, o kterých hráč neví, taky. Postava, která drží místo, a legendární místo překáží vždycky, obr nikdy. */
 export function siteFree(state: GameState, player: number, kind: BuildingKind, gx: number, gy: number): boolean {
-  const radius = BUILDING_RADIUS[kind]
-  if (BUILDINGS[kind].gate && ownWall(state, player, gx, gy)) return true
-  if (!siteKnown(state, player, kind, gx, gy) || !canPlace(state.map, gx, gy, radius, onShore(kind))) return false
-  if (siteUnder(state, gx, gy, radius)) return false
-  return !state.entities.some((e) => e.owner !== player && !isAnimal(e.kind) && standsOn(e, gx, gy, radius) && (staysPut(e) || canSee(state, player, e)))
+  if (!siteKnown(state, player, kind, gx, gy)) return false
+  return plotsOf(state, player, kind, gx, gy).every(({ x, y, radius }) => {
+    if (!canPlace(state.map, x, y, radius, onShore(kind)) || siteUnder(state, x, y, radius)) return false
+    return !state.entities.some((e) => e.owner !== player && !isAnimal(e.kind) && standsOn(e, x, y, radius) && (staysPut(e) || canSee(state, player, e)))
+  })
 }
 
 /** Kdo z nich poslouchá. */
@@ -93,17 +108,18 @@ function pickBuilders(state: GameState, player: number, gx: number, gy: number):
   return (idle.length ? idle : all.slice(0, 1)).map((c) => c.e)
 }
 
-/** Založí staveniště, když je kde a za co. Brána nahradí vlastní dílek zdi. Cesty kolem přepočítá volající. */
+/** Založí staveniště, když je kde a za co. Brána nahradí vlastní dílky zdi. Cesty kolem přepočítá volající. */
 function place(state: GameState, player: number, wanted: BuildingKind, gx: number, gy: number): Entity | null {
   const p = state.players[player]
   if (!p || p.out) return null
   const kind = currentKind(p, wanted)
   if (!siteFree(state, player, kind, gx, gy) || buildBlock(state, player, kind)) return null
-  const wall = BUILDINGS[kind].gate ? ownWall(state, player, gx, gy) : undefined
-  if (wall) state.entities = state.entities.filter((e) => e !== wall)
+  const axis = BUILDINGS[kind].gate ? gateAxis(state, player, gx, gy) : undefined
+  const walls = axis ? footprintTiles({ x: gx, y: gy, radius: BUILDING_RADIUS[kind], axis }).map((t) => ownWall(state, player, t.x, t.y)) : []
+  if (walls.length) state.entities = state.entities.filter((e) => !walls.includes(e))
   const { cost, time } = buildingDef(p, kind)
   settle(p, cost, -1)
-  const site = spawn(state, player, kind, gx, gy, time)
+  const site = spawn(state, player, kind, gx, gy, time, axis)
   pushRelics(state, site)
   pushGold(state, site)
   forgetSurvey(state)
@@ -149,10 +165,13 @@ function lookAtSite(state: GameState, cmd: Extract<Command, { type: 'build' }>):
   const p = state.players[player]
   if (!p || p.out) return
   const kind = currentKind(p, wanted)
-  const reach = BUILDING_RADIUS[kind]
-  const secret = !!hiddenLegend(state, player, gx, gy, reach) || hiddenOre(state, player, gx, gy, reach)
-  if ((cmd.queue || siteUnder(state, gx, gy, reach)) && !secret) return
-  const inWay = state.entities.filter((e) => (isUnit(e.kind) ? staysPut(e) && standsOn(e, gx, gy, reach) : Math.max(Math.abs(e.x - gx), Math.abs(e.y - gy)) <= reach + e.radius))
+  const plots = plotsOf(state, player, kind, gx, gy)
+  const secret = plots.some(({ x, y, radius }) => hiddenLegend(state, player, x, y, radius) || hiddenOre(state, player, x, y, radius))
+  if ((cmd.queue || plots.some(({ x, y, radius }) => siteUnder(state, x, y, radius))) && !secret) return
+  const inWay = state.entities.filter((e) => plots.some(({ x, y, radius }) => {
+    const [rx, ry] = reachOf(e)
+    return isUnit(e.kind) ? staysPut(e) && standsOn(e, x, y, radius) : Math.abs(e.x - x) <= radius + rx && Math.abs(e.y - y) <= radius + ry
+  }))
   if ((!inWay.length && !secret) || inWay.some((e) => knownById(state, player, e.id))) return
   if (!siteKnown(state, player, kind, gx, gy) || buildBlock(state, player, kind)) return
   goLook(state, player, cmd, [{ x: gx, y: gy }])
@@ -224,6 +243,30 @@ function demolish(state: GameState, id: number): void {
   if (e.buildLeft > 0 && !isUnit(e.kind)) settle(state.players[e.owner], buildingDef(state.players[e.owner], e.kind).cost, 1 - buildProgress(e))
   e.hp = 0
   e.hurtBy = -1 // za vlastní demolici odměna není
+}
+
+function wayOut(state: GameState, gate: Entity, e: Entity): Vec[] {
+  const ground = groundFor(state.map, e)
+  const ahead = e.path.findIndex((p) => footprintDist(gate, Math.round(p.x), Math.round(p.y)) > 0)
+  if (ahead >= 0 && walkable(ground, Math.round(e.path[ahead].x), Math.round(e.path[ahead].y))) return e.path.slice(0, ahead + 1)
+  const away = (t: Vec): number => Math.hypot(t.x - e.x, t.y - e.y)
+  const beside = footprintTiles({ ...gate, radius: gate.radius + 1, axis: null }).filter((t) => footprintDist(gate, t.x, t.y) === 1 && walkable(ground, t.x, t.y))
+  const out = beside.sort((a, b) => away(a) - away(b))[0] ?? nearestWalkable(ground, Math.round(e.x), Math.round(e.y))
+  return out ? [out] : []
+}
+
+function lockGate(state: GameState, id: number, on: boolean): void {
+  const gate = entityById(state, id)
+  if (!gate || !isGate(gate) || gate.buildLeft > 0 || gate.hp <= 0 || gate.locked === on) return
+  const inside = state.entities.filter((e) => isUnit(e.kind) && e.hp > 0 && e.kind !== 'giant' && footprintDist(gate, Math.round(e.x), Math.round(e.y)) === 0)
+  gate.locked = on
+  setBuildingBlocked(state, gate, true)
+  forgetSurvey(state)
+  if (!on) return
+  const leaving = inside.map((e) => ({ e, from: { x: e.x, y: e.y }, way: wayOut(state, gate, e) }))
+  for (const { e, way } of leaving) Object.assign(e, way[way.length - 1])
+  rerouteAround(state, [gate])
+  for (const { e, from, way } of leaving) Object.assign(e, from, { path: [...way, ...e.path] })
 }
 
 function rally(state: GameState, id: number, gx: number, gy: number): void {
@@ -518,6 +561,9 @@ function execute(state: GameState, cmd: Command): void {
       break
     case 'demolish':
       demolish(state, cmd.id)
+      break
+    case 'lock':
+      lockGate(state, cmd.id, cmd.on)
       break
     case 'resign':
       if (state.players[cmd.player]) drop(state, state.players[cmd.player], 'resigned')

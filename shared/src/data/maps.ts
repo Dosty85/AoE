@@ -21,14 +21,14 @@ export function arenaRing({ size, starts }: { size: number; starts: readonly Sta
   const wall = Math.min(ARENA_WALL[size as MapSize], Math.floor(apart / 2 - 2.5))
   return { wall, from: wall - 0.8, to: wall + 1.2 }
 }
-export function arenaGate(wall: number): [number, number] {
-  const round = (x: number, y: number): number => Math.round(Math.sqrt(x * x + y * y))
-  for (let skew = 0; ; skew++) {
-    for (let y = 1; y < wall; y++) {
-      const x = y + skew
-      if (round(x, y) === wall && (round(x - 1, y) < wall || round(x, y - 1) < wall) && (round(x + 1, y) > wall || round(x, y + 1) > wall)) return [x, y]
-    }
-  }
+export const arenaGate = (wall: number): number => Math.round((wall - 1) * Math.SQRT1_2)
+export function arenaWall(wall: number, dx: number, dy: number): boolean {
+  const away = Math.round(Math.sqrt(dx * dx + dy * dy))
+  const gate = arenaGate(wall)
+  const aside = Math.abs(dx - gate)
+  if (dx <= 0 || dy <= 0 || aside > 2) return away === wall
+  if (aside < 2) return dy === gate
+  return away === wall || (away < wall ? dy >= gate : dy <= gate)
 }
 export const arenaShift = (type: MapType, map: { size: number; starts: readonly StartSpot[] }): number => (type === 'arena' ? arenaRing(map).wall - 12 : 0)
 

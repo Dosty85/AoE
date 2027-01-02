@@ -5,7 +5,7 @@ import { Entity, GameState, entityById, isUnit } from '@shared/sim/state'
 import { isLured } from '@shared/sim/wild'
 import { NEXT_FARM, gatherAt, isFarm } from '@shared/sim/farm'
 import { Command, canQueue, siteKnown } from '@shared/sim/step'
-import { CardAction, CardItem, altarCard, commandCard, trainPlan } from '../input/commandCard'
+import { CardAction, CardItem, altarCard, commandCard, gatesIn, trainPlan } from '../input/commandCard'
 import { bearerFor } from '../input/offering'
 import { ControlGroups } from '../input/groups'
 import { KeyAction, ViewAction } from '../input/hotkeys'
@@ -171,6 +171,10 @@ export class Commander {
       case 'bellOff':
         this.driver.command({ type: 'bell', player: this.driver.me, on: action.type === 'bell' })
         break
+      case 'lock':
+      case 'unlock':
+        for (const { id } of gatesIn(this.selection())) this.driver.command({ type: 'lock', id, on: action.type === 'lock' })
+        break
       case 'stop':
         this.stopAiming()
         this.driver.command({ type: 'stop', ids: this.selection().filter((e) => isUnit(e.kind)).map((e) => e.id) })
@@ -205,7 +209,7 @@ export class Commander {
   runKey(action: Exclude<KeyAction, ViewAction>): void {
     switch (action.type) {
       case 'slot':
-        return this.runSlot(action.index, action.many)
+        return this.card()[action.index]?.mouseOnly ? undefined : this.runSlot(action.index, action.many)
       case 'group':
         return this.group(action.op, action.n)
       case 'idle':

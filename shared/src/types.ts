@@ -16,6 +16,7 @@ export interface MapTile {
   blocked: boolean
   /** Brána tohoto hráče: jemu neprůchodná není. */
   gate?: number
+  locked?: boolean
   /** Leží tu pole. Chodit po něm jde, stavět ne. */
   farm?: boolean
   /** Stojí tu budova. Rozhoduje na vodě, ta je pro pěší neprůchodná vždy. */

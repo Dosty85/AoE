@@ -25,6 +25,7 @@ export function authorize(state: GameState, cmd: Command, player: number): Comma
       return own(cmd.buildingId) ? cmd : null
     case 'ungarrison':
     case 'demolish':
+    case 'lock':
       return own(cmd.id) ? cmd : null
     default: {
       const ids = ownUnits(cmd.ids)

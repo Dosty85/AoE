@@ -1,6 +1,6 @@
 import { GameMap, MapTile, ResourceKind, StartSpot, tileAt } from '../types'
 import { MAPS, MapType, isCrowded } from '../match'
-import { FISH, FISH_AMOUNT, MapRecipe, RECIPES, TILE_AMOUNT, arenaGate, arenaRing, arenaShift, sizeStep } from '../data/maps'
+import { FISH, FISH_AMOUNT, MapRecipe, RECIPES, TILE_AMOUNT, arenaGate, arenaRing, arenaShift, arenaWall, sizeStep } from '../data/maps'
 import { groundOf, Heap, labelRegions } from './pathfinding'
 import { RNG } from './rng'
 
@@ -86,6 +86,7 @@ class Painter {
   /** Dlaždice, na které už další krok nesmí sahat: ložiska, dvory základen, brody. */
   private taken: Uint8Array
   private own!: Uint8Array
+  private side!: Spot
   /** Dlaždice zlata, kamene a keřů po ložiscích, ať se na závěr ověří přístup. */
   private deposits: Spot[][] = []
   /** Souměrnost mapy: co dostane jeden roh, dostanou i ostatní. */
@@ -310,16 +311,28 @@ class Painter {
   /** Aréna: kolem každé základny prstenec lesa se dvěma vchody. */
   private rings(): void {
     const ring = arenaRing(this.map)
-    const [gx, gy] = arenaGate(ring.wall)
-    const gap = Math.max(2, gx - gy + 1)
-    const side: Spot = this.rng.chance(0.5) ? [1, 0] : [0, 1]
+    const gate = arenaGate(ring.wall)
+    const side = (this.side = this.rng.chance(0.5) ? [1, 0] : [0, 1])
+    for (const s of this.map.starts) {
+      for (let far = -2; far <= 4; far++) {
+        for (let along = -2; along <= 2; along++) {
+          const flank = ring.wall + Math.min(far, 2)
+          const doors: Spot[] = [[gate + along, gate + far], side[0] ? [flank, along] : [along, flank]]
+          for (const door of doors) {
+            const [dx, dy] = rotate(door, s.turn)
+            this.land(s.x + dx, s.y + dy)
+            this.take(s.x + dx, s.y + dy)
+          }
+        }
+      }
+    }
     this.each((x, y) => {
       for (const s of this.map.starts) {
         const [dx, dy] = rotate([x - s.x, y - s.y], (4 - s.turn) % 4)
         const d2 = dx * dx + dy * dy
         if (d2 < ring.from ** 2 || d2 > ring.to ** 2) continue
-        const corner = dx > 0 && dy > 0 && Math.abs(dx - dy) <= gap
-        const flank = dx * side[0] + dy * side[1] > 0 && Math.abs(dx * side[1] + dy * side[0]) <= 1
+        const corner = dx > 0 && dy > 0 && Math.abs(dx - gate) <= 2
+        const flank = dx * side[0] + dy * side[1] > 0 && Math.abs(dx * side[1] + dy * side[0]) <= 2
         if (!corner && !flank) this.tree(x, y)
         this.take(x, y)
       }
@@ -508,16 +521,19 @@ class Painter {
   private aroundRings(): void {
     const { size, map } = this
     const { wall } = arenaRing(map)
-    const inside = (x: number, y: number): boolean => map.starts.some((s) => (s.x - x) ** 2 + (s.y - y) ** 2 < (wall + 0.5) ** 2)
-    const [gx, gy] = arenaGate(wall)
-    const out: Spot = Math.round(Math.sqrt((gx + 1) ** 2 + gy ** 2)) > wall ? [gx + 1, gy] : [gx, gy + 1]
-    const [first, ...others] = map.starts.map((s) => {
+    const closed = map.tiles.map((_, i) => map.starts.some((s) => {
+      const [dx, dy] = rotate([(i % size) - s.x, Math.floor(i / size) - s.y], (4 - s.turn) % 4)
+      return dx * dx + dy * dy < (wall + 0.5) ** 2 || arenaWall(wall, dx, dy)
+    }))
+    const inside = (x: number, y: number): boolean => closed[y * size + x]
+    const ways: Spot[] = [[arenaGate(wall), arenaGate(wall) + 4], this.side[0] ? [wall + 2, 0] : [0, wall + 2]]
+    const [first, ...others] = ways.flatMap((out) => map.starts.map((s) => {
       const [dx, dy] = rotate(out, s.turn)
       return { x: s.x + dx, y: s.y + dy }
-    })
+    }))
     const c = Math.floor((size - 1) / 2)
     for (const goal of [...others, this.openTile(c, c)]) {
-      const label = labelRegions(map, (i) => map.tiles[i].blocked || inside(i % size, Math.floor(i / size)))
+      const label = labelRegions(map, (i) => map.tiles[i].blocked || closed[i])
       if (label[goal.y * size + goal.x] && label[goal.y * size + goal.x] === label[first.y * size + first.x]) continue
       this.breakThrough(first, goal, inside)
     }

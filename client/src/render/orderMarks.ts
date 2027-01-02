@@ -1,3 +1,4 @@
+import type { Axis } from '@shared/sim/state'
 import { OrderKind } from '../input/orders'
 
 const TTL = 0.6 // sekundy
@@ -7,7 +8,7 @@ export interface OrderMark {
   y: number
   rx: number
   kind: OrderKind
-  area?: { gx: number; gy: number; radius: number }
+  area?: { gx: number; gy: number; radius: number; axis?: Axis | null }
 }
 
 /** Krátké značky, že hra příkaz přijala. */

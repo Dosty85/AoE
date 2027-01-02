@@ -215,7 +215,7 @@ export function traitLines(kind: Kind): string[] {
   if (b.drops.length) out.push(`Přijímá: ${b.drops.map((r) => RESOURCE_TEXT[r].toLowerCase()).join(', ')}`)
   if (b.farm) out.push('Pole, na kterém vesničan sklízí jídlo')
   if (kind === 'wonder') out.push(`Když se hraje i na div světa, vyhraje, kdo ho ubrání ${duration(WONDER_SECONDS)}`)
-  if (b.gate) out.push('Projde jen majitel')
+  if (b.gate) out.push('Projde majitel a spojenci, zamčenou nikdo')
   if (b.maxArrows > 1) out.push(`Střel najednou: ${num(b.arrows)}, s posádkou až ${num(b.maxArrows)}`)
   if (b.marble) out.push(`Každých ${duration(b.marble.every)} vydá kuličku za ${num(b.marble.gold)} zlata, sebere ji první vesničan, i cizí`)
   if (b.apostles) {

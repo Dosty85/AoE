@@ -1,6 +1,6 @@
 import { SIM_HZ } from '@shared/constants'
 import { SIGHTS } from '@shared/data/nature'
-import { GameState, Vec, isUnit } from '@shared/sim/state'
+import { GameState, Vec, isUnit, reachOf } from '@shared/sim/state'
 import { tileAt } from '@shared/types'
 import type { Rect } from '../render/fauna'
 import { tileToWorld, worldToTile } from '../render/iso'
@@ -225,7 +225,10 @@ function passable(stage: Stage, from: Vec, dir: number, length: number): boolean
     for (const k of HIDES) {
       const [x, y] = [at.x + k, at.y + k]
       if (tileAt(map, Math.round(x), Math.round(y))?.resource === 'wood') return false
-      if (entities.some((e) => (!isUnit(e.kind) || e.radius >= 1) && Math.max(Math.abs(e.x - x), Math.abs(e.y - y)) < e.radius + 0.5)) return false
+      if (entities.some((e) => {
+        const [rx, ry] = reachOf(e)
+        return (!isUnit(e.kind) || e.radius >= 1) && Math.abs(e.x - x) < rx + 0.5 && Math.abs(e.y - y) < ry + 0.5
+      })) return false
     }
   }
   return true

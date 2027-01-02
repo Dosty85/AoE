@@ -52,6 +52,13 @@ describe('klik', () => {
   })
 })
 
+it('bránu vybere klik na kteroukoli její dlaždici, vedle ne', () => {
+  const gate: PickTarget = { ...building(1, 0, 0, 5), axis: 'x', mask: solid(20, 20) }
+  const at = (gx: number, gy: number, axis: 'x' | 'y') => pickTarget([{ ...gate, axis }], (gx - gy) * 64, (gx + gy) * 32 + 1, 0)
+  expect([at(-1, 0, 'x'), at(1, 0, 'x'), at(0, 1, 'x'), at(1, 1, 'x')]).toEqual([1, 1, null, null])
+  expect([at(0, -1, 'y'), at(0, 1, 'y'), at(1, 0, 'y')]).toEqual([1, 1, null])
+})
+
 describe('rámeček', () => {
   it('vezme jednotky, jejichž tělo protíná', () => {
     const ts = [unit(1, 0, 0, 1), unit(2, 300, 0, 1), building(3, 0, 0, 1)]

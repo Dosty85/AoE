@@ -3,7 +3,7 @@ import { Biome } from '@shared/match'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import type { SeenEvent } from '@shared/sim/nature'
 import { GameMap, TerrainKind } from '@shared/types'
-import { Entity, Vec, isUnit } from '@shared/sim/state'
+import { Entity, Vec, footprintTiles, isUnit } from '@shared/sim/state'
 import { SITE_COLOR } from '../palette'
 import { FogLevels } from '../render/fogLevels'
 import { el } from './dom'
@@ -143,12 +143,12 @@ export class Minimap {
     const unit = width / 90
     for (const e of entities) {
       if (e.hp <= 0) continue // zabité zvíře
-      const p = tileToMini(e.x, e.y, size, width)
-      const r = isUnit(e.kind) ? unit : unit * (1.3 + e.radius * 0.7)
+      const dots = (e.axis ? footprintTiles(e) : [e]).map((t) => tileToMini(t.x, t.y, size, width))
+      const r = isUnit(e.kind) ? unit : unit * (1.3 + (e.axis ? 0 : e.radius) * 0.7)
       ctx.fillStyle = 'rgba(0,0,0,.65)'
-      ctx.fillRect(p.x - r / 2 - 0.75, p.y - r / 2 - 0.75, r + 1.5, r + 1.5)
+      for (const p of dots) ctx.fillRect(p.x - r / 2 - 0.75, p.y - r / 2 - 0.75, r + 1.5, r + 1.5)
       ctx.fillStyle = this.color(e)
-      ctx.fillRect(p.x - r / 2, p.y - r / 2, r, r)
+      for (const p of dots) ctx.fillRect(p.x - r / 2, p.y - r / 2, r, r)
     }
 
     for (const s of sites) this.drawMark(tileToMini(s.x, s.y, size, width), TRIANGLE, unit * 2, `#${SITE_COLOR[s.kind].toString(16).padStart(6, '0')}`)

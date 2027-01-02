@@ -94,11 +94,14 @@ function seenDoing(state: GameState, e: Entity): string {
   return isWorker(e) && e.act === 'idle' ? 'Stojí' : doing(state, e)
 }
 
+const LOCKED = 'Zamčená, neprojde nikdo'
+
 function foreignNotes(state: GameState, me: number, e: Entity): string[] {
   const notes: string[] = []
   if (isUnit(e.kind)) notes.push(seenDoing(state, e))
   else if (!canSee(state, me, e)) notes.push('Tak vypadala, když jsi ji viděl naposledy')
   if (e.buildLeft > 0) notes.push(`Staví se: ${Math.floor(buildProgress(e) * 100)} %`)
+  if (e.locked) notes.push(LOCKED)
   return [...notes, 'Čísla bez vylepšení, ta u cizích neznáš']
 }
 
@@ -118,6 +121,7 @@ function notesOf(state: GameState, e: Entity, me: number): string[] {
   if (farm) notes.push(`Zbývá jídla: ${Math.ceil(e.food)} z ${economyOf(p).farmFood}`)
   if (arrows && maxArrows > 1) notes.push(`Šípů najednou: ${Math.min(maxArrows, arrows + e.garrison.length)}`)
   if (isMonastery(e)) notes.push(e.relics ? `Relikvie: ${e.relics}, zlato +${number(e.relics * RELIC_GOLD)}/s` : 'Žádná relikvie')
+  if (e.locked) notes.push(LOCKED)
   if (needsWork(e)) notes.push('Poškozená, vesničan ji opraví')
   return notes
 }

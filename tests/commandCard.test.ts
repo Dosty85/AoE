@@ -131,6 +131,31 @@ describe('panel příkazů', () => {
   })
 })
 
+describe('zámek brány', () => {
+  it('hotová brána nabídne jedno tlačítko podle toho, jestli je zamčená, rozestavěná žádné', () => {
+    const s = emptyGame()
+    for (const kind of ['gate', 'palisadeGate'] as const) {
+      const gate = spawn(s, 0, kind, 5, 5)
+      expect(card(s, gate)[10]).toMatchObject({ id: 'lock', label: 'Zamknout bránu', blocked: null })
+      gate.locked = true
+      expect(card(s, gate)[10]).toMatchObject({ id: 'unlock', label: 'Odemknout bránu', blocked: null })
+      expect(ids(card(s, gate)).filter(Boolean)).toEqual(['unlock', 'demolish'])
+    }
+    expect(ids(card(s, spawn(s, 0, 'gate', 5, 9, 20))).filter(Boolean)).toEqual(['demolish'])
+    expect(ids(card(s, spawn(s, 0, 'stoneWall', 5, 12))).filter(Boolean)).toEqual(['demolish'])
+  })
+
+  it('víc bran najednou se odemkne, jen když jsou zamčené všechny', () => {
+    const s = emptyGame()
+    const gates = [spawn(s, 0, 'gate', 5, 5), spawn(s, 0, 'palisadeGate', 5, 9), spawn(s, 0, 'gate', 5, 13)]
+    const offered = (): string | null => ids(commandCard(s, 0, gates, 0))[10]
+    gates[0].locked = true
+    expect(offered()).toBe('lock')
+    for (const g of gates) g.locked = true
+    expect(offered()).toBe('unlock')
+  })
+})
+
 describe('nabídka podle národa a věku', () => {
   it('stavby jsou ve třech nabídkách a tlačítko říká, která přijde', () => {
     const s = rich('franks')

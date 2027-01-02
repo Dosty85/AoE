@@ -1,10 +1,12 @@
 import { GameMap, MapTile, tileAt } from '../types'
 import { Vec } from './state'
 
-/** Mapa očima hráče: vlastní a spojenecké brány jsou průchozí. Bez `pass` jsou zavřené všechny. S `water` ji vidí loď. */
+/** Mapa očima hráče: vlastní a spojenecké brány jsou průchozí, zamčené nikomu. Bez `pass` jsou zavřené všechny. S `water` ji vidí loď. */
 export type Ground = GameMap & { pass?: number; water?: boolean }
 
 const views = new WeakMap<GameMap, Map<number, Ground>>()
+
+export const passOf = (map: GameMap, owner: number): number => map.gatePass?.[owner] ?? (owner < 0 ? 0 : 1 << owner)
 
 export function groundOf(map: GameMap, owner: number, water = false): Ground {
   let all = views.get(map)
@@ -12,13 +14,13 @@ export function groundOf(map: GameMap, owner: number, water = false): Ground {
   const key = owner * 2 + +water
   let view = all.get(key)
   if (!view) all.set(key, (view = { ...map, water }))
-  view.pass = map.gatePass?.[owner] ?? (owner < 0 ? 0 : 1 << owner)
+  view.pass = passOf(map, owner)
   return view
 }
 
 /** Loď projede vodou i brodem, kde nestojí přístav. */
 const closed = (map: Ground, t: MapTile): boolean =>
-  map.water ? !!t.built || (t.terrain !== 'water' && t.terrain !== 'shallow') : t.blocked && (t.gate === undefined || !((map.pass ?? 0) & (1 << t.gate)))
+  map.water ? !!t.built || (t.terrain !== 'water' && t.terrain !== 'shallow') : t.blocked && (t.gate === undefined || !!t.locked || !((map.pass ?? 0) & (1 << t.gate)))
 
 export function walkable(map: Ground, gx: number, gy: number): boolean {
   const t = tileAt(map, gx, gy)

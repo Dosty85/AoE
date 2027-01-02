@@ -11,7 +11,7 @@ import { LOT, quote, tradeBlock } from '@shared/sim/market'
 import { canBombard } from '@shared/sim/bombard'
 import { FORMATIONS, Formation, canForm } from '@shared/sim/formation'
 import { STANCES, Stance, hasStance } from '@shared/sim/stance'
-import { BuildingKind, Entity, GOODS, GameState, Goods, UnitKind, isUnit, isWorker } from '@shared/sim/state'
+import { BuildingKind, Entity, GOODS, GameState, Goods, UnitKind, isGate, isUnit, isWorker } from '@shared/sim/state'
 import { visitBlock } from '@shared/sim/visit'
 import { buildingDef, techDef, unitDef } from '@shared/sim/stats'
 import { ResourceKind } from '@shared/types'
@@ -27,7 +27,7 @@ import { isFighter } from './selection'
 // Panel příkazů je mřížka 3 × 5. Horní dvě řady patří nabídce (stavby, výcvik, výzkum), spodní rozkazům.
 export const CARD_SIZE = 15
 
-type OrderType = 'attackMove' | 'patrol' | 'guard' | 'stop' | 'garrison' | 'ungarrison' | 'demolish' | 'bell' | 'bellOff' | 'attackGround'
+type OrderType = 'attackMove' | 'patrol' | 'guard' | 'stop' | 'garrison' | 'ungarrison' | 'demolish' | 'bell' | 'bellOff' | 'attackGround' | 'lock' | 'unlock'
 
 export type CardAction =
   | { type: 'train'; unit: UnitKind }
@@ -53,6 +53,7 @@ export interface CardItem {
   badge: string // krátký text přímo na tlačítku
   blocked: string | null // proč to teď nejde
   held?: 'all' | 'some' // co už platí: pro všechny vybrané, nebo jen pro některé
+  mouseOnly?: true
   action: CardAction
 }
 
@@ -78,6 +79,8 @@ const HIDE = order('garrison', 'Schovat se', 'Pak klikni na vlastní budovu, ber
 const LET_OUT = order('ungarrison', 'Vypustit ven', 'Všichni schovaní vyjdou ven.')
 const BELL = order('bell', 'Zvon: do úkrytu', 'Všichni vesničané utečou do Town Center, věží a hradů. Vojáků se netýká.')
 const BELL_OFF = order('bellOff', 'Zvon: zpět do práce', 'Poplach skončil. Vesničané vyjdou ven a budou pokračovat, kde přestali.')
+const LOCK: CardItem = { ...order('lock', 'Zamknout bránu', 'Neprojde jí nikdo, ani tvoji lidé a spojenci, dokud ji zase neodemkneš. Nepřítel nepozná, že je zamčená.'), mouseOnly: true }
+const UNLOCK: CardItem = { ...order('unlock', 'Odemknout bránu', 'Tvoji lidé a spojenci jí zase projdou.'), mouseOnly: true }
 const DISBAND = order('demolish', 'Rozpustit', 'Vybrané jednotky zmizí. Cena se nevrací.')
 const DEMOLISH = order('demolish', 'Zbořit', 'Budova zmizí. Cena se nevrací, u nedostavěné se vrátí za to, co ještě nestojí.')
 
@@ -281,10 +284,12 @@ export function trainPlan(selection: Entity[], unit: UnitKind, n: number): numbe
   })
 }
 
+export const gatesIn = (selection: Entity[]): Entity[] => selection.filter((e) => isGate(e) && e.buildLeft <= 0)
+
 type Card = (CardItem | null)[]
 
 /** Rozkazy mají ve spodní řadě pevná místa, ať je vybraný kdokoli. Postoje a doprovod mají vojáci v horní, formace a útok na zem v prostřední, tam jiní stavby nebo výcvik. Hlídka má místo listování stavbami, to potřebují jen vesničané. */
-const AT = { stance: 0, guard: 4, formation: OFFER / 2, attackGround: OFFER - 1, attackMove: OFFER, bell: OFFER, stop: OFFER + 1, hide: OFFER + 2, page: OFFER + 3, patrol: OFFER + 3, demolish: OFFER + 4 }
+const AT = { stance: 0, guard: 4, formation: OFFER / 2, attackGround: OFFER - 1, attackMove: OFFER, bell: OFFER, lock: OFFER, stop: OFFER + 1, hide: OFFER + 2, page: OFFER + 3, patrol: OFFER + 3, demolish: OFFER + 4 }
 
 function unitCard(state: GameState, me: number, selection: Entity[], page: number): Card {
   const card: Card = Array(CARD_SIZE).fill(null)
@@ -344,6 +349,7 @@ function buildingCard(state: GameState, me: number, selection: Entity[]): Card {
   }
   if (selection.some((e) => e.garrison.length)) card[AT.hide] = LET_OUT
   if (kind === 'townCenter' && lead.buildLeft <= 0) card[AT.bell] = bellRings(state, me) ? BELL_OFF : BELL
+  if (isGate(lead) && lead.buildLeft <= 0) card[AT.lock] = gatesIn(selection).every((e) => e.locked) ? UNLOCK : LOCK
   card[AT.demolish] = DEMOLISH
   return card
 }

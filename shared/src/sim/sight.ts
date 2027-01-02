@@ -5,7 +5,7 @@ import { sharesSight } from './diplomacy'
 import { watchers } from './legends/henge'
 import { sightFactor } from './nature/fog'
 import { forgetSurvey } from './spots'
-import { Entity, GameState, Vec, createEntity, entityById, isUnit } from './state'
+import { Entity, Footprint, GameState, Vec, createEntity, entityById, isUnit, reachOf } from './state'
 import { defFor } from './stats'
 import type { ResourceKind } from '../types'
 
@@ -84,9 +84,9 @@ export function isExplored(state: GameState, player: number, gx: number, gy: num
 
 function visible(seen: Uint8Array, eyes: number, size: number, e: Entity): boolean {
   if (eyes === ALL || (e.owner >= 0 && (eyes >> e.owner) & 1)) return true
-  const [cx, cy, r] = [Math.round(e.x), Math.round(e.y), e.radius]
-  for (let y = Math.max(0, cy - r); y <= Math.min(size - 1, cy + r); y++) {
-    for (let x = Math.max(0, cx - r); x <= Math.min(size - 1, cx + r); x++) if (seen[y * size + x] & eyes) return true
+  const [cx, cy, [rx, ry]] = [Math.round(e.x), Math.round(e.y), reachOf(e)]
+  for (let y = Math.max(0, cy - ry); y <= Math.min(size - 1, cy + ry); y++) {
+    for (let x = Math.max(0, cx - rx); x <= Math.min(size - 1, cx + rx); x++) if (seen[y * size + x] & eyes) return true
   }
   return false
 }
@@ -169,13 +169,13 @@ const friends = (state: GameState, player: number): number =>
   state.players.reduce((bits, o) => (sharesSight(state, player, o.id) ? bits | (1 << o.id) : bits), 0)
 
 /** Kruh kolem půdorysu entity. Dlaždice se počítá, když její střed leží nejvýš půl dlaždice za dohledem. */
-function stamp(seen: Uint8Array, size: number, e: Pick<Entity, 'x' | 'y' | 'radius' | 'owner'>, sight: number): void {
-  const [cx, cy, r, bit] = [Math.round(e.x), Math.round(e.y), e.radius, 1 << e.owner]
+function stamp(seen: Uint8Array, size: number, e: Footprint & Pick<Entity, 'owner'>, sight: number): void {
+  const [cx, cy, [rx, ry], bit] = [Math.round(e.x), Math.round(e.y), reachOf(e), 1 << e.owner]
   const reach = (sight + 0.5) ** 2
-  const far = r + Math.floor(sight + 0.5)
+  const far = ry + Math.floor(sight + 0.5)
   for (let y = Math.max(0, cy - far); y <= Math.min(size - 1, cy + far); y++) {
-    const dy = Math.max(0, Math.abs(y - cy) - r)
-    const half = r + Math.floor(Math.sqrt(Math.max(0, reach - dy * dy)))
+    const dy = Math.max(0, Math.abs(y - cy) - ry)
+    const half = rx + Math.floor(Math.sqrt(Math.max(0, reach - dy * dy)))
     const end = y * size + Math.min(size - 1, cx + half)
     for (let i = y * size + Math.max(0, cx - half); i <= end; i++) seen[i] |= bit
   }
@@ -186,7 +186,7 @@ const dimmed = (sight: number, factor: number): number => (factor < 1 ? Math.min
 
 /** Budova v paměti: jen to, co je na ní vidět zvenku. */
 const ghostOf = (b: Entity): Entity =>
-  Object.assign(createEntity(b.id, b.owner, b.kind, b.x, b.y), { hp: b.hp, maxHp: b.maxHp, buildLeft: b.buildLeft, face: b.face })
+  Object.assign(createEntity(b.id, b.owner, b.kind, b.x, b.y), { hp: b.hp, maxHp: b.maxHp, buildLeft: b.buildLeft, face: b.face, axis: b.axis })
 
 function look(state: GameState, fog: Fog, share: number[]): void {
   const { map, players, entities } = state

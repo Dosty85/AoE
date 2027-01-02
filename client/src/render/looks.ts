@@ -1,4 +1,5 @@
-import { buildProgress, Entity, isUnit } from '@shared/sim/state'
+import { passOf } from '@shared/sim/pathfinding'
+import { buildProgress, Entity, footprintDist, Footprint, footprintTiles, isUnit } from '@shared/sim/state'
 import type { God } from '@shared/data/nature'
 import { UNITS } from '@shared/data/units'
 import { GameMap, tileAt } from '@shared/types'
@@ -149,14 +150,14 @@ export interface Look {
 }
 
 export interface Around {
-  /** Stojí na dlaždici hotová zeď nebo konec brány? */
+  /** Stojí na dlaždici hotová zeď nebo brána? */
   wall(gx: number, gy: number): boolean
-  /** Prochází bránou někdo z jejích lidí? */
+  /** Prochází bránou někdo, koho pustí? */
   passing(gate: Site): boolean
   map: GameMap
 }
 
-export type Site = Pick<Entity, 'kind' | 'x' | 'y' | 'radius'> & { owner: number; buildLeft?: number }
+export type Site = Pick<Entity, 'kind' | 'x' | 'y' | 'radius'> & Partial<Pick<Entity, 'axis' | 'locked'>> & { owner: number; buildLeft?: number }
 
 export const isWall = (kind: string): boolean => /Wall$/.test(artName(kind))
 export const isGate = (kind: string): boolean => /Gate$/.test(artName(kind))
@@ -164,11 +165,10 @@ export const isFarm = (kind: string): boolean => kind === 'farm'
 const BY_SIZE = ['house', 'barracks', 'castle']
 const STAND_IN: Record<string, string> = { fortifiedWall: 'stoneWall', guardTower: 'watchTower', keep: 'guardTower', bombardTower: 'keep' }
 
-/** Brána stojí podél zdi, na kterou navazuje. Samotná podél gx. */
-export function gateAxis(at: Pick<Site, 'x' | 'y'>, wall: Around['wall']): 'x' | 'y' {
-  const along = (dx: number, dy: number): number => +wall(at.x + dx, at.y + dy) + +wall(at.x - dx, at.y - dy)
-  return along(0, 2) > along(2, 0) ? 'y' : 'x'
-}
+const GATE_REACH = 1.6 // dlaždic od půdorysu, kdy se brána otevře tomu, koho pustí
+
+export const opensFor = (map: GameMap, gate: Footprint & { owner: number }, e: Pick<Entity, 'kind' | 'owner' | 'x' | 'y'>): boolean =>
+  isUnit(e.kind) && footprintDist(gate, e.x, e.y) < GATE_REACH && ((passOf(map, e.owner) >> gate.owner) & 1) === 1
 
 const TURNS = [['s', 0, 1], ['e', 1, 0], ['n', 0, -1], ['w', -1, 0]] as const
 
@@ -205,7 +205,7 @@ function frame(cat: Catalog, kind: string, look: string, owner: number): { name:
 /** Podoba budovy podle okolí: natočení, dílek zdi, brána, úroda. */
 function shapes(e: Site, kind: string, around: Around): string[] {
   if (isWall(kind)) return wallPieces((dx, dy) => around.wall(e.x + dx, e.y + dy))
-  if (isGate(kind)) return [`${gateAxis(e, around.wall)}_${around.passing(e) ? 'open' : 'closed'}`]
+  if (isGate(kind)) return [`${e.axis ?? 'x'}_${!e.locked && around.passing(e) ? 'open' : 'closed'}`]
   if (kind === 'house') return [(e.x * 7 + e.y * 11) % 3 === 0 ? 'turned' : '']
   if (kind === 'dock') return [dockTurn(e, around.map)]
   if (kind === 'farm') return [farmStage(1, (e as { amount?: number }).amount)]
@@ -233,7 +233,11 @@ export function buildingLook(cat: Catalog, e: Site, around: Around): Look {
 
 /** Budova v kterékoli chvíli: staveniště roste po třetinách, pole rovnou klíčí. */
 export function lookOf(cat: Catalog, e: Site & Pick<Entity, 'buildLeft'>, around: Around): Look {
-  if (e.buildLeft <= 0) return buildingLook(cat, e, around)
+  if (e.buildLeft <= 0) {
+    const look = buildingLook(cat, e, around)
+    const strips = e.axis === 'y' ? [0, 1, -1] : [0, -1, 1]
+    return e.axis ? { ...look, parts: strips.map((s) => `${look.base}|${s}`) } : look
+  }
   const done = buildProgress(e as Entity)
   if (isFarm(e.kind)) {
     const field = frame(cat, 'farm', farmStage(done), e.owner)
@@ -241,7 +245,8 @@ export function lookOf(cat: Catalog, e: Site & Pick<Entity, 'buildLeft'>, around
   }
   const size = isGate(e.kind) ? 0 : bySize(e.radius)
   const name = `site_${size}_${done < 0.34 ? 0 : done < 0.7 ? 1 : 2}`
-  return plain(cat.has(name) ? name : SHADOW)
+  const look = plain(cat.has(name) ? name : SHADOW)
+  return e.axis ? { ...look, parts: [look.base, look.base, look.base] } : look
 }
 
 export const rubbleOf = (cat: Catalog, radius: number): string => {
@@ -255,19 +260,12 @@ const SAIL_TIME = 0.22 // s na snímek
 /** Lopatky mlýna se točí: `mill_2_sails_0_franks` → snímek v čase `t`. */
 export const spin = (sprite: string, t: number): string => sprite.replace(/_sails_\d/, `_sails_${Math.floor(t / SAIL_TIME) % SAILS}`)
 
-/** Všechny dlaždice, na které se napojí zeď: hotové zdi a oba konce bran. */
+/** Všechny dlaždice, na které se napojí zeď: hotové zdi a brány. */
 export function wallTiles(entities: readonly Entity[]): Set<string> {
   const tiles = new Set<string>()
-  const gates: Entity[] = []
   for (const e of entities) {
-    if (isUnit(e.kind) || e.buildLeft > 0) continue
-    if (isWall(e.kind)) tiles.add(`${e.x},${e.y}`)
-    else if (isGate(e.kind)) gates.push(e)
-  }
-  const walls = new Set(tiles)
-  for (const g of gates) {
-    const [dx, dy] = gateAxis(g, (x, y) => walls.has(`${x},${y}`)) === 'x' ? [1, 0] : [0, 1]
-    for (const s of [-1, 0, 1]) tiles.add(`${g.x + dx * s},${g.y + dy * s}`)
+    if (isUnit(e.kind) || e.buildLeft > 0 || (!isWall(e.kind) && !isGate(e.kind))) continue
+    for (const { x, y } of footprintTiles(e)) tiles.add(`${x},${y}`)
   }
   return tiles
 }

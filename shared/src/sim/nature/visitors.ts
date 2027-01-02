@@ -14,8 +14,8 @@ import { baseOf, findSpot, release } from './places'
 /** Kde kdo z žijících hráčů bydlí a dlaždice, na kterých se dá čekat, podle oblasti. Brány se berou jako otevřené, svou si každý otevře. */
 export function lodgings(state: GameState): { owners: number[]; bases: Vec[]; homes: number[]; fits(at: Vec, home: number): boolean } {
   const { size, tiles } = state.map
-  const ground = { ...groundOf(state.map, -1), pass: ~0 }
-  const label = labelRegions(ground)
+  const ground = groundOf(state.map, -1)
+  const label = labelRegions(ground, (i) => tiles[i].blocked && tiles[i].gate === undefined)
   const area = (at: Vec): number => label[at.y * size + at.x]
   const owners = state.players.filter((p) => !p.out).map((p) => p.id)
   const bases = owners.map((id) => baseOf(state, id))

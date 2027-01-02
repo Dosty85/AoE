@@ -5,7 +5,7 @@ import { isFarm } from '../farm'
 import { eventsFor } from '../nature/events'
 import { Ground, groundOf } from '../pathfinding'
 import { exploredPercent, knowsLand, knownCleared, secretlyGrown, seesTile } from '../sight'
-import { Entity, GameState, defOf, entityById, isAnimal, isUnit } from '../state'
+import { Entity, GameState, defOf, entityById, footprintTiles, isAnimal, isUnit } from '../state'
 import { defFor } from '../stats'
 import { natureOf } from '../wildlife'
 import { BotMemory, memoryOf } from './memory'
@@ -91,9 +91,7 @@ export function knownGround(state: GameState, me: number, known: readonly Entity
     for (let i = 0; i < tiles.length; i++) if (!((explored[i] >> me) & 1)) tiles[i] = !land || land[i] ? OPEN : DEEP
   }
   const cover = (b: Entity, change: (t: MapTile) => MapTile): void => {
-    for (let y = b.y - b.radius; y <= b.y + b.radius; y++) {
-      for (let x = b.x - b.radius; x <= b.x + b.radius; x++) tiles[y * size + x] = change(tiles[y * size + x])
-    }
+    for (const { x, y } of footprintTiles(b)) tiles[y * size + x] = change(tiles[y * size + x])
   }
   const ids = new Set(known.map((e) => e.id))
   for (const e of state.entities) {

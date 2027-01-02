@@ -326,6 +326,7 @@ export class GameView {
     this.overlays.drawSword(this.state, this.time)
     this.overlays.drawBlessing(this.state, this.time)
     this.overlays.drawRaiders(this.state)
+    this.overlays.drawLocks(this.state)
     const pointed = this.coach?.target
     if (pointed) this.overlays.drawPointer(pointed, this.time, this.viewRect())
     this.drawItems()
@@ -486,7 +487,7 @@ export class GameView {
     const helped = first.type === 'assist' ? first.buildingId : first.type === 'garrison' ? first.targetId : null
     const met = first.type === 'visit' || first.type === 'guard' ? stranger : null
     const target = met ?? (kind === 'attack' && deed !== 'attackGround' ? enemy : ([own, ally].find((e) => e?.id === helped) ?? null))
-    const base = target && !isUnit(target.kind) ? { gx: target.x, gy: target.y, radius: target.radius } : undefined
+    const base = target && !isUnit(target.kind) ? { gx: target.x, gy: target.y, radius: target.radius, axis: target.axis } : undefined
     const spot = !target && (first.type === 'gather' || first.type === 'rally') ? this.markArea(first.gx, first.gy) : undefined
     const area = kind === 'attack' ? undefined : (base ?? spot)
     if (target) {
