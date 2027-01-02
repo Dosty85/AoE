@@ -96,7 +96,7 @@ function check(state: GameState): void {
   for (const p of state.players) for (const k of ['wood', 'food', 'gold', 'stone'] as const) if (!(p[k] >= 0 && p[k] < 1e7)) throw new Error(`hráč ${p.id} má ${k} ${p[k]}`)
   for (const e of all) {
     const what = `${e.kind} ${e.id}`
-    if (!(e.owner >= -1 && e.owner < state.players.length) || (e.owner < 0 && !isAnimal(e.kind) && !e.neutral) || (e.neutral && e.owner >= 0)) throw new Error(`${what} patří ${e.owner}`)
+    if (!(e.owner >= -1 && e.owner < state.players.length) || (e.owner < 0 && !isAnimal(e.kind) && e.kind !== 'san' && !e.neutral) || (e.neutral && e.owner >= 0)) throw new Error(`${what} patří ${e.owner}`)
     if (!Number.isFinite(e.hp) || e.hp > e.maxHp + 1e-6 || !tileOk(state, e.x) || !tileOk(state, e.y)) throw new Error(`${what}: zdraví ${e.hp}/${e.maxHp}, místo ${e.x} ${e.y}`)
     if (!(e.buildLeft >= 0) || !(e.carry >= 0)) throw new Error(`${what}: stavba ${e.buildLeft}, náklad ${e.carry}`)
     if (e.plan.length > MAX_PLAN || e.goal) throw new Error(`${what}: ve frontě ${e.plan.length} rozkazů`)

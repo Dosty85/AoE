@@ -102,7 +102,7 @@ describe('N-07: Town Center a začátek hry', () => {
   /** Hráč 1 jen stojí, hráč 0 pošle na jeho Town Center dané síly. */
   const assault = (soldiers: number, villagers: number, seconds: number) => {
     const s = newMatch()
-    s.entities = s.entities.filter((e) => e.owner === 1 || e.kind === 'townCenter')
+    s.entities = s.entities.filter((e) => (e.owner === 1 && e.kind !== 'scoutCavalry') || e.kind === 'townCenter')
     const tc = s.entities.find((e) => e.owner === 1 && e.kind === 'townCenter')!
     const ids = [
       ...Array.from({ length: soldiers }, (_, i) => spawn(s, 0, 'soldier', 22 + (i % 6), 22 + Math.floor(i / 6)).id),

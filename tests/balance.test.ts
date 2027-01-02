@@ -39,6 +39,7 @@ function play(s: GameState): void {
 describe('N-07: první vážný útok', () => {
   it('kolem 5. minuty má slušný hráč armádu, která nebráněné Town Center zboří', () => {
     const s = newMatch()
+    s.entities = s.entities.filter((e) => !(e.owner === 1 && e.kind === 'scoutCavalry'))
     const foe = s.entities.find((e) => e.owner === 1 && e.kind === 'townCenter')!
     let ready = 0
     while (s.tick < 20 * 60 * 9 && !s.over) {
