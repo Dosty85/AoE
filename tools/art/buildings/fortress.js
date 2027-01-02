@@ -1,6 +1,6 @@
 import { Builder, HP } from './builder.js'
 import { DIRS } from './pieces.js'
-import { cannon, fence } from './props.js'
+import { cannon } from './props.js'
 
 const flatCap = (s) => s.cap === 'battlements' || s.cap === 'cone'
 const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
@@ -416,27 +416,23 @@ export function palisadeGate(team, s, { axis = 'x', open = false } = {}) {
   const k = new Builder(137, team, s)
   k.at(0, 0, 0, axis === 'x' ? 0 : HP, () => {
     for (const e of [-1, 1]) {
-      fence(k, e * 0.72, 0, e * 1.46, 0, 'poles', 0.84)
-      for (const x of [0.62, 1.44]) {
-        k.add('cyl', e * x, 0.62, 0, 0.15, 1.24, 0.15, 0x6a4a2c, { vary: 0.05 })
-        k.add('cone', e * x, 1.31, 0, 0.15, 0.15, 0.15, 0xa87f4f, { vary: 0.05 })
-      }
-      k.beam(e * 0.62, 0.95, 0, e * 0.36, 1.18, 0, 0.05, 0x5b3d24)
-      // křídlo se otáčí kolem krajního sloupu
-      k.at(e * 0.56, 0.04, 0, open ? e * HP * 0.92 : 0, () =>
-        k.at(-e * 0.28, 0, 0, 0, () => {
-          for (const q of [0, Math.PI]) k.at(0, 0, 0, q, () => k.planks(0.55, 0.86, { color: 0x94703f, pw: 0.08 }))
+      k.add('cyl', e * 1.42, 0.62, 0, 0.16, 1.24, 0.16, 0x6a4a2c, { vary: 0.05 })
+      k.add('cone', e * 1.42, 1.32, 0, 0.16, 0.16, 0.16, 0xa87f4f, { vary: 0.05 })
+      k.beam(e * 1.42, 0.92, 0, e * 1.1, 1.18, 0, 0.05, 0x5b3d24)
+      // křídlo má dva díly, otevřené se složí k sloupu
+      for (const i of [0, 1])
+        k.at(open ? e * (1.33 - i * 0.09) : e * (1.0 - i * 0.67), 0.04, open ? 0.32 : 0, open ? HP : 0, () => {
+          for (const q of [0, Math.PI]) k.at(0, 0, 0, q, () => k.planks(0.65, 0.86, { color: 0x94703f, pw: 0.08 }))
           for (const q of [-0.03, 0.03]) {
-            for (const y of [0.18, 0.7]) k.beam(-0.27, y, q, 0.27, y, q, 0.05, 0x5b3d24)
-            k.beam(-0.25, 0.2, q, 0.25, 0.68, q, 0.04, 0x5b3d24)
+            for (const y of [0.18, 0.7]) k.beam(-0.32, y, q, 0.32, y, q, 0.05, 0x5b3d24)
+            k.beam(-0.3, 0.2, q, 0.3, 0.68, q, 0.04, 0x5b3d24)
           }
-        }),
-      )
+        })
     }
-    k.beam(-0.72, 1.2, 0, 0.72, 1.2, 0, 0.11, 0x6a4a2c, { geo: 'cyl' })
+    k.beam(-1.5, 1.2, 0, 1.5, 1.2, 0, 0.11, 0x6a4a2c, { geo: 'cyl' })
     for (const q of [0, Math.PI]) k.at(0, 0, 0, q, () => k.seen() && k.at(0, 1.18, 0.03, 0, () => k.shield(0, 0)))
   })
-  k.flag(axis === 'x' ? 0.62 : 0, 1.3, axis === 'x' ? 0 : -0.62, 0.45, team, 0.32)
+  k.flag(axis === 'x' ? 1.42 : 0, 1.3, axis === 'x' ? 0 : -1.42, 0.45, team, 0.32)
   return k.build()
 }
 
@@ -444,15 +440,15 @@ export function palisadeGate(team, s, { axis = 'x', open = false } = {}) {
 export function stoneGate(team, s, { axis = 'x', open = false } = {}) {
   const k = new Builder(139, team, s)
   const color = s.fort
-  const [gap, t, h] = [0.92, 0.44, 1.3]
+  const [gap, t, h] = [2.14, 0.4, 1.3]
   const look = (put) => {
     put(0, 1.22, () => k.slit())
     put(0, 0.5, () => k.banner(0.2, 0.44, team))
   }
   k.at(0, 0, 0, axis === 'x' ? 0 : HP, () => {
     for (const e of [-1, 1])
-      k.at(e * 1.14, 0, 0, 0, () =>
-        k.tower(0.68, 1.62, {
+      k.at(e * 1.28, 0, 0, 0, () =>
+        k.tower(0.44, 1.62, {
           kind: 'stone',
           cap: { flag: false, name: s.yurt ? 'battlements' : undefined, rise: s.cap === 'cone' ? 0.7 : undefined },
           faces: { front: look, right: look, back: look, left: look },
@@ -461,25 +457,23 @@ export function stoneGate(team, s, { axis = 'x', open = false } = {}) {
     // oblouk ze dvou pilířů a klenby, průjezd je opravdu volný
     for (const name of ['front', 'back'])
       k.side(name, 1, t, () => {
-        for (const e of [-1, 1]) k.at(e * (gap / 2 + 0.06), 0, 0, 0, () => k.stoneWall(0.14, h, { course: 0.085, color }))
         k.at(0, 0.98, 0, 0, () => k.stoneWall(gap, h - 0.98, { course: 0.08, color }))
-        for (let i = 0; i < 11; i++) {
-          const a = ((i + 0.5) / 11) * Math.PI
+        for (let i = 0; i < 25; i++) {
+          const a = ((i + 0.5) / 25) * Math.PI
           const x = Math.cos(a) * (gap / 2 - 0.02)
           k.add('stone', x, 0.56 + Math.sin(a) * 0.4, 0, 0.13, 0.13, 0.1, s.trim, { rot: [0, 0, a], vary: 0.1 })
           for (let y = 0.6 + Math.sin(a) * 0.4; y < 1.0; y += 0.09) k.add('stone', x, y, -0.03, 0.12, 0.1, 0.06, color, { vary: 0.16 })
         }
-        for (let i = 0; i < 5; i++) for (const j of [0, 1]) k.add('stone', ((i + 0.5) / 5 - 0.5) * 1.1, h + 0.04 + j * 0.075, -0.035, 0.125, 0.076, 0.08, color, { vary: 0.15 })
+        for (let i = 0; i < 10; i++) for (const j of [0, 1]) k.add('stone', ((i + 0.5) / 10 - 0.5) * gap, h + 0.04 + j * 0.075, -0.035, 0.125, 0.076, 0.08, color, { vary: 0.15 })
         if (k.seen()) k.shield(0, 1.14)
       })
-    k.patchFloor(1.1, t, h - 0.01, s.trim, 0.12)
+    k.patchFloor(gap, t, h - 0.01, s.trim, 0.12)
     k.add('box', 0, 1.0, 0, gap, 0.03, t - 0.05, 0x4a4238, { vary: 0 })
-    for (const e of [-1, 1]) k.add('box', e * (gap / 2 + 0.03), 0.5, 0, 0.05, 1.0, t - 0.06, color, { vary: 0 })
     // mříž, při otevření vytažená pod klenbu
     const low = open ? 0.72 : 0.02
-    for (let i = 0; i < 9; i++) {
-      const x = (i / 8 - 0.5) * (gap - 0.06)
-      const top = 0.56 + Math.sqrt(Math.max(0, 0.18 - x * x))
+    for (let i = 0; i < 20; i++) {
+      const x = (i / 19 - 0.5) * (gap - 0.06)
+      const top = 0.56 + 0.42 * Math.sqrt(1 - (2 * x / gap) ** 2)
       if (top <= low) continue
       k.beam(x, low, 0, x, top, 0, 0.032, 0x4f4a45, { vary: 0.04 })
       k.add('cone', x, low, 0, 0.035, 0.07, 0.035, 0x6b6560, { rot: [Math.PI, 0, 0] })

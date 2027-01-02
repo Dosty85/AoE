@@ -109,6 +109,27 @@ describe('zeď, brána a pole', () => {
     expect(p.confirm(s, 0, 4, 4, false, [7])).toMatchObject({ type: 'build', kind: 'palisadeGate', gx: 4, gy: 4 })
   })
 
+  it('náhled brány ukáže natočení podle zdi a překážku na jejím kraji', () => {
+    const s = emptyGame()
+    for (const y of [3, 4, 5]) spawn(s, 0, 'palisadeWall', 4, y)
+    const p = new Placement()
+    p.start('palisadeGate')
+    expect(p.plan(s, 0, { gx: 4, gy: 7 })).toMatchObject({ count: 1, tiles: [{ gx: 4, gy: 7, axis: 'y', ok: true }] })
+    expect(p.plan(s, 0, { gx: 12, gy: 12 }).tiles[0]).toMatchObject({ axis: 'x', ok: true })
+    spawn(s, 0, 'house', 4, 8)
+    expect(p.plan(s, 0, { gx: 4, gy: 7 })).toMatchObject({ count: 0, tiles: [{ axis: 'y', ok: false }] })
+  })
+
+  it('zeď tažená přes vlastní bránu ji vynechá', () => {
+    const s = emptyGame()
+    s.players[0].stone = 1000
+    spawn(s, 0, 'gate', 6, 4, 0, 'x')
+    const p = new Placement()
+    p.start('stoneWall')
+    p.from = { gx: 3, gy: 4 }
+    expect(p.plan(s, 0, { gx: 9, gy: 4 })).toMatchObject({ count: 4, tiles: [3, 4, 8, 9].map((gx) => ({ gx, gy: 4, ok: true })) })
+  })
+
   it('pole se přisune těsně k mlýnu, dům ne', () => {
     const s = emptyGame()
     s.players[0].wood = 500

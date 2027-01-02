@@ -7,10 +7,11 @@ import { allied } from '@shared/sim/diplomacy'
 import { unspoiled } from '@shared/sim/nature/harm'
 import { funnelAt } from '@shared/sim/nature/tornado'
 import { seesTile } from '@shared/sim/sight'
-import { Entity, EntityKind, GameState, Shot, isAnimal, isDropoff, isGate, isUnit } from '@shared/sim/state'
+import { Entity, EntityKind, GameState, Shot, footprintDist, isAnimal, isDropoff, isGate, isUnit } from '@shared/sim/state'
 import { ResourceKind, tileAt } from '@shared/types'
 import { LEFT } from '@shared/shotView'
 import { insideIds } from '../game/entering'
+import { opensFor } from '../render/looks'
 import { isTwister } from '../render/tornado'
 import type { SoundName } from './bank'
 import { AGE_SOUND, CRIES, Crier, FALLEN, TRAINED, Voice, collapseSound, impactSound, launchSound, voiceOf } from './kinds'
@@ -18,7 +19,6 @@ import { Told, newsSound } from './news'
 import { ROLL } from '../render/tremor'
 
 const STOCK: readonly ResourceKind[] = ['wood', 'food', 'gold', 'stone']
-const GATE_REACH = 1.6 // jako v game/entities.ts, ať brána vrzne, když se otevře
 const HEAL_REACH = 4.5
 const WARN = 7 // jak blízko musí být člověk, aby na něj rozběhnuté zvíře zavrčelo
 const HIT = 0.8 // jak daleko od místa dopadu ještě stojí zasažený
@@ -40,6 +40,8 @@ interface Seen {
   unspoiled: number
   maxHp: number
   radius: number
+  axis: Entity['axis']
+  locked: boolean
   act: string
   chant: boolean
   held: boolean // v chapadlech chobotnice
@@ -73,13 +75,13 @@ export function capture(s: GameState, me = 0): Moment {
   const ents = new Map<number, Seen>()
   const gates: Seen[] = []
   for (const e of s.entities) {
-    const { id, owner, kind, x, y, hp, maxHp, radius, act } = e
-    const seen = { e, id, owner, kind, x, y, hp, unspoiled: unspoiled(e), maxHp, radius, act, chant: e.chant > 0, held: e.heldBy !== null, relics: isUnit(kind) ? e.relics : 0, site: e.buildLeft > 0 }
+    const { id, owner, kind, x, y, hp, maxHp, radius, axis, locked, act } = e
+    const seen = { e, id, owner, kind, x, y, hp, unspoiled: unspoiled(e), maxHp, radius, axis, locked, act, chant: e.chant > 0, held: e.heldBy !== null, relics: isUnit(kind) ? e.relics : 0, site: e.buildLeft > 0 }
     ents.set(id, seen)
-    if (!seen.site && isGate(e)) gates.push(seen)
+    if (!seen.site && !e.locked && isGate(e)) gates.push(seen)
   }
   const open = new Set<number>()
-  for (const g of gates) for (const e of ents.values()) if (e.owner === g.owner && isUnit(e.kind) && Math.hypot(e.x - g.x, e.y - g.y) < GATE_REACH) open.add(g.id)
+  for (const g of gates) for (const e of ents.values()) if (opensFor(s.map, g, e)) open.add(g.id)
   return {
     ents,
     inside: insideIds(s),
@@ -103,9 +105,6 @@ export function capture(s: GameState, me = 0): Moment {
 
 /** Náklad nosí vesničan a rybářská loď. */
 const gathers = (k: EntityKind): boolean => isUnit(k) && (UNITS[k].worker || !!UNITS[k].fisher)
-
-const gapTo = (e: Seen, x: number, y: number): number =>
-  Math.hypot(Math.max(0, Math.abs(x - e.x) - e.radius), Math.max(0, Math.abs(y - e.y) - e.radius))
 
 const say = (out: SoundEvent[], name: SoundName, e: { x: number; y: number }): number => out.push({ name, x: e.x, y: e.y })
 
@@ -142,7 +141,7 @@ function arrivals(prev: Moment, next: Moment, me: number, out: SoundEvent[]): vo
     if (e.held && !old.held) say(out, 'splash', e) // chapadla
     if (e.chant) say(out, 'chant_convert', e)
     if (e.relics > old.relics) say(out, 'relic_pickup', e)
-    if (mine && next.open.has(e.id) !== prev.open.has(e.id)) say(out, next.open.has(e.id) ? 'gate_open' : 'gate_close', e)
+    if (mine && (next.open.has(e.id) !== prev.open.has(e.id) || e.locked !== old.locked)) say(out, next.open.has(e.id) ? 'gate_open' : 'gate_close', e)
     if (e.hp > old.hp && e.maxHp === old.maxHp && isUnit(e.kind)) {
       const healer = healerOf(next, e)
       if (healer) say(out, 'chant_heal', healer)
@@ -175,7 +174,7 @@ function shooting(prev: Moment, next: Moment, out: SoundEvent[]): void {
   for (const [id, shot] of prev.shots) {
     if (next.shots.has(id) || shot.target === LEFT) continue
     const target = prev.ents.get(shot.target)
-    const hit = target && gapTo(target, shot.to.x, shot.to.y) <= HIT ? target.kind : null
+    const hit = target && footprintDist(target, shot.to.x, shot.to.y) <= HIT ? target.kind : null
     say(out, impactSound(shot.kind, shot.unit, hit, next.water(shot.to.x, shot.to.y)), shot.to)
   }
 }
@@ -195,7 +194,7 @@ function economy(prev: Moment, next: Moment, me: number, out: SoundEvent[]): voi
   if (gained.length) {
     const mine = [...next.ents.values()].filter((e) => e.owner === me)
     const drops = mine.filter((e) => !e.site && gained.some((k) => isDropoff(e.kind, k)))
-    const carrier = mine.find((v) => gathers(v.kind) && drops.some((d) => gapTo(d, v.x, v.y) <= DROP_RANGE))
+    const carrier = mine.find((v) => gathers(v.kind) && drops.some((d) => footprintDist(d, v.x, v.y) <= DROP_RANGE))
     if (carrier) say(out, 'deliver', carrier)
   }
   prev.trees.forEach((tree, i) => {

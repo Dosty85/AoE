@@ -1,6 +1,6 @@
 import { GATHER_RANGE } from '@shared/constants'
 import { hostile } from '@shared/sim/diplomacy'
-import { Entity, GameState, isUnit } from '@shared/sim/state'
+import { Entity, GameState, footprintDist, isUnit } from '@shared/sim/state'
 import { UNITS, UnitKind } from '@shared/data/units'
 import { tileAt } from '@shared/types'
 import type { Manifest } from '../render/frames'
@@ -21,9 +21,6 @@ interface Beat {
   since: number
   blows: number
 }
-
-const gapTo = (e: Entity, x: number, y: number): number =>
-  Math.hypot(Math.max(0, Math.abs(x - e.x) - e.radius), Math.max(0, Math.abs(y - e.y) - e.radius))
 
 /** Zvuky práce, chůze a boje v rytmu animací. Počítá čas stejně jako GameView, takže úder zní se snímkem dopadu. */
 export class Rhythm {
@@ -128,7 +125,7 @@ export class Rhythm {
     let bd = REACH
     for (const o of s.entities) {
       if (Math.abs(o.x - e.x) > REACH + o.radius || !fits(o)) continue
-      const d = gapTo(o, e.x, e.y)
+      const d = footprintDist(o, e.x, e.y)
       if (d < bd) [bd, best] = [d, o]
     }
     return best

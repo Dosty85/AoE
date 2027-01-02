@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { SIM_HZ } from '@shared/constants'
 import { UNITS, UNIT_KINDS } from '@shared/data/units'
 import type { SeenEvent } from '@shared/sim/nature'
-import { pactOf } from '@shared/sim/diplomacy'
+import { openGates, pactOf } from '@shared/sim/diplomacy'
 import { Entity, GameState, spawn } from '@shared/sim/state'
 import type { SoundName } from '../client/src/audio/bank'
 import { capture, soundEvents } from '../client/src/audio/events'
@@ -15,7 +15,7 @@ import { MAX_VOICES, Voices } from '../client/src/audio/voices'
 import { orderSound, selectSound } from '../client/src/audio/orders'
 import { GROUP_MAX, MIX } from '../client/src/audio/mix'
 import { tapeShift } from '../client/src/audio/tapeShift'
-import { emptyGame, flood, putResource } from './helpers'
+import { befriend, emptyGame, flood, freeGame, putResource } from './helpers'
 
 const { units } = JSON.parse(readFileSync(resolve(__dirname, '../client/public/sprites/manifest.json'), 'utf8'))
 
@@ -235,6 +235,23 @@ describe('zvuky z rozdílu dvou stavů', () => {
     expect(names(s, () => Object.assign(foe, { x: 8, y: 9 }))).toEqual([])
     expect(names(s, () => (v.x = 7))).toEqual(['gate_open'])
     expect(names(s, () => (v.x = 3))).toEqual(['gate_close'])
+    const gate = s.entities.find((e) => e.kind === 'gate')!
+    expect(names(s, () => (gate.locked = true))).toEqual(['gate_close'])
+    expect(names(s, () => (v.x = 7))).toEqual([])
+    expect(names(s, () => (gate.locked = false))).toEqual(['gate_open'])
+  })
+
+  it('moje brána vrzne i spojenci, po zrušení spojenectví už ne', () => {
+    const s = freeGame(3)
+    befriend(s, 0, 1)
+    spawn(s, 0, 'gate', 20, 20)
+    const [ally, foe] = [spawn(s, 1, 'villager', 20, 10), spawn(s, 2, 'villager', 24, 10)]
+    expect(names(s, () => Object.assign(foe, { x: 20, y: 21 }))).toEqual([])
+    expect(names(s, () => (ally.y = 19))).toEqual(['gate_open'])
+    expect(names(s, () => (ally.y = 10))).toEqual(['gate_close'])
+    s.pacts[0].state = 'war'
+    openGates(s)
+    expect(names(s, () => (ally.y = 19))).toEqual([])
   })
 
   it('mnich zpívá při léčení i přetahování, přetažený změní pána', () => {

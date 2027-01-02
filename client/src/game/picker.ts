@@ -43,7 +43,7 @@ export class Picker {
       const s = this.entities.spriteOf(e.id)
       if (!s || !keep(e)) continue
       const mask = this.art.mask(this.entities.baseOf(e))
-      out.push({ id: e.id, x: s.x, y: s.y, order: s.zIndex, unit: isUnit(e.kind), radius: e.radius, mask })
+      out.push({ id: e.id, x: s.x, y: s.y, order: s.zIndex, unit: isUnit(e.kind), radius: e.radius, axis: e.axis, mask })
     }
     return out
   }

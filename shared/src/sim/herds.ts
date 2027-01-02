@@ -4,7 +4,7 @@ import { MapType, isCrowded } from '../match'
 import { imagesOf, rotate } from './mapgen'
 import { groundOf, labelRegions } from './pathfinding'
 import { RNG } from './rng'
-import { GameState, footprintDist, spawn } from './state'
+import { GameState, footprintDist, footprintTiles, spawn } from './state'
 
 // Zvířata na začátku zápasu. Každý hráč dostane totéž na stejném místě vůči svému Town Center.
 
@@ -21,7 +21,7 @@ export function populate(state: GameState, seed: number, type: MapType): void {
   const rng = new RNG(seed ^ 0x5eed)
   const labels = starts.map((_, k) => labelRegions(groundOf(map, k))) // vlastními branami se projde
   const used = new Set<number>()
-  for (const e of state.entities) for (let y = e.y - e.radius; y <= e.y + e.radius; y++) for (let x = e.x - e.radius; x <= e.x + e.radius; x++) used.add(y * size + x)
+  for (const e of state.entities) for (const { x, y } of footprintTiles(e)) used.add(y * size + x)
 
   const free = (x: number, y: number): boolean => {
     if (x < 1 || y < 1 || x >= size - 1 || y >= size - 1 || used.has(y * size + x)) return false

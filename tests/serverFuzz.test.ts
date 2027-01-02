@@ -13,7 +13,7 @@ import { relicsAll } from '@shared/sim/relics'
 import { RNG } from '@shared/sim/rng'
 import { FORMATIONS, canForm } from '@shared/sim/formation'
 import { STANCES, hasStance } from '@shared/sim/stance'
-import { Entity, GameState, entityById, isAnimal, isUnit, popCap, spawn } from '@shared/sim/state'
+import { Entity, GameState, entityById, isAnimal, isGate, isUnit, popCap, spawn } from '@shared/sim/state'
 import { SnapshotEncoder } from '@shared/snapshot'
 import { Gateway } from '../server/src/gateway'
 import { Match } from '../server/src/match'
@@ -157,6 +157,7 @@ describe('náhodné příkazy', () => {
           if ('queue' in msg.cmd && msg.cmd.queue) queued++
         }
       }
+      if (tick % 15 === 0) for (const { id, owner, locked } of state.entities.filter(isGate)) match.command(owner, { type: 'lock', id, on: !locked })
       match.tick()
       check(state)
       expect(relicsAll(state), `relikvií v kroku ${tick}`).toBe(relics)

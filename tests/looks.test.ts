@@ -6,10 +6,10 @@ import { UNIT_KINDS } from '@shared/data/units'
 import { GODS } from '@shared/data/nature'
 import { WILD_KINDS } from '@shared/data/wild'
 import { createEntity, Entity, spawn } from '@shared/sim/state'
-import { coreAtlases, Manifest, teamFrame, unitAtlases } from '../client/src/render/frames'
-import { animOf, Around, atlasFor, buildingLook, Catalog, dockTurn, drawnAs, farmStage, gateAxis, lookOf, portraitOf, rubbleOf, Site, spin, wallTiles } from '../client/src/render/looks'
+import { coreAtlases, Manifest, stripOf, teamFrame, unitAtlases } from '../client/src/render/frames'
+import { animOf, Around, atlasFor, buildingLook, Catalog, dockTurn, drawnAs, farmStage, lookOf, opensFor, portraitOf, rubbleOf, Site, spin, wallTiles } from '../client/src/render/looks'
 import { SIGHTS, UNITS } from '../tools/art/units/index.js'
-import { emptyGame } from './helpers'
+import { befriend, emptyGame, freeGame } from './helpers'
 
 const manifest: Manifest = JSON.parse(readFileSync(resolve(__dirname, '../client/public/sprites/manifest.json'), 'utf8'))
 const catalog = (civs: string[], units: string[] = ['villager']): Catalog => {
@@ -66,15 +66,33 @@ describe('podoba budovy', () => {
   })
 
   it('brána stojí podél zdi a otevře se, když jí někdo prochází', () => {
-    const alongY = (x: number, y: number) => x === 10 && (y === 8 || y === 12)
-    expect(gateAxis({ x: 10, y: 10 }, alongY)).toBe('y')
-    expect(gateAxis({ x: 10, y: 10 }, () => false)).toBe('x')
-    expect(buildingLook(cat, site('gate'), around({ wall: alongY, passing: () => true })).base).toBe('stoneGate_0_y_open_franks')
+    const look = (axis: 'x' | 'y', over: object = {}) => lookOf(cat, site('gate', { radius: 1, axis, ...over }), around({ passing: () => axis === 'y' }))
+    expect([look('x').base, look('y').base]).toEqual(['stoneGate_0_x_closed_franks', 'stoneGate_0_y_open_franks'])
+    expect(look('x').parts).toEqual([0, -1, 1].map((s) => `stoneGate_0_x_closed_franks|${s}`))
+    expect(look('y').parts).toEqual([0, 1, -1].map((s) => `stoneGate_0_y_open_franks|${s}`))
+    expect(look('y', { locked: true }).base).toBe('stoneGate_0_y_closed_franks')
+    expect(look('y', { buildLeft: 0.01 }).parts).toEqual(['site_0_2', 'site_0_2', 'site_0_2'])
+  })
+
+  it('brána se otevře majiteli a spojenci u kterékoli dlaždice, nepříteli ani zvířeti nikdy', () => {
+    const s = freeGame(4)
+    befriend(s, 0, 1)
+    const opens = (owner: number, x: number, y: number, kind: 'soldier' | 'wolf' = 'soldier') => opensFor(s.map, site('gate', { radius: 1, axis: 'x', x: 20, y: 20 }), { ...createEntity(1, owner, kind, x, y) })
+    for (const owner of [0, 1]) expect([opens(owner, 19, 21), opens(owner, 21, 19), opens(owner, 20, 22), opens(owner, 23, 20)]).toEqual([true, true, false, false])
+    for (const owner of [2, 3]) expect([opens(owner, 20, 20), opens(owner, 20, 21)]).toEqual([false, false])
+    expect(opens(-1, 20, 21, 'wolf')).toBe(false)
+  })
+
+  it('pruhy brány dají dohromady celý obrázek a stojí na stejném místě', () => {
+    const whole: [number, number, number, number, number, number] = [100, 50, 600, 400, 290.4, 310]
+    const strips = [-1, 0, 1].map((s) => stripOf(whole, s, 1.5))
+    expect(strips.map(([x, , w]) => [x, x + w])).toEqual([[100, 342], [342, 438], [438, 700]])
+    for (const [x, y, , h, ax, ay] of strips) expect([x + ax, y, h, ay]).toEqual([390.4, 50, 400, 310])
   })
 
   it('zeď se napojí na konec brány, na rozestavěnou ne', () => {
-    const e = (kind: string, x: number, y: number, buildLeft = 0) => ({ ...createEntity(1, 0, 'house', x, y), kind: kind as Entity['kind'], buildLeft })
-    const tiles = wallTiles([e('stoneWall', 3, 5), e('stoneWall', 2, 5, 4), e('stoneGate', 5, 5)])
+    const e = (kind: BuildingKind, x: number, y: number, buildLeft = 0) => ({ ...createEntity(1, 0, kind, x, y), buildLeft })
+    const tiles = wallTiles([e('stoneWall', 3, 5), e('stoneWall', 2, 5, 4), e('gate', 5, 5), e('gate', 5, 9, 4)])
     expect([...tiles].sort()).toEqual(['3,5', '4,5', '5,5', '6,5'])
   })
 

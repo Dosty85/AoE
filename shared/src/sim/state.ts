@@ -38,6 +38,13 @@ export interface Vec {
   y: number
 }
 
+export type Axis = 'x' | 'y'
+
+export interface Footprint extends Vec {
+  radius: number
+  axis?: Axis | null
+}
+
 /**
  * Trvalý úkol jednotky. Boj na obranu ho jen přeruší (viz `target`), pak se k němu jednotka vrátí.
  * Obyčejný přesun je 'idle' s cestou.
@@ -128,6 +135,8 @@ export interface Entity {
   rally: Rally | null
   buildLeft: number // zbývající sekundy stavby jedním vesničanem, 0 = hotovo
   radius: number // půdorys (poloměr v dlaždicích)
+  axis: Axis | null
+  locked: boolean
   food: number // zbývající jídlo na poli nebo maso zvířete
   seenAt: number // tick, kdy byl cíl naposledy vidět
   chant: number // jak dlouho mnich přetahuje, sekundy
@@ -318,26 +327,33 @@ export function buildProgress(e: Entity): number {
 }
 
 /** Vzdálenost bodu od nejbližší dlaždice půdorysu (u jednotky od jejího středu). */
-export function footprintDist(e: { x: number; y: number; radius: number }, x: number, y: number): number {
-  const dx = Math.max(0, Math.abs(x - e.x) - e.radius)
-  const dy = Math.max(0, Math.abs(y - e.y) - e.radius)
+export function footprintDist(e: Footprint, x: number, y: number): number {
+  const dx = Math.max(0, Math.abs(x - e.x) - (e.axis === 'y' ? 0 : e.radius))
+  const dy = Math.max(0, Math.abs(y - e.y) - (e.axis === 'x' ? 0 : e.radius))
   return Math.sqrt(dx * dx + dy * dy)
 }
 
-/** Obsadí nebo uvolní půdorys budovy. Pole zůstane průchozí, brána jen pro majitele, voda je pro pěší zavřená dál. */
+export const reachOf = (e: Omit<Footprint, 'x' | 'y'>): [number, number] => [e.axis === 'y' ? 0 : e.radius, e.axis === 'x' ? 0 : e.radius]
+
+export function footprintTiles(e: Footprint): Vec[] {
+  const [rx, ry] = reachOf(e)
+  const out: Vec[] = []
+  for (let y = e.y - ry; y <= e.y + ry; y++) for (let x = e.x - rx; x <= e.x + rx; x++) out.push({ x, y })
+  return out
+}
+
+/** Obsadí nebo uvolní půdorys budovy. Pole zůstane průchozí, odemčená brána pro majitele a spojence, voda je pro pěší zavřená dál. */
 export function setBuildingBlocked({ map }: GameState, e: Entity, blocked: boolean): void {
   const { farm, gate } = BUILDINGS[e.kind as BuildingKind]
-  for (let dy = -e.radius; dy <= e.radius; dy++) {
-    for (let dx = -e.radius; dx <= e.radius; dx++) {
-      const t = tileAt(map, e.x + dx, e.y + dy)
-      if (!t) continue
-      if (farm) t.farm = blocked
-      else {
-        t.blocked = blocked || t.terrain === 'water'
-        t.built = blocked
-      }
-      if (gate) t.gate = blocked ? e.owner : undefined
+  for (const { x, y } of footprintTiles(e)) {
+    const t = tileAt(map, x, y)
+    if (!t) continue
+    if (farm) t.farm = blocked
+    else {
+      t.blocked = blocked || t.terrain === 'water'
+      t.built = blocked
     }
+    if (gate) Object.assign(t, { gate: blocked ? e.owner : undefined, locked: blocked && e.locked })
   }
 }
 
@@ -386,6 +402,8 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
     rally: null,
     buildLeft: 0,
     radius: isUnit(kind) ? 0 : BUILDINGS[kind].radius,
+    axis: !isUnit(kind) && BUILDINGS[kind].gate ? 'x' : null,
+    locked: false,
     food: 0,
     seenAt: 0,
     chant: 0,
@@ -404,8 +422,9 @@ export function createEntity(id: number, owner: number, kind: EntityKind, x: num
 
 const SITE_HP = 0.1 // zdraví staveniště bez práce
 
-export function spawn(state: GameState, owner: number, kind: EntityKind, x: number, y: number, buildLeft = 0): Entity {
+export function spawn(state: GameState, owner: number, kind: EntityKind, x: number, y: number, buildLeft = 0, axis?: Axis): Entity {
   const e = createEntity(state.nextId++, owner, kind, x, y)
+  if (axis) e.axis = axis
   e.hp = e.maxHp = defFor(state, e).hp
   if (isAnimal(kind)) e.food = ANIMALS[kind].meat
   if (!isUnit(kind)) {

@@ -1,5 +1,5 @@
 import { UNITS, UnitDef } from '../data/units'
-import { Entity, GameState, UnitKind, Vec, isUnit } from './state'
+import { Entity, Footprint, GameState, UnitKind, Vec, isUnit, reachOf } from './state'
 import { Ground, explore, findPath, nearestWalkable, straightPath, walkable } from './pathfinding'
 import { AT_SPOT, extentOf, formUp, formationOf, headingOf, middleOf, settleIn } from './formation'
 import { slowZones, slowed } from './customs'
@@ -268,8 +268,9 @@ export function halt(state: GameState, e: Entity): void {
 const SAME_WAY = 8 // dlaždic mezi cíli, do kterých se nová cesta hledá společně
 
 /** Po postavení překážek najde novou cestu všem, komu vede přes ně. Všechny naráz, celá zeď by jinak byla na sekundy. */
-export function rerouteAround(state: GameState, sites: readonly { x: number; y: number; radius: number }[]): void {
-  const hit = (p: Vec): boolean => sites.some((b) => Math.max(Math.abs(p.x - b.x), Math.abs(p.y - b.y)) < b.radius + 1.5)
+export function rerouteAround(state: GameState, sites: readonly Footprint[]): void {
+  const near = sites.map((b) => ({ b, reach: reachOf(b) }))
+  const hit = (p: Vec): boolean => near.some(({ b, reach: [rx, ry] }) => Math.abs(p.x - b.x) < rx + 1.5 && Math.abs(p.y - b.y) < ry + 1.5)
   let lost: { e: Entity; end: Vec }[] = []
   for (const e of state.entities) {
     if (!isUnit(e.kind) || e.hp <= 0 || e.kind === 'giant') continue

@@ -83,7 +83,7 @@ export class CardPanel {
 
   /** Klávesa pole, prázdná když žádnou nemá. */
   keyOf(i: number): string {
-    const code = slotKey(i, this.wasd)
+    const code = this.card[i]?.mouseOnly ? null : slotKey(i, this.wasd)
     return code ? keyLabel(code, this.layout) : ''
   }
 

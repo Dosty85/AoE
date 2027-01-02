@@ -19,11 +19,11 @@ export interface Band {
 const bandOf = (state: GameState, e: Entity): Band | undefined => state.nature?.bands.find((b) => b.ids.includes(e.id))
 
 /** Dojde se z oblasti `home` k entitě? */
-export function reaches(state: GameState, land: Uint16Array, home: number, { x, y, radius }: Entity): boolean {
+export function reaches(state: GameState, land: Uint16Array, home: number, e: Entity): boolean {
   const { size } = state.map
-  const [cx, cy, r] = [Math.round(x), Math.round(y), radius + 1]
+  const [cx, cy, r] = [Math.round(e.x), Math.round(e.y), e.radius + 1]
   for (let ty = Math.max(0, cy - r); ty <= Math.min(size - 1, cy + r); ty++) {
-    for (let tx = Math.max(0, cx - r); tx <= Math.min(size - 1, cx + r); tx++) if (land[ty * size + tx] === home) return true
+    for (let tx = Math.max(0, cx - r); tx <= Math.min(size - 1, cx + r); tx++) if (land[ty * size + tx] === home && footprintDist(e, tx, ty) < 2) return true
   }
   return false
 }

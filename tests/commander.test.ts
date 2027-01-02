@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { spawn } from '@shared/sim/state'
 import { Command } from '@shared/sim/step'
 import { Commander } from '../client/src/game/commander'
+import { CARD_SIZE } from '../client/src/input/commandCard'
+import { keyAction } from '../client/src/input/hotkeys'
 import { emptyGame, flood } from './helpers'
 
 function setup() {
@@ -15,6 +17,33 @@ function setup() {
   )
   return { state, sent, refused, commander, vil: spawn(state, 0, 'villager', 2, 2) }
 }
+
+it('zámek platí pro všechny vybrané hotové brány', () => {
+  const { state, sent, commander } = setup()
+  const gates = [spawn(state, 0, 'gate', 5, 5), spawn(state, 0, 'palisadeGate', 5, 9), spawn(state, 0, 'gate', 5, 13, 20)]
+  commander.select(gates.map((g) => g.id))
+  gates[0].locked = true
+  commander.runSlot(10, false)
+  gates[1].locked = true
+  commander.runSlot(10, false)
+  expect(sent).toEqual([true, false].flatMap((on) => gates.slice(0, 2).map(({ id }) => ({ type: 'lock', id, on }))))
+})
+
+it('zámek brány nemá klávesu, ostatní příkazy na stejném poli ano', () => {
+  const { state, sent, commander } = setup()
+  const [gate, hall] = [spawn(state, 0, 'gate', 5, 5), spawn(state, 0, 'townCenter', 12, 12)]
+  const press = () => commander.runKey(keyAction({ code: 'KeyZ', ctrl: false, alt: false, shift: false, meta: false }, false) as { type: 'slot'; index: number; many: boolean })
+  for (const locked of [false, true]) {
+    gate.locked = locked
+    commander.select([gate.id])
+    for (let index = 0; index < CARD_SIZE; index++) if (commander.card()[index]?.id !== 'demolish') commander.runKey({ type: 'slot', index, many: false })
+    press()
+  }
+  expect(sent).toEqual([])
+  commander.select([hall.id])
+  press()
+  expect(sent).toEqual([{ type: 'bell', player: 0, on: true }])
+})
 
 describe('oběť', () => {
   const at = { gx: 20, gy: 20 }

@@ -5,7 +5,7 @@ import { tileAt } from '../../types'
 import { canPlace, siteFree } from '../commands'
 import { SeenSite, sitesFor } from '../legends/sites'
 import { Ground, walkable } from '../pathfinding'
-import { Entity, GameState, Vec, footprintDist, isUnit } from '../state'
+import { Entity, GameState, Vec, footprintDist, isUnit, reachOf } from '../state'
 import { menace } from './giant'
 import { Wave } from './memory'
 import { knownGround, statsOf } from './recall'
@@ -191,5 +191,6 @@ export function findSite(v: View, kind: BuildingKind, near: Vec, reach: number, 
 function crowds(b: Entity, x: number, y: number, radius: number): boolean {
   if (isUnit(b.kind)) return false
   const yard = BUILDINGS[b.kind].drops.length ? 2 : b.radius > 0 ? 1 : 0
-  return Math.max(Math.abs(x - b.x), Math.abs(y - b.y)) <= b.radius + radius + yard
+  const [rx, ry] = reachOf(b)
+  return Math.abs(x - b.x) <= rx + radius + yard && Math.abs(y - b.y) <= ry + radius + yard
 }

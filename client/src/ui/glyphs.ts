@@ -15,11 +15,19 @@ const BELL =
   '<path d="M18 13c-1 3-1 7-1 11" stroke="#fbeecb" stroke-width="2.5"/><circle cx="24" cy="38" r="4" fill="#a8741c" stroke="#1d1209" stroke-width="2.5"/>'
 const arrow = (d: string): string => `<path d="${d}" stroke="#1d1209" stroke-width="8"/><path d="${d}" stroke="#7be27f" stroke-width="4.5"/>`
 
+const padlock = (shackle: string): string =>
+  svg(
+    `<path d="${shackle}" stroke="#1d1209" stroke-width="9"/><path d="${shackle}" stroke="#c3cad2" stroke-width="4.5"/>` +
+      '<path d="M9 22h30v20H9z" fill="#e2b13c" stroke="#1d1209" stroke-width="2.5"/><path d="M24 29v6" stroke="#1d1209" stroke-width="5"/>',
+  )
+
 const GLYPHS: Record<string, string> = {
   garrison: svg(HOUSE + arrow('M24 14v20M17 27l7 7 7-7')),
   ungarrison: svg(HOUSE + arrow('M24 36V16M17 23l7-7 7 7')),
   bell: svg(BELL + '<path d="M6 12c-3 5-3 10-1 15M42 12c3 5 3 10 1 15" stroke="#ff9a7c" stroke-width="3"/>'),
   bellOff: svg(BELL + arrow('M14 41h22M29 34l7 7-7 7')),
+  lock: padlock('M15 22v-6a9 9 0 0 1 18 0v6'),
+  unlock: padlock('M15 22v-9a9 9 0 0 1 17-4'),
   wood: spriteUrl('icons/wood.webp'),
   food: spriteUrl('icons/food.webp'),
   stone: spriteUrl('icons/stone.webp'),

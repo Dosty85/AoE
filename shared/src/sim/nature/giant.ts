@@ -5,7 +5,7 @@ import { tell } from '../customs'
 import type { NatureEvent, Place, Rule } from '../nature'
 import { dist } from '../shots'
 import { inReach } from '../stance'
-import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, isAnimal, isUnit, spawn } from '../state'
+import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintDist, isAnimal, isUnit, reachOf, spawn } from '../state'
 import { startEvent } from './events'
 import { countHit, isStrong, mayHarm, victim } from './fair'
 import { BY_NATURE, isFull, isSacred, remains } from './harm'
@@ -157,8 +157,9 @@ export function pound(state: GameState, e: Entity, alarm: (state: GameState, vic
   const prey = e.target === null ? undefined : entityById(state, e.target)
   if (!ev || nature!.giant?.unit !== e.id || nature!.giant.leaves || e.atkCd > 0 || !prey || !strikes(state, e, prey)) return
   e.atkCd = reload
-  const onto = (from: number, mid: number): number => Math.max(mid - prey.radius, Math.min(mid + prey.radius, from))
-  const at = { x: onto(e.x, prey.x), y: onto(e.y, prey.y) }
+  const onto = (from: number, mid: number, r: number): number => Math.max(mid - r, Math.min(mid + r, from))
+  const [rx, ry] = reachOf(prey)
+  const at = { x: onto(e.x, prey.x, rx), y: onto(e.y, prey.y, ry) }
   for (const o of state.entities) {
     if (o.owner < 0 || o.hp <= 0 || isSacred(o) || isBeneath(o) || footprintDist(o, at.x, at.y) > blast!) continue
     // na rozdíl od bouřky je to útok, takže se do `spoiled` nepočítá a klient ho ohlásí

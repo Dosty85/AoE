@@ -1,6 +1,6 @@
 import { Container, Sprite } from 'pixi.js'
 import { UNITS } from '@shared/data/units'
-import { Entity, isUnit } from '@shared/sim/state'
+import { Entity, footprintTiles, isUnit, Vec } from '@shared/sim/state'
 import { isDown, isMerchant } from '@shared/sim/wild'
 import { GameMap } from '@shared/types'
 import { frameAt, unitFrame } from '../render/frames'
@@ -8,13 +8,11 @@ import { FogLevels, tintOf } from '../render/fogLevels'
 import { Ground } from '../render/ground'
 import { depth, tileToWorld, worldToGrid } from '../render/iso'
 import { calm } from '../render/life'
-import { animOf, Around, drawnAs, Look, lookOf, rubbleOf, SHADOW, Site, spin, wallTiles } from '../render/looks'
+import { animOf, Around, drawnAs, Look, lookOf, opensFor, rubbleOf, SHADOW, Site, spin, wallTiles } from '../render/looks'
 import { Motion, isFlung, tilesOf } from '../render/motion'
 import { Sprites } from '../render/sprites'
 import { Undergrowth } from '../render/undergrowth'
 import { makeSprite, showSprite } from './spriteKit'
-
-const GATE_REACH = 1.6 // dlaždic od středu, kdy se brána otevře svým
 
 /** Kdo po odhození leží. Loď a stroj zůstanou, jak jsou, jejich pád je vrak. */
 const falls = (e: Entity): boolean => isUnit(e.kind) && isDown(e) && !UNITS[e.kind].classes.some((c) => c === 'ship' || c === 'siege')
@@ -63,7 +61,7 @@ export class EntityLayer {
     this.around = {
       map,
       wall: (gx, gy) => this.walls.has(`${gx},${gy}`),
-      passing: (gate) => this.entities.some((e) => e.owner === gate.owner && isUnit(e.kind) && Math.hypot(e.x - gate.x, e.y - gate.y) < GATE_REACH),
+      passing: (gate) => this.entities.some((e) => opensFor(map, gate, e)),
     }
   }
 
@@ -137,8 +135,10 @@ export class EntityLayer {
     this.views.set(e.id, v)
     if (isUnit(e.kind)) this.art.need([e.kind], e.id)
     else {
-      this.ground.tread(Math.round(e.x), Math.round(e.y), e.radius)
-      this.undergrowth.clear(Math.round(e.x), Math.round(e.y), e.radius)
+      for (const { x, y, radius } of e.axis ? footprintTiles(e).map((t) => ({ ...t, radius: 0 })) : [e]) {
+        this.ground.tread(Math.round(x), Math.round(y), radius)
+        this.undergrowth.clear(Math.round(x), Math.round(y), radius)
+      }
     }
     return v
   }
@@ -175,14 +175,16 @@ export class EntityLayer {
     const look = (v.look = lookOf(this.art, e as Site & Entity, this.around))
     const light = this.fog.on ? this.fog.lightOn(e) : 1
     const tint = tintOf(light)
-    const at = tileToWorld(e.x, e.y)
+    const tiles: Vec[] = e.axis ? [e, ...footprintTiles(e).filter((t) => t.x !== e.x || t.y !== e.y)] : []
     const layers = [...look.parts, ...look.shades]
     while (v.extra.length < layers.length - 1) v.extra.push(this.objects.addChild(new Sprite()))
     while (v.extra.length > layers.length - 1) v.extra.pop()!.destroy()
     layers.forEach((name, i) => {
       const s = i ? v.extra[i - 1] : v.sprite
+      const tile = tiles[i] ?? e
+      const at = name.includes('|') ? tileToWorld(e.x, e.y) : tileToWorld(tile.x, tile.y)
       s.position.set(at.x, at.y)
-      s.zIndex = buildingOrder(e, look) + i * 0.001 - (i < look.parts.length ? 0 : UNDER)
+      s.zIndex = buildingOrder(tile, look) + i * 0.001 - (i < look.parts.length ? 0 : UNDER)
       s.tint = tint
       // na zapamatovaném mlýně se lopatky netočí
       showSprite(this.art, s, name.includes('_sails_') ? spin(name, this.still || !light ? 0 : this.time + e.id * 0.7) : name)
@@ -197,17 +199,19 @@ export class EntityLayer {
     const unit = isUnit(last.kind) ? drawnAs(this.art, last.kind, last.id) : null
     if (isUnit(last.kind) && !unit) return
     const name = (t: number): string => {
-      if (!unit) return rubbleOf(this.art, last.radius)
+      if (!unit) return rubbleOf(this.art, last.axis ? 0 : last.radius)
       const a = this.art.units[unit].die
       return a ? unitFrame(unit, last.owner, 'die', last.face, frameAt(t, a.frames, a.time, true)) : SHADOW
     }
-    const s = makeSprite(this.art, name(0), x, y)
-    if (last.kind === 'giant') {
-      // padlý obr je větší než keř i kámen pod ním, na zemi mezi troskami by ho nebylo vidět
-      s.zIndex = depth(last.x, last.y) * 100 + 9
-      this.objects.addChild(s)
-    } else this.litter.addChild(s)
-    this.remains.push({ sprite: s, name, age: 0, stay: unit ? 6 : 25 })
+    for (const at of last.axis ? footprintTiles(last).map((t) => tileToWorld(t.x, t.y)) : [{ x, y }]) {
+      const s = makeSprite(this.art, name(0), at.x, at.y)
+      if (last.kind === 'giant') {
+        // padlý obr je větší než keř i kámen pod ním, na zemi mezi troskami by ho nebylo vidět
+        s.zIndex = depth(last.x, last.y) * 100 + 9
+        this.objects.addChild(s)
+      } else this.litter.addChild(s)
+      this.remains.push({ sprite: s, name, age: 0, stay: unit ? 6 : 25 })
+    }
   }
 }
 

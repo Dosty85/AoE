@@ -4,14 +4,14 @@ import { Attack, ByClass, ClassTag, Cost, EntityDef, ShotKind } from './defs'
 import { TEMPO, hundredths, seconds } from './tempo'
 
 export interface BuildingDef extends EntityDef {
-  radius: number // půdorys: poloměr v dlaždicích kolem středu, 0 = 1×1, 1 = 3×3
+  radius: number // půdorys: poloměr v dlaždicích kolem středu, 0 = 1×1, 1 = 3×3, u brány 3×1
   drops: readonly ResourceKind[] // co sem vesničan odnese
   pop: number // o kolik zvedne strop populace
   arrows: number // kolik střel vyletí najednou bez posádky
   maxArrows: number // s posádkou nejvýš tolik
   trainSpeed: number // násobek rychlosti výcviku
   farm: boolean // pole: průchozí, dává jídlo
-  gate: boolean // projde jen majitel
+  gate: boolean // projde majitel a spojenci, zamčenou nikdo
   marble?: Marble
   apostles?: Apostles
   bounty?: number // zlato pro odvěkého soupeře, který ji zboří
@@ -80,14 +80,14 @@ const rows = {
   farm: { name: 'Farma', age: 'dark', cost: { wood: 60 }, time: 15, hp: 480, armour: [0, 0], classes: ['building', 'standardBuilding'], radius: 1, farm: true },
   barracks: { name: 'Kasárna', age: 'dark', cost: { wood: 150 }, time: 50, hp: 1200, armour: [0, 7], classes: ['building', 'standardBuilding'], garrison: 10, radius: 1 },
   palisadeWall: { name: 'Palisáda', age: 'dark', cost: { wood: 3 }, time: 7, hp: 150, armour: [2, 5], classes: ['building', 'standardBuilding', 'wall'] },
-  palisadeGate: { name: 'Brána v palisádě', age: 'dark', cost: { wood: 30 }, time: 30, hp: 240, armour: [2, 5], classes: ['building', 'standardBuilding', 'wall'], gate: true },
+  palisadeGate: { name: 'Brána v palisádě', age: 'dark', cost: { wood: 30 }, time: 30, hp: 240, armour: [2, 5], classes: ['building', 'standardBuilding', 'wall'], radius: 1, gate: true },
   archeryRange: { name: 'Střelnice', age: 'feudal', cost: { wood: 175 }, time: 50, hp: 1500, armour: [1, 8], classes: ['building', 'standardBuilding'], garrison: 10, radius: 1 },
   stable: { name: 'Stáje', age: 'feudal', cost: { wood: 175 }, time: 50, hp: 1500, armour: [1, 8], classes: ['building', 'standardBuilding'], garrison: 10, radius: 1 },
   blacksmith: { name: 'Kovárna', age: 'feudal', cost: { wood: 150 }, time: 40, hp: 1800, armour: [0, 7], classes: ['building', 'standardBuilding'], radius: 1 },
   market: { name: 'Tržiště', age: 'feudal', cost: { wood: 175 }, time: 60, hp: 1800, armour: [1, 8], classes: ['building', 'standardBuilding'], garrison: 10, radius: 1 },
   watchTower: { name: 'Strážní věž', age: 'feudal', cost: { wood: 35, stone: 125 }, time: 80, hp: 850, armour: [1, 7], damage: 5, range: 8, reload: 2, classes: ['building', 'standardBuilding', 'stoneDefense'], bonus: { spearman: 2, camel: 1, ship: 5 }, garrison: 5, sight: 10, arrows: 1, maxArrows: 5 },
   stoneWall: { name: 'Kamenná hradba', age: 'feudal', cost: { stone: 5 }, time: 10, hp: 1080, armour: [8, 10], classes: ['building', 'standardBuilding', 'stoneDefense', 'wall'], classArmor: { building: 16 } },
-  gate: { name: 'Kamenná brána', age: 'feudal', cost: { stone: 30 }, time: 70, hp: 1650, armour: [8, 10], classes: ['building', 'standardBuilding', 'stoneDefense', 'wall'], classArmor: { building: 20 }, gate: true },
+  gate: { name: 'Kamenná brána', age: 'feudal', cost: { stone: 30 }, time: 70, hp: 1650, armour: [8, 10], classes: ['building', 'standardBuilding', 'stoneDefense', 'wall'], classArmor: { building: 20 }, radius: 1, gate: true },
   siegeWorkshop: { name: 'Obléhací dílna', age: 'castle', cost: { wood: 200 }, time: 40, hp: 1500, armour: [1, 8], classes: ['building', 'standardBuilding'], garrison: 10, radius: 1 },
   monastery: { name: 'Klášter', age: 'castle', cost: { wood: 175 }, time: 40, hp: 2100, armour: [0, 7], classes: ['building', 'standardBuilding'], garrison: 10, radius: 1 },
   castle: { name: 'Hrad', age: 'castle', cost: { stone: 650 }, time: 200, hp: 4800, armour: [8, 11], damage: 11, range: 8, reload: 2, classes: ['building', 'castle', 'standardBuilding'], bonus: { spearman: 2 }, classArmor: { building: 8 }, garrison: 20, radius: 2, sight: 11, arrows: 5, maxArrows: 20 },

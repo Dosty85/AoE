@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite } from 'pixi.js'
 import { BUILDING_RADIUS } from '@shared/constants'
-import { BuildingKind } from '@shared/sim/state'
+import { Axis, BuildingKind } from '@shared/sim/state'
 import { depth, tileToWorld } from '../render/iso'
 import { Around, buildingLook } from '../render/looks'
 import { Sprites } from '../render/sprites'
@@ -31,14 +31,14 @@ export class Ghost {
     this.objects.addChild(this.sprite)
   }
 
-  update(kind: BuildingKind, { gx, gy }: { gx: number; gy: number }, ok: boolean, decal: Graphics): void {
+  update(kind: BuildingKind, { gx, gy, axis }: { gx: number; gy: number; axis?: Axis }, ok: boolean, decal: Graphics): void {
     if (!this.sprite) return
     const w = tileToWorld(gx, gy)
-    const site = { kind, x: gx, y: gy, radius: BUILDING_RADIUS[kind], owner: this.team }
+    const site = { kind, x: gx, y: gy, radius: BUILDING_RADIUS[kind], axis, owner: this.team }
     showSprite(this.art, this.sprite, buildingLook(this.art, site, this.around).base)
     this.sprite.position.set(w.x, w.y)
     this.sprite.zIndex = depth(gx, gy) * 100 + 50
     this.sprite.tint = ok ? 0xffffff : 0xff7777
-    footprint(decal, gx, gy, BUILDING_RADIUS[kind]).fill({ color: ok ? 0x4cff5a : 0xff3322, alpha: 0.35 })
+    footprint(decal, gx, gy, BUILDING_RADIUS[kind], axis).fill({ color: ok ? 0x4cff5a : 0xff3322, alpha: 0.35 })
   }
 }

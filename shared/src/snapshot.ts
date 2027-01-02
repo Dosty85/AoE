@@ -34,13 +34,13 @@ type Value = number | string | null | readonly (number | string | null)[]
 
 /** Jedno posílané pole entity. Pořadí v FIELDS je zároveň číslo bitu v masce. */
 interface Field {
-  get(e: Entity, mine: boolean): Value
+  get(e: Entity, mine: boolean, ally: boolean): Value
   set(e: Entity, v: never): void
 }
 
 const round = (v: number, k: number): number => Math.round(v * k) / k
 
-const field = <V extends Value>(get: (e: Entity, mine: boolean) => V, set: (e: Entity, v: V) => void): Field => ({ get, set })
+const field = <V extends Value>(get: (e: Entity, mine: boolean, ally: boolean) => V, set: (e: Entity, v: V) => void): Field => ({ get, set })
 
 const FIELDS: readonly Field[] = [
   // poloha v setinách dlaždice, ať je v textu krátká
@@ -102,6 +102,8 @@ const FIELDS: readonly Field[] = [
     (e, mine) => (e.hero ? e.heroName! : mine && e.tried ? 1 : 0),
     (e, v) => Object.assign(e, { hero: typeof v === 'string', heroName: typeof v === 'string' ? v : undefined, tried: v ? true : undefined }),
   ),
+  field<Entity['axis']>((e) => e.axis, (e, v) => (e.axis = v)),
+  field<number>((e, _, ally) => (ally && e.locked ? 1 : 0), (e, v) => (e.locked = v === 1)),
   // loď v chapadlech: čí jsou a kdy ji stáhnou
   field<[number, number] | null>((e) => (e.heldBy === null ? null : [e.heldBy, e.heldUntil]), (e, v) => ([e.heldBy, e.heldUntil] = v ?? [null, 0])),
 ]
@@ -319,13 +321,13 @@ export class SnapshotEncoder {
         add.push([e.id, e.owner, KINDS.indexOf(e.kind)])
         // příjemce začíná ze stejné prázdné entity, stačí poslat, v čem se liší
         const blank = createEntity(e.id, e.owner, e.kind, 0, 0)
-        old = FIELDS.map((f) => f.get(blank, true))
+        old = FIELDS.map((f) => f.get(blank, true, true))
         this.sent.set(e.id, { e, values: old })
       }
       let mask = 0
       const values: Value[] = []
       for (let i = 0; i < FIELDS.length; i++) {
-        const v = FIELDS[i].get(e, e.owner === this.me)
+        const v = FIELDS[i].get(e, e.owner === this.me, allied(state, this.me, e.owner))
         if (same(v, old[i])) continue
         old[i] = v
         mask |= 1 << i
@@ -532,10 +534,12 @@ export class SnapshotDecoder {
     if (msg.add) state.entities.sort((a, b) => a.id - b.id)
     for (const [id, mask, ...values] of msg.set ?? []) {
       const e = this.byId.get(id as number)!
+      const { locked } = e
       let k = 0
       FIELDS.forEach((f, i) => {
         if ((mask as number) & (1 << i)) f.set(e, values[k++] as never)
       })
+      if (e.locked !== locked) this.block(state, e.id, true)
     }
     // vzpomínka i vytěžený zdroj se můžou krýt s tím, co na místě stojí teď
     const freed = msg.del || msg.hid || msg.depleted

@@ -1,4 +1,5 @@
 // Popis sady spritů. Bez PixiJS, aby šel testovat mimo prohlížeč.
+import { TILE_W } from '@shared/constants'
 import { God, HORSE, WHALE } from '@shared/data/nature'
 import { Biome, NatureLevel } from '@shared/match'
 import { EntityKind, isAnimal } from '@shared/sim/state'
@@ -69,6 +70,13 @@ export const baseFace = (kind: string): number => (kind === 'trojanHorse' ? HORS
 export function teamFrame(name: string): { frame: string; player: number } | null {
   const m = /^([a-zA-Z]+)_(\d+)(_.+)?$/.exec(name)
   return m && { frame: m[1] + (m[3] ?? ''), player: Number(m[2]) }
+}
+
+export function stripOf([x, y, w, h, ax, ay]: Frame, strip: number, resolution: number): Frame {
+  const half = (TILE_W / 4) * resolution
+  const cuts = [0, Math.round(ax - half), Math.round(ax + half), w]
+  const [from, to] = [cuts[strip + 1], cuts[strip + 2]]
+  return [x + from, y, to - from, h, ax - from, ay]
 }
 
 /** Číslo snímku v čase `t` sekund. */

@@ -4,7 +4,7 @@ import type { God } from '@shared/data/nature'
 import { GameMap } from '@shared/types'
 import { HitMask } from '../input/picking'
 import { WILD_COLOR } from '../palette'
-import { Atlas, baseFace, coreAtlases, Manifest, MatchArt, NEXT_UNITS, teamFrame, unitAtlases, unitFrame, WILD } from './frames'
+import { Atlas, baseFace, coreAtlases, Manifest, MatchArt, NEXT_UNITS, stripOf, teamFrame, unitAtlases, unitFrame, WILD } from './frames'
 import { animOf, atlasFor, buildingLook, Catalog, drawnAs, isWall, Look, portraitOf, SHADOW } from './looks'
 import { Sheet, Sheets } from './sheets'
 import { installTeamBatcher, TeamTexture } from './teamBatcher'
@@ -148,9 +148,10 @@ export class Sprites implements Catalog {
   get(name: string): Piece {
     const known = this.pieces.get(name)
     if (known) return known
-    const { atlas, source, frame, player } = this.find(name) ?? {}
+    const [whole, strip] = name.split('|')
+    const { atlas, source, frame, player } = this.find(whole) ?? {}
     if (!atlas || !source || !frame) return this.shadow
-    const [x, y, w, h, ax, ay] = atlas.frames[frame]
+    const [x, y, w, h, ax, ay] = strip ? stripOf(atlas.frames[frame], Number(strip), atlas.resolution) : atlas.frames[frame]
     const options = { source, frame: new Rectangle(x, y, w, h) }
     const piece = {
       texture: atlas.team && player !== undefined ? new TeamTexture(options, this.colors[player] ?? (player === WILD ? WILD_COLOR : 0x808080)) : new Texture(options),

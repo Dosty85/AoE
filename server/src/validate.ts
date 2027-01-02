@@ -89,6 +89,8 @@ function parse(c: Raw): Command | null {
       return isId(c.buildingId) && isCoord(c.gx) && isCoord(c.gy)
         ? { type: 'rally', buildingId: c.buildingId, gx: c.gx, gy: c.gy }
         : null
+    case 'lock':
+      return isId(c.id) && typeof c.on === 'boolean' ? { type: 'lock', id: c.id, on: c.on } : null
     case 'demolish':
       return isId(c.id) ? { type: 'demolish', id: c.id } : null
     case 'diplomacy':

@@ -1,5 +1,5 @@
 import { isExplored, seesTile } from '@shared/sim/sight'
-import { Entity, GameState } from '@shared/sim/state'
+import { Entity, GameState, footprintTiles } from '@shared/sim/state'
 
 const FADE = 0.35 // s, za jak dlouho se prolne nový výhled
 
@@ -93,7 +93,7 @@ export class FogLevels {
   lightOn(e: Entity): number {
     if (e.owner === this.me) return 1
     let best = 0
-    for (let y = e.y - e.radius; y <= e.y + e.radius; y++) for (let x = e.x - e.radius; x <= e.x + e.radius; x++) best = Math.max(best, this.light(x, y))
+    for (const { x, y } of footprintTiles(e)) best = Math.max(best, this.light(x, y))
     return best
   }
 }

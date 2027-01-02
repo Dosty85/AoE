@@ -3,7 +3,7 @@ import { MAPS, MapSize, MapType, defaultSettings, minSize } from '@shared/match'
 import { BASE_CLEAR, generateMap } from '@shared/sim/mapgen'
 import { explore, labelRegions } from '@shared/sim/pathfinding'
 import { createMatch } from '@shared/sim/setup'
-import { isUnit } from '@shared/sim/state'
+import { footprintTiles, isUnit } from '@shared/sim/state'
 import { GameMap, ResourceKind, StartSpot, tileAt } from '@shared/types'
 
 const TYPES = Object.keys(MAPS) as MapType[]
@@ -151,13 +151,11 @@ it('začátek zápasu nic nepoloží přes sebe na žádné mapě', () => {
       expect(s.players.length).toBe(count)
       const used = new Set<string>()
       for (const e of s.entities) {
-        for (let y = e.y - e.radius; y <= e.y + e.radius; y++) {
-          for (let x = e.x - e.radius; x <= e.x + e.radius; x++) {
-            const t = tileAt(s.map, x, y)!
-            expect([t.resource, t.terrain === 'water', t.blocked]).toEqual([null, false, !isUnit(e.kind)])
-            expect(used.has(`${x},${y}`)).toBe(false)
-            used.add(`${x},${y}`)
-          }
+        for (const { x, y } of footprintTiles(e)) {
+          const t = tileAt(s.map, x, y)!
+          expect([t.resource, t.terrain === 'water', t.blocked]).toEqual([null, false, !isUnit(e.kind)])
+          expect(used.has(`${x},${y}`)).toBe(false)
+          used.add(`${x},${y}`)
         }
       }
     }

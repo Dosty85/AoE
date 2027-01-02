@@ -8,7 +8,7 @@ import { Ground, explore, groundOf, labelRegions, nearestWalkable } from '../pat
 import { dist } from '../shots'
 import { canSee } from '../sight'
 import { regionsFor } from '../spots'
-import { Entity, GameState, Vec, clearOrders, defOf, entityById, isUnit, isWorker } from '../state'
+import { Entity, GameState, Vec, clearOrders, defOf, entityById, footprintTiles, isUnit, isWorker } from '../state'
 import { Band, areaOf, leaveBand, reaches } from './band'
 import { isSacred } from './harm'
 import { baseOf, bases, probe, release } from './places'
@@ -37,13 +37,11 @@ function breached(state: GameState, player: number, all: boolean): { ground: Gro
   for (const e of state.entities) {
     if (e.owner < 0 || isUnit(e.kind) || isSacred(e) || !allied(state, e.owner, player)) continue
     if (!all && !defOf(e.kind).classes.includes('wall')) continue
-    for (let y = e.y - e.radius; y <= e.y + e.radius; y++) {
-      for (let x = e.x - e.radius; x <= e.x + e.radius; x++) {
-        const i = y * ground.size + x
-        if (!tiles[i]?.blocked || tiles[i].terrain === 'water') continue
-        tiles[i] = { ...tiles[i], blocked: false }
-        walls.set(i, e)
-      }
+    for (const { x, y } of footprintTiles(e)) {
+      const i = y * ground.size + x
+      if (!tiles[i]?.blocked || tiles[i].terrain === 'water') continue
+      tiles[i] = { ...tiles[i], blocked: false }
+      walls.set(i, e)
     }
   }
   return { ground: { ...ground, tiles }, walls }

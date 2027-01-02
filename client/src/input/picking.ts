@@ -1,3 +1,4 @@
+import { Axis, reachOf } from '@shared/sim/state'
 import { depth, tileToWorld, worldToGrid } from '../render/iso'
 
 /** Hrubá mřížka neprůhledných míst spritu, souřadnice ve world px vůči kotvě. */
@@ -22,6 +23,7 @@ export interface PickTarget extends Point {
   order: number // pořadí vykreslení, vyšší = blíž k divákovi
   unit: boolean
   radius: number // půdorys budovy v dlaždicích
+  axis?: Axis | null
   round?: true // půdorys je kruh, ne čtverec
   mask: HitMask
 }
@@ -105,7 +107,8 @@ function distToBounds(m: HitMask, dx: number, dy: number): number {
 function inFootprint(t: PickTarget, wx: number, wy: number): boolean {
   const g = worldToGrid(wx - t.x, wy - t.y)
   if (t.round) return Math.hypot(g.gx, g.gy) <= t.radius + RIM
-  return Math.max(Math.abs(g.gx), Math.abs(g.gy)) <= t.radius + 0.5
+  const [rx, ry] = reachOf(t)
+  return Math.abs(g.gx) <= rx + 0.5 && Math.abs(g.gy) <= ry + 0.5
 }
 
 /**

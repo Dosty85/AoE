@@ -4,7 +4,7 @@ import { SWORD } from '@shared/data/nature'
 import { hostile } from '@shared/sim/diplomacy'
 import type { SeenSite } from '@shared/sim/legends/sites'
 import { canSee } from '@shared/sim/sight'
-import { Entity, GameState, isUnit } from '@shared/sim/state'
+import { Axis, Entity, GameState, isUnit, reachOf } from '@shared/sim/state'
 import { isSpared } from '@shared/sim/wild'
 import { OrderKind } from '../input/orders'
 import { Point } from '../input/picking'
@@ -37,10 +37,10 @@ const GRACE = 0xffb92e // požehnání, sytější, ať je vidět i na písku
 const NEUTRAL = 0xffd24a // příroda, stejná jako značka těžby
 
 /** Obrys půdorysu budovy. */
-export function footprint(g: Graphics, gx: number, gy: number, radius: number): Graphics {
-  const w = tileToWorld(gx, gy)
-  const [rx, ry] = [(radius * 2 + 1) * 64, (radius * 2 + 1) * 32]
-  return g.poly([w.x, w.y - ry, w.x + rx, w.y, w.x, w.y + ry, w.x - rx, w.y])
+export function footprint(g: Graphics, gx: number, gy: number, radius: number, axis?: Axis | null): Graphics {
+  const [rx, ry] = reachOf({ radius, axis }).map((r) => r + 0.5)
+  const corners = [tileToWorld(gx - rx, gy - ry), tileToWorld(gx + rx, gy - ry), tileToWorld(gx + rx, gy + ry), tileToWorld(gx - rx, gy + ry)]
+  return g.poly(corners.flatMap(({ x, y }) => [x, y]))
 }
 
 /** Značky přes mapu: výběr, zdraví, rozkazy, výběrový rámeček. */
@@ -138,6 +138,17 @@ export class Overlays {
     }
   }
 
+  drawLocks(state: GameState): void {
+    for (const e of state.entities) {
+      const s = e.locked ? this.entities.spriteOf(e.id) : undefined
+      if (!s) continue
+      const y = s.y - 40
+      for (const [width, color] of [[7, 0x1d1209], [3.5, 0xc3cad2]]) this.flags.moveTo(s.x - 7, y).lineTo(s.x - 7, y - 6).arc(s.x, y - 6, 7, Math.PI, 0).lineTo(s.x + 7, y).stroke({ width, color })
+      this.flags.roundRect(s.x - 12, y - 2, 24, 18, 3).fill(0xe2b13c).stroke({ width: 2, color: 0x1d1209 })
+      this.flags.moveTo(s.x, y + 5).lineTo(s.x, y + 10).stroke({ width: 4, color: 0x1d1209, cap: 'round' })
+    }
+  }
+
   /** Kruh nebo obrys kolem toho, co si hráč jen prohlíží: barva řekne, čí to je. */
   drawViewed(state: GameState, e: Entity | null, tile: Point | null): void {
     const color = !e || e.owner < 0 ? NEUTRAL : healthColor(hostile(state, this.me, e.owner) ? 'foe' : 'ally')
@@ -155,7 +166,7 @@ export class Overlays {
 
   private ring(e: Entity, color: number): void {
     if (!isUnit(e.kind)) {
-      footprint(this.ground, e.x, e.y, e.radius).stroke({ width: 2, color, alpha: 0.95 })
+      footprint(this.ground, e.x, e.y, e.radius, e.axis).stroke({ width: 2, color, alpha: 0.95 })
       return
     }
     const at = this.entities.spriteOf(e.id) ?? tileToWorld(e.x, e.y)
@@ -241,7 +252,7 @@ export class Overlays {
     this.marks.tick(dt)
     this.orders.clear()
     for (const m of this.marks.visible()) {
-      if (m.area) footprint(this.ground, m.area.gx, m.area.gy, m.area.radius).stroke({ width: 3, color: MARK_COLOR.move, alpha: m.alpha })
+      if (m.area) footprint(this.ground, m.area.gx, m.area.gy, m.area.radius, m.area.axis).stroke({ width: 3, color: MARK_COLOR.move, alpha: m.alpha })
       else this.orders.ellipse(m.x, m.y, m.rx, m.rx / 2).stroke({ width: 3, color: MARK_COLOR[m.kind], alpha: m.alpha })
     }
   }
